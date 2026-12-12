@@ -889,15 +889,17 @@ export class ClaudeChat {
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn): Promise<void> {
-    const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, undefined, undefined, undefined, undefined, null,
-      null, undefined, undefined, null, null, this.diagnostics);
+    const stream = new DeltaStream(wake, this.streamInterval, t => this.diagnostics.holdBack(t));
+    const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, undefined, undefined, undefined, undefined, null, null, undefined, undefined, null,
+      null, this.diagnostics);
     await turn.endUnsentAsync(null);
     wake.end(turn.toResult());
   }
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
-    const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, this.tasks, this.requestTimeout, this.plan,
-      this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
+    const stream = new DeltaStream(wake, this.streamInterval, t => this.diagnostics.holdBack(t));
+    const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
     this.waker = { turn, wake };
     this.listener = wake;
     this.applied = turn;

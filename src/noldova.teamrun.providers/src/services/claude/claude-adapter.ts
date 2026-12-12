@@ -245,10 +245,13 @@ export class ClaudeAdapter implements IProviderAdapter {
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
       const signedIn = query.accountInfo().then(t => this.signInReader.signedIn(t), () => null);
       const models = await Promise.race([query.supportedModels(), timeout]);
-      const list = new ProviderModelList(models.map(t => {
+      const clean = models.filter(t => this.diagnostics.isClean(t.value)
+        && (Object.isUndefined(t.resolvedModel) || this.diagnostics.isClean(t.resolvedModel)));
+      const list = new ProviderModelList(clean.map(t => {
         const levels = t.supportedEffortLevels ?? (t.supportsEffort === false ? [] : null);
         const reported = this.reportedEfforts.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null;
-        return new ProviderModel(t.value, ClaudeAdapter.nameOf(t, models), t.description, levels, t.value === Resources.claudeDefaultModel, t.resolvedModel ?? null, null,
+        return new ProviderModel(t.value, this.diagnostics.hide(ClaudeAdapter.nameOf(t, models)), this.diagnostics.hide(t.description), levels,
+          t.value === Resources.claudeDefaultModel, t.resolvedModel ?? null, null,
           !Object.isNull(reported) && (levels ?? []).includes(reported as EffortLevel) ? reported : null, {},
           t.supportsFastMode === true ? ClaudeAdapter.speeds : [], t.supportsFastMode === true ? Resources.claudeStandardSpeed : null,
           ClaudeAdapter.windowsOf(this.reportedWindows.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null));
@@ -377,8 +380,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     catch (error) {
       throw this.diagnostics.hiddenFailure(error);
     }
-    return Object.isNull(result.error) ? result : new TurnResult(result.outcome, result.nativeSessionId, result.observed, this.diagnostics.hide(result.error),
-      result.nativeTurnId, result.action, result.limit);
+    return this.diagnostics.hideResult(result);
   }
 
   private async runShownTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
@@ -631,7 +633,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     let started = false;
     try {
       const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
-      const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
+      const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, t => this.diagnostics.holdBack(t)),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
@@ -810,7 +812,14 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {
-    return await ClaudeCompactionReader.read(this.folderOf(provider), nativeSessionId);
+    try {
+      await this.keys.keepMaskAsync(provider);
+    }
+    catch {
+      return null;
+    }
+    const summary = await ClaudeCompactionReader.read(this.folderOf(provider), nativeSessionId);
+    return Object.isNull(summary) ? null : this.diagnostics.hide(summary);
   }
 
   public async carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry> {

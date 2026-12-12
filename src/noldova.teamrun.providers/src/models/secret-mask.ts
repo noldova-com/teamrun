@@ -18,6 +18,9 @@ export class SecretMask {
   private readonly rolling: number;
   private readonly digest: string;
   private readonly highest: number;
+  private readonly shortest: number;
+  private readonly heads: Map<number, string> = new Map();
+  private readonly tails: Map<number, string> = new Map();
 
   public constructor(secret: string) {
     ArgumentException.throwIfNullOrWhitespace(secret, Resources.valueParameterName);
@@ -28,6 +31,19 @@ export class SecretMask {
     for (let at = 1; at < secret.length; at++)
       highest = (highest * Resources.secretMaskBase) % Resources.secretMaskModulus;
     this.highest = highest;
+    this.shortest = Math.max(1, Math.min(Resources.secretMaskShortestPiece, Math.ceil(secret.length / 2)));
+    for (let size = this.shortest; size < secret.length; size++) {
+      this.heads.set(size, SecretMask.digestOf(secret.slice(0, size)));
+      this.tails.set(size, SecretMask.digestOf(secret.slice(secret.length - size)));
+    }
+  }
+
+  public get shortestPiece(): number {
+    return this.shortest;
+  }
+
+  public get secretLength(): number {
+    return this.length;
   }
 
   public matches(other: SecretMask): boolean {
@@ -35,17 +51,30 @@ export class SecretMask {
   }
 
   public hide(text: string): string {
-    if (text.length < this.length)
-      return text;
     let shown = String.empty;
     let kept = 0;
+    for (const at of this.startsOf(text)) {
+      shown += `${text.slice(kept, at)}${Resources.hiddenProcessSecret}`;
+      kept = at + this.length;
+    }
+    shown += text.slice(kept);
+    const head = this.headAtEnd(shown);
+    if (head > 0)
+      shown = `${shown.slice(0, shown.length - head)}${Resources.hiddenProcessSecret}`;
+    const tail = this.tailAtStart(shown);
+    return tail > 0 ? `${Resources.hiddenProcessSecret}${shown.slice(tail)}` : shown;
+  }
+
+  public startsOf(text: string): readonly number[] {
+    const starts: number[] = [];
+    if (text.length < this.length)
+      return starts;
     let hash = SecretMask.rollingOf(text, 0, this.length);
     let at = 0;
     while (at + this.length <= text.length) {
       if (hash === this.rolling && SecretMask.digestOf(text.slice(at, at + this.length)) === this.digest) {
-        shown += `${text.slice(kept, at)}${Resources.hiddenProcessSecret}`;
+        starts.push(at);
         at += this.length;
-        kept = at;
         hash = at + this.length <= text.length ? SecretMask.rollingOf(text, at, this.length) : 0;
         continue;
       }
@@ -53,7 +82,21 @@ export class SecretMask {
         hash = this.next(hash, text.charCodeAt(at), text.charCodeAt(at + this.length));
       at += 1;
     }
-    return `${shown}${text.slice(kept)}`;
+    return starts;
+  }
+
+  public headAtEnd(text: string): number {
+    for (let size = Math.min(this.length - 1, text.length); size >= this.shortest; size--)
+      if (SecretMask.digestOf(text.slice(text.length - size)) === this.heads.get(size))
+        return size;
+    return 0;
+  }
+
+  public tailAtStart(text: string): number {
+    for (let size = Math.min(this.length - 1, text.length); size >= this.shortest; size--)
+      if (SecretMask.digestOf(text.slice(0, size)) === this.tails.get(size))
+        return size;
+    return 0;
   }
 
   private next(hash: number, leaving: number, entering: number): number {

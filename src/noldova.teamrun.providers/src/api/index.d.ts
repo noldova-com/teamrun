@@ -1914,9 +1914,11 @@ export declare class DeltaStream {
    * Initializes the stream.
    * @param listener Receives the accumulated details.
    * @param interval The longest wait between reports, in milliseconds.
+   * @param shown Gives the part of a streamed text a report may show, as Claude's adapter holds back what could be the start of an API key;
+   * `null` shows it all. A report left blank is skipped.
    * @throws ArgumentOutOfRangeException when the interval is not a positive integer.
    */
-  public constructor(listener: ITurnListener, interval: number);
+  public constructor(listener: ITurnListener, interval: number, shown?: ((text: string) => string) | null);
 
   /**
    * Whether accumulated text is waiting to be reported.
@@ -9022,7 +9024,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Reads the summary Claude Code wrote when it last compacted a session's context.
    * @param provider The provider, or `null` for the default profile.
    * @param nativeSessionId The session's id.
-   * @returns What `ClaudeCompactionReader` reads from the session's file.
+   * @returns What `ClaudeCompactionReader` reads from the session's file, with the provider's key masked; for a provider with a key it first
+   * reads the key to keep its mask, as after a restart no key may have been handed over yet, and gives `null` when that key can't be read.
    */
   public readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
 
@@ -9168,20 +9171,50 @@ export declare class ClaudeKeyHandoff {
 
 /**
  * Finds a secret in text by a rolling hash and a SHA-256 digest of its length's windows, so it hides the secret without keeping its value.
+ * It also keeps the digests of the secret's starts and ends of `shortestPiece` characters or more, the lesser of
+ * `Resources.secretMaskShortestPiece` and half the secret, so it finds a piece of the secret where a text was cut or split; a shorter piece holds
+ * too little to tell, and keeping it would let the secret be guessed a character at a time.
  */
 export declare class SecretMask {
   /**
    * Initializes the mask.
-   * @param secret The secret; only its length, rolling hash and digest are kept.
+   * @param secret The secret; only its length, rolling hash and the digests of it and its long enough starts and ends are kept.
    */
   public constructor(secret: string);
 
+  /** The fewest characters of a piece of the secret the mask finds at a text's start or end. */
+  public get shortestPiece(): number;
+
+  /** The secret's length. */
+  public get secretLength(): number;
+
   /**
-   * Hides each copy of the secret in the text.
+   * Hides each copy of the secret in the text, and a piece of it the text ends or starts with.
    * @param text The text.
-   * @returns The text with each copy shown as `[secret]`.
+   * @returns The text with each copy, and such a piece, shown as `[secret]`.
    */
   public hide(text: string): string;
+
+  /**
+   * Finds each copy of the secret in the text.
+   * @param text The text.
+   * @returns Where each copy starts, in order, none overlapping.
+   */
+  public startsOf(text: string): readonly number[];
+
+  /**
+   * Finds the longest start of the secret, of `shortestPiece` characters or more, the text ends with.
+   * @param text The text.
+   * @returns Its length, or 0.
+   */
+  public headAtEnd(text: string): number;
+
+  /**
+   * Finds the longest end of the secret, of `shortestPiece` characters or more, the text starts with.
+   * @param text The text.
+   * @returns Its length, or 0.
+   */
+  public tailAtStart(text: string): number;
 
   /**
    * Tells whether another mask hides the same secret.
@@ -9229,6 +9262,62 @@ export declare class ClaudeDiagnostics implements ILog {
    */
   public hideValue(value: JsonValue): JsonValue;
 
+  /** Whether a key is kept, so text is masked. */
+  public get isHiding(): boolean;
+
+  /**
+   * Gives the part of a streamed text that may be shown now: the text without its last characters that could still be the start of a kept key,
+   * the longest start of one it ends with or the key's shortest piece less one character, whichever is longer, and never cutting through a whole
+   * key; masked. A later report of the whole text settles it. The text as it is while no key is kept.
+   * @param text The text so far.
+   * @returns What may be shown of it.
+   */
+  public holdBack(text: string): string;
+
+  /**
+   * Gives what may be shown of a task's next output: the part held back from its last output and this one, less what `holdBack` would hold
+   * back, which waits for the next output or the task's end.
+   * @param taskId The task.
+   * @param text The new output.
+   * @returns The masked output to show now, possibly empty.
+   */
+  public outputOf(taskId: string, text: string): string;
+
+  /**
+   * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
+   * @param taskId The task.
+   * @returns The rest, or an empty string.
+   */
+  public endOutput(taskId: string): string;
+
+  /**
+   * Tells whether masking leaves the text as it is.
+   * @param text The text.
+   * @returns Whether it holds no kept key and no piece of one.
+   */
+  public isClean(text: string): boolean;
+
+  /**
+   * Masks text that may be absent.
+   * @param text The text, or `null`.
+   * @returns The masked text, or `null`.
+   */
+  public hideOrNull(text: string | null): string | null;
+
+  /**
+   * Masks each text of observed settings, the model and Claude Code's version among them.
+   * @param observed The settings.
+   * @returns A masked copy.
+   */
+  public hideObserved(observed: ObservedSettings): ObservedSettings;
+
+  /**
+   * Masks a turn's result: its observed settings and its error.
+   * @param result The result.
+   * @returns A masked copy.
+   */
+  public hideResult(result: TurnResult): TurnResult;
+
   /**
    * Describes an error without a kept key.
    * @param error The error.
@@ -9248,6 +9337,29 @@ export declare class ClaudeDiagnostics implements ILog {
    * @param message The line.
    */
   public write(message: string): void;
+}
+
+/**
+ * The questions of an ask as Claude's adapter shows them: each id, header, text, option label and description masked, and an id the mask
+ * changed replaced by `question-<n>`, so no key is shown or stored; the answers map back to Claude's own ids and labels.
+ */
+export declare class ClaudeShownQuestions {
+  /** The questions to show, none when they are ambiguous. */
+  public readonly questions: readonly ApprovalQuestion[];
+  /** Whether two questions or two options of one question show the same, so an answer couldn't be told apart; such an ask is declined and not posted. */
+  public readonly isAmbiguous: boolean;
+  /**
+   * Initializes the shown questions.
+   * @param questions Claude's questions.
+   * @param hide Masks a text.
+   */
+  public constructor(questions: readonly ApprovalQuestion[], hide: (text: string) => string);
+  /**
+   * Maps answers to the shown questions back to Claude's ids and option labels; the person's own text stays as it is.
+   * @param answers The answers.
+   * @returns The answers Claude gets.
+   */
+  public answersOf(answers: readonly QuestionAnswer[]): readonly QuestionAnswer[];
 }
 
 /**
@@ -9291,8 +9403,9 @@ export declare class ClaudeHiddenWake extends WakeTurn {
    * Initializes the wake turn.
    * @param turn The wake turn TeamRun gave.
    * @param hidden The hidden listener over it.
+   * @param diagnostics Masks the result the wake ends with.
    */
-  public constructor(turn: WakeTurn, hidden: ITurnListener);
+  public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
 }
 
 /**
@@ -9363,6 +9476,13 @@ export declare class ClaudeKeyHandoffs {
    * @returns The handoff, or `ClaudeKeyHandoff.none` when the provider is `null` or has no key.
    */
   public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
+
+  /**
+   * Reads the provider's key only to keep its mask, as reading a compaction summary after a restart needs before any key was handed over.
+   * @param provider The provider; nothing is read for `null` or a provider without a key.
+   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the key can't be read.
+   */
+  public keepMaskAsync(provider: Provider | null): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.

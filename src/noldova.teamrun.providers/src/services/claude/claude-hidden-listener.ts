@@ -10,8 +10,9 @@
 import "@noldova/context.core";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer, TurnWake,
   type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalOption, ApprovalQuestion, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
+import { ApprovalOption, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
 
+import { ClaudeShownQuestions } from "../../models/claude-shown-questions.js";
 import type { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenWake } from "./claude-hidden-wake.js";
 
@@ -42,20 +43,27 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
-    return this.#listener.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, this.#diagnostics.hide(ask.summary),
-      this.#diagnostics.hideValue(ask.payload), ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson())))), signal);
+    return this.#listener.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, this.#diagnostics.hide(ask.nativeKind),
+      this.#diagnostics.hide(ask.summary), this.#diagnostics.hideValue(ask.payload),
+      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson())))), signal);
   }
 
-  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
-    return this.#listener.onQuestionsAsked(this.hiddenAsk(ask), signal);
+  public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
+    const shown = new ClaudeShownQuestions(ask.questions, t => this.#diagnostics.hide(t));
+    if (shown.isAmbiguous)
+      return null;
+    const answers = await this.#listener.onQuestionsAsked(this.hiddenAsk(ask, shown), signal);
+    return Object.isNull(answers) ? null : shown.answersOf(answers);
   }
 
-  public onQuestionsPostedAsync(ask: QuestionAsk): Promise<void> {
-    return this.#listener.onQuestionsPostedAsync(this.hiddenAsk(ask));
+  public async onQuestionsPostedAsync(ask: QuestionAsk): Promise<void> {
+    const shown = new ClaudeShownQuestions(ask.questions, t => this.#diagnostics.hide(t));
+    if (!shown.isAmbiguous)
+      await this.#listener.onQuestionsPostedAsync(this.hiddenAsk(ask, shown));
   }
 
   public onObservedAsync(observed: ObservedSettings): Promise<void> {
-    return this.#listener.onObservedAsync(observed);
+    return this.#listener.onObservedAsync(this.#diagnostics.hideObserved(observed));
   }
 
   public onUsageAsync(usage: ReplyUsage): Promise<void> {
@@ -72,17 +80,22 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public onTaskOutput(taskId: string, text: string): void {
-    this.#listener.onTaskOutput(taskId, this.#diagnostics.hide(text));
+    const shown = this.#diagnostics.outputOf(taskId, text);
+    if (shown.length > 0)
+      this.#listener.onTaskOutput(taskId, shown);
   }
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
+    const rest = this.#diagnostics.endOutput(end.taskId);
+    if (rest.length > 0)
+      this.#listener.onTaskOutput(end.taskId, rest);
     return this.#listener.onTaskEndedAsync(end);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply);
     const turn = await this.#listener.onWakeAsync(hidden);
-    return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics));
+    return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics), this.#diagnostics);
   }
 
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void> {
@@ -120,12 +133,11 @@ export class ClaudeHiddenListener implements ITurnListener {
     }
   }
 
-  private hiddenAsk(ask: QuestionAsk): QuestionAsk {
-    return new QuestionAsk(ask.providerRequestId, ask.nativeKind, ask.questions.map(t => ApprovalQuestion.fromJson(this.#diagnostics.hideValue(t.toJson()))),
-      ask.subAgent);
+  private hiddenAsk(ask: QuestionAsk, shown: ClaudeShownQuestions): QuestionAsk {
+    return new QuestionAsk(ask.providerRequestId, this.#diagnostics.hide(ask.nativeKind), shown.questions, this.hiddenOrNull(ask.subAgent));
   }
 
   private hiddenOrNull(text: string | null): string | null {
-    return Object.isNull(text) ? null : this.#diagnostics.hide(text);
+    return this.#diagnostics.hideOrNull(text);
   }
 }

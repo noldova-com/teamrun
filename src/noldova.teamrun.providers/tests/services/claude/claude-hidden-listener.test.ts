@@ -10,15 +10,17 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
   TurnSteer, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionOption,
-  ReplyUsage } from "@noldova/teamrun.protocol";
-import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, ProviderRefusedException, Resources, SecretMask } from "@noldova/teamrun.providers";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionAnswer,
+  QuestionOption, ReplyUsage } from "@noldova/teamrun.protocol";
+import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
+  from "@noldova/teamrun.providers";
 
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 
 @TestClass
 export class ClaudeHiddenListenerTests {
   private static readonly key: string = "sk-hidden-listener-key";
+  private static readonly longKey: string = "sk-ant-api03-placeholder0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ-notakey";
 
   @TestMethod
   public async hidesTheKeyInEveryTextItPassesOnAndInEveryFailureOfAStopOrSteer(): Promise<void> {
@@ -99,7 +101,8 @@ export class ClaudeHiddenListenerTests {
     const turn = new WakeTurn({ NAME: "value" }, true, t => adopted.push(t) > 0, "plan");
     const target = new RecordingTurnListener();
     target.wakeTurn = new WakeTurn({});
-    const wake = new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, ClaudeHiddenListenerTests.diagnostics()));
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const wake = new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, diagnostics), diagnostics);
     const events: string[] = [];
     const ended = new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
@@ -135,7 +138,7 @@ export class ClaudeHiddenListenerTests {
       outputs: target.taskOutputs, wakes: target.wakes, failures: target.sharedFailures.map(t => t.reason),
       retries: target.retries.map(t => t?.reason ?? null) });
 
-    Assert.isTrue(await result === ended);
+    Assert.areEqual(JSON.stringify(ended), JSON.stringify(await result));
     Assert.isFalse(shown.includes(key), shown);
     Assert.isTrue(shown.includes(Resources.hiddenProcessSecret), shown);
     Assert.isTrue(next instanceof ClaudeHiddenWake);
@@ -145,9 +148,103 @@ export class ClaudeHiddenListenerTests {
     Assert.areEqual(JSON.stringify(["tools", "followed", "interrupt"]), JSON.stringify(events));
   }
 
-  private static diagnostics(): ClaudeDiagnostics {
+  @TestMethod
+  public async holdsBackAKeySplitAcrossStreamedTextThinkingTaskOutputAndAWakeAndHidesAPieceACutLeaves(): Promise<void> {
+    const key = ClaudeHiddenListenerTests.longKey;
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics(key);
+    const inner = new RecordingTurnListener();
+    const wakeTurn = new WakeTurn({});
+    inner.wakeTurn = wakeTurn;
+    const wakeTarget = new RecordingTurnListener();
+    const wakeResult = wakeTurn.follow(wakeTarget, new AbortController().signal);
+    const hidden = new ClaudeHiddenListener(inner, diagnostics);
+    const stream = new DeltaStream(hidden, 1000, t => diagnostics.holdBack(t));
+    const shownSoFar: string[] = [];
+
+    stream.append("text", DetailKind.Text, `says ${key.slice(0, 30)}`);
+    stream.append("thinking", DetailKind.Reasoning, `thinks ${key.slice(0, 40)}`);
+    stream.append("stopped", DetailKind.Text, `stops ${key.slice(0, 10)}`);
+    await stream.flushAsync();
+    shownSoFar.push(...inner.details.map(t => t.text));
+    stream.append("text", DetailKind.Text, `${key.slice(30)} and more`);
+    stream.append("thinking", DetailKind.Reasoning, key.slice(40));
+    await stream.flushAsync();
+    hidden.onTaskOutput("task-1", `out ${key.slice(0, 20)}`);
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
+    wake!.onTaskOutput("task-1", `${key.slice(20, 50)}`);
+    wake!.onTaskOutput("task-1", `${key.slice(50)} done`);
+    await wake!.onTaskEndedAsync(new TaskEnd("task-1", BackgroundTaskStatus.Ended));
+    hidden.onTaskOutput("task-2", `cut ${key.slice(0, 40)}`);
+    await hidden.onTaskEndedAsync(new TaskEnd("task-2", BackgroundTaskStatus.Ended));
+    await hidden.onDetailAsync(new TurnDetail(DetailKind.Note, `failed ${key}`.slice(0, 40), null, "cut", null));
+    await hidden.onDetailAsync(new TurnDetail(DetailKind.Note, `${key.slice(30)} was the rest`, null, "rest", null));
+    wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
+    await wakeResult;
+    const outputs = [...inner.taskOutputs, ...wakeTarget.taskOutputs];
+    const shown = JSON.stringify({ shownSoFar, details: inner.details.map(t => t.text), outputs });
+    const secret = Resources.hiddenProcessSecret;
+
+    Assert.isFalse(ClaudeHiddenListenerTests.showsPieceOf(shown, key), shown);
+    Assert.areEqual(JSON.stringify(["says ", "thinks "]), JSON.stringify(shownSoFar));
+    Assert.areEqual(JSON.stringify([`says ${secret}`, `thinks ${secret}`]),
+      JSON.stringify(inner.details.filter(t => t.providerItemId === "text" || t.providerItemId === "thinking").map(t => t.text).slice(-2)));
+    Assert.areEqual(`out ${secret} done`, outputs.filter(t => t.taskId === "task-1").map(t => t.text).join(String.empty));
+    Assert.areEqual(`cut ${secret}`, outputs.filter(t => t.taskId === "task-2").map(t => t.text).join(String.empty));
+    Assert.areEqual(JSON.stringify([`failed ${secret}`, `${secret} was the rest`]),
+      JSON.stringify(inner.details.filter(t => t.providerItemId === "cut" || t.providerItemId === "rest").map(t => t.text)));
+  }
+
+  @TestMethod
+  public async hidesTheKeyAndAPieceOfItInKindsSubAgentsQuestionsAndObservedSettingsAndAnswersClaudesOwnQuestions(): Promise<void> {
+    const key = ClaudeHiddenListenerTests.longKey;
+    const piece = key.slice(0, 30);
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics(key);
+    const inner = new RecordingTurnListener();
+    const wakeTurn = new WakeTurn({});
+    inner.wakeTurn = wakeTurn;
+    const wakeTarget = new RecordingTurnListener();
+    const wakeResult = wakeTurn.follow(wakeTarget, new AbortController().signal);
+    const hidden = new ClaudeHiddenListener(inner, diagnostics);
+    const question = new ApprovalQuestion(`Use ${key}?`, `Key ${piece}`, `Use ${key}?`,
+      [new QuestionOption(`yes ${key}`, `means ${piece}`), new QuestionOption("no", "")], false, true, false);
+    const plain = new ApprovalQuestion("Which color?", "Color", "Which color?", [new QuestionOption("red", "")], false, false, false);
+    inner.answers.push([new QuestionAnswer("question-1", [`yes ${Resources.hiddenProcessSecret}`], null), new QuestionAnswer("Which color?", ["red"], "dark")]);
+
+    await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, `mcp__${key}`, "run", null,
+      [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]));
+    const answers = await hidden.onQuestionsAsked(new QuestionAsk("q-1", `Ask ${piece}`, [question, plain], `agent ${key}`));
+    await hidden.onQuestionsPostedAsync(new QuestionAsk("q-2", "AskUserQuestion", [question], `agent ${piece}`));
+    const colliding = new ApprovalQuestion("Pick", "Pick", "Pick",
+      [new QuestionOption(`a ${key}`, ""), new QuestionOption(`a ${Resources.hiddenProcessSecret}`, "")], false, false, false);
+    const ambiguous = await hidden.onQuestionsAsked(new QuestionAsk("q-3", "AskUserQuestion", [colliding]));
+    await hidden.onQuestionsPostedAsync(new QuestionAsk("q-4", "AskUserQuestion", [colliding]));
+    await hidden.onObservedAsync(new ObservedSettings(`claude ${piece}`, `model ${key}`, `effort ${piece}`, `2.1 ${key}`, false, `fast ${key}`, piece));
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
+    wake!.end(new TurnResult(TurnOutcome.Failed, null, new ObservedSettings("claude", `model ${key}`, null, `2.1 ${piece}`), `broke ${piece}`));
+    const ended = await wakeResult;
+    const shown = JSON.stringify({ asks: inner.asks.map(t => t.nativeKind), questions: [...inner.questionAsks, ...inner.postedQuestions].map(t =>
+      [t.nativeKind, t.subAgent, t.summary, t.questions.map(u => u.toJson())]), observed: inner.observations, ended });
+
+    Assert.isFalse(ClaudeHiddenListenerTests.showsPieceOf(shown, key), shown);
+    Assert.areEqual(JSON.stringify([new QuestionAnswer(`Use ${key}?`, [`yes ${key}`], null).toJson(),
+      new QuestionAnswer("Which color?", ["red"], "dark").toJson()]),
+      JSON.stringify(answers?.map(t => t.toJson())));
+    Assert.areEqual(JSON.stringify(["question-1", "Which color?"]), JSON.stringify(inner.questionAsks[0]?.questions.map(t => t.id)));
+    Assert.isNull(ambiguous);
+    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([inner.questionAsks.length, inner.postedQuestions.length]));
+    Assert.areEqual(`model ${Resources.hiddenProcessSecret}`, ended.observed.model);
+  }
+
+  private static showsPieceOf(text: string, key: string): boolean {
+    for (let at = 0; at + 12 <= key.length; at++)
+      if (text.includes(key.slice(at, at + 12)))
+        return true;
+    return false;
+  }
+
+  private static diagnostics(key: string = ClaudeHiddenListenerTests.key): ClaudeDiagnostics {
     const diagnostics = new ClaudeDiagnostics();
-    diagnostics.keep(new SecretMask(ClaudeHiddenListenerTests.key));
+    diagnostics.keep(new SecretMask(key));
     return diagnostics;
   }
 }

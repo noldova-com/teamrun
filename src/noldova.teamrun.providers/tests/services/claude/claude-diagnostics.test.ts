@@ -7,6 +7,8 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { TurnOutcome, TurnResult } from "@noldova/teamrun.core";
+import { ObservedSettings } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ProviderRefusedException, Resources, SecretMask } from "@noldova/teamrun.providers";
 
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -55,5 +57,32 @@ export class ClaudeDiagnosticsTests {
 
     Assert.areEqual(JSON.stringify({ [Resources.hiddenProcessSecret]: [`run ${Resources.hiddenProcessSecret}`, 3, true, null,
       { nested: Resources.hiddenProcessSecret }], plain: "kept" }), JSON.stringify(hidden));
+  }
+
+  @TestMethod
+  public holdsBackAPossibleKeyStartOnlyWhileAKeyIsKeptAndMasksObservedSettingsAndResults(): void {
+    const plain = new ClaudeDiagnostics();
+    const diagnostics = new ClaudeDiagnostics();
+    const key = "sk-ant-api03-placeholder0123456789abcdefghijklmnopqrstuvwxyz";
+    diagnostics.keep(new SecretMask(key));
+    const secret = Resources.hiddenProcessSecret;
+
+    const unkept = [plain.isHiding, plain.holdBack("all of it"), plain.outputOf("t", "all of it"), plain.endOutput("t")];
+    const held = [diagnostics.isHiding, diagnostics.holdBack(`says ${key.slice(0, 30)}`), diagnostics.holdBack(`short text`),
+      diagnostics.holdBack(`a ${key} then words that follow it`)];
+    const outputs = [diagnostics.outputOf("t", `out ${key.slice(0, 10)}`), diagnostics.outputOf("t", `${key.slice(10)} and the rest of the line`),
+      diagnostics.endOutput("t"), diagnostics.endOutput("none")];
+    const observed = diagnostics.hideObserved(new ObservedSettings(null, `model ${key}`, null, null));
+    const result = diagnostics.hideResult(new TurnResult(TurnOutcome.Failed, null, new ObservedSettings("claude", null, null, key), `broke ${key}`));
+
+    Assert.areEqual(JSON.stringify([false, "all of it", "all of it", String.empty]), JSON.stringify(unkept));
+    Assert.areEqual(JSON.stringify([true, "says ", String.empty, `a ${secret} th`]), JSON.stringify(held));
+    Assert.areEqual(`out ${secret} and the rest of the line`, outputs.join(String.empty));
+    Assert.areEqual(String.empty, outputs[0]);
+    Assert.areEqual(JSON.stringify([null, `model ${secret}`]), JSON.stringify([observed.kind, observed.model]));
+    Assert.areEqual(JSON.stringify([secret, `broke ${secret}`]), JSON.stringify([result.observed.harnessVersion, result.error]));
+    Assert.isTrue(diagnostics.isClean("nothing secret"));
+    Assert.isFalse(diagnostics.isClean(key.slice(0, 30)));
+    Assert.isNull(diagnostics.hideOrNull(null));
   }
 }

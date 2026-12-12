@@ -1413,6 +1413,8 @@ export class Resources {
   public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly secretMaskBase: number = 257;
   public static readonly secretMaskModulus: number = 1_000_000_007;
+  public static readonly secretMaskShortestPiece: number = 24;
+  public static readonly claudeShownQuestionPrefix: string = "question-";
   public static readonly processSecretSpent: string = "The program's secret was already handed to a process, so it can't be handed over again.";
   public static readonly processStopGrace: number = 5000;
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";

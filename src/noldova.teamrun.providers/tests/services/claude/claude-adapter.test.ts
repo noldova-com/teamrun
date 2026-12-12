@@ -3216,6 +3216,38 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async hidesTheKeyAndAPieceOfItInACompactionSummaryOnAFreshAdapterAndInTheModelList(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const value = FixedApiKeys.value;
+    const piece = value.slice(0, 20);
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    mkdirSync(join(keyed.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(keyed.profileDir, "projects", "D--work", "s-1.jsonl"),
+      JSON.stringify({ type: "user", isCompactSummary: true, message: { role: "user", content: `The key is ${value}, and it starts ${piece}` } }));
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, new FixedApiKeys());
+    const unreadable = ClaudeAdapterTests.keyedOnLinux(host, data, new FixedApiKeys(new Error("The key can't be read.")));
+    host.factory.next.models = [
+      { value: "opus", displayName: `Opus ${value}`, description: `Best for ${piece}` },
+      { value: `opus-${value}`, displayName: "Leaky", description: "Named after the key" },
+      { value: "default", displayName: "Default", description: "", resolvedModel: `claude-${value}` },
+      { value: "sonnet", displayName: "Sonnet", description: "Fast" }];
+
+    const summary = await adapter.readCompaction(keyed, "s-1");
+    const unread = await unreadable.readCompaction(keyed, "s-1");
+    const models = (await adapter.listModels(keyed)).models;
+    await Promise.all([adapter.shutdown(), unreadable.shutdown()]);
+    const shown = JSON.stringify({ summary, models });
+    const secret = Resources.hiddenProcessSecret;
+
+    Assert.isFalse(shown.includes(value) || shown.includes(piece), shown);
+    Assert.areEqual(`The key is ${secret}, and it starts ${secret}`, summary);
+    Assert.isNull(unread);
+    Assert.areEqual(JSON.stringify(["opus", "sonnet"]), JSON.stringify(models.map(t => t.id)));
+    Assert.areEqual(JSON.stringify([`Opus ${secret}`, `Best for ${secret}`]), JSON.stringify([models[0]?.displayName, models[0]?.description]));
+  }
+
+  @TestMethod
   public async startsNothingWhenTheTurnIsCancelledWhileTheKeyIsRead(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
@@ -4942,6 +4974,11 @@ export class ClaudeAdapterTests {
     finally {
       await Promise.all([adapter, ...scenarios.values()].map(t => t.shutdown()));
     }
+  }
+
+  private static keyedOnLinux(host: ClaudeTestHost, data: TemporaryDirectory, keys: FixedApiKeys): ClaudeAdapter {
+    return new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
   }
 
   private static realClaude(): string {

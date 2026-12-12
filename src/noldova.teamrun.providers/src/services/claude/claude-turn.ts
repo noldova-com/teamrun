@@ -409,7 +409,8 @@ export class ClaudeTurn {
     }
     if (block.type === Resources.thinkingBlockType) {
       if (Object.isNull(parent) && !String.isNullOrWhitespace(block.thinking))
-        await this.listener.onDetailAsync(new TurnDetail(DetailKind.Reasoning, block.thinking.slice(0, Resources.maximumReasoningLength), null, id));
+        await this.listener.onDetailAsync(new TurnDetail(DetailKind.Reasoning, this.diagnostics.hide(block.thinking).slice(0, Resources.maximumReasoningLength),
+          null, id));
       return;
     }
     if (block.type === Resources.toolUseBlockType && ClaudePlan.tracks(block.name)) {
@@ -477,14 +478,15 @@ export class ClaudeTurn {
     const call = this.terminalCalls.get(block.tool_use_id);
     if (!Object.isUndefined(call)) {
       this.terminalCalls.delete(block.tool_use_id);
-      const ended = new TerminalToolResult(ClaudeTurn.structuredContentOf(structured), CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)),
+      const ended = new TerminalToolResult(ClaudeTurn.structuredContentOf(structured),
+        this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block))),
         block.is_error ?? false);
       await this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input, ended, { toolUseId: block.tool_use_id,
         ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} }, call.itemId, call.parentItemId));
       return;
     }
 
-    const result = ClaudeTurn.readToolResult(block);
+    const result = this.diagnostics.hide(ClaudeTurn.readToolResult(block));
     await this.subAgents.noteResultAsync(block.tool_use_id, block.is_error ?? false, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = CommandOutputDecoder.decode(result).slice(0, Resources.maximumToolResultLength);

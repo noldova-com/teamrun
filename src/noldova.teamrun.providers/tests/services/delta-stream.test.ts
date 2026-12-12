@@ -94,4 +94,18 @@ export class DeltaStreamTests {
     Assert.areEqual("The listener failed.", failure.message);
     Assert.areEqual(JSON.stringify(["lost", "kept"]), JSON.stringify(listener.details.map(t => t.text)));
   }
+
+  @TestMethod
+  public async reportsOnlyWhatTheShownFunctionGivesAndSkipsAReportItLeavesBlank(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const stream = new DeltaStream(listener, 1000, t => t.slice(0, Math.max(0, t.length - 3)));
+
+    stream.append("a", DetailKind.Text, "abc");
+    await stream.flushAsync();
+    stream.append("a", DetailKind.Text, "def");
+    stream.append("b", DetailKind.Reasoning, "ghijk");
+    await stream.flushAsync();
+
+    Assert.areEqual(JSON.stringify([["a", "abc"], ["b", "gh"]]), JSON.stringify(listener.details.map(t => [t.providerItemId, t.text])));
+  }
 }

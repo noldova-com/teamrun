@@ -170,6 +170,7 @@ export { ClaudeKeyServer } from "../services/claude/claude-key-server.js";
 export { ClaudeDiagnostics } from "../services/claude/claude-diagnostics.js";
 export { ClaudeHiddenListener } from "../services/claude/claude-hidden-listener.js";
 export { ClaudeHiddenWake } from "../services/claude/claude-hidden-wake.js";
+export { ClaudeShownQuestions } from "../models/claude-shown-questions.js";
 export { ClaudeKeyHandoffs } from "../services/claude/claude-key-handoffs.js";
 export { ClaudePolicyReader } from "../services/claude/claude-policy.reader.js";
 export { ClaudeInput } from "../services/claude/claude-input.js";

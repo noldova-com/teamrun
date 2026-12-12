@@ -100,6 +100,12 @@ export class ClaudeKeyHandoffs {
       { [Resources.claudeKeyDescriptorVariable]: String(Resources.processSecretDescriptor) }, mask);
   }
 
+  public async keepMaskAsync(provider: Provider | null): Promise<void> {
+    if (Object.isNull(provider) || Object.isNull(provider.apiKeyId))
+      return;
+    this.diagnostics.keep(new SecretMask(await this.readAsync(provider)));
+  }
+
   public revokeAsync(handoff: ClaudeKeyHandoff): Promise<void> {
     if (!Object.isNull(handoff.secret))
       handoff.secret.revoke();

@@ -12,14 +12,18 @@ import { type ApprovalAsk, type ITurnListener, type QuestionAsk, type SharedMcpF
   type TurnRetry, type TurnStart, type TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
+import type { ClaudeDiagnostics } from "./claude-diagnostics.js";
+
 export class ClaudeHiddenWake extends WakeTurn {
   readonly #turn: WakeTurn;
   readonly #hidden: ITurnListener;
+  readonly #diagnostics: ClaudeDiagnostics;
 
-  public constructor(turn: WakeTurn, hidden: ITurnListener) {
+  public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics) {
     super(turn.environment, turn.planFirst, t => turn.adoptSender(t), turn.mode);
     this.#turn = turn;
     this.#hidden = hidden;
+    this.#diagnostics = diagnostics;
   }
 
   public override onInterrupt(interrupt: () => void): void {
@@ -43,7 +47,7 @@ export class ClaudeHiddenWake extends WakeTurn {
   }
 
   public override end(result: TurnResult): void {
-    this.#turn.end(result);
+    this.#turn.end(this.#diagnostics.hideResult(result));
   }
 
   public override follow(target: ITurnListener, signal: AbortSignal): Promise<TurnResult> {

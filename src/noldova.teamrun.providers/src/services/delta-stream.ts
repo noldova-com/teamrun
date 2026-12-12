@@ -16,17 +16,19 @@ import { Resources } from "../resources.js";
 export class DeltaStream {
   private readonly listener: ITurnListener;
   private readonly interval: number;
+  private readonly shown: ((text: string) => string) | null;
   private readonly texts: Map<string, string> = new Map();
   private readonly pending: Map<string, TurnDetail> = new Map();
   private timer: NodeJS.Timeout | null = null;
   private work: Promise<void> = Promise.resolve();
   private failure: { readonly error: unknown } | null = null;
 
-  public constructor(listener: ITurnListener, interval: number) {
+  public constructor(listener: ITurnListener, interval: number, shown: ((text: string) => string) | null = null) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(interval, Resources.streamIntervalParameterName);
 
     this.listener = listener;
     this.interval = interval;
+    this.shown = shown;
   }
 
   public get isPending(): boolean {
@@ -63,8 +65,12 @@ export class DeltaStream {
   }
 
   private async reportAsync(details: readonly TurnDetail[]): Promise<void> {
-    for (const detail of details)
-      await this.listener.onDetailAsync(detail);
+    for (const detail of details) {
+      const text = Object.isNull(this.shown) ? detail.text : this.shown(detail.text);
+      if (!String.isNullOrWhitespace(text))
+        await this.listener.onDetailAsync(text === detail.text ? detail : new TurnDetail(detail.kind, text, detail.payload, detail.providerItemId,
+          detail.parentItemId));
+    }
   }
 
   public forget(id: string): void {
