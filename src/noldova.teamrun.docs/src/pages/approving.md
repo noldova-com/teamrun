@@ -50,6 +50,7 @@ A link a teammate writes to a file in the chat's folders shows as a chip with th
 Choose it to open the file.
 Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
 The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
+In that row, a link in a reply from another chat names the file in that chat's folder.
 
 ![A file's chip in a reply's thought in the Activity panel, its menu open with Open and the folder item](/screenshots/file-chip-menu.png)
 

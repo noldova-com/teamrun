@@ -288,6 +288,28 @@ describe("WakeLineComponent", () => {
       ["D:\\repo\\documents/ARCHITECTURE.md"]]));
   });
 
+  it("previews, opens and shows a reply's file in the folder of the chat it came from, not the receiving chat's", async () => {
+    const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c9", [new WakeReply("Alice", MessageStatus.Completed, "Read [the readme](README.md).")], null, null),
+      t => t.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+        .answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()])
+        .answer(MethodName.LinkedFileRead, () => new LinkedFile("README.md", String.empty, "# Other", SampleData.timestamp).toJson()));
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from Elsewhere"));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
+    const asked = part.context.parametersOf(MethodName.LinkedFileRead);
+
+    for (const item of [".nol-teamrun-file-menu-show", ".nol-teamrun-file-menu-open"]) {
+      RightClick.on(PartReads.one(part.root, ".wake-replies a.nol-link-reference-chip"));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(item)).click();
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+    }
+
+    await Wait.until(() => expect([asked, part.context.shownInFolder, part.context.openedFiles]).toEqual([{ chatId: "c9", path: "D:\\other\\README.md" },
+      ["D:\\other\\README.md"], ["D:\\other\\README.md"]]));
+  });
+
   it("marks the teammates a reply names as mentions, an unavailable one as unavailable", async () => {
     part = await WakeLinePart.createWithTeammatesAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Ask @Bob, then @Offline.")], null, null));
     await Wait.until(() => expect(part.store.teammates()).toHaveLength(3));

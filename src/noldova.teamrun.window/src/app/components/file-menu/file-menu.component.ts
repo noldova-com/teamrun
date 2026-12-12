@@ -46,7 +46,7 @@ export class FileMenuComponent {
   }
 
   protected openFile(target: FileMenuTarget): void {
-    this.links.openFile(target.url, this.message(), this.rootPath());
+    this.links.openFile(target.path, this.message(), this.rootPath());
   }
 
   protected showFile(target: FileMenuTarget): void {

@@ -19,6 +19,7 @@ import { ImageViewerService } from "../../../../src/app/services/image-viewer.se
 import { ReplyLinksService } from "../../../../src/app/services/reply-links.service";
 import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -57,6 +58,23 @@ describe("FileMenuComponent", () => {
     fixture.componentInstance.open(new LinkMenuEvent("documents/ARCHITECTURE.md", clickOn(chip), true));
 
     await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+  });
+
+  it("opens and shows the decoded file for a link with an encoded space and for a local file URL", async () => {
+    const chooseAsync = async (url: string, item: string): Promise<void> => {
+      fixture.componentInstance.open(new LinkMenuEvent(url, clickOn(chip), true));
+      await Wait.until(() => expect(RightClick.menuRows()).toHaveLength(2));
+      Required.of(document.querySelector<HTMLElement>(item)).click();
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+    };
+
+    for (const url of ["docs/My%20Plan.md", "file:///D:/notes/Read%20me.md"]) {
+      await chooseAsync(url, ".nol-teamrun-file-menu-open");
+      await chooseAsync(url, ".nol-teamrun-file-menu-show");
+    }
+
+    await Wait.until(() => expect([context.openedFiles, context.shownInFolder]).toEqual([["D:\\repo\\docs/My Plan.md", "D:/notes/Read me.md"],
+      ["D:\\repo\\docs/My Plan.md", "D:/notes/Read me.md"]]));
   });
 
   it("stays shut for a plain link, a chat without a folder, a click on no element, and a link that names no file", async () => {

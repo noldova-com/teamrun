@@ -58,6 +58,13 @@ export class WakeLineComponent {
     return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
   });
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder, this.fileReferences);
+  protected readonly replyChatId: Signal<string> = computed(() => this.received().chatId ?? this.message().chatId);
+  protected readonly replyFolder: Signal<string | null> = computed(() => this.store.folderOf(this.replyChatId()));
+  private readonly replyFileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const rootPath = this.replyFolder();
+    return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.replyChatId(), rootPath);
+  });
+  protected readonly replyReferences: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.replyFolder, this.replyFileReferences);
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;
@@ -155,6 +162,14 @@ export class WakeLineComponent {
   protected openFile(target: string): void {
     const message = this.message();
     this.links.openFile(target, message, this.store.folderOf(message.chatId));
+  }
+
+  protected openReplyLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture, this.replyFolder());
+  }
+
+  protected openReplyFile(target: string): void {
+    this.links.openFile(target, this.message(), this.replyFolder());
   }
 
   protected headingOf(reply: WakeReply): string {
