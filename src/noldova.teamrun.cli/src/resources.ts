@@ -33,6 +33,11 @@ export class Resources {
   public static readonly approvalsCommand: string = "teamrun.listApprovals";
   public static readonly readCutCommand: string = "teamrun.readCut";
   public static readonly readContentCommand: string = "teamrun.readContent";
+  public static readonly commandLine: string = "teamrun teamrun";
+  public static readonly readCutName: string = "read-cut";
+  public static readonly readContentName: string = "read-content";
+  public static readonly shellQuote: string = "'";
+  public static readonly shellQuoteInside: string = "'\\''";
   public static readonly providersCommand: string = "teamrun.listProviders";
   public static readonly checkProviderCommand: string = "teamrun.checkProvider";
   public static readonly addProviderCommand: string = "teamrun.addProvider";
@@ -289,7 +294,24 @@ export class Resources {
   }
 
   public static formatReadContent(messageId: string, sequence: number, path: string): string {
-    return `teamrun.readContent ${messageId} '${path}' --detail ${String(sequence)}`;
+    return Resources.formatReadCommand(Resources.readContentName, messageId, sequence, path);
+  }
+
+  public static formatReadCut(messageId: string, sequence: number, path: string): string {
+    return Resources.formatReadCommand(Resources.readCutName, messageId, sequence, path);
+  }
+
+  public static formatShellArgument(value: string): string {
+    return `${Resources.shellQuote}${value.replaceAll(Resources.shellQuote, Resources.shellQuoteInside)}${Resources.shellQuote}`;
+  }
+
+  public static formatClipNote(messageId: string, sequence: number, clip: ContentClip): string {
+    return `[detail ${String(sequence)} shows the start of the ${clip.length.toLocaleString("en-US")} characters at ${clip.path}; `
+      + `read them with ${Resources.formatReadContent(messageId, sequence, clip.path)}]`;
+  }
+
+  private static formatReadCommand(name: string, messageId: string, sequence: number, path: string): string {
+    return `${Resources.commandLine} ${name} ${messageId} ${Resources.formatShellArgument(path)} --detail ${String(sequence)}`;
   }
 
   public static formatContentRange(range: ContentRange, offset: number): string {
@@ -299,7 +321,7 @@ export class Resources {
 
   public static formatCutNote(messageId: string, sequence: number, cut: ContentClip): string {
     return `[detail ${String(sequence)} shows the first entries of the ${cut.length.toLocaleString("en-US")} at ${cut.path}; `
-      + `read them with teamrun.readCut ${messageId} '${cut.path}' --detail ${String(sequence)}]`;
+      + `read them with ${Resources.formatReadCut(messageId, sequence, cut.path)}]`;
   }
 
   public static formatCutRange(range: CutRange, offset: number, messageId: string, sequence: number): string {

@@ -45,7 +45,8 @@ export class MessagesCommandTests {
 
     const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
 
-    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; read the rest with teamrun.readContent m1 '$.\"text\"' --detail 0]",
+    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; "
+      + "read the rest with teamrun teamrun read-content m1 '$.\"text\"' --detail 0]",
       result.text);
   }
 
@@ -60,10 +61,34 @@ export class MessagesCommandTests {
     const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
 
     Assert.areEqual(["#0 Alice (Completed): Done [detail 1 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; "
-      + "read them with teamrun.readCut m1 '$.\"payload\".\"cells\"' --detail 1]",
-    "#1 Alice (Completed): [detail 1 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; read them with teamrun.readCut m2 '$.\"payload\".\"cells\"' --detail 1]"]
+      + "read them with teamrun teamrun read-cut m1 '$.\"payload\".\"cells\"' --detail 1]",
+    "#1 Alice (Completed): [detail 1 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; "
+      + "read them with teamrun teamrun read-cut m2 '$.\"payload\".\"cells\"' --detail 1]"]
       .join("\n"), result.text);
     Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
+  }
+
+  @TestMethod
+  public async namesEachClippedToolOutputAndTheCommandThatReadsItWhole(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const output = ContentClip.pathOf(["payload", "shellOutput"]);
+    const quoted = ContentClip.pathOf(["payload", "it's"]);
+    const clipped = new MessageDetail(3, DetailKind.Command, "> npm test", { shellOutput: "PASS" }, SampleData.time, null,
+      [new ContentClip(output, 400_000), new ContentClip(quoted, 70_000)], [new ContentClip(ContentClip.pathOf(["payload", "cells"]), 200_000)]);
+    const page = new MessagePage([SampleData.reply("m1", "c1", 0, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ran it."), clipped],
+      SampleData.alice)], false, false, 1);
+    context.answer("teamrun.messagePage", () => page.toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual("#0 Alice (Completed): Ran it. "
+      + "[detail 3 shows the start of the 400,000 characters at $.\"payload\".\"shellOutput\"; "
+      + "read them with teamrun teamrun read-content m1 '$.\"payload\".\"shellOutput\"' --detail 3] "
+      + "[detail 3 shows the start of the 70,000 characters at $.\"payload\".\"it's\"; "
+      + "read them with teamrun teamrun read-content m1 '$.\"payload\".\"it'\\''s\"' --detail 3] "
+      + "[detail 3 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; "
+      + "read them with teamrun teamrun read-cut m1 '$.\"payload\".\"cells\"' --detail 3]",
+    result.text);
   }
 
   @TestMethod

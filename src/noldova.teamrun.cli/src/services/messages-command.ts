@@ -45,8 +45,13 @@ export class MessagesCommand extends TeamRunCommand {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(message.id, t)).join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);
-    const cuts = message.details.flatMap(t => t.cuts.map(u => Resources.formatCutNote(message.id, t.sequence, u)));
-    return Resources.formatMessage(message, author, [text, ...cuts].filter(t => t.length > 0).join(Resources.wordSeparator));
+    const notes = message.details.flatMap(t => MessagesCommand.notesOf(message.id, t));
+    return Resources.formatMessage(message, author, [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator));
+  }
+
+  private static notesOf(messageId: string, detail: MessageDetail): string[] {
+    const clips = detail.kind === DetailKind.Text ? [] : detail.clips.map(t => Resources.formatClipNote(messageId, detail.sequence, t));
+    return [...clips, ...detail.cuts.map(t => Resources.formatCutNote(messageId, detail.sequence, t))];
   }
 
   private static textOf(messageId: string, detail: MessageDetail): string {
