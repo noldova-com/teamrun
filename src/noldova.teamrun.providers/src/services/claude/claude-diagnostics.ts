@@ -20,7 +20,7 @@ import { FailureDescriber } from "../failure-describer.js";
 export class ClaudeDiagnostics implements ILog, IStreamHold {
   readonly #log: ILog | null;
   readonly #masks: SecretMask[] = [];
-  readonly #outputs: Map<string, string> = new Map();
+  readonly #outputs: WeakMap<object, Map<string, string>> = new WeakMap();
 
   public constructor(log: ILog | null = null) {
     this.#log = log;
@@ -50,20 +50,22 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
     return this.hide(final ? text : text.slice(0, this.shownLength(text)));
   }
 
-  public outputOf(taskId: string, text: string): string {
-    const held = this.#outputs.get(taskId);
+  public outputOf(taskId: string, text: string, scope: object = this): string {
+    const outputs = this.#outputsOf(scope);
+    const held = outputs.get(taskId);
     const combined = `${Object.isUndefined(held) ? String.empty : held}${text}`;
     const shown = this.shownLength(combined);
     if (shown < combined.length)
-      this.#outputs.set(taskId, combined.slice(shown));
+      outputs.set(taskId, combined.slice(shown));
     else
-      this.#outputs.delete(taskId);
+      outputs.delete(taskId);
     return this.hide(combined.slice(0, shown));
   }
 
-  public endOutput(taskId: string): string {
-    const held = this.#outputs.get(taskId);
-    this.#outputs.delete(taskId);
+  public endOutput(taskId: string, scope: object = this): string {
+    const outputs = this.#outputsOf(scope);
+    const held = outputs.get(taskId);
+    outputs.delete(taskId);
     return Object.isUndefined(held) ? String.empty : this.hide(held);
   }
 
@@ -107,6 +109,15 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
 
   public write(message: string): void {
     this.#log?.write(this.hide(message));
+  }
+
+  #outputsOf(scope: object): Map<string, string> {
+    let outputs = this.#outputs.get(scope);
+    if (Object.isUndefined(outputs)) {
+      outputs = new Map();
+      this.#outputs.set(scope, outputs);
+    }
+    return outputs;
   }
 
   private shownLength(text: string): number {

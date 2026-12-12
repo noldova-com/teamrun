@@ -9342,16 +9342,18 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * back, which waits for the next output or the task's end.
    * @param taskId The task.
    * @param text The new output.
+   * @param scope The identity shared by one turn and its wakes. Defaults to this diagnostics instance.
    * @returns The masked output to show now, possibly empty.
    */
-  public outputOf(taskId: string, text: string): string;
+  public outputOf(taskId: string, text: string, scope?: object): string;
 
   /**
    * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
    * @param taskId The task.
+   * @param scope The same identity passed to `outputOf`. Defaults to this diagnostics instance.
    * @returns The rest, or an empty string.
    */
-  public endOutput(taskId: string): string;
+  public endOutput(taskId: string, scope?: object): string;
 
   /**
    * Tells whether masking leaves the text as it is.
@@ -9436,8 +9438,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    * Initializes the listener.
    * @param listener The listener it passes everything to.
    * @param diagnostics The diagnostics whose keys it hides.
+   * @param outputScope The originating turn’s output scope for a wake. A new turn gets a fresh scope by default.
    */
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: object);
 
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;

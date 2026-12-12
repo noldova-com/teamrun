@@ -19,10 +19,12 @@ import { ClaudeHiddenWake } from "./claude-hidden-wake.js";
 export class ClaudeHiddenListener implements ITurnListener {
   readonly #listener: ITurnListener;
   readonly #diagnostics: ClaudeDiagnostics;
+  readonly #outputScope: object;
 
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics) {
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope: object = {}) {
     this.#listener = listener;
     this.#diagnostics = diagnostics;
+    this.#outputScope = outputScope;
   }
 
   public onStartedAsync(start: TurnStart): Promise<void> {
@@ -80,13 +82,13 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public onTaskOutput(taskId: string, text: string): void {
-    const shown = this.#diagnostics.outputOf(taskId, text);
+    const shown = this.#diagnostics.outputOf(taskId, text, this.#outputScope);
     if (shown.length > 0)
       this.#listener.onTaskOutput(taskId, shown);
   }
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
-    const rest = this.#diagnostics.endOutput(end.taskId);
+    const rest = this.#diagnostics.endOutput(end.taskId, this.#outputScope);
     if (rest.length > 0)
       this.#listener.onTaskOutput(end.taskId, rest);
     return this.#listener.onTaskEndedAsync(end);
@@ -95,7 +97,7 @@ export class ClaudeHiddenListener implements ITurnListener {
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply);
     const turn = await this.#listener.onWakeAsync(hidden);
-    return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics), this.#diagnostics);
+    return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics, this.#outputScope), this.#diagnostics);
   }
 
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void> {
