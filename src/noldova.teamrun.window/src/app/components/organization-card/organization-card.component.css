@@ -99,6 +99,7 @@
 }
 
 .status {
+  --nol-teamrun-status-dot-inset: calc((var(--nol-icon) - 0.375rem) / 2);
   align-self: flex-start;
   max-width: 100%;
 }
@@ -138,16 +139,17 @@
 }
 
 .now-text {
-  flex: 1 1 0;
-  max-width: 100%;
-  overflow-wrap: break-word;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .now-for {
   flex: none;
   color: var(--nol-text-muted);
-  font-family: var(--nol-font-mono);
-  font-size: var(--nol-text-code);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -169,6 +171,7 @@
   font-size: var(--nol-text-small);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
+  white-space: pre-line;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

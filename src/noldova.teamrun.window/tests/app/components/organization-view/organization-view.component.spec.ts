@@ -552,6 +552,15 @@ describe("OrganizationViewComponent", () => {
     });
   });
 
+  it("says the last thing a teammate said as plain text, without the Markdown it was written in", async () => {
+    await create(context => context
+      .answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Last: true } }))
+      .answer(MethodName.TeammateLastReplyList, () => [new TeammateLastReply("alice", "c1", "r0", "**Development**\n- Ran `npm test` on [Linux](https://example.com)",
+        SampleData.timestamp).toJson()]));
+
+    await Wait.until(() => expect(one(".last", card("Alice")).textContent).toBe("Development\nRan npm test on Linux"));
+  });
+
   it("lets a card choose its own fields over every card's, until it or every card's choice is cleared", async () => {
     await create(context => context.answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Model: true } })));
     const tune = (name: string): HTMLElement => one(".tune", card(name));
@@ -1821,8 +1830,43 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(dot.getBoundingClientRect().top + dot.getBoundingClientRect().height / 2, icon.getBoundingClientRect().top + icon.getBoundingClientRect().height / 2);
         AppearanceFixture.expectPixels(dot.getBoundingClientRect().left + dot.getBoundingClientRect().width / 2, icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2);
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(text).fontSize), AppearanceFixture.measureLook("text-panel"));
-        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-code"));
-        expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).overflowWrap]).toEqual(["nowrap", "break-word"]);
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-panel"));
+        expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).whiteSpace]).toEqual(["nowrap", "nowrap"]);
+      });
+    });
+
+    it("lines a card's status up with its activity row, dot over dot and label over text, keeps a long chat name on one line ending in an ellipsis,"
+      + " with the time in the card's own figures under it", async () => {
+      const name = "Organization · A working chat whose name is far too long for the card";
+      await create(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id
+        ? [new Chat("c1", "p1", name, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
+      await ChatStoreService.of(context).conversationInView("c1");
+      context.emit(EventName.MessageCreated, new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null, [], "alice", "alice").toJson());
+      await Wait.until(() => expect(one(".now-text", card("Alice")).textContent).toBe(name));
+
+      await Wait.until(() => {
+        const alice = card("Alice");
+        const bob = card("Bob");
+        const text = one(".now-text", alice);
+        const lasted = one(".now-for", alice);
+        const dot = one(".status .dot", alice).getBoundingClientRect();
+        const nowDot = one(".now-dot .dot", alice).getBoundingClientRect();
+        const idleDot = one(".status .dot", bob).getBoundingClientRect();
+        const idleIcon = one(".now-icon", bob).getBoundingClientRect();
+        const style = getComputedStyle(alice);
+        const right = alice.getBoundingClientRect().right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth);
+        AppearanceFixture.expectPixels(dot.left + dot.width / 2, nowDot.left + nowDot.width / 2);
+        AppearanceFixture.expectPixels(one(".status .label", alice).getBoundingClientRect().left, text.getBoundingClientRect().left);
+        AppearanceFixture.expectPixels(idleDot.left + idleDot.width / 2, idleIcon.left + idleIcon.width / 2);
+        AppearanceFixture.expectPixels(one(".status .label", bob).getBoundingClientRect().left, one(".now-text", bob).getBoundingClientRect().left);
+        AppearanceFixture.expectPixels(text.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(text).lineHeight));
+        AppearanceFixture.expectPixels(text.getBoundingClientRect().right, right);
+        AppearanceFixture.expectPixels(lasted.getBoundingClientRect().left, text.getBoundingClientRect().left);
+        expect(lasted.getBoundingClientRect().top).toBeGreaterThanOrEqual(text.getBoundingClientRect().bottom - 1);
+        expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+        expect([text.title, getComputedStyle(text).textOverflow, getComputedStyle(lasted).fontFamily, getComputedStyle(lasted).fontVariantNumeric])
+          .toEqual([name, "ellipsis", getComputedStyle(text).fontFamily, "tabular-nums"]);
       });
     });
 

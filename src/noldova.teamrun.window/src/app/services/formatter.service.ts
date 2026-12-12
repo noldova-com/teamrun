@@ -128,6 +128,11 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.handOffSource;
   }
 
+  public static plainTextOf(text: string): string {
+    return text.split(Resources.lineSeparator).map(t => FormatterService.plainOf(t.replace(Resources.markdownBlockMarkPattern, String.empty)))
+      .join(Resources.lineSeparator);
+  }
+
   public static usageHandOffOf(message: Message): MessageDetail | null {
     return message.author === MessageAuthor.User ? null
       : message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === ProtocolResources.usageHandOffSource) ?? null;

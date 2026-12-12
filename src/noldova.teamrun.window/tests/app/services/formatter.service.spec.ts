@@ -66,6 +66,12 @@ describe("FormatterService", () => {
     new Message("m3", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, SampleData.timestamp, null, SampleData.timestamp, [],
       teammateId, teammateName);
 
+  it("reads Markdown as plain text: headings, quotes, list and task marks, emphasis, links and code marks go, and the words and lines stay", () => {
+    const text = "## **Development**\n- [x] Read [the plan](PLAN.md)\n> Ran `npm test`, *twice*\n2. Done\nKeeps 3 * 4 and a_b_c";
+
+    expect(FormatterService.plainTextOf(text)).toBe("Development\nRead the plan\nRan npm test, twice\nDone\nKeeps 3 * 4 and a_b_c");
+  });
+
   it("reads a chat's wake from its payload, a reply's missing text as none, and leaves out a reply without a name or a status it knows", () => {
     const received = (replies: JsonValue): Message =>
       reply([detail(0, DetailKind.Note, "Received a message.", { source: "wakeReceived", wakeChatId: "c2", wakeReplies: replies })]);

@@ -8,10 +8,10 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { BranchPullRequest, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { FileState, GitFolderParams, GitRemote, GitStatus, RemoteTransport, StatusEntry, StatusUpstream } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitFailure, GitFolderParams, GitRemote, GitStatus, RemoteTransport, StatusEntry, StatusUpstream } from "@noldova/git.protocol";
 import { TeammateDocument, TeammateWork } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -92,7 +92,7 @@ describe("TeammateWorkComponent", () => {
     await Wait.until(() => expect(texts(fixture)).toEqual([
       ["Git", "dev8/319-card-work", "2 changed files · 3 ahead, 0 behind origin/dev8/319-card-work"],
       ["PullRequests", "#7 Change 7 CI running Draft"],
-      ["Documents", "PLAN.md, README.md"],
+      ["Documents", "2 files · PLAN.md, README.md"],
       ["Artifacts", "Page: Plan", "Canvas: Board"]
     ]));
     const element: HTMLElement = fixture.nativeElement;
@@ -202,6 +202,41 @@ describe("TeammateWorkComponent", () => {
     await Wait.until(() => expect(texts(fixture)).toEqual([["Git", "not a git repository"], ["PullRequests", "GitHub answered 502."]]));
   });
 
+  it("says a folder that isn't a Git repository has none, rather than Git's own words, and gives Git's words for a failure it can't read", async () => {
+    answer(new TeammateWork("t1", app, [app], []).toJson(), statusOf("main", [], null), null);
+    const message = `${app} isn't inside a git repository with a working tree.`;
+    context.answerModule("git.status", t => GitFolderParams.fromJson(t).folder === app
+      ? Promise.reject(new RuntimeRequestException("NotFound", message, new GitFailure(FailureCode.NotRepository, null, message, null).toJson()))
+      : Promise.reject(new RuntimeRequestException("NotFound", "Git's answer had no failure it could read.", { code: 7 })));
+
+    const fixture = render(new Set([OrganizationCardField.Git]));
+    await Wait.until(() => expect(texts(fixture)).toEqual([["Git", "No Git repository"]]));
+
+    context.answerModule("teamrun.teammateWorkRead", () => new TeammateWork("t2", "/work/site", ["/work/site"], []).toJson());
+    fixture.componentRef.setInput("teammateId", "t2");
+
+    await Wait.until(() => expect(texts(fixture)).toEqual([["Git", "Git's answer had no failure it could read."]]));
+  });
+
+  it("folds more than two files into a count, the first two names and how many more, and opens and closes the whole list", async () => {
+    const many = ["NOTE.md", "1080.md", "PLAN.md", "README.md", "a/b/c.md"].map(t => new TeammateDocument(`/work/app/${t}`, "c1", "2026-11-20T09:00:00.000Z"));
+    answer(new TeammateWork("t1", app, [app], many).toJson(), statusOf("main", [], null), null);
+    const fixture = render(new Set([OrganizationCardField.Documents]));
+    const element: HTMLElement = fixture.nativeElement;
+    await Wait.until(() => expect(texts(fixture)).toEqual([["Documents", "5 files · NOTE.md, 1080.md, +3"]]));
+    const button = one(element, "button.work-files");
+    const shut = [button.getAttribute("aria-expanded"), button.title, element.querySelector(".work-files-list")];
+
+    button.click();
+    fixture.detectChanges();
+    const open = [button.getAttribute("aria-expanded"), [...element.querySelectorAll(".work-files-list li")].map(t => t.textContent)];
+    button.click();
+    fixture.detectChanges();
+
+    expect([shut, open, element.querySelector(".work-files-list")]).toEqual([["false", many.map(t => t.path).join("\n"), null],
+      ["true", ["NOTE.md", "1080.md", "PLAN.md", "README.md", "c.md"]], null]);
+  });
+
   it("says it is reading until the answers come, and reads another teammate's work when its teammate changes, stopping the first", async () => {
     const held = new DeferredResponse();
     answer(new TeammateWork("t1", app, [app], documents).toJson(), statusOf("main", [], null), pullRequestOf(4, ReferenceState.Open, []));
@@ -209,7 +244,7 @@ describe("TeammateWorkComponent", () => {
     const fixture = render();
     expect(texts(fixture)).toEqual([["Git", "Reading…"], ["PullRequests", "Reading…"], ["Documents", "Reading…"], ["Artifacts", "No artifacts yet"]]);
     held.resolve(new TeammateWork("t1", app, [app], documents).toJson());
-    await Wait.until(() => expect(texts(fixture)[2]).toEqual(["Documents", "PLAN.md, README.md"]));
+    await Wait.until(() => expect(texts(fixture)[2]).toEqual(["Documents", "2 files · PLAN.md, README.md"]));
 
     context.answerModule("teamrun.teammateWorkRead", () => new TeammateWork("t2", null, [], []).toJson());
     fixture.componentRef.setInput("teammateId", "t2");
@@ -262,6 +297,35 @@ describe("TeammateWorkComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("keeps a long Git failure and a long files line each on one line, cut at the card's edge, with the whole text on hover", async () => {
+      const failure = `fatal: unsafe repository ('${"/very/long/folder".repeat(8)}' is owned by someone else)`;
+      const many = [..."abcdef"].map(t => new TeammateDocument(`/work/app/${t.repeat(30)}.md`, "c1", "2026-11-20T09:00:00.000Z"));
+      answer(new TeammateWork("t1", app, [app], many).toJson(), statusOf("main", [], null), null);
+      context.answerModule("git.status", () => Promise.reject(new Error(failure)));
+      const fixture = render(new Set([OrganizationCardField.Git, OrganizationCardField.Documents]));
+      const element: HTMLElement = fixture.nativeElement;
+      element.style.width = "13rem";
+      await Wait.until(() => expect(texts(fixture)[0]).toEqual(["Git", failure]));
+
+      for (const line of [one(element, ".work-line"), one(element, ".work-files")]) {
+        expect(line.scrollWidth).toBeGreaterThan(line.clientWidth);
+        AppearanceFixture.expectPixels(box(line).height, Number.parseFloat(getComputedStyle(line).lineHeight));
+        expect(box(line).right).toBeLessThanOrEqual(box(element).right + 0.5);
+      }
+      expect(one(element, ".work-line").title).toBe(failure);
+
+      one(element, "button.work-files").click();
+      fixture.detectChanges();
+      const list = one(element, ".work-files-list");
+      const rows = [...list.querySelectorAll("li")];
+      const height = Number.parseFloat(getComputedStyle(list).lineHeight);
+      for (const [index, row] of rows.entries()) {
+        AppearanceFixture.expectPixels(box(row).height, height);
+        AppearanceFixture.expectPixels(box(row).top - box(list).top + list.scrollTop, index * height);
+      }
+      expect([rows.length, list.scrollHeight > list.clientHeight, box(list).right <= box(element).right + 0.5]).toEqual([6, false, true]);
+    });
 
     it("puts each section's icon 0.375rem before its text, the sections a space apart, and cuts a long branch at the card's edge", async () => {
       answer(new TeammateWork("t1", app, [app], documents).toJson(), statusOf(`dev8/${"long-".repeat(30)}branch`, [], null),

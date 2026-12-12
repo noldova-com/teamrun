@@ -78,18 +78,23 @@ By default a card shows its **Status** and its **Current activity**: the chat it
 Choose **Cards show** in the header to choose the fields for every card, under **Every card shows**:
 
 - **Status**
-- **Current activity**
+- **Current activity:** the chat's name on one line, ending in `…` when it doesn't fit, with its time beside it, or under it when both don't fit.
 - **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%.
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
-- **Last message:** the start of its latest finished reply.
+- **Last message:** the start of its latest finished reply, up to two lines, as plain text without its Markdown marks.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.
-- **Git branch** of the folder it works in, and **Pull requests** of the folders it works in.
-- **Documents:** the names of the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
+- **Git branch** of the folder it works in, or **No Git repository** when the folder isn't one, and **Pull requests** of the folders it works in.
+  A line too long for the card ends in `…`; point at it to read all of it.
+- **Documents:** the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
+  The line shows how many and the first two names, such as `20 files · NOTE.md, 1080.md, +18`.
+  Choose it to list every name, and choose it again to fold the list.
 - **Artifacts:** the pages and canvases it edited, such as `Canvas: Pricing`, or **No artifacts yet**; see [Tools teammates use](tools.md#teamruns-own-tools).
 
 To choose for one card only, open that card's own menu (its tune button) and tick its fields under, for example, **Builder's card shows**.
 A card's own choice wins over the header's; **Use what every card shows** goes back, and **Clear every card's own choice**, in the header's menu, does it for every card.
 TeamRun keeps the fields you chose across a restart.
+
+![Ray's card working in Organization · DEV9, with its last message as plain text, No Git repository, and 20 files · NOTE.md, 1080.md, +18](/screenshots/organization-card-fields.png)
 
 ![The Cards show menu open, with Every card shows and its fields](/screenshots/organization-cards-show.png)
 
