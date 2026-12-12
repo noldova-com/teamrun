@@ -105,6 +105,24 @@ export class CodexModelReaderTests {
   }
 
   @TestMethod
+  public async notesThePersistentLevelOnlyForAModelThatListsIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const level = (reasoningEffort: string): { reasoningEffort: string } => ({ reasoningEffort });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [
+      { model: "frontier", hidden: false, supportedReasoningEfforts: ["medium", "xhigh", "persistent"].map(level), defaultReasoningEffort: "medium" },
+      { model: "mini", hidden: false, supportedReasoningEfforts: ["low", "medium"].map(level), defaultReasoningEffort: "medium" }
+    ], nextCursor: null }) });
+    try {
+      const models = (await adapter.listModels(null)).models;
+      Assert.areEqual(JSON.stringify([{ persistent: "Can run for hours and uses much more of your plan." }, {}]),
+        JSON.stringify(models.map(t => t.effortNotes)));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async preservesDiscoveredCapabilitiesAndUnknownFields(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();

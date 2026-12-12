@@ -13,7 +13,7 @@
 
 .nol-teamrun-composer {
   margin: 0;
-  padding: var(--nol-space-1) calc(var(--nol-space-4) * 2) var(--nol-space-6);
+  padding: var(--nol-space-4) calc(var(--nol-space-4) * 2) var(--nol-space-6);
 }
 
 .nol-teamrun-composer-tight {
@@ -21,7 +21,7 @@
 }
 
 .nol-teamrun-composer-panel {
-  padding: var(--nol-space-1) var(--nol-space-3) var(--nol-space-3);
+  padding: var(--nol-space-4) var(--nol-space-3) var(--nol-space-3);
 }
 
 .nol-teamrun-composer-card {

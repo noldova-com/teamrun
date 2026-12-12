@@ -31,7 +31,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
-  type Page, PermissionPayload, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
+  AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -250,8 +250,12 @@ export class HistoryMessageComponent implements OnInit {
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
-  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments()
-    .flatMap(t => this.formatter.sentOf(this.message(), t.entries)));
+  private readonly returned: Signal<SentMessage | null> = computed(() => SentMessage.returnedBy(this.message()));
+  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => {
+    const sent = this.activitySegments().flatMap(t => this.formatter.sentOf(this.message(), t.entries));
+    const returned = this.returned();
+    return Object.isNull(returned) ? sent : [...sent, returned];
+  });
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -274,8 +278,9 @@ export class HistoryMessageComponent implements OnInit {
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
-  protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.fold().foldedKeys.has(t.key)
-    ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));
+  protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
+    t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
+      ? [new ActivityEntry(t.requiredDetail, null)] : []));
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -382,6 +387,8 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly awaitsPlanApproval: Signal<boolean> = computed(() => this.store.awaitsPlanApproval(this.message()));
   protected readonly approvingPlan: WritableSignal<boolean> = signal(false);
+  protected readonly movesCommands: Signal<boolean> = computed(() => this.isActive() && this.movesCommandsOf(this.message()));
+  protected readonly movingSteps: WritableSignal<ReadonlySet<number>> = signal(new Set());
   protected readonly folderLinks: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly generatedImageEntries: Signal<readonly KeyedImage[]> = computed(() => {
     const entries: KeyedImage[] = [];
@@ -641,6 +648,10 @@ export class HistoryMessageComponent implements OnInit {
       const state = this.state();
       if (Object.isNull(step) || Object.isNull(this.flashStart()))
         return;
+      if (step === this.returned()?.sequence) {
+        state.sentChoices.update(t => new Map(t).set(step, true));
+        return;
+      }
       const runs = this.segments().filter(t => t.key <= step).slice(-1).filter(t => t.kind === SegmentKind.Activity).map(t => t.key);
       const isFolded = runs.length > 0 || this.fold().foldedKeys.has(step);
       untracked(() => {
@@ -793,6 +804,16 @@ export class HistoryMessageComponent implements OnInit {
     }
   }
 
+  protected async moveCommand(sequence: number): Promise<void> {
+    this.movingSteps.update(t => new Set([...t, sequence]));
+    try {
+      await this.store.moveCommand(this.message(), sequence);
+    }
+    finally {
+      this.movingSteps.update(t => new Set([...t].filter(u => u !== sequence)));
+    }
+  }
+
   protected isHandoverOpen(sequence: number): boolean {
     return this.state().expansion.handovers().has(sequence);
   }
@@ -932,6 +953,11 @@ export class HistoryMessageComponent implements OnInit {
     dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
+  private movesCommandsOf(message: Message): boolean {
+    const kind = this.store.kinds().find(t => t.id === message.provenance?.requested.kind);
+    return kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works;
+  }
+
   private async showInFolderAsync(path: string, name: string = ReplyLinksService.nameOf(path), isAttachment: boolean = false): Promise<void> {
     const conversationId = this.message().chatId;
     try {
@@ -997,6 +1023,9 @@ export class HistoryMessageComponent implements OnInit {
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
     const ended = Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)];
+    const returned = this.returned();
+    if (!Object.isNull(returned))
+      blocks.push(new MessageSlot(Resources.formatSentSlot(returned.sequence)));
     return [...wake, ...resume, ...sustain, ...blocks, ...ended];
   }
 
@@ -1024,6 +1053,8 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private segmentBlocks(segment: ReplySegment): readonly MessageBlock[] {
+    if (segment.key === this.returned()?.sequence)
+      return this.clippedBlocks(segment.requiredDetail);
     if (this.fold().foldedKeys.has(segment.key))
       return [];
     if (segment.kind === SegmentKind.Activity)

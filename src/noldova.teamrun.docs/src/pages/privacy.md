@@ -8,14 +8,14 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **Your chats, teammates and settings** are in TeamRun's database on your computer.
   This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
   Before an update installs, TeamRun keeps a backup of it, and keeps the last three.
-- **No provider's sign-in.**
+- **Provider accounts.**
   Each provider's own tool keeps its sign-in.
-  TeamRun doesn't open a provider's credentials or ask for its token.
+  If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun supplies it to Claude Code on request.
   Antigravity's CLI keeps its sign-in in your computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 - **What a sign-in check answers:** whether a provider is signed in, and the email or user name, plan, organization and sign-in method where the provider's tool gives them.
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 - **Each reply** keeps which provider, model, effort and speed answered it, but not your email, plan, organization or sign-in method, so signing out or removing a provider leaves none of them in a chat.
-- **Secrets you give TeamRun:** a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
+- **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
 - **Earlier copies:** deleted data can stay in the database file's free space, and in its last three backups, until it's written over.
 
@@ -46,6 +46,16 @@ Nothing is sent.
 
 - **Outside sessions** listen only on your own computer, `127.0.0.1`, and only while you turn them on.
 - **Pages** teammates show you are served on `127.0.0.1` too, with a key that changes each time TeamRun starts.
+
+### Provider processes
+
+On every system, Grok, OpenCode, Muse Code, fx, agents from the ACP catalogue and local ACP commands start in the chat's folder for a reply.
+For work without a chat folder, such as checking sign-in, they start in a separate folder in TeamRun's data folder.
+On macOS this avoids prompts for access to Desktop, Documents and Downloads just from starting in your home folder.
+
+Pi's shell, its commands and your own Pi MCP servers don't inherit the token Pi uses to call TeamRun's tools.
+TeamRun also filters the environment it passes to Antigravity.
+It leaves out other providers' settings and variables such as `DB_PASS`, `MYSQL_PWD`, `SESSION_COOKIE` and `API_JWT`.
 
 ## Checks TeamRun makes on its own
 

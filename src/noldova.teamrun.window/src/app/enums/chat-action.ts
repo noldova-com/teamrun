@@ -31,6 +31,7 @@ export enum ChatAction {
   StopReplies = "StopReplies",
   Answer = "Answer",
   ApprovePlan = "ApprovePlan",
+  MoveCommand = "MoveCommand",
   ShowInFolder = "ShowInFolder",
   OpenAttachment = "OpenAttachment",
   OpenFile = "OpenFile",

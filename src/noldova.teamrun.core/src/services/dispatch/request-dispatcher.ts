@@ -50,6 +50,7 @@ import {
   OrganizationMoveParams,
   OrganizationChat,
   OrganizationReportParams,
+  ReportCommandMoveParams,
   ChatPlaceParams,
   ChatSessionResetParams,
   DepartmentMoveParams,
@@ -94,6 +95,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  CommandMoveParams,
   MessageListParams,
   MessagePageParams,
   MessageSendParams,
@@ -310,6 +312,8 @@ export class RequestDispatcher {
         return [...await this.engine.readOrganizationPlaceAsync(TeammateIdParams.fromJson(payload).teammateId)];
       case MethodName.OrganizationReportChatOpen:
         return await this.engine.openReportChatAsync(OrganizationReportParams.fromJson(payload));
+      case MethodName.ReportCommandMove:
+        return (await this.engine.moveReportCommandsAsync(ReportCommandMoveParams.fromJson(payload))).toJson();
       case MethodName.SharedMcpServerList:
         return (await RequestDispatcher.require(this.sharedServers, method).listAsync()).map(t => t.toJson());
       case MethodName.SharedMcpServerCreate:
@@ -602,6 +606,8 @@ export class RequestDispatcher {
       }
       case MethodName.MessageSend:
         return (await this.engine.sendAsync(MessageSendParams.fromJson(payload), signal)).toJson();
+      case MethodName.MessageCommandMove:
+        return (await this.engine.moveCommandAsync(CommandMoveParams.fromJson(payload))).toJson();
       case MethodName.MessageCancel:
         return (await this.engine.cancelAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.MessageApprovePlan:

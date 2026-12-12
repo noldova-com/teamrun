@@ -90,10 +90,11 @@ Choose a unit's **Edit** button, or click its card, to open it in the unit edito
 - **Leader** chooses its leader from its members, from any other teammate, or **No leader**.
   A leader from elsewhere moves into the unit.
 - **Reports to** moves it under you, a teammate or another unit.
-- **Delete Team** (named after its type) deletes it, once you confirm.
+- **Delete** names the unit, such as **Delete App** for the App team.
+  Check the name in the confirmation before you delete it.
   Its members leave it and its units move up; the confirmation says where they go.
 
-![The unit editor for the App team: Name, Type, Leader, Reports to and Delete Team](/screenshots/organization-unit-editor.png)
+![The unit editor for the App team with its name, type, leader and reporting line](/screenshots/organization-unit-editor.png)
 
 ### Take a teammate out
 

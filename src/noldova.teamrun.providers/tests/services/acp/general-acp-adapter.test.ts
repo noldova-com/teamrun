@@ -59,7 +59,7 @@ export class GeneralAcpAdapterTests {
   public async runsTheAgentsCommandsInItsTerminalsAndFollowsOneThatOutlivesItsToolCallUntilItsStop(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
-    const listener = new RecordingTurnListener();
+    const listener = GeneralAcpAdapterTests.running();
 
     try {
       const turn = await adapter.runTurn(host.request("terminal-background"), listener, new AbortController().signal);
@@ -85,7 +85,7 @@ export class GeneralAcpAdapterTests {
       endOwnTree: processId => { asked.push(processId); return Promise.resolve(false); } };
     const adapter = new AcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path), host.info,
       host.programs.wrap(host.starter), host.timings, host.timer, null, null, tree);
-    const listener = new RecordingTurnListener();
+    const listener = GeneralAcpAdapterTests.running();
 
     try {
       await adapter.runTurn(host.request("terminal-background"), listener, new AbortController().signal);
@@ -101,7 +101,7 @@ export class GeneralAcpAdapterTests {
 
   @TestMethod
   public async answersAWaitedTerminalsExitAndOutputAndFollowsNoTerminalThatEndedWithinItsToolCall(): Promise<void> {
-    const waited = new RecordingTurnListener();
+    const waited = GeneralAcpAdapterTests.running();
     const [created, exit, output, released] = await GeneralAcpAdapterTests.answersOfAsync("terminal-wait", waited);
     Assert.areEqual(JSON.stringify([true, { exitCode: 3, signal: null }, "fixture done", false, { exitCode: 3, signal: null }, {}, 0]),
       JSON.stringify([!Object.isUndefined(created?.readOptionalString("terminalId")), exit?.toJson(), output?.readString("output").trim(), output?.readBoolean("truncated"),
@@ -110,7 +110,7 @@ export class GeneralAcpAdapterTests {
 
   @TestMethod
   public async killsATerminalTheAgentAsksToKillAndFollowsNoTerminalThatEndedWithinItsToolCall(): Promise<void> {
-    const killed = new RecordingTurnListener();
+    const killed = GeneralAcpAdapterTests.running();
     const [, running, kill, ended, freed] = await GeneralAcpAdapterTests.answersOfAsync("terminal-kill", killed);
     Assert.areEqual(JSON.stringify([false, {}, true, {}, 0]),
       JSON.stringify([running?.hasField("exitStatus"), kill?.toJson(), ended?.hasField("exitCode"), freed?.toJson(), killed.taskStarts.length]));
@@ -159,7 +159,7 @@ export class GeneralAcpAdapterTests {
   public async followsAQuietTerminalTheAgentReleasesUntilItEndsStopped(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
-    const listener = new RecordingTurnListener();
+    const listener = GeneralAcpAdapterTests.running();
 
     try {
       await adapter.runTurn(host.request("terminal-follow-release"), listener, new AbortController().signal);
@@ -177,7 +177,7 @@ export class GeneralAcpAdapterTests {
     const run = async (code: string): Promise<string> => {
       await using host = new GrokTestHost();
       const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
-      const listener = new RecordingTurnListener();
+      const listener = GeneralAcpAdapterTests.running();
       const tailBeforeEnd: boolean[] = [];
       const recordEndAsync = listener.onTaskEndedAsync.bind(listener);
       listener.onTaskEndedAsync = end => {
@@ -203,7 +203,7 @@ export class GeneralAcpAdapterTests {
   public async stopsAForkedChildThatHoldsTheOutputAfterItsFirstProcessExitedAndEndsTheTask(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
-    const listener = new RecordingTurnListener();
+    const listener = GeneralAcpAdapterTests.running();
     const runs = (processId: number): boolean => {
       try {
         process.kill(processId, 0);
@@ -237,7 +237,7 @@ export class GeneralAcpAdapterTests {
       endOwnTree: processId => { process.kill(processId); return Promise.reject(new Error("The listing failed.")); } };
     const adapter = new AcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path), host.info,
       host.programs.wrap(host.starter), host.timings, host.timer, null, null, tree);
-    const listener = new RecordingTurnListener();
+    const listener = GeneralAcpAdapterTests.running();
 
     try {
       await adapter.runTurn(host.request("terminal-agent-exit"), listener, new AbortController().signal).catch(() => null);
@@ -322,7 +322,13 @@ export class GeneralAcpAdapterTests {
     Assert.areEqual(String.empty, terminals.filter(t => GeneralAcpAdapterTests.isRunning(t.processId)).map(t => t.processId).join(","));
   }
 
-  private static async answersOfAsync(prompt: string, listener: RecordingTurnListener = new RecordingTurnListener()): Promise<readonly JsonReader[]> {
+  private static running(): RecordingTurnListener {
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = Resources.acpTerminalRunOption;
+    return listener;
+  }
+
+  private static async answersOfAsync(prompt: string, listener: RecordingTurnListener = GeneralAcpAdapterTests.running()): Promise<readonly JsonReader[]> {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     try {
