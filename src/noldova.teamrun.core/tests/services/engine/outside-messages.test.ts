@@ -127,6 +127,65 @@ export class OutsideMessagesTests {
   }
 
   @TestMethod
+  public async refusesASendWhoseTokenIsResetWhileItMakesTheTeammatesChatAndRollsTheChatBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
+    const chatsBefore = (await host.chats.listRecentAsync(100)).length;
+    const reset = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const create = host.chats.createAsync.bind(host.chats);
+    host.chats.createAsync = async (params, transaction, organizationChat, members) => {
+      entered.resolve();
+      await held.promise;
+      return create(params, transaction, organizationChat, members);
+    };
+
+    const sending = Assert.throwsAsync(() => host.engine.sendOutsideAsync(alice.id, "Hello", "Codex", null, reset.signal), ServiceException);
+    await entered.promise;
+    reset.abort();
+    held.resolve();
+    const refused = await sending;
+    await host.engine.waitForIdle();
+
+    const chats = Object.keys(await OutsideMessagesTests.chatsAsync(host));
+    Assert.areEqual(JSON.stringify([ErrorCode.Unauthorized, Resources.outsideSendRevoked, 0, chatsBefore, 0]),
+      JSON.stringify([refused.info.name, refused.message, chats.length, (await host.chats.listRecentAsync(100)).length, host.adapter.requests.length]));
+  }
+
+  @TestMethod
+  public async refusesASendWhoseTokenIsResetWhileItsSendIsPlannedAndStoresAndStartsNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
+    await host.engine.sendOutsideAsync(alice.id, "Hello", "Codex");
+    await host.engine.waitForIdle();
+    const chatId = String((await OutsideMessagesTests.chatsAsync(host))[alice.id]);
+    const before = [(await host.messages.listAsync(new MessageListParams(chatId, null))).length,
+      Object.keys(await OutsideMessagesTests.preferenceAsync(host, Resources.outsideMessagesPreference)).length, host.adapter.requests.length];
+    const reset = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const list = host.teammates.listAsync.bind(host.teammates);
+    host.teammates.listAsync = async transaction => {
+      entered.resolve();
+      await held.promise;
+      return list(transaction);
+    };
+
+    const sending = Assert.throwsAsync(() => host.engine.sendOutsideAsync(alice.id, "Hello again", "Codex", null, reset.signal), ServiceException);
+    await entered.promise;
+    reset.abort();
+    held.resolve();
+    const refused = await sending;
+    await host.engine.waitForIdle();
+
+    const after = [(await host.messages.listAsync(new MessageListParams(chatId, null))).length,
+      Object.keys(await OutsideMessagesTests.preferenceAsync(host, Resources.outsideMessagesPreference)).length, host.adapter.requests.length];
+    Assert.areEqual(JSON.stringify([ErrorCode.Unauthorized, Resources.outsideSendRevoked, before]),
+      JSON.stringify([refused.info.name, refused.message, after]));
+  }
+
+  @TestMethod
   public async refusesASendWhoseTokenIsResetWhileItOpensTheTeammatesChatAndSendsNothingInIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
