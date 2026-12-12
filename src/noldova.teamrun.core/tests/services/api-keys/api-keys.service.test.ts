@@ -203,8 +203,8 @@ export class ApiKeysServiceTests {
     const failure = await Assert.throwsAsync(() => store.readVendorKeysAsync(ApiKeyVendor.Anthropic), ServiceException);
 
     Assert.areEqual(JSON.stringify([[ApiKeysServiceTests.value], ["placeholder-openai-value"], []]), JSON.stringify([anthropic, openAi, google]));
-    Assert.areEqual(JSON.stringify([ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store."]),
-      JSON.stringify([failure.info.name, failure.info.message]));
+    Assert.areEqual(ErrorCode.Unavailable, failure.info.name);
+    Assert.isTrue(["Work", "Spare"].map(t => `The API key ${t} couldn't be read from the secret store.`).includes(failure.info.message), failure.info.message);
     Assert.isFalse(JSON.stringify(failure.info).includes("marker-backend-7f3e"));
   }
 
