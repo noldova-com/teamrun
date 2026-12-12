@@ -213,6 +213,7 @@ export { ToolWindows } from "../services/engine/tool-windows.js";
 export { GitIgnores } from "../services/engine/git-ignores.js";
 export { ReplyCheckpoints } from "../services/engine/reply-checkpoints.js";
 export { ChatTitles } from "../services/engine/chat-titles.js";
+export { OwedWakes } from "../services/engine/owed-wakes.js";
 export { ReplyRun } from "../services/engine/reply-run.js";
 export { MemberTokens } from "../services/engine/member-tokens.js";
 export { SessionTokens } from "../services/engine/session-tokens.js";

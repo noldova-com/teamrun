@@ -91,6 +91,7 @@ export class ClaudeTasks {
       if (output.length > 0)
         task.listener.onTaskOutput(message.task_id, output);
     }
+    task.listener.onWakeOwed?.();
     await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Resources.claudeTaskStatuses[message.status]));
     return new TurnWake(message.task_id, task.command, false, task.description);
   }

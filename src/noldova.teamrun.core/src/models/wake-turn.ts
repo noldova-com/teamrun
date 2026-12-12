@@ -154,6 +154,10 @@ export class WakeTurn implements ITurnListener {
     return this.forwardAsync(t => t.onTaskEndedAsync(end));
   }
 
+  public onWakeOwed(): void {
+    this.forward(t => t.onWakeOwed?.());
+  }
+
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     if (Object.isNull(this.target))
       return null;

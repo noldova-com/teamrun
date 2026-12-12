@@ -34,6 +34,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
   public readonly wakes: TurnWake[] = [];
+  public readonly owedWakes: number[] = [];
   public readonly sharedFailures: SharedMcpFailure[] = [];
   public wakeTurn: WakeTurn | null = null;
   public readonly wakeTurns: WakeTurn[] = [];
@@ -154,6 +155,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     this.taskEnds.push(end);
     return Promise.resolve();
+  }
+
+  public onWakeOwed(): void {
+    this.owedWakes.push(this.taskEnds.length);
   }
 
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {

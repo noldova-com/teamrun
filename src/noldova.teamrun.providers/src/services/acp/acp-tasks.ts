@@ -128,6 +128,9 @@ export class AcpTasks {
     const taskId = snapshot.readNonBlankString(Resources.xaiTaskIdField);
     const task = this.running.get(taskId);
     const command = task?.command ?? snapshot.readOptionalString(Resources.commandField) ?? null;
+    const wakes = update.toJson()[Resources.xaiWillWakeField] === true;
+    if (wakes)
+      this.listener.onWakeOwed?.();
     if (!Object.isUndefined(task)) {
       this.write(taskId, snapshot.readOptionalString(Resources.outputField) ?? String.empty);
       const exitCode = snapshot.hasField(Resources.xaiExitCodeField) ? snapshot.readNullableInteger(Resources.xaiExitCodeField) : null;
@@ -135,7 +138,7 @@ export class AcpTasks {
         : exitCode === 0 ? BackgroundTaskStatus.Completed : BackgroundTaskStatus.Failed;
       await this.endAsync(taskId, new TaskEnd(taskId, status, exitCode));
     }
-    if (update.toJson()[Resources.xaiWillWakeField] === true)
+    if (wakes)
       this.expectWake(new TurnWake(taskId, command));
   }
 

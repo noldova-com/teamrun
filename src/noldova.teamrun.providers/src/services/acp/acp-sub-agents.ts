@@ -188,6 +188,8 @@ export class AcpSubAgents {
     else {
       const status = AcpSubAgents.textOf(update, Resources.statusField);
       const kept = this.keptOf(entry);
+      if (!Object.isUndefined(kept) && update[Resources.xaiWillWakeField] === true)
+        this.listener.onWakeOwed?.();
       const ended = await this.endAsync(entry, { status: Resources.xaiSubAgentStatuses.get(status ?? "") ?? SubAgentStatus.Failed,
         toolUses: AcpSubAgents.countOf(update, Resources.xaiToolCallsField), tokens: AcpSubAgents.countOf(update, Resources.xaiTokensUsedField),
         durationMs: AcpSubAgents.countOf(update, Resources.xaiDurationField),

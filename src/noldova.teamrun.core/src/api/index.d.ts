@@ -1060,6 +1060,13 @@ export interface ITurnListener {
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
 
   /**
+   * Reports that the provider will start a turn on its own in this session once it reads a background sub-agent's or task's end, so a sender
+   * who asked to be woken when this reply ends waits for that turn; called before the end itself is reported. Absent on a listener whose provider
+   * starts no such turn.
+   */
+  onWakeOwed?(): void;
+
+  /**
    * Reports that the provider started a turn on its own in this reply's session, such as when one of its background tasks ended, so that
    * turn shows as a new reply from the same teammate, after this one.
    * @param wake What started the turn.
@@ -3324,6 +3331,11 @@ export declare class Resources {
    * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
    */
   public static readonly wakeSentByItself: string;
+  /**
+   * How long, in milliseconds, a wake waits for the turn a provider said it would start once a background sub-agent or task ended, before it
+   * gives up on it.
+   */
+  public static readonly owedWakeGrace: number;
   /**
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
@@ -8430,6 +8442,8 @@ export declare class WakeTurn implements ITurnListener {
   public onTaskOutput(taskId: string, text: string): void;
   /** @inheritdoc */
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  /** @inheritdoc */
+  public onWakeOwed(): void;
   /**
    * Passes the wake to the reply's listener, or returns `null` before the reply follows the turn.
    * @param wake What started the next turn.
@@ -11271,6 +11285,44 @@ export declare class TitleModel {
 }
 
 /**
+ * Holds the replies whose provider said it will start a turn on its own once it reads a background sub-agent's or task's end, so a sender
+ * waiting for such a reply is woken after that turn, not before it. A mark ends when the provider starts its turn or declines to, or after a grace.
+ */
+export declare class OwedWakes {
+  /**
+   * Initializes the marks.
+   * @param timer Times each mark's grace.
+   * @param settle Settles the wakes watching a chat once a mark there is taken or its grace ends.
+   * @param grace How long a mark waits for its turn, in milliseconds; `Resources.owedWakeGrace` by default.
+   */
+  public constructor(timer: ITimer, settle: (chatId: string) => void, grace?: number);
+
+  /**
+   * Marks a reply whose provider will start a turn on its own once it reads a background sub-agent's or task's end.
+   * @param message The reply.
+   */
+  public owe(message: Message): void;
+
+  /**
+   * Tells whether a reply still waits for the turn its provider said it would start.
+   * @param messageId The reply.
+   * @returns Whether the reply is marked.
+   */
+  public owes(messageId: string): boolean;
+
+  /**
+   * Clears the marks of a chat once its provider started its own turn there, or declined to, and settles the chat's wakes.
+   * @param chatId The chat.
+   */
+  public take(chatId: string): void;
+
+  /**
+   * Clears every mark without settling, at shutdown.
+   */
+  public clear(): void;
+}
+
+/**
  * Names a new chat with a title from a model, in a background session with no tools, without ever holding or failing the chat's turn: the model the
  * setting chooses, then the chat's, and the first characters stay when both fail. A title the person set is never replaced.
  */
@@ -11358,6 +11410,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * error; none by default, when the error says the turn failed as any other.
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
+   * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
    */
   public constructor(
     message: Message,
@@ -11378,7 +11431,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     titles?: ChatTitles | null,
     steerable?: (() => Promise<void>) | null,
     account?: string | null,
-    chain?: string | null);
+    chain?: string | null,
+    owedWakes?: OwedWakes | null);
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -11577,6 +11631,15 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * @inheritdoc
+   * @remarks
+   * Marks the reply only once its turn has ended, since an end the provider reads during the turn is answered in that turn.
+   */
+  public onWakeOwed(): void;
+
+  /**
+   * @inheritdoc
+   * @remarks
+   * Clears the chat's owed wakes once the turn started or was declined, so a sender waiting on them is woken when it should be.
    */
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
 
