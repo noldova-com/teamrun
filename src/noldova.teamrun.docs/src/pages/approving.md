@@ -62,6 +62,16 @@ Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
+### Links to files
+
+A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.
+Choose it to open the file.
+Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
+The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
+In that row, a link in a reply from another chat names the file in that chat's folder.
+
+![A file's chip in a reply's thought in the Activity panel, its menu open with Open and the folder item](/screenshots/file-chip-menu.png)
+
 ### When a reply ends
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
@@ -154,6 +164,7 @@ On Claude Code, a command that holds up a reply shows **Move to background** und
 It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
+If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
 
 ## Permission requests
 
@@ -180,6 +191,13 @@ Most cards offer **Allow once** and **Deny**, and some offer more:
   The teammate then keeps that access in this chat.
   You can revoke it on the **Computer use** page; see [Computer use](computer-use.md).
 - The Browser's requests can offer **Allow for this chat** or **Allow this site for the workspace**, and **I'll type it myself**, which puts you in the field to type it yourself.
+
+A teammate's message to another chat asks on a **Send a message to the chat** card, which names the chat, who the message starts, the provider and mode each of them runs on, with **Plan first** when they plan first, the folder and the message.
+The provider reads as on the **Providers** page, such as **Personal · Claude Code**; for a teammate with Sustain on whose own account is out, it is the fallback the reply would start on.
+The folder is where its links lead.
+If any of that changes before the message is sent, such as the chat's folder or a teammate's provider, nothing is sent and a new card asks you again with what changed.
+
+![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 

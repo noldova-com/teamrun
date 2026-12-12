@@ -31,7 +31,7 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
   imports: [MarkdownViewComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./sent-message.component.html",
-  styleUrls: ["./sent-message.component.css"]
+  styleUrls: ["../fold-line.css", "./sent-message.component.css"]
 })
 export class SentMessageComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);

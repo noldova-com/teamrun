@@ -14,7 +14,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -22,6 +22,7 @@ import type {
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  ApiKeyVendor,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -874,14 +875,16 @@ export interface ISenderSends {
   describeSendAsync(params: MessageSendParams): Promise<SendAsk | null>;
 
   /**
-   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only when who the send starts still reads `starts`.
+   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only while the send is still bound as the ask the person
+   * allowed: the same chat and folder, the same responders on the same providers, accounts and modes, the same stop, and the same message.
    * It isn't a method, so nothing a client sends reaches it.
    * @param params The send, with its sender token.
-   * @param starts The Starts the person allowed, or `null` when `describeSendAsync` found nothing to ask.
+   * @param binding The `SendAsk.binding` of the ask the person allowed, or `null` when `describeSendAsync` found nothing to ask.
    * @returns The stored message and zero or more pending replies.
-   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when who the send starts no longer reads `starts`.
+   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when the send is no longer bound as `binding`, checked again inside
+   * the transaction that stores it.
    */
-  sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * Publishes `MessageSending` for a teammate's send that is starting: from the chat and teammate whose turn holds the send's
    * sender token, to the send's chat. Nothing is published for a send with no sender token, a turn that ended, or a turn no
@@ -2832,6 +2835,19 @@ export interface IChatEngine {
   releaseProjectAsync(project: Project): Promise<void>;
 
   /**
+   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
+   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
+   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
+   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * `Resources.formatFolderNotReleased`, never thrown.
+   * @param chatId The conversation the change is for.
+   * @param change The change.
+   * @returns What the change returns.
+   * @throws Whatever the change throws, before any release.
+   */
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+
+  /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
    * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
    * @param project The project.
@@ -3356,9 +3372,25 @@ export declare class Resources {
    */
   public static readonly sendStartsSeparator: string;
   /**
+   * The label of a send card's row naming each responder's provider and mode.
+   */
+  public static readonly sendRespondersLabel: string;
+  /**
    * What a send's ask names when it starts the chat's default teammate.
    */
   public static readonly sendDefaultTeammate: string;
+  /**
+   * What a send's ask names as a responder's mode when neither the responder nor its provider names one.
+   */
+  public static readonly sendDefaultMode: string;
+  /**
+   * What a send's ask adds to a responder that plans for the person's approval before it changes anything.
+   */
+  public static readonly sendPlanFirst: string;
+  /**
+   * How many times a send asks the person before it gives up on a destination that keeps changing between the allow and the send.
+   */
+  public static readonly sendAskRounds: number;
   /**
    * What a send's ask says when it starts no one.
    */
@@ -3707,6 +3739,7 @@ export declare class Resources {
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyNotReadable(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -6738,6 +6771,11 @@ export declare class Resources {
   public static formatFolderNotAdded(path: string): string;
 
   /**
+   * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
+   */
+  public static formatFolderNotReleased(folderId: string, reason: string): string;
+
+  /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
    */
   public static formatFolderNotAbsolute(path: string): string;
@@ -6814,6 +6852,16 @@ export declare class Resources {
    * Composes a send's ask title, which names its chat.
    */
   public static formatSendMessageRequest(title: string): string;
+
+  /**
+   * Names a responder a send starts with the provider it runs on, its mode's name and, when it plans first, Plan first.
+   */
+  public static formatSendResponder(name: string, provider: string, mode: string, planFirst: boolean): string;
+
+  /**
+   * Names a provider as the Providers page does, its label then its kind, or the kind alone when the label is the kind's name.
+   */
+  public static formatSendProvider(label: string, kind: string): string;
 
   /**
    * Composes the conflict message for a conversation whose reply is still open.
@@ -8324,15 +8372,15 @@ export declare class OutsideReply {
  */
 export declare class SendAllowance {
   /**
-   * Whose reply the send started when it was allowed, as `SendAsk.starts` read; the send goes ahead only while it still reads the same.
+   * The `SendAsk.binding` of the ask the person allowed; the send goes ahead only while it is still bound the same.
    */
-  public readonly starts: string | null;
+  public readonly binding: string | null;
 
   /**
    * Creates the allowance.
-   * @param starts Whose reply the allowed send starts.
+   * @param binding The binding of the allowed ask.
    */
-  public constructor(starts: string | null);
+  public constructor(binding: string | null);
 }
 
 /**
@@ -8359,6 +8407,16 @@ export declare class SendAsk {
    * The folder the chat's replies run in: its project's, its attached one or its own.
    */
   public readonly folder: string;
+  /**
+   * Each responder the send starts with the provider it runs on and its mode, one per line; empty when it starts none.
+   */
+  public readonly responders: string;
+  /**
+   * The SHA-256 digest that binds the ask: the chat and its folder; for the chat's default teammate and each teammate the send starts, the teammate,
+   * its provider kind, provider, account, mode and plan-first choice; whether the chain stops at its limit; and the digest of the message, with
+   * one digest per attachment only when the send has attachments.
+   */
+  public readonly binding: string;
 
   /**
    * Creates the ask.
@@ -8367,8 +8425,10 @@ export declare class SendAsk {
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
    * @param folder The folder the chat's replies run in.
+   * @param responders Each responder with its provider and mode.
+   * @param binding The digest that binds the ask.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string, responders: string, binding: string);
 }
 
 /**
@@ -10398,10 +10458,11 @@ export declare class SustainRouter {
   /**
    * @param limits The accounts' kept usage limits.
    * @param usages Reads every account's latest plan usage.
-   * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled.
+   * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled, reading inside the given transaction when one is given.
    * @param timer Tells the time a limit's reset is judged by.
    */
-  public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string) => Promise<boolean>, timer: ITimer);
+  public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>,
+    timer: ITimer);
 
   /**
    * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
@@ -10411,9 +10472,11 @@ export declare class SustainRouter {
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
    * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
-  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback>;
+  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left: the teammate's own while it has usage left and the chain hasn't tried it,
@@ -10422,16 +10485,19 @@ export declare class SustainRouter {
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
    * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param transaction The transaction to read in; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
-  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback | null>;
+  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback | null>;
 
   /**
    * Tells whether an account has no usage left now: its kept limit hasn't ended, or its plan is used up.
    * @param providerId The account's provider id.
+   * @param transaction The transaction to read in; none by default.
    * @returns Whether it is out.
    */
-  public isAccountOutAsync(providerId: string): Promise<boolean>;
+  public isAccountOutAsync(providerId: string, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Reads when an account's usage resets: its kept limit's reset, else the reset of its used-up plan windows.
@@ -10760,6 +10826,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
@@ -11175,6 +11242,14 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the release when it aborts.
+   * @throws {Error} When the module refuses the release, or the signal aborts it.
+   */
+  public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
 }
 
 /**
@@ -12065,7 +12140,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  public sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * @inheritdoc
    */
@@ -12213,6 +12288,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.releaseProjectAsync}.
    */
   public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.leaveFolderAsync}.
+   */
+  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.
@@ -14034,6 +14114,14 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The values of every stored key of the vendor, only to mask them where text written under an earlier key may quote one, never to hand one over.
+   * @param vendor The vendor whose keys are read; no other vendor's value is read.
+   * @returns The values, oldest key first, leaving out a key with no saved value on this computer.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value, which names the key and leaves out
+   * the secret store's own reason, which could quote a value.
+   */
+  readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }
 
 /**
@@ -14051,6 +14139,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }
 
 /**

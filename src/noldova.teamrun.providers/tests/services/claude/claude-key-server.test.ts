@@ -8,13 +8,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { basename, dirname, join } from "node:path";
+import { inspect } from "node:util";
 
+import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { Provider } from "@noldova/teamrun.protocol";
-import { type ClaudeKeyGrant, ClaudeKeyCommand, ClaudeKeyServer } from "@noldova/teamrun.providers";
+import { ClaudeKeyCommand, ClaudeKeyServer } from "@noldova/teamrun.providers";
 
 import { AddresslessServer } from "../../fixtures/addressless-server.fixture.js";
-import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
@@ -28,34 +28,32 @@ export class ClaudeKeyServerTests {
   private static readonly PERMISSION_BITS: number = 0o777;
 
   @TestMethod
-  public async grantsNothingWithoutKeysAProviderOrAKeyAndStartsNoServerForIt(): Promise<void> {
-    using host = new ClaudeTestHost();
+  public async refusesABlankKeyAndStartsNoServerForIt(): Promise<void> {
     using folder = new TemporaryDirectory();
     const server = createServer();
-    const keys = new NamedApiKeys();
-    const keyed = new ClaudeKeyServer(keys, folder.path, server);
+    const keys = new ClaudeKeyServer(folder.path, server);
 
-    const grants = [await new ClaudeKeyServer(null, folder.path).issueAsync(host.createProvider().withApiKey("k1")), await keyed.issueAsync(null),
-      await keyed.issueAsync(host.createProvider())];
-    await keyed.revokeAsync(null);
+    const parameters: string[] = [];
+    for (const key of ["", "  "])
+      parameters.push(String((await Assert.throwsAsync(() => keys.issueAsync(key), ArgumentException)).parameterName));
+    await keys.revokeAsync(null);
 
-    Assert.areEqual("[null,null,null]", JSON.stringify(grants));
-    Assert.areEqual(1, keys.reads);
+    Assert.areEqual(JSON.stringify(["key", "key"]), JSON.stringify(parameters));
     Assert.isFalse(server.listening);
     Assert.areEqual(0, readdirSync(folder.path).length);
   }
 
   @TestMethod
-  public async letsEachGrantedProcessReadOnlyItsOwnProvidersKeyThroughTheHelperUntilItIsRevoked(): Promise<void> {
-    using host = new ClaudeTestHost();
+  public async letsEachGrantedProcessReadOnlyTheKeyItWasGrantedThroughTheHelperUntilItIsRevokedAndKeepsItOutOfAnInspection(): Promise<void> {
     using folder = new TemporaryDirectory();
-    const keys = new ClaudeKeyServer(new NamedApiKeys(), folder.path);
+    const keys = new ClaudeKeyServer(folder.path);
     const command = new ClaudeKeyCommand(process.platform);
-    const first = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider("acc-1").withApiKey("k1"));
-    const second = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider("acc-2").withApiKey("k2"));
+    const first = await keys.issueAsync(NamedApiKeys.valueOf("k1"));
+    const second = await keys.issueAsync(NamedApiKeys.valueOf("k2"));
 
     const read = [await KeyCommandRun.runAsync(command.commandOf(first)), await KeyCommandRun.runAsync(command.commandOf(second))];
     const tokenInFile = readFileSync(first.tokenFile, "utf8");
+    const inspected = inspect(keys, { customInspect: false, showHidden: true, depth: 6 });
     const mode = statSync(first.tokenFile).mode & ClaudeKeyServerTests.PERMISSION_BITS;
     await keys.revokeAsync(first);
     const afterRevoke = [await KeyCommandRun.runAsync(command.commandOf(first)), await KeyCommandRun.runAsync(command.commandOf(second))];
@@ -64,6 +62,7 @@ export class ClaudeKeyServerTests {
     Assert.areEqual(JSON.stringify([`0|${NamedApiKeys.valueOf("k1")}`, `0|${NamedApiKeys.valueOf("k2")}`]), JSON.stringify(read));
     Assert.areEqual(JSON.stringify(["1|", `0|${NamedApiKeys.valueOf("k2")}`]), JSON.stringify(afterRevoke));
     Assert.areEqual(first.token, tokenInFile);
+    Assert.isFalse(inspected.includes(NamedApiKeys.valueOf("k1")) || inspected.includes(NamedApiKeys.valueOf("k2")));
     Assert.areNotEqual(first.token, second.token);
     Assert.areEqual(first.port, second.port);
     Assert.isTrue(process.platform === ClaudeKeyServerTests.WINDOWS || mode === ClaudeKeyServerTests.OWNER_ONLY);
@@ -73,12 +72,11 @@ export class ClaudeKeyServerTests {
 
   @TestMethod
   public async makesItsMissingFolderOwnerOnlyAndKeepsEachGrantsTokenFolderInIt(): Promise<void> {
-    using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
     const folder = data.resolve("keys", "claude");
-    const keys = new ClaudeKeyServer(new NamedApiKeys(), folder);
+    const keys = new ClaudeKeyServer(folder);
 
-    const grant = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k1"));
+    const grant = await keys.issueAsync(NamedApiKeys.valueOf("k1"));
     const mode = statSync(folder).mode & ClaudeKeyServerTests.PERMISSION_BITS;
     const tokenFolder = dirname(grant.tokenFile);
     await keys.revokeAsync(grant);
@@ -90,17 +88,16 @@ export class ClaudeKeyServerTests {
 
   @TestMethod
   public async clearsTheTokenFoldersAnEndedRunLeftWhenItStartsAndKeepsAnythingElse(): Promise<void> {
-    using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
     const left = data.resolve("teamrun-key-left");
     mkdirSync(left);
     writeFileSync(join(left, "token"), "old-token");
     writeFileSync(data.resolve("notes.txt"), "kept");
-    const keys = new ClaudeKeyServer(new NamedApiKeys(), data.path);
+    const keys = new ClaudeKeyServer(data.path);
 
-    const grant = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k1"));
+    const grant = await keys.issueAsync(NamedApiKeys.valueOf("k1"));
     const during = readdirSync(data.path).sort();
-    const second = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k2"));
+    const second = await keys.issueAsync(NamedApiKeys.valueOf("k2"));
     const both = readdirSync(data.path).length;
     await keys.revokeAsync(grant);
     await keys.revokeAsync(second);
@@ -112,12 +109,10 @@ export class ClaudeKeyServerTests {
   }
 
   @TestMethod
-  public async answersNotFoundToAnyOtherMethodHostOriginOrBearerAndDropsTheConnectionWhenTheKeyCannotBeRead(): Promise<void> {
-    using host = new ClaudeTestHost();
+  public async answersNotFoundToAnyOtherMethodHostOriginOrBearer(): Promise<void> {
     using folder = new TemporaryDirectory();
-    const apiKeys = new NamedApiKeys();
-    const keys = new ClaudeKeyServer(apiKeys, folder.path);
-    const grant = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k1"));
+    const keys = new ClaudeKeyServer(folder.path);
+    const grant = await keys.issueAsync(NamedApiKeys.valueOf("k1"));
     const bearer = `Bearer ${grant.token}`;
     const own = `127.0.0.1:${grant.port}`;
 
@@ -129,24 +124,20 @@ export class ClaudeKeyServerTests {
       await ClaudeKeyServerTests.askAsync(grant.port, "GET", { Host: own }),
       await ClaudeKeyServerTests.askAsync(grant.port, "GET", { Host: own, Authorization: "Bearer someone-else" })
     ];
-    apiKeys.unreadable.add("k1");
-    const unreadable = await ClaudeKeyServerTests.askAsync(grant.port, "GET", { Host: own, Authorization: bearer });
     await keys.revokeAsync(grant);
 
     Assert.areEqual(JSON.stringify([`200|${NamedApiKeys.valueOf("k1")}`, "404|", "404|", "404|", "404|", "404|"]), JSON.stringify(answers));
-    Assert.areEqual("dropped", unreadable);
   }
 
   @TestMethod
   public async failsTheGrantWhenItsServerCannotListenOrGetsNoPort(): Promise<void> {
-    using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
     const addressless = new AddresslessServer();
-    const provider = host.createProvider().withApiKey("k1");
+    const key = NamedApiKeys.valueOf("k1");
 
-    const refused = await new ClaudeKeyServer(new NamedApiKeys(), folder.path, new RefusingServer()).issueAsync(provider)
+    const refused = await new ClaudeKeyServer(folder.path, new RefusingServer()).issueAsync(key)
       .then(() => "granted", (error: unknown) => error instanceof Error ? error.message : String(error));
-    const portless = await new ClaudeKeyServer(new NamedApiKeys(), folder.path, addressless).issueAsync(provider)
+    const portless = await new ClaudeKeyServer(folder.path, addressless).issueAsync(key)
       .then(() => "granted", (error: unknown) => error instanceof Error ? error.message : String(error));
     addressless.close();
 
@@ -155,16 +146,9 @@ export class ClaudeKeyServerTests {
     Assert.areEqual(0, readdirSync(folder.path).length);
   }
 
-  private static async grantAsync(keys: ClaudeKeyServer, provider: Provider): Promise<ClaudeKeyGrant> {
-    const grant = await keys.issueAsync(provider);
-    if (Object.isNull(grant))
-      throw new Error("No grant.");
-    return grant;
-  }
-
   private static askAsync(port: number, method: string, headers: Readonly<Record<string, string>>): Promise<string> {
     return new Promise<string>(resolve => {
-      const asked = request({ host: "127.0.0.1", port, path: "/", method, headers, setHost: false }, response => {
+      const asked = request({ host: "127.0.0.1", port, path: "/", method, headers, setHost: false, agent: false }, response => {
         let body = "";
         response.setEncoding("utf8");
         response.on("data", (chunk: string) => {

@@ -82,10 +82,10 @@ export class CodexItemReaderTests {
 
     Assert.areEqual(JSON.stringify({ command: "rm -rf build", cwd: "/w", exitCode: null, status: "declined", denied: true, shellCommand: "rm -rf build", shellOutput: "" }),
       JSON.stringify(command(true)));
-    Assert.areEqual(JSON.stringify({ files: [], status: "declined", denied: true, changes: [] }), JSON.stringify(change(true)));
+    Assert.areEqual(JSON.stringify({ files: [], status: "declined", title: "Changed files", denied: true, changes: [] }), JSON.stringify(change(true)));
     Assert.areEqual(JSON.stringify({ command: "rm -rf build", cwd: "/w", exitCode: null, status: "declined", shellCommand: "rm -rf build", shellOutput: "" }),
       JSON.stringify(command(false)));
-    Assert.areEqual(JSON.stringify({ files: [], status: "declined", changes: [] }), JSON.stringify(change(false)));
+    Assert.areEqual(JSON.stringify({ files: [], status: "declined", title: "Changed files", changes: [] }), JSON.stringify(change(false)));
   }
 
   @TestMethod
@@ -101,7 +101,7 @@ export class CodexItemReaderTests {
     Assert.areEqual("Plan|Ship it|teamrun-plan-text|# Ship it\n1. Step", `${plan?.kind}|${plan?.text}|${plan?.providerItemId}|${ReplyPlan.fromJson(plan?.payload).text}`);
     Assert.isNull(read({ id: "p", type: "plan", text: " " }));
     Assert.areEqual("Web search: cats", read({ id: "w", type: "webSearch", query: "cats" })?.text);
-    Assert.areEqual("{\"tool\":\"webSearch\",\"readOnly\":true}", JSON.stringify(read({ id: "w", type: "webSearch", query: "cats" })?.payload));
+    Assert.areEqual("{\"tool\":\"webSearch\",\"readOnly\":true,\"title\":\"Searched the web for cats\"}", JSON.stringify(read({ id: "w", type: "webSearch", query: "cats" })?.payload));
     Assert.areEqual("Codex compacted its context.", read({ id: "c", type: "contextCompaction" })?.text);
     Assert.areEqual("{\"compaction\":true}", JSON.stringify(read({ id: "c", type: "contextCompaction" })?.payload));
     Assert.isNull(read({ id: "u", type: "userMessage" }));
@@ -134,7 +134,7 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "D:/w", exitCode: 1, status: "failed", shellCommand: "npm test", shellOutput: `…${"y".repeat(4000)}` }),
       JSON.stringify(full?.payload));
     Assert.areEqual("$ ls\n", minimal?.text);
-    Assert.areEqual(JSON.stringify({ command: "ls", cwd: null, exitCode: null, status: "completed", shellCommand: "ls", shellOutput: "" }),
+    Assert.areEqual(JSON.stringify({ command: "ls", cwd: null, exitCode: null, status: "completed", title: "Listed the folder", shellCommand: "ls", shellOutput: "" }),
       JSON.stringify(minimal?.payload));
     Assert.areEqual("$ ls\n", nullOutput?.text);
     const utf16 = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({
@@ -158,12 +158,13 @@ export class CodexItemReaderTests {
     Assert.areEqual("-", title("x", [{ type: "search", command: "rg --files" }]));
     Assert.areEqual("-", title("x", [{ type: "read", command: "cat", name: "a", path: null }]));
     Assert.areEqual("-", title("x", [{ type: "unknown", command: "npm test" }]));
-    Assert.areEqual("-", title("x", [{ type: "read", command: "cat a", name: "a", path: "a" }, { type: "read", command: "cat b", name: "b", path: "b" }]));
+    Assert.areEqual("-", title("x", [{ type: "read", path: null }, { type: "read", path: "b" }]));
+    Assert.areEqual("Read 2 files", title("x", [{ type: "read", command: "cat a", name: "a", path: "a" }, { type: "read", command: "cat b", name: "b", path: "b" }]));
     Assert.areEqual("Viewed the git diff", title("/bin/bash -lc 'git diff'", [{ type: "unknown", command: "git diff" }]));
     Assert.areEqual("-", title("find images -name '*.png' -delete", [{ type: "search", command: "find images -name '*.png' -delete", query: "*.png", path: "images" }]));
     Assert.areEqual("-", title("cat a | tee out", [{ type: "read", command: "cat a", name: "a", path: "a" }]));
     Assert.areEqual("Read a.ts", title("pwsh -Command 'Get-Content a.ts'"));
-    Assert.areEqual("-", title("git diff"));
+    Assert.areEqual("Viewed the git diff", title("git diff"));
   }
 
   @TestMethod
@@ -257,6 +258,7 @@ export class CodexItemReaderTests {
     const expected = {
       files: ["a.ts", "b.ts", "d.ts"],
       status: "completed",
+      title: "Edited 3 files",
       changes: [
         { path: "a.ts", kind: "update", diff: "-a +b" },
         { path: "b.ts", kind: "move", diff: null },
@@ -265,11 +267,11 @@ export class CodexItemReaderTests {
     };
     Assert.areEqual(JSON.stringify(expected), JSON.stringify(changes?.payload));
     Assert.areEqual("MCP tool srv/t", mcp?.text);
-    Assert.areEqual("{\"server\":\"srv\",\"tool\":\"t\",\"status\":\"ok\"}", JSON.stringify(mcp?.payload));
+    Assert.areEqual("{\"server\":\"srv\",\"tool\":\"t\",\"status\":\"ok\",\"title\":\"Used t\"}", JSON.stringify(mcp?.payload));
     Assert.areEqual("Tool dyn", dynamic?.text);
     Assert.areEqual(DetailKind.Note, dynamic?.kind);
     Assert.areEqual("Tool dyn", failedDynamic?.text);
-    Assert.areEqual("{\"tool\":\"dyn\",\"status\":\"failed\"}", JSON.stringify(failedDynamic?.payload));
+    Assert.areEqual("{\"tool\":\"dyn\",\"status\":\"failed\",\"title\":\"Used dyn\"}", JSON.stringify(failedDynamic?.payload));
     Assert.areEqual(DetailKind.Note, unknown?.kind);
     Assert.areEqual("Codex item plugin", unknown?.text);
     const unknownPayload = { itemType: "plugin", item: { id: "i", type: "plugin", path: "out.png" } };
@@ -408,11 +410,11 @@ export class CodexItemReaderTests {
     Assert.isNull(started);
     Assert.areEqual(DetailKind.Note, done?.kind);
     Assert.areEqual("MCP tool search/terminal_run\nfound 2", done?.text);
-    Assert.areEqual(JSON.stringify({ server: "search", tool: "terminal_run", status: "completed", arguments: { query: "teamrun" } }), JSON.stringify(done?.payload));
+    Assert.areEqual(JSON.stringify({ server: "search", tool: "terminal_run", status: "completed", title: "Used terminal_run", arguments: { query: "teamrun" } }), JSON.stringify(done?.payload));
     Assert.areEqual("MCP tool search/terminal_run\ntimed out", failed?.text);
-    Assert.areEqual(JSON.stringify({ server: "search", tool: "terminal_run", status: "failed", arguments: { query: "teamrun" } }), JSON.stringify(failed?.payload));
+    Assert.areEqual(JSON.stringify({ server: "search", tool: "terminal_run", status: "failed", title: "Used terminal_run", arguments: { query: "teamrun" } }), JSON.stringify(failed?.payload));
     Assert.areEqual("MCP tool search/terminal_run", large?.text);
-    Assert.areEqual(JSON.stringify({ server: "search", tool: "terminal_run", status: "completed" }), JSON.stringify(large?.payload));
+    Assert.areEqual(JSON.stringify({ server: "search", tool: "terminal_run", status: "completed", title: "Used terminal_run" }), JSON.stringify(large?.payload));
     Assert.areEqual("MCP tool search/lookup", bare?.text);
   }
 
@@ -423,9 +425,9 @@ export class CodexItemReaderTests {
     const large = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, tool: "browser_type", arguments: { ref: "e9", text: "x".repeat(5000) },
       status: "completed", result: { content: [] } }));
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", arguments: { ref: "e5", element: "Pay" },
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", title: "Used browser_click", arguments: { ref: "e5", element: "Pay" },
       servedTool: "browser_click", servedInput: { ref: "e5", element: "Pay" } }), JSON.stringify(done?.payload));
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", servedTool: "browser_type" }), JSON.stringify(large?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }), JSON.stringify(large?.payload));
   }
 
   private static outputLanguageOf(command: string): JsonValue | null {
