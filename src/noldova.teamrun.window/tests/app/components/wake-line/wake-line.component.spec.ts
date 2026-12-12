@@ -280,6 +280,18 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
   });
 
+  it("shows a sub-agent's result with its file links as file links, with no chip, in a chat it knows no folder for", async () => {
+    const message = new Message("m1", "c-none", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+      SampleData.timestamp, [], null, null, []);
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null,
+      "Found [the notes](src/notes.md).")), message);
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect([part.texts(".wake-replies a.nol-markdown-file-link"), part.root.querySelector(".wake-replies .nol-link-reference-chip")])
+      .toEqual([["descriptionthe notes"], null]);
+  });
+
   it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a teammate's reply", async () => {
     part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed,
       "Read [the architecture](documents/ARCHITECTURE.md) first.")], null, null),
