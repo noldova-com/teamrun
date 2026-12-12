@@ -409,6 +409,37 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
+  public async startsNothingWhenPlanFirstTurnsOnWhileItsCheckpointIsTakenButStartsAsItReadWhenAnotherChangeComesThen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    const chat = await host.createChatAsync();
+    const capture = host.checkpoints.captureAsync.bind(host.checkpoints);
+    let planning = false;
+    host.checkpoints.captureAsync = async (request, signal) => {
+      host.engine.restrict(null);
+      if (planning) {
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        await host.engine.planFirstAsync(chat.id);
+      }
+      return await capture(request, signal);
+    };
+
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    await host.engine.waitForIdle();
+    planning = true;
+    const second = await host.engine.sendAsync(new MessageSendParams(chat.id, "second", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    await host.engine.waitForIdle();
+
+    const started = await ReplyTurnsTests.messageAsync(host, Listed.at(first.replies, 0).id);
+    const stopped = await ReplyTurnsTests.messageAsync(host, Listed.at(second.replies, 0).id);
+    Assert.areEqual(2, host.checkpoints.captures.length);
+    Assert.areEqual(JSON.stringify([["ask", false, true, "search"]]), JSON.stringify(ReplyTurnsTests.launchesOf(host)));
+    Assert.areEqual(JSON.stringify([MessageStatus.Completed, MessageStatus.Completed]), JSON.stringify([started.status, stopped.status]));
+    Assert.areEqual(Resources.planFirstBeforeLaunch, stopped.details.at(-1)?.text);
+    Assert.areEqual(0, host.adapter.plannedSessions.length);
+  }
+
+  @TestMethod
   public async tellsTheProviderToPlanInTheSessionOfAReplyWhosePlanFirstTurnedOnAfterItsLastCheckButBeforeItsSessionWasKept(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const providerId = await ReplyTurnsTests.sharingProviderAsync(host);

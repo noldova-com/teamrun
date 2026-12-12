@@ -33,6 +33,7 @@ import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
 type ProviderShape = "claude" | "codex" | "acp" | "pi";
@@ -374,18 +375,26 @@ export class ReplyRunTests {
       null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
-    const watched: string[] = [];
+    const gate = new ScriptedLaunchGate(true);
 
     await run.onStartedAsync(new TurnStart("unwatched", false));
-    run.watchStart(session => {
-      watched.push(session);
-      return Promise.resolve();
-    });
+    run.guardLaunch(gate);
     await run.onStartedAsync(new TurnStart(null, false));
     await run.onStartedAsync(new TurnStart("first", false));
     await run.onStartedAsync(new TurnStart("second", true));
 
-    Assert.areEqual(JSON.stringify(["first"]), JSON.stringify(watched));
+    Assert.areEqual(JSON.stringify(["first"]), JSON.stringify(gate.started));
+  }
+
+  @TestMethod
+  public async asksItsGateAgainAfterEveryWaitOfItsStartAndStartsNoTurnWhenTheGateRestrictsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const restricted = await ReplyRunTests.gatedAsync(host, "restricted", [false, true]);
+    const allowed = await ReplyRunTests.gatedAsync(host, "allowed", [false, false]);
+
+    Assert.areEqual(JSON.stringify([0, 0, MessageStatus.Completed, true]), JSON.stringify(restricted));
+    Assert.areEqual(JSON.stringify([1, 0, MessageStatus.Completed, false]), JSON.stringify(allowed));
   }
 
   @TestMethod
@@ -1032,6 +1041,24 @@ export class ReplyRunTests {
     Assert.areEqual("one\n", readFileSync(join(folder, "own.txt"), "utf8"));
     Assert.areEqual("after\n", readFileSync(join(folder, "pulled.txt"), "utf8"));
     Assert.isTrue(existsSync(join(folder, "later.txt")));
+  }
+
+  private static async gatedAsync(host: CoreHost, name: string, looks: readonly boolean[]): Promise<readonly unknown[]> {
+    const project = await host.openProjectAsync(name);
+    const chat = await host.createChatAsync(project);
+    const reply = new Message(`${name}-reply`, chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const gate = new ScriptedLaunchGate(false, looks);
+    run.guardLaunch(gate);
+    const before = host.adapter.requests.length;
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, name, ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    return [host.adapter.requests.length - before, gate.looksLeft, stored?.status,
+      stored?.details.some(t => t.text === Resources.planFirstBeforeLaunch) === true];
   }
 
   private static questions(subAgent: string | null = null): QuestionAsk {

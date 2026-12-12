@@ -1209,6 +1209,30 @@ export interface ILog {
 }
 
 /**
+ * What a reply's launch checks right before the provider is called, and once its native session is stored.
+ */
+export interface ILaunchGate {
+  /**
+   * Tells, without waiting, whether nothing that may restrict the launch changed since the gate last looked.
+   * @returns `true` when the launch may go ahead as it is.
+   */
+  isCurrent(): boolean;
+
+  /**
+   * Looks again at what changed and makes the gate current.
+   * @returns `true` when the launch is now restricted, so it must not start as it is.
+   */
+  restrictsAsync(): Promise<boolean>;
+
+  /**
+   * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
+   * @param session The session's id.
+   * @returns When the gate is done with the session.
+   */
+  startedAsync(session: string): Promise<void>;
+}
+
+/**
  * What asks the person on a reply and tells their decision apart from a failure; `ReplyRun` is one.
  */
 export interface IPermissionDecider {
@@ -3403,6 +3427,10 @@ export declare class Resources {
    * The refusal of a send the person didn't allow, or whose wait ended first.
    */
   public static readonly sendNotAllowed: string;
+  /**
+   * The note on a reply that started nothing because its member began to plan first after its last check.
+   */
+  public static readonly planFirstBeforeLaunch: string;
   /**
    * The refusal of a send whose Starts changed before the person allowed it.
    */
@@ -11743,11 +11771,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onStartedAsync(start: TurnStart): Promise<void>;
 
   /**
-   * Has the first start that names a native session call the watch with it once the session is stored, so the launch can check what changed between
-   * its last check and the moment the session could be found.
-   * @param watch Called once, with the session's id.
+   * Guards the turn's launch: right before the provider is called, after every wait of the start, the run asks the gate again for as long as it isn't
+   * current, and starts nothing, ending with a note, when the gate restricts the launch; the first start that names a native session is then handed to
+   * the gate once the session is stored.
+   * @param gate The launch's gate.
    */
-  public watchStart(watch: (session: string) => Promise<void>): void;
+  public guardLaunch(gate: ILaunchGate): void;
 
   /**
    * @inheritdoc

@@ -42,6 +42,7 @@ import type { KeptSessions } from "./kept-sessions.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
+import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
@@ -199,9 +200,7 @@ export class ReplyTurns {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
         };
-        const launchedAt = epoch;
-        const planned = requested;
-        run.watchStart(session => this.planStartedAsync(reply, planned, launchedAt, session));
+        run.guardLaunch(new PlanFirstGate(reply, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
         await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
@@ -296,13 +295,6 @@ export class ReplyTurns {
     const reply = item.message;
     return ReadOnlyLaunch.serversAsync(ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)), item.provider,
       provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
-  }
-
-  private async planStartedAsync(reply: Message, requested: RequestedSettings, launched: number, session: string): Promise<void> {
-    if (requested.planFirst || this.restrictionEpochOf(reply.chatId) === launched
-      || !await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId))
-      return;
-    await this.registry.get(requested.kind).plansFirst?.([session]);
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
