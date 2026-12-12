@@ -51,6 +51,7 @@ export class RuntimeProcessStarterTests {
     Assert.areEqual("/work", context.requests[0]?.workingFolder);
     Assert.areEqual("{\"KEPT\":\"1\"}", JSON.stringify(context.requests[0]?.environment));
     Assert.areEqual(false, context.requests[0]?.isVerbatim);
+    Assert.isUndefined(context.requests[0]?.signal);
   }
 
   @TestMethod
@@ -111,7 +112,8 @@ export class RuntimeProcessStarterTests {
     const context = new RecordingPartContext("/module", database, "/work");
     const starter = new RuntimeProcessStarter(context, "/work", "linux");
 
-    const refused = starter.start(new ProcessCommand("tool", []), {}, "/project");
+    const cancel = new AbortController();
+    const refused = starter.start(new ProcessCommand("tool", []), {}, "/project", cancel.signal);
     const [error]: unknown[] = await once(refused, "error");
     Assert.isInstanceOf(error, Error);
     context.startProcess = () => Promise.reject("not an error");
@@ -120,6 +122,7 @@ export class RuntimeProcessStarterTests {
 
     Assert.areEqual("The fixture starts no programs.", error.message);
     Assert.areEqual("/project", context.requests[0]?.workingFolder);
+    Assert.areEqual(cancel.signal, context.requests[0]?.signal);
     Assert.isInstanceOf(oddError, ProcessNotStartedException);
     Assert.areEqual("Noldova Desktop refused to start the program tool with a value that isn't an error.", oddError.message);
     Assert.areEqual("not an error", oddError.cause);

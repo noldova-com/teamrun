@@ -27,9 +27,9 @@ export class RuntimeProcessStarter implements IProcessStarter {
     this.platform = platform;
   }
 
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal): StartedProcess {
     const variables = RuntimeProcessStarter.toVariables(SharedMcpLauncher.environmentToStart(this.platform, environment));
-    const request = new ProcessRequest(command.executable, command.arguments, directory ?? this.workFolder, variables, [], undefined, command.isVerbatim);
+    const request = new ProcessRequest(command.executable, command.arguments, directory ?? this.workFolder, variables, [], signal, command.isVerbatim);
     const started = new StartedProcess();
     this.context.startProcessAsync(request).then(
       owned => RuntimeProcessStarter.attach(started, owned),

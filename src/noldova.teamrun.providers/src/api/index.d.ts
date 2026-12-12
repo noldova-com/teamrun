@@ -1131,9 +1131,10 @@ export interface IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment.
    * @param directory The program's working directory, or `null` for the host's choice.
+   * @param signal Cancels the start while the host is still on its way to spawning the program; a host that spawns at once has nothing to cancel.
    * @returns The process, whose streams take and give data before the program has started.
    */
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal): StartedProcess;
 
   /**
    * Reads the environment a provider's program builds its own from when it starts now, read again for each start so that a variable set

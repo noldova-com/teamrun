@@ -163,6 +163,10 @@ export class RequestDispatcher {
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
+  private static readonly modeChanges: ReadonlySet<string> = new Set([
+    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatRemoveMember,
+    MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet
+  ]);
   private readonly events: IEventSink | null;
   private readonly kinds: IProviderKindsService;
   private readonly providers: IProvidersService;
@@ -239,6 +243,10 @@ export class RequestDispatcher {
     }
     catch (error) {
       return Response.failure(request.id, RequestDispatcher.describe(error));
+    }
+    finally {
+      if (RequestDispatcher.modeChanges.has(request.method))
+        this.engine.cancelCommandLaunches();
     }
   }
 

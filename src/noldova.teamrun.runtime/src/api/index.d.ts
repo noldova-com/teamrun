@@ -4146,9 +4146,10 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for the platform; unset variables, names Noldova Desktop refuses and `Resources.crashPipeVariable` are left out, so a provider's Electron tools don't open the app's crash handler pipe.
    * @param directory The program's working folder, or `null` for the work folder.
+   * @param signal Given to Noldova Desktop with the request, which refuses the start once it is cancelled.
    * @returns The process.
    */
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal): StartedProcess;
 
   /**
    * Reads the person's current environment from Noldova Desktop, as `IRuntimePartContext.readEnvironmentAsync` gives it, in place of the one

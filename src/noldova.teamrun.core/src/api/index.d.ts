@@ -2792,6 +2792,13 @@ export interface IChatEngine {
   forgetTeammate(teammateId: string, chatId: string | null): void;
 
   /**
+   * Cancels the spawns of background commands still on their way to starting, after a change that can narrow what a reply may do, such as its
+   * mode, its teammate's settings or Plan first; a command already spawned keeps running. The command's own last checks run before its start,
+   * so this covers the wait the process starter has between that start and the spawn.
+   */
+  cancelCommandLaunches(): void;
+
+  /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
    * @param chatId The chat whose Plan first was turned on.
@@ -3486,6 +3493,7 @@ export declare class Resources {
   public static readonly commandReadOnly: string;
   /** The refusal of a background command whose chat's folder, or the real folder it reaches, changed after its first check and before it spawned. */
   public static readonly commandFolderChanged: string;
+  public static readonly commandStoppedBeforeStart: string;
   public static readonly millisecondsPerSecond: number;
   /**
    * How many characters of a sub-agent's last message its result keeps: 20,000.
@@ -12250,6 +12258,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public cancelCommandLaunches(): void;
+
+  /**
+   * @inheritdoc
+   */
   public planFirstAsync(chatId: string): Promise<void>;
 
   /**
@@ -13745,9 +13758,11 @@ export interface IPreparedCommand {
    * Starts the command.
    * @param directory The folder it runs in.
    * @param output Receives its output and errors as they come.
+   * @param signal Cancels the start until the process has spawned, such as when the reply ends, the task is stopped or the chat's mode
+   * changes while the starter is still finding the shell; it is not followed after the spawn.
    * @returns The running command, whose exit says why when it couldn't start.
    */
-  start(directory: string, output: (text: string) => void): IRunningCommand;
+  start(directory: string, output: (text: string) => void, signal: AbortSignal): IRunningCommand;
 }
 
 /**

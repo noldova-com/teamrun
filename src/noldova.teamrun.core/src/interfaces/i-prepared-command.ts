@@ -9,5 +9,5 @@
 import type { IRunningCommand } from "./i-running-command.js";
 
 export interface IPreparedCommand {
-  start(directory: string, output: (text: string) => void): IRunningCommand;
+  start(directory: string, output: (text: string) => void, signal: AbortSignal): IRunningCommand;
 }

@@ -165,6 +165,7 @@ export class Resources {
   public static readonly commandStartDenied: string = "The command wasn't allowed to run in the background, so it didn't start.";
   public static readonly commandReadOnly: string = "This reply's mode is read-only, so it can't run a command in the background.";
   public static readonly commandFolderChanged: string = "The chat's folder changed before the command started, so it didn't start.";
+  public static readonly commandStoppedBeforeStart: string = "The command was stopped before it started, so it didn't start.";
   public static readonly commandsUnavailable: string = "Background commands can't run here, since TeamRun has no way to start a program.";
 
   public static readonly millisecondsPerSecond: number = 1_000;

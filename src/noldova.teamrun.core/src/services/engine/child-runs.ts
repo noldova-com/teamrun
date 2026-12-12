@@ -211,32 +211,33 @@ export class ChildRuns {
     this.requireCommandRoom(chatId);
     const run = new CommandRun(Guid.createVersion7().toString(), turn, params.description);
     this.startingCommands.add(run);
-    let task: BackgroundTask | null;
+    let task: BackgroundTask;
     try {
-      task = await tasks.startAsync(chatId, turn.message.id, turn.provenance.requested.kind, new TaskStart(run.key, params.command, () => this.stopCommand(run)),
-        turn.message.teammateId);
+      const saved = await tasks.startAsync(chatId, turn.message.id, turn.provenance.requested.kind,
+        new TaskStart(run.key, params.command, () => this.stopCommand(run)), turn.message.teammateId);
+      if (Object.isNull(saved))
+        throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+      task = saved;
+      try {
+        await this.requireLaunchAsync(turn, open, folder);
+        if (ended.aborted || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+        if (run.wasStopped)
+          throw new ServiceException(ErrorCode.Conflict, Resources.commandStoppedBeforeStart, [chatId]);
+      }
+      catch (error) {
+        await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
+        throw error;
+      }
+      run.begin(task.id, prepared.start(folder, text => {
+        run.write(text);
+        tasks.write(turn.message.id, run.key, text);
+      }, AbortSignal.any([ended, run.launchSignal])));
+      this.commands.set(run.key, run);
     }
     finally {
       this.startingCommands.delete(run);
     }
-    if (Object.isNull(task))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
-    try {
-      await this.requireLaunchAsync(turn, open, folder);
-      if (ended.aborted || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
-        throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    }
-    catch (error) {
-      await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
-      throw error;
-    }
-    run.begin(task.id, prepared.start(folder, text => {
-      run.write(text);
-      tasks.write(turn.message.id, run.key, text);
-    }));
-    if (run.wasStopped)
-      this.noteStopped(run);
-    this.commands.set(run.key, run);
     turn.run.signal.addEventListener(Resources.abortEvent, () => {
       if (turn.run.isCancelled)
         void this.stopCommand(run);
@@ -264,9 +265,14 @@ export class ChildRuns {
   }
 
   private async requireLaunchAsync(turn: ReplyWork, open: ReplyMode, folder: string): Promise<void> {
-    await this.requireWritableAsync(turn, open);
     if (await this.requireCommandFolderAsync(turn) !== folder)
       throw new ServiceException(ErrorCode.Conflict, Resources.commandFolderChanged, [turn.message.chatId]);
+    await this.requireWritableAsync(turn, open);
+  }
+
+  public cancelLaunches(): void {
+    for (const run of [...this.startingCommands, ...this.commands.values()])
+      run.cancelLaunch();
   }
 
   private requireCommandRoom(chatId: string): void {

@@ -9,7 +9,7 @@
 import { mkdirSync, realpathSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
-import { SqlQuery } from "@noldova/context.data.sql";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -62,6 +62,7 @@ import {
   OwnMcpServerState,
   PermissionPayload,
   PermissionRisk,
+  type Project,
   ProjectOpenParams,
   QuestionAnswer,
   QuestionOption,
@@ -212,7 +213,7 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async stopsACommandWhoseTaskIsStoppedBeforeTheCommandBegins(): Promise<void> {
+  public async startsNoCommandWhoseTaskIsStoppedBeforeItsLastChecksAndEndsTheTaskStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.turnTexts = [["Started."]];
@@ -226,17 +227,24 @@ export class ChildRunsTests {
           stops.push(host.tasks.stop(new BackgroundTaskIdParams(task.id)));
       }
     });
-    ChildRunsTests.startOnce(host, "npm run dev", "Serve");
+    const refusals: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm run dev",
+        "Serve")), ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
 
     await ChildRunsTests.sendToAsync(host, chat.id);
     await host.engine.waitForIdle();
     const [stopping] = stops;
     Assert.isDefined(stopping);
-    const stopped = await stopping;
+    await stopping;
 
-    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped, [1]]), JSON.stringify([stopped.status, host.commands.started.map(t => t.stops)]));
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Conflict} ${Resources.commandStoppedBeforeStart}`]), JSON.stringify(refusals));
+    Assert.areEqual(0, host.commands.started.length);
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.status)));
     Assert.areEqual(1, host.adapter.requests.length);
-    Assert.areEqual("Undeliverable", await ChildRunsTests.statesAsync(host));
+    Assert.areEqual(String.empty, await ChildRunsTests.statesAsync(host));
   }
 
   @TestMethod
@@ -1832,6 +1840,120 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async readsTheModeAfterTheLastFolderLookupSoAModeChangedDuringItStartsNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    let isArmed = false;
+    const findAsync = host.projects.findAsync.bind(host.projects);
+    host.projects.findAsync = async (id: string, transaction?: SqlTransaction): Promise<Project | null> => {
+      const found = await findAsync(id, transaction);
+      if (isArmed) {
+        isArmed = false;
+        await ChildRunsTests.respondInAsync(host, chat.id, "plan");
+      }
+      return found;
+    };
+    const startAsync = host.tasks.startAsync.bind(host.tasks);
+    host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
+      const started = await startAsync(chatId, messageId, kind, start, teammateId);
+      isArmed = true;
+      return started;
+    };
+    const refusals: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test")),
+        ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`]), JSON.stringify(refusals));
+    Assert.areEqual(0, host.commands.started.length);
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.status)));
+  }
+
+  @TestMethod
+  public async keepsTheLastSlotThroughItsLastChecksSoAnotherStartForItIsRefused(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reached = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let isArmed = false;
+    const findAsync = host.chats.findAsync.bind(host.chats);
+    host.chats.findAsync = async (id: string, transaction?: SqlTransaction): Promise<Chat | null> => {
+      const found = await findAsync(id, transaction);
+      if (isArmed) {
+        isArmed = false;
+        reached.resolve();
+        await release.promise;
+      }
+      return found;
+    };
+    let armsNext = false;
+    const startAsync = host.tasks.startAsync.bind(host.tasks);
+    host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
+      const started = await startAsync(chatId, messageId, kind, start, teammateId);
+      isArmed = armsNext;
+      armsNext = false;
+      return started;
+    };
+    const refusals: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      for (const command of ["npm run dev", "npm run watch", "npm run serve"])
+        await host.engine.startCommandAsync(new CommandStartParams(token, command, command));
+      armsNext = true;
+      const fourth = host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test"));
+      await reached.promise;
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(token, "npm run lint", "Lint")), ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+      release.resolve();
+      await fourth;
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Conflict} ${Resources.formatCommandLimitReached(Resources.commandLimit)}`]), JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify(["npm run dev", "npm run watch", "npm run serve", "npm test"]), JSON.stringify(host.commands.started.map(t => t.command)));
+  }
+
+  @TestMethod
+  public async cancelsTheSpawnOfAStartedCommandWhenTheChatsModeChangesOrItsTaskIsStoppedButNotOnOtherRequests(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    const seen: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      const tasks: BackgroundTask[] = [];
+      for (const command of ["npm run dev", "npm test", "npm run lint"])
+        tasks.push(await host.engine.startCommandAsync(new CommandStartParams(token, command, command)));
+      seen.push(ChildRunsTests.launchesOf(host));
+      await host.dispatcher.dispatch(new Request("members", MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson()));
+      seen.push(ChildRunsTests.launchesOf(host));
+      const [, tested] = tasks;
+      Assert.isDefined(tested);
+      await host.tasks.stop(new BackgroundTaskIdParams(tested.id));
+      seen.push(ChildRunsTests.launchesOf(host));
+      const responder = new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "plan"),
+        (await host.providerOfAsync()).id));
+      await host.dispatcher.dispatch(new Request("mode", MethodName.ChatResponderSet, responder.toJson()));
+      seen.push(ChildRunsTests.launchesOf(host));
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["open,open,open", "open,open,open", "open,cancelled,open", "cancelled,cancelled,cancelled"]), JSON.stringify(seen));
+  }
+
+  @TestMethod
   public async refusesACommandFromATeammatesTurnThatStartedReadOnlyAfterItsChatModeIsLoosenedAskingNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];
@@ -1881,6 +2003,10 @@ export class ChildRunsTests {
         started.push(await host.engine.startCommandAsync(new CommandStartParams(token, command, description)));
     };
     return started;
+  }
+
+  private static launchesOf(host: CoreHost): string {
+    return host.commands.signals.map(t => t.aborted ? "cancelled" : "open").join(",");
   }
 
   private static tokenOf(request: TurnRequest): string {

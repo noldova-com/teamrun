@@ -13,6 +13,7 @@ import { FakeCommand } from "./fake-command.fixture.js";
 
 export class FakeCommandStarter implements ICommandStarter {
   public readonly started: FakeCommand[] = [];
+  public readonly signals: AbortSignal[] = [];
   public refusal: string | null = null;
   public unprepared: unknown = null;
 
@@ -26,9 +27,10 @@ export class FakeCommandStarter implements ICommandStarter {
     return Promise.resolve(new FakePreparedCommand(this, command));
   }
 
-  public start(command: string, directory: string, output: (text: string) => void): FakeCommand {
+  public start(command: string, directory: string, output: (text: string) => void, signal: AbortSignal): FakeCommand {
     const started = new FakeCommand(command, directory, output);
     this.started.push(started);
+    this.signals.push(signal);
     ChangeSignal.notify();
     return started;
   }
@@ -43,7 +45,7 @@ class FakePreparedCommand implements IPreparedCommand {
     this.command = command;
   }
 
-  public start(directory: string, output: (text: string) => void): FakeCommand {
-    return this.starter.start(this.command, directory, output);
+  public start(directory: string, output: (text: string) => void, signal: AbortSignal): FakeCommand {
+    return this.starter.start(this.command, directory, output, signal);
   }
 }

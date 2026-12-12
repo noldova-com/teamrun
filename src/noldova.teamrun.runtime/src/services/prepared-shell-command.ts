@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { CommandExit, type IPreparedCommand, type IRunningCommand } from "@noldova/teamrun.core";
 import type { IProcessStarter, ProcessCommand, StartedProcess } from "@noldova/teamrun.providers";
 
+import { SpawnCancel } from "../models/spawn-cancel.js";
 import { Resources } from "../resources.js";
 
 export class PreparedShellCommand implements IPreparedCommand {
@@ -23,8 +24,11 @@ export class PreparedShellCommand implements IPreparedCommand {
     this.environment = environment;
   }
 
-  public start(directory: string, output: (text: string) => void): IRunningCommand {
-    const started = this.starter.start(this.shell, this.environment, directory);
+  public start(directory: string, output: (text: string) => void, signal: AbortSignal): IRunningCommand {
+    const cancel = new SpawnCancel(signal);
+    const started = this.starter.start(this.shell, this.environment, directory, cancel.signal);
+    started.once(Resources.spawnEvent, () => cancel.release());
+    started.once(Resources.errorEvent, () => cancel.release());
     return { exited: PreparedShellCommand.follow(started, output), stopAsync: () => started.stopAsync() };
   }
 
