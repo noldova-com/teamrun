@@ -277,15 +277,13 @@ export class ModeGatePathsTests {
   @TestMethod
   public async deniesAToolsAskAndStopsTheReplyOnceTheTeammatesOwnProviderKindIsGone(): Promise<void> {
     await using host = await ModeGatePathsTests.toolsHostAsync();
-    const gone = new FakeProviderAdapter("gone");
-    host.registry.register(gone);
-    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    const { chat, bob, work } = await ModeGatePathsTests.arrangeAsync(host);
     await ModeGatePathsTests.holdAsync(host, chat, bob);
-    const moved = await host.createProviderAsync("gone", "Moved");
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: moved.id }));
-    host.registry.unregister("gone");
+    const find = host.providers.findAsync.bind(host.providers);
+    const finding = mock.method(host.providers, "findAsync", (...args: Parameters<typeof find>) => args[0] === work.id ? Promise.resolve(null) : find(...args));
 
-    const answer = await host.engine.askPermissionAsync("session-1", "notes", ModeGatePathsTests.notes, new AbortController().signal);
+    const answer = await host.engine.askPermissionAsync("session-1", "notes", ModeGatePathsTests.notes, new AbortController().signal)
+      .finally(() => finding.mock.restore());
     await host.engine.waitForIdle();
 
     Assert.areEqual(PermissionAnswer.Denied, answer);
