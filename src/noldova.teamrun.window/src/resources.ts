@@ -811,6 +811,7 @@ export class Resources {
   public static readonly sentToggleChatGone: string = "to a deleted chat";
   public static readonly sentTeammateName: string = "a teammate";
   public static readonly sentToWord: string = "To";
+  public static readonly replyToWords: string = "Reply to";
   public static readonly sentSendTool: string = "teamrun_send_message";
   public static readonly sentReportTool: string = "teamrun_message_report";
   public static readonly sentChatIdField: string = "chat_id";
@@ -879,6 +880,9 @@ export class Resources {
   public static readonly approvalInputField: string = "input";
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
+  public static readonly approvalCwdField: string = "cwd";
+  public static readonly approvalEnvField: string = "env";
+  public static readonly approvalTerminalNativeKind: string = "execute";
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
@@ -924,6 +928,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly titleField: string = "title";
   public static readonly toolUseIdField: string = "toolUseId";
+  public static readonly movableField: string = "movable";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
   public static readonly exitCodeField: string = "exitCode";
@@ -1106,6 +1111,7 @@ export class Resources {
   public static readonly planNotApproved: string = "Not approved";
   public static readonly planApproved: string = "Approved";
   public static readonly approvePlanLabel: string = "Approve plan";
+  public static readonly moveToBackgroundLabel: string = "Move to background";
   public static readonly planViewIcon: IconName = "checklist";
   public static readonly backgroundTasksViewName: string = "teamrun.backgroundTasks";
   public static readonly pagesViewName: string = "teamrun.pages";
@@ -1336,6 +1342,7 @@ export class Resources {
     [ChatAction.StopReplies]: "Couldn't stop the chat's replies",
     [ChatAction.Answer]: "Couldn't send the answer",
     [ChatAction.ApprovePlan]: "Couldn't approve the plan",
+    [ChatAction.MoveCommand]: "Couldn't move the command to the background",
     [ChatAction.ShowInFolder]: "Couldn't show the file in its folder",
     [ChatAction.OpenAttachment]: "Couldn't open the attached file",
     [ChatAction.OpenFile]: "Couldn't open the file",
@@ -2308,6 +2315,14 @@ export class Resources {
     return `Kind: ${nativeKind}`;
   }
 
+  public static formatApprovalTerminalLine(command: string, folder: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${folder}` : `${command} in ${folder} with ${assignments.join(", ")}`;
+  }
+
+  public static formatApprovalTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
+  }
+
   public static formatAcpListOld(failure: string): string {
     return `This list may be out of date: ${failure}`;
   }
@@ -2398,8 +2413,8 @@ export class Resources {
     return `from ${title}`;
   }
 
-  public static formatSentNames(names: readonly string[]): string {
-    return `${Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  public static formatSentNames(names: readonly string[], reply: boolean = false): string {
+    return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
   }
 
   public static formatSentChat(title: string): string {

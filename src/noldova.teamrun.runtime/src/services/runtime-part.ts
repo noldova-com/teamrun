@@ -74,6 +74,7 @@ import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
+import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
@@ -139,8 +140,8 @@ export class RuntimePart implements IRuntimePart {
   private static readonly OUTSIDE: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
-    MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd, MethodName.SharedMcpServerCreate,
-    MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
+    MethodName.MessageCommandMove, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
+    MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
@@ -284,7 +285,7 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -380,6 +381,7 @@ export class RuntimePart implements IRuntimePart {
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
     context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
+    context.tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
     context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
     context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));

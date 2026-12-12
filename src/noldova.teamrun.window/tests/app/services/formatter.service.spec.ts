@@ -218,6 +218,21 @@ describe("FormatterService", () => {
     expect(formatter().title(detail(9, DetailKind.Note, "D:\\repo\\a"), " ")).toBe("D:\\repo\\a");
   });
 
+  it("keeps a command's move note apart from its failed result, whichever arrives first", () => {
+    const command = detail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" });
+    const moved = (sequence: number): MessageDetail => detail(sequence, DetailKind.Note, "Lead moved the command to the background.",
+      { source: "commandMoved", movedToolUseId: "t1", byName: "Lead" });
+    const failed = (sequence: number): MessageDetail => detail(sequence, DetailKind.Note, "exit 1", { toolUseId: "t1", isError: true });
+
+    const paired = [[moved(1), failed(2)], [failed(1), moved(2)]].map(t => formatter().activity(reply([command, ...t])));
+
+    expect(paired.map(t => t.map(u => [u.detail.text, u.result?.text ?? null]))).toEqual([
+      [["> npm test", "exit 1"], ["Lead moved the command to the background.", null]],
+      [["> npm test", "exit 1"], ["Lead moved the command to the background.", null]]
+    ]);
+    expect(paired.map(t => formatter().isErrorResult(Required.of(t[0]?.result)))).toEqual([true, true]);
+  });
+
   it("pairs a result with an earlier open step of its tool call, and keeps a step apart when it cannot be a result", () => {
     const activity = formatter().activity(reply([
       detail(0, DetailKind.Note, "Read: a", { tool: "Read", toolUseId: "t1" }),

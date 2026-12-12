@@ -15,6 +15,7 @@ import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
 import {
+  AbilityCell,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -36,6 +37,7 @@ import {
   ChatRenameParams,
   ChatRewindParams,
   ChatRewindResult,
+  CommandMoveParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -58,6 +60,7 @@ import {
   PlanStepStatus,
   Project,
   Provenance,
+  ProviderAbility,
   ProviderKind,
   ProviderModel,
   QuestionAnswer,
@@ -2227,6 +2230,88 @@ describe("HistoryMessageComponent", () => {
       .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
   });
 
+  it("offers Move to background under a running command its provider offered to move, moves it once, and offers none on another step or provider",
+    async () => {
+      const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null,
+        SampleData.abilities({ [ProviderAbility.MoveCommand]: AbilityCell.cannot("it has no request to move one") }));
+      context.answer(MethodName.ProviderKindList, () => [codex.toJson(), claude.toJson(), new ProviderKind("grok", "Grok", true).toJson()]);
+      await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["codex", "claude", "grok"]));
+      const answer = new DeferredResponse();
+      context.answer(MethodName.MessageCommandMove, () => answer.promise);
+      const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
+      const reply = (kind: string, status: MessageStatus, details: readonly MessageDetail[]): Message =>
+        new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
+          new Provenance("a1", new RequestedSettings(kind, null, null), new ObservedSettings(kind, null, null, null), "s1", false),
+          SampleData.timestamp, SampleData.timestamp, null);
+      const move = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+      const open = async (shown: Message): Promise<void> => {
+        await show(shown);
+        await frames(() => !Object.isNull(element().querySelector(".activity-toggle, nol-teamrun-activity-block")));
+        if (Object.isNull(element().querySelector("nol-teamrun-activity-block")))
+          await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+        await frames(() => !Object.isNull(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")));
+      };
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+
+      const tests = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" });
+      const calls = (): Element[] => [...element().querySelectorAll("nol-teamrun-activity-block nol-tool-call")];
+      const placed = (): boolean[] => {
+        const [built, tested] = calls().map(t => t.getBoundingClientRect());
+        const button = Required.of(move()).getBoundingClientRect();
+        return [move()?.previousElementSibling === calls()[0], button.top >= Required.of(built).bottom, button.bottom <= Required.of(tested).top];
+      };
+      render(reply("claude", MessageStatus.Running, [build, tests]));
+      await open(reply("claude", MessageStatus.Running, [build, tests]));
+      expect([move()?.textContent?.trim(), element().querySelectorAll("nol-teamrun-activity-block .step-move").length])
+        .toEqual([Resources.moveToBackgroundLabel, 1]);
+      const wide = placed();
+      element().style.width = "240px";
+      await frames(() => calls().length === 2);
+      expect([wide, placed()]).toEqual([[true, true, true], [true, true, true]]);
+      element().style.width = "";
+      await click(move());
+      await click(move());
+
+      expect([context.count(MethodName.MessageCommandMove), context.parametersOf(MethodName.MessageCommandMove), move()?.getAttribute("aria-disabled")])
+        .toEqual([1, new CommandMoveParams("m2", 0).toJson(), "true"]);
+      answer.resolve(reply("claude", MessageStatus.Running, [build]).toJson());
+      await Wait.until(() => expect(move()?.getAttribute("aria-disabled")).toBeNull());
+
+      const shown: (HTMLButtonElement | null)[] = [];
+      for (const kind of ["codex", "grok", "copilot"]) {
+        await open(reply(kind, MessageStatus.Running, [build]));
+        shown.push(move());
+      }
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.FileChange, "Edit: D:\\repo\\a.ts",
+        { tool: "Edit", input: { file_path: "D:\\repo\\a.ts", old_string: "a", new_string: "b" } })]));
+      shown.push(move());
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]));
+      shown.push(move());
+      expect(shown).toEqual([null, null, null, null, null]);
+    });
+
+  it("says why a command couldn't move to the background, and offers Move to background again", async () => {
+    const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+    context.answer(MethodName.ProviderKindList, () => [claude.toJson()]);
+    await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["claude"]));
+    context.fail(MethodName.MessageCommandMove, "The command already ended.");
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
+    render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [build],
+      new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null));
+    await frames(() => !Object.isNull(element().querySelector(".activity-toggle")));
+    await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+    const move = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+    await frames(() => !Object.isNull(move()));
+
+    await click(move());
+
+    await Wait.until(() => expect(context.noticeText()).toContain("The command already ended."));
+    expect([context.shownNotices().at(-1)?.title, move()?.getAttribute("aria-disabled")]).toEqual([Resources.chatActionTitles[ChatAction.MoveCommand], null]);
+  });
+
   it("opens a reply's plan in its block, its text then its checklist, shows the Plans view with that reply, and closes it again", async () => {
     const text = detail(4, DetailKind.Plan, "Move the cache", new ReplyPlan([], null, "## Move the cache\n\nRead it first.").toJson());
     const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan."), text,
@@ -2546,6 +2631,53 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
 
     expect([textOf(".sender-place"), element().querySelector(".sender-open")]).toEqual([Resources.senderChatGone, null]);
+  });
+
+  it("folds only the answer delivered to the sender, opens its Markdown and links to the sender's department", async () => {
+    OrganizationChats.answer(context);
+    await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+    const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("org-bob", "bob", "Bob").toJson() });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+    await Wait.until(() => expect(element().textContent).toContain("Checking."), MarkdownWait.coldImport);
+    expect([textOf(".sent-toggle"), textOf(".sent-chat"), textOf(".sent-chevron"), element().textContent?.includes("done")])
+      .toEqual(["Reply to Bob", "· Operations", Resources.collapsedIcon, false]);
+    await click(one(".sent-toggle"));
+    await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
+    expect(one(".sent-toggle").getAttribute("aria-expanded")).toBe("true");
+    await click(one(".sent-chevron"));
+    expect(element().querySelector(".sent-text")).toBeNull();
+    fixture.componentRef.setInput("revealsText", "done");
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
+    await click(one(".sent-chat"));
+    expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "org-bob" });
+  });
+
+  it("keeps an answer inline until delivery supplies a readable sender", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.", { replyTo: {} })]));
+    await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("Done."), MarkdownWait.coldImport);
+    expect(element().querySelector(".sent-line")).toBeNull();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Done.", { replyTo: new MessageSender("c1", null, "Codex").toJson() })
+    ]));
+    expect([textOf(".sent-toggle"), element().querySelector(".nol-markdown-view")]).toEqual(["Reply to Codex", null]);
+  });
+
+  it.each([true, false])("keeps the send and its tool before the returned answer with last text only set to %s", async lastOnly => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.showLastTextOnlySetting, lastOnly);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Final.", { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Check it" }),
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+    ]));
+    expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["To Bob", "Reply to Codex"]);
+    await click(one(lastOnly ? ".activity-toggle" : ".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+    expect(element().textContent).not.toContain("Final.");
+    await click(one(".sent-toggle"));
+    await Wait.until(() => expect(textOf(".sent-text")).toBe("Check it"), MarkdownWait.coldImport);
+    expect(element().textContent).not.toContain("Final.");
   });
 
   it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
@@ -5434,6 +5566,33 @@ describe("HistoryMessageComponent", () => {
         await userEvent.unhover(chevron);
         probe.remove();
       }
+    });
+
+    it.each([
+      { sender: new MessageSender("org-bob", "bob", "Bob"), place: "· Operations" },
+      { sender: new MessageSender("c1", "alice", "Alice"), place: "in First" }
+    ])("aligns the returned answer with the send line $place and keeps the same height and control gaps", async ({ sender, place }) => {
+      OrganizationChats.answer(context);
+      await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        SendSteps.call(0, "teamrun_send_message", { chat_id: sender.chatId, text: "Check this" }),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [sender.name], []).toJson())),
+        detail(2, DetailKind.Text, "Checked.", { replyTo: sender.toJson() })
+      ]));
+      expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual([`To ${sender.name}`, `Reply to ${sender.name}`]);
+      expect([...element().querySelectorAll(".sent-chat")].map(t => t.textContent?.trim())).toEqual([place, place]);
+      const measures = [...element().querySelectorAll(".sent-line")].map(line => {
+        const name = one(".sent-toggle", line);
+        const link = one(".sent-chat", line);
+        const chevron = one(".sent-chevron", line);
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const bounds = line.getBoundingClientRect();
+        return [HeaderLook.of(name, link, chevron), bounds.height / rem, name.getBoundingClientRect().left / rem,
+          (chevron.getBoundingClientRect().left - link.getBoundingClientRect().right) / rem];
+      });
+      expect(measures).toHaveLength(2);
+      expect(measures[1]).toEqual(measures[0]);
+      expect(one(".sent-line").getBoundingClientRect().height).toBeGreaterThan(0);
     });
 
     it("draws a chat's wake's line in the label size, its names muted as its chevron and its chat's link in the link colour one space-1 on, as a sent message's line in a reply", async () => {

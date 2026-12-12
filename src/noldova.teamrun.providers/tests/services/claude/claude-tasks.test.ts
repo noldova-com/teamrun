@@ -264,6 +264,35 @@ export class ClaudeTasksTests {
   }
 
   @TestMethod
+  public async offersAForegroundCommandWithACallToMoveAndWithdrawsItOnceItMovesOrEnds(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-7", "none", null, []),
+      SdkMessages.taskStarted("s-7", "plain", undefined, false, "List files"),
+      SdkMessages.taskStarted("s-7", "moved", "tool-m", false, "Build the app"),
+      SdkMessages.taskStarted("s-7", "ended", "tool-e", false, "Run the tests"),
+      SdkMessages.taskUpdated("s-7", "moved", true),
+      SdkMessages.taskNotification("s-7", "ended", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.taskNotification("s-7", "plain", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.success("s-7", "ok")
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    try {
+      await adapter.runTurn(host.createRequest("Build"), listener, new AbortController().signal);
+      const moved = await Promise.all(listener.movables.slice(0, 1).map(command => command.move()));
+
+      Assert.areEqual(JSON.stringify(["tool-m", "tool-e"]), JSON.stringify(listener.movables.map(command => command.toolUseId)));
+      Assert.areEqual(JSON.stringify(["tool-m", "tool-e"]), JSON.stringify(listener.settledCommands));
+      Assert.areEqual(JSON.stringify([true]), JSON.stringify(moved));
+      Assert.areEqual(JSON.stringify(["tool-m"]), JSON.stringify(query.backgroundedTools));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async namesATaskByItsDescriptionWhenItsCallHasNoCommandAndShowsItOnce(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

@@ -666,6 +666,15 @@ export declare enum MethodName {
    */
   OrganizationReportChatOpen = "OrganizationReportChatOpen",
   /**
+   * Moves the commands a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
+   * without asking the person, as a Stop would. The reply notes who moved them. Parameters: `ReportCommandMoveParams`. Result:
+   * `CommandMoveResult`, naming the commands that moved, the ones that had already ended, the ones another move had already taken and the
+   * ones the provider couldn't move, the moved ones whose note couldn't be saved, and whether the caller lost the right to move them midway.
+   * @throws ServiceException `NotFound` when the token, the report or the chat is unknown; `InvalidParams` when the report isn't the
+   * teammate's direct report; `Conflict` when the report runs no reply there or its reply waits on no command that can move.
+   */
+  ReportCommandMove = "ReportCommandMove",
+  /**
    * Adds a teammate to a chat. Parameters: `ChatMemberParams`. Result: `ChatMember`.
    */
   ChatAddMember = "ChatAddMember",
@@ -1165,6 +1174,14 @@ export declare enum MethodName {
    * plan." to the same responder in its usual mode. Parameters: `MessageIdParams`. Result: `MessageSendResult`, that send.
    */
   MessageApprovePlan = "MessageApprovePlan",
+  /**
+   * Moves a command a running reply waits on to the background, through its provider: the reply carries on, the command shows among the
+   * background tasks, and its end wakes the teammate. Parameters: `CommandMoveParams`, the reply and the sequence of the command's detail.
+   * Result: the reply's `Message`.
+   * @throws ServiceException `NotFound` when the reply doesn't exist; `Conflict` when it isn't running or its command can't move now;
+   * `ProviderError` when the provider refused the move.
+   */
+  MessageCommandMove = "MessageCommandMove",
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
@@ -2065,6 +2082,10 @@ export declare class Resources {
    */
   public static readonly wakeReplyField: string;
   /**
+   * Name of the field carrying the message sender a wake returned this answer to: `replyTo`.
+   */
+  public static readonly replyToField: string;
+  /**
    * Name of the field saying why a chat's wake brought no replies back, `lost` or `chatDeleted`, absent when they came back: `wakeEnd`.
    */
   public static readonly wakeEndField: string;
@@ -2187,6 +2208,39 @@ export declare class Resources {
    * The toolUseIdField protocol value.
    */
   public static readonly toolUseIdField: string;
+  /**
+   * Name of a command step's field saying its provider offers to move the running command to the background: `movable`.
+   */
+  public static readonly movableField: string;
+  /**
+   * Name of a command move note's field naming the moved command's tool call, kept apart from `toolUseId` so the note is never taken as
+   * the command's result: `movedToolUseId`.
+   */
+  public static readonly movedToolUseIdField: string;
+  /**
+   * Name of a command move result's field listing the commands that moved: `moved`.
+   */
+  public static readonly movedField: string;
+  /**
+   * Name of a command move result's field listing the commands that had already ended: `ended`.
+   */
+  public static readonly endedField: string;
+  /**
+   * Name of a command move result's field listing the commands the provider couldn't move, each with its reason: `failed`.
+   */
+  public static readonly failedField: string;
+  /**
+   * Name of a command move result's field listing the commands another move had already taken: `skipped`.
+   */
+  public static readonly skippedField: string;
+  /**
+   * Name of a command move result's field listing the moved commands whose note TeamRun couldn't save: `unrecorded`.
+   */
+  public static readonly unrecordedField: string;
+  /**
+   * Name of a command move result's field telling whether the move stopped before it reached every command: `interrupted`.
+   */
+  public static readonly interruptedField: string;
   /**
    * The moveKind protocol value.
    */
@@ -3603,6 +3657,8 @@ export declare class Resources {
   public static readonly abilityStopSubAgentName: string;
   /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
   public static readonly abilityBackgroundCommandsName: string;
+  /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
+  public static readonly abilityMoveCommandName: string;
   /** An ability's name, as the table and the Settings page show it: `TeamRun's explorer sub-agent`. */
   public static readonly abilityExplorerName: string;
   /** An ability's name, as the table and the Settings page show it: `Generated images in the reply`. */
@@ -7228,6 +7284,8 @@ export declare enum ProviderAbility {
   StopSubAgent = "StopSubAgent",
   /** Follow and stop background commands. */
   BackgroundCommands = "BackgroundCommands",
+  /** Move a running foreground command to the background, from its step or by a manager's tool. */
+  MoveCommand = "MoveCommand",
   /** Run TeamRun's read-only explorer sub-agent. */
   Explorer = "Explorer",
   /** Show images the provider generates. */
@@ -8044,6 +8102,53 @@ export declare class LinkedFolderListParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): LinkedFolderListParams;
   /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ReportCommandMove`: the commands of the report's reply that moved to the background, the ones that had already ended, the
+ * ones another move had already taken, and the ones the provider couldn't move, each named by its step's first line.
+ */
+export declare class CommandMoveResult {
+  /** The commands that moved to the background. */
+  public readonly moved: readonly string[];
+  /** The commands that had already ended when the move reached them. */
+  public readonly ended: readonly string[];
+  /** The commands the provider couldn't move, each followed by its reason. */
+  public readonly failed: readonly string[];
+  /** The commands another move, such as the person's, had already taken, which this move left to it. */
+  public readonly skipped: readonly string[];
+  /** The moved commands whose note naming the mover TeamRun couldn't save; each is also in `moved`. */
+  public readonly unrecorded: readonly string[];
+  /** Whether the move stopped before it reached every command, since the caller lost the right to move them. */
+  public readonly interrupted: boolean;
+
+  /**
+   * Initializes the result.
+   * @param moved The commands that moved.
+   * @param ended The commands that had already ended.
+   * @param failed The commands that couldn't move, with their reasons.
+   * @param skipped The commands another move had already taken.
+   * @param unrecorded The moved commands whose note couldn't be saved.
+   * @param interrupted Whether the move stopped before it reached every command.
+   * @throws ArgumentException when an entry is blank.
+   */
+  public constructor(moved: readonly string[], ended: readonly string[], failed: readonly string[], skipped: readonly string[],
+    unrecorded: readonly string[], interrupted: boolean);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `moved`, `ended`, `failed`, `skipped`, `unrecorded` and `interrupted`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CommandMoveResult;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `moved`, `ended`, `failed`, `skipped`, `unrecorded` and `interrupted`.
+   */
   public toJson(): JsonObject;
 }
 
@@ -9771,6 +9876,76 @@ export declare class ChatSessionResetParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` when there is one.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageCommandMove`: the running reply, and the sequence of the command detail to move to the background.
+ */
+export declare class CommandMoveParams {
+  /** The reply's message id. */
+  public readonly messageId: string;
+  /** The sequence of the reply's command detail. */
+  public readonly sequence: number;
+
+  /**
+   * Initializes the parameters.
+   * @param messageId The reply's message id.
+   * @param sequence The command detail's sequence.
+   * @throws ArgumentException when the message id is blank.
+   * @throws ArgumentOutOfRangeException when the sequence is negative or not an integer.
+   */
+  public constructor(messageId: string, sequence: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageId` and `sequence`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CommandMoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `messageId` and `sequence`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ReportCommandMove`: the token of the managing teammate's turn, its direct report, and the chat of the report's running reply.
+ */
+export declare class ReportCommandMoveParams {
+  /** The token of the turn of the teammate that moves the commands. */
+  public readonly senderToken: string;
+  /** The id of the teammate's direct report. */
+  public readonly reportId: string;
+  /** The id of the chat the report's reply runs in. */
+  public readonly chatId: string;
+
+  /**
+   * Initializes the parameters.
+   * @param senderToken The moving turn's token.
+   * @param reportId The direct report's id.
+   * @param chatId The chat's id.
+   * @throws ArgumentException when any of them is blank.
+   */
+  public constructor(senderToken: string, reportId: string, chatId: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `senderToken`, `reportId` and `chatId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): ReportCommandMoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `senderToken`, `reportId` and `chatId`.
    */
   public toJson(): JsonObject;
 }
@@ -13086,15 +13261,21 @@ export declare class ProviderModel {
    */
   public readonly configuredEffort: string | null;
   /**
-   * Creates metadata and retains a copy of effort choices, names and speeds.
-   * @throws ArgumentException when the id, the display name, a level, a name, the unavailable reason or the configured effort is blank, when the
-   * default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when two speeds share an id, or when the
-   * default speed isn't one of the speeds.
+   * A short note for some of `effortLevels`, by level, that the effort menus show under the level's name, such as that a level can run for
+   * hours; empty when there is none, and the wire leaves it out then.
+   */
+  public readonly effortNotes: Readonly<Record<string, string>>;
+  /**
+   * Creates metadata and retains a copy of effort choices, names, notes and speeds.
+   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason or the configured effort is blank,
+   * when the default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when a level with a note
+   * isn't one of them, when two speeds share an id, or when the default speed isn't one of the speeds.
    */
   public constructor(id: string, displayName: string, description: string, effortLevels: readonly string[] | null,
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort?: string | null,
     effortNames?: Readonly<Record<string, string>>, speeds?: readonly ProviderSpeed[], defaultSpeed?: string | null,
-    contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null);
+    contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null,
+    effortNotes?: Readonly<Record<string, string>>);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
   /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */

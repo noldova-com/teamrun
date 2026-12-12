@@ -233,6 +233,7 @@ export class Resources {
   public static readonly outsideReplyFailed: string = "The teammate's reply ended without an answer.";
   public static readonly outsideChatsListed: number = 30;
   public static readonly outsideTeammateOrChatRequired: string = "An outside message names a teammate, a chat, or both.";
+  public static readonly outsideSendRevoked: string = "The outside session's token was reset before this message was sent, so it wasn't sent.";
   public static readonly outsideTitleField: string = "title";
   public static readonly outsideProjectField: string = "project";
   public static readonly outsideMainFolderField: string = "mainFolder";
@@ -457,6 +458,7 @@ export class Resources {
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";
   public static readonly taskIdParameterName: string = "taskId";
+  public static readonly toolUseIdParameterName: string = "toolUseId";
   public static readonly keyParameterName: string = "key";
   public static readonly descriptionParameterName: string = "description";
   public static readonly lastingTaskKey: string = "task:";
@@ -1014,6 +1016,7 @@ export class Resources {
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
   public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly commandMovedSource: string = "commandMoved";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
@@ -1545,6 +1548,46 @@ export class Resources {
 
   public static formatBackgroundTaskStopFailed(reason: string): string {
     return `The task could not be stopped: ${reason}`;
+  }
+
+  public static formatCommandMoveFailed(reason: string): string {
+    return `The command could not be moved to the background: ${reason}`;
+  }
+
+  public static formatCommandNotMovable(messageId: string, sequence: number): string {
+    return `Step ${sequence} of the reply "${messageId}" is no running command that can move to the background.`;
+  }
+
+  public static formatCommandEnded(messageId: string, sequence: number): string {
+    return `The command of step ${sequence} of the reply "${messageId}" had already ended.`;
+  }
+
+  public static formatCommandMoveFailure(command: string, reason: string): string {
+    return `${command}: ${reason}`;
+  }
+
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string {
+    return `A command step's move offer in the chat ${chatId} wasn't kept: ${failureKind}.`;
+  }
+
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
+    return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
+  }
+
+  public static formatNoMovableCommand(messageId: string): string {
+    return `The reply "${messageId}" waits on no command that can move to the background.`;
+  }
+
+  public static formatCommandMoved(by: string | null): string {
+    return `${by ?? "You"} moved the command to the background.`;
+  }
+
+  public static formatReplyNotRunning(messageId: string): string {
+    return `The reply "${messageId}" is not running.`;
+  }
+
+  public static formatNoReportReply(name: string, chatId: string): string {
+    return `${name} runs no reply in the chat "${chatId}".`;
   }
 
   public static formatTeammateTaskStopFailed(taskId: string, failureKind: string): string {

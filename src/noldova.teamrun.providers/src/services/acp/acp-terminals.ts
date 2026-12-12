@@ -19,6 +19,7 @@ import type { IAcpTerminal } from "../../interfaces/i-acp-terminal.js";
 import type { IAcpTerminalExit } from "../../interfaces/i-acp-terminal-exit.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
+import { AcpTerminalLaunch } from "../../models/acp-terminal-launch.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
 import { TailOutput } from "../../models/tail-output.js";
@@ -42,6 +43,7 @@ export class AcpTerminals {
   private sessionId: string | null = null;
   private settle: (() => void) | null = null;
   private fail: ((error: unknown) => void) | null = null;
+  private authorize: ((launch: AcpTerminalLaunch, requestId: string) => Promise<boolean>) | null = null;
   private events: Promise<void> = Promise.resolve();
   private queued: number = 0;
 
@@ -66,15 +68,17 @@ export class AcpTerminals {
     return Resources.acpTerminalMethods.includes(method);
   }
 
-  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void): void {
+  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void,
+    authorize: (launch: AcpTerminalLaunch, requestId: string) => Promise<boolean>): void {
     this.sessionId = sessionId;
     this.settle = settle;
     this.fail = fail;
+    this.authorize = authorize;
   }
 
-  public async request(method: string, params: JsonReader): Promise<JsonValue> {
+  public async request(id: string, method: string, params: JsonReader): Promise<JsonValue> {
     try {
-      return await this.answer(method, params);
+      return await this.answer(id, method, params);
     }
     catch (error) {
       if (error instanceof JsonException)
@@ -110,11 +114,15 @@ export class AcpTerminals {
       void this.kill(terminal).catch(() => undefined);
   }
 
-  private async answer(method: string, params: JsonReader): Promise<JsonValue> {
-    if (Object.isNull(this.sessionId) || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId)
+  private async answer(id: string, method: string, params: JsonReader): Promise<JsonValue> {
+    if (Object.isNull(this.sessionId) || Object.isNull(this.authorize) || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId)
       throw new AcpRequestException(Resources.acpTerminalOtherSession, Resources.acpInvalidParamsCode);
-    if (method === Resources.acpTerminalCreate)
-      return this.create(params);
+    if (method === Resources.acpTerminalCreate) {
+      const launch = this.launchOf(params);
+      if (!await this.authorize(launch, id))
+        throw new AcpRequestException(Resources.formatAcpTerminalRefused(this.providerName, launch.commandLine), Resources.acpInvalidParamsCode);
+      return this.create(launch);
+    }
     const terminalId = params.readNonBlankString(Resources.acpTerminalIdField);
     const terminal = this.terminals.get(terminalId);
     if (Object.isUndefined(terminal) || terminal.released)
@@ -135,7 +143,7 @@ export class AcpTerminals {
     return {};
   }
 
-  private create(params: JsonReader): JsonValue {
+  private launchOf(params: JsonReader): AcpTerminalLaunch {
     const executable = params.readNonBlankString(Resources.commandField);
     const fields = params.toJson();
     const args = Object.isNullOrUndefined(fields[Resources.acpArgsField]) ? [] : params.readStringArray(Resources.acpArgsField);
@@ -148,15 +156,19 @@ export class AcpTerminals {
     const asked = fields[Resources.acpOutputByteLimitField];
     const limit = Object.isNumber(asked) && Number.isSafeInteger(asked) && asked >= 0 ? Math.min(asked, Resources.acpTerminalOutputLimit)
       : Resources.acpTerminalOutputLimit;
+    return new AcpTerminalLaunch(executable, args, directory, this.directory, variables, limit);
+  }
+
+  private create(launch: AcpTerminalLaunch): JsonValue {
     const environment = this.environment();
-    const command = this.commandOf(environment, executable, args);
+    const command = this.commandOf(environment, launch.executable, launch.args);
     const launched = this.timer.now();
-    const started = this.starter.start(command, { ...environment, ...variables }, directory);
+    const started = this.starter.start(command, { ...environment, ...launch.variables }, launch.directory);
     const exited = Promise.withResolvers<IAcpTerminalExit>();
     const terminalId = `${Resources.acpTerminalIdPrefix}${randomUUID()}`;
     const terminal: IAcpTerminal = {
-      command: [executable, ...args].join(Resources.acpTerminalCommandSeparator), process: started, launched, startedBy: null,
-      exited: exited.promise, output: new TailOutput(limit), exit: null, isTask: false, stopping: false, released: false
+      command: launch.commandLine, process: started, launched, startedBy: null,
+      exited: exited.promise, output: new TailOutput(launch.limit), exit: null, isTask: false, stopping: false, released: false
     };
     this.terminals.set(terminalId, terminal);
     started.once(Resources.spawnEvent, () => { terminal.startedBy = this.timer.now(); });

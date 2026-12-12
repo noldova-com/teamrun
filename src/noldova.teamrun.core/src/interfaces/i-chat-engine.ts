@@ -14,6 +14,9 @@ import type {
   ChatMember,
   ChatCreateParams,
   OrganizationReportParams,
+  ReportCommandMoveParams,
+  CommandMoveParams,
+  CommandMoveResult,
   OrganizationChat,
   Project,
   AttachmentContent,
@@ -70,6 +73,8 @@ export interface IChatEngine {
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
   sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
+  moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
