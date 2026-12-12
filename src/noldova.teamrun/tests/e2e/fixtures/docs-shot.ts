@@ -27,13 +27,16 @@ export class DocsShot {
     return `${name}${look === "dark" ? DocsShot.DARK_SUFFIX : String.empty}${DocsShot.EXTENSION}`;
   }
 
-  public static async takeAsync(page: Page, name: string, target: Locator | null = null): Promise<void> {
+  public static async takeAsync(page: Page, name: string, target: Locator | null = null,
+    showAsync: (() => Promise<void>) | null = null): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     expect(name.endsWith(DocsShot.DARK_SUFFIX), "a docs shot's name, which gets -dark added for its dark twin").toBe(false);
     const folder = DocsShot.folder;
     for (const look of DocsShot.LOOKS) {
       await page.emulateMedia({ colorScheme: look });
       await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` }).toBe(look === "dark");
+      if (!Object.isNull(showAsync))
+        await showAsync();
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       const shot = Object.isNull(target)
         ? await page.screenshot({ animations: "disabled", caret: "hide" })

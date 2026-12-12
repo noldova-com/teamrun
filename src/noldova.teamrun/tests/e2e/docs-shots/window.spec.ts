@@ -23,7 +23,7 @@ test("the window, MCP servers, outside sessions and ACP agents pages' shots: the
   async ({ app }) => {
     const scene = new DocsScene();
     const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
-    await ChatDocks.collapseDockAsync(page, "Bottom");
+    await expect(ChatDocks.dockOf(page, "Bottom")).toHaveClass(/\bnol-dock-collapsed\b/u, { timeout: 60_000 });
     await DocsShot.takeAsync(page, "window-tour");
 
     await DocsTeam.runCommandAsync(page, "Manage MCP servers");

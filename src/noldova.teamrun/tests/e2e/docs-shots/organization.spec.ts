@@ -38,10 +38,13 @@ test("the organization pages' shots: the tree, the Explorer, the canvas controls
     await page.keyboard.press("Escape");
     await expect(fields).toBeHidden();
 
-    await view.getByRole("group", { name: DocsTeam.BUILDER, exact: true }).first().hover();
     const details = page.locator("nol-teamrun-organization-details");
-    await expect(details).toBeVisible({ timeout: 60_000 });
-    await DocsShot.takeAsync(page, "organization-details", details);
+    const showDetailsAsync = async (): Promise<void> => {
+      await page.mouse.move(0, 0);
+      await view.getByRole("group", { name: DocsTeam.BUILDER, exact: true }).first().hover();
+      await expect(details).toBeVisible({ timeout: 60_000 });
+    };
+    await DocsShot.takeAsync(page, "organization-details", details, showDetailsAsync);
     await page.mouse.move(0, 0);
     await expect(details).toBeHidden({ timeout: 60_000 });
 
