@@ -23,17 +23,8 @@ LICENSE file in the root directory of this source tree.
     </div>
     <div class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.organizationUnitColorLabel }}</span>
-      <div class="color-field">
-        <div class="color-from">
-          @if (node().type; as type) {
-            <span class="color-source">{{ colorSourceOf(department, type) }}</span>
-          }
-          @if (department.color !== null) {
-            <button type="button" nol-button class="use-type-color" [variant]="text" (click)="setColor(department, null)">{{ resources.organizationUseTypeColor }}</button>
-          }
-        </div>
-        <nol-color-chooser class="unit-color" [label]="resources.organizationUnitColorLabel" [value]="node().color" (valueChange)="setColor(department, $event)" />
-      </div>
+      <nol-color-chooser class="unit-color" [label]="resources.organizationUnitColorLabel" [allowNone]="true" [inherited]="inherited()" [warningRoom]="false"
+        [value]="department.color" (valueChange)="setColor(department, $event)" />
     </div>
     <div class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.organizationLeaderLabel }}</span>

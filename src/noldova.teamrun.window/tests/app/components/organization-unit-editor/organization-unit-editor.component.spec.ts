@@ -101,27 +101,30 @@ describe("OrganizationUnitEditorComponent", () => {
       one(".head .title").textContent?.trim()]).toEqual(["deleteDelete Ops", 0, "Ops"]);
   });
 
-  it("shows a unit's own color with a way back to its type's, sending no color for it", async () => {
+  it("offers its type's color first, with the type's icon, unchecked while the unit has its own color, and sends no color when it is chosen", async () => {
     await create("design");
-    const shown = [one(".color-source").textContent?.trim(), one(".unit-color [role=radio][aria-label^=\"Custom color\"]").getAttribute("aria-checked"),
+    const first = one(".unit-color [role=radio]");
+    const shown = [first.getAttribute("aria-label"), first.textContent?.trim(), first.getAttribute("aria-checked"),
+      one(".unit-color [role=radio][aria-label^=\"Custom color\"]").getAttribute("aria-checked"),
       getComputedStyle(one(".head nol-teamrun-organization-type-icon .material-symbols-rounded")).color];
 
-    one(".use-type-color").click();
+    first.click();
     await Wait.until(() => expect(asked).toHaveLength(1));
 
-    expect([shown, one(".use-type-color").textContent?.trim(), asked]).toEqual([["Own color", "true", "rgb(0, 170, 136)"], "Use the type's color",
-      [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", color: null })]]);
+    expect([shown, element().querySelectorAll(".color-source, .use-type-color").length])
+      .toEqual([["Team's color", "groups", "false", "true", "rgb(0, 170, 136)"], 0]);
+    expect(asked).toEqual([new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", color: null })]);
   });
 
-  it("says above the colors that a unit takes its type's color, offers no way back, and sends a color picked for it", async () => {
+  it("checks its type's color first while the unit follows its type, offering no None, and sends a color picked for the unit", async () => {
     await create("ops");
-    const shown = [one(".color-source").textContent?.trim(), element().querySelector(".use-type-color"),
-      box(one(".color-source")).bottom <= box(one(".unit-color [role=radio]")).top];
+    const shown = [one(".unit-color [role=radio]").getAttribute("aria-label"), one(".unit-color [role=radio]").getAttribute("aria-checked"),
+      element().querySelectorAll(".unit-color [role=radio][aria-label=\"None\"]").length];
 
     one(".unit-color [role=radio][aria-label=\"Red\"]").click();
     await Wait.until(() => expect(asked).toHaveLength(1));
 
-    expect([shown, asked]).toEqual([["From Department", null, true],
+    expect([shown, asked]).toEqual([["Department's color", "true", 0],
       [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "ops", color: "red" })]]);
   });
 

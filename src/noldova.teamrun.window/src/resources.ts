@@ -1447,8 +1447,6 @@ export class Resources {
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
   public static readonly organizationUnitColorLabel: string = "Color";
-  public static readonly organizationUnitOwnColor: string = "Own color";
-  public static readonly organizationUseTypeColor: string = "Use the type's color";
   public static readonly organizationTeammateLabel: string = "Teammate";
   public static readonly organizationChooseTeammate: string = "Choose a teammate";
   public static readonly organizationAddLabel: string = "Add";
@@ -2192,8 +2190,8 @@ export class Resources {
     return `Edit ${name}`;
   }
 
-  public static formatOrganizationUnitTypeColor(type: string): string {
-    return `From ${type}`;
+  public static formatOrganizationTypeColor(type: string): string {
+    return `${type}'s color`;
   }
 
   public static formatOrganizationDeleteNamed(name: string): string {

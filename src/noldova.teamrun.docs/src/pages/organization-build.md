@@ -88,8 +88,8 @@ Choose a unit's **Edit** button, or click its card, to open it in the unit edito
 - **Name** renames it.
 - **Type** changes its type.
 - **Color** gives the unit its own colour, in place of its type's.
-  The line beside it says where the colour comes from, such as **From Team** or **Own color**.
-  **Use the type's color** takes the unit's own colour away again.
+  The first swatch is the type's colour with the type's icon, such as **Team's color**, and is checked while the unit follows its type.
+  Choose it to take the unit's own colour away again.
 - **Leader** chooses its leader from its members, from any other teammate, or **No leader**.
   A leader from elsewhere moves into the unit.
 - **Reports to** moves it under you, a teammate or another unit.
