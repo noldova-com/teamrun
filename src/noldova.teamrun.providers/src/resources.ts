@@ -634,10 +634,16 @@ export class Resources {
   public static readonly acpSignalField: string = "signal";
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
+  public static readonly acpTerminalPlainArgument: RegExp = /^[^\s"'\\]+$/u;
+  public static readonly acpTerminalBareArgument: RegExp = /^[^\s"']+$/u;
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
+  public static readonly acpTerminalRunOption: string = "teamrun-terminal-run";
+  public static readonly acpTerminalSkipOption: string = "teamrun-terminal-skip";
+  public static readonly acpTerminalAllowName: string = "Run once";
+  public static readonly acpTerminalRejectName: string = "Don't run";
   public static readonly utf8ContinuationMask: number = 0xc0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly acpModeField: string = "mode";
@@ -3992,6 +3998,22 @@ export class Resources {
 
   public static formatAcpTerminalUnknown(terminalId: string): string {
     return `TeamRun has no terminal ${terminalId} for this session.`;
+  }
+
+  public static formatAcpTerminalRefused(providerName: string, command: string): string {
+    return `TeamRun didn't run ${providerName}'s command ${command}: no running turn of this chat approved it.`;
+  }
+
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${directory}` : `${command} in ${directory} with ${assignments.join(", ")}`;
+  }
+
+  public static formatAcpTerminalQuoted(argument: string): string {
+    return `"${argument.replaceAll("\"", "\\\"")}"`;
+  }
+
+  public static formatAcpTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatAcpTerminalOutside(providerName: string, directory: string): string {

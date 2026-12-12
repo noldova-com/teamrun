@@ -2976,6 +2976,8 @@ export declare class OutsideSessions implements IMcpEndpointHost {
 
   /**
    * Makes and saves a new token, ends every waiting read, and forgets every message handle, so the old token's handles read as unknown.
+   * A send the old token let in that hasn't sent its message by the time the new token is saved is refused, and the handles are forgotten
+   * only once every send let in before has ended, so none is kept after.
    * @returns The connection with the new token.
    */
   public resetAsync(): Promise<OutsideConnection>;

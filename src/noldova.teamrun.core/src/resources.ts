@@ -222,6 +222,7 @@ export class Resources {
   public static readonly outsideReplyFailed: string = "The teammate's reply ended without an answer.";
   public static readonly outsideChatsListed: number = 30;
   public static readonly outsideTeammateOrChatRequired: string = "An outside message names a teammate, a chat, or both.";
+  public static readonly outsideSendRevoked: string = "The outside session's token was reset before this message was sent, so it wasn't sent.";
   public static readonly outsideTitleField: string = "title";
   public static readonly outsideProjectField: string = "project";
   public static readonly outsideMainFolderField: string = "mainFolder";

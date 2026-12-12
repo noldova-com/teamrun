@@ -77,7 +77,7 @@ export class AcpChannel implements IAcpClientListener {
   public follow(sessionId: string, observed: ObservedSettings): void {
     this.sessionId = sessionId;
     this.observed = observed;
-    this.terminals?.begin(sessionId, () => this.settle(), this.idle.reject);
+    this.terminals?.begin(sessionId, () => this.settle(), this.idle.reject, (launch, id) => this.answeringTurn.authorizeTerminalAsync(id, launch));
     if (Object.isNull(this.listener))
       return;
     this.tasks = new AcpTasks(this.listener, sessionId, this.providerName, this.timer, this.endTree, t => this.expect(`${Resources.xaiWakePromptPrefix}${t.taskId}`, t));
@@ -131,8 +131,12 @@ export class AcpChannel implements IAcpClientListener {
 
   public onRequest(id: string, method: string, params: JsonReader): Promise<JsonValue> {
     if (!Object.isNull(this.terminals) && this.terminals.handles(method))
-      return this.terminals.request(method, params);
-    return (this.turn.isActive || Object.isNull(this.waking) ? this.turn : this.waking.turn).onRequest(id, method, params);
+      return this.terminals.request(id, method, params);
+    return this.answeringTurn.onRequest(id, method, params);
+  }
+
+  private get answeringTurn(): AcpTurn {
+    return this.turn.isActive || Object.isNull(this.waking) ? this.turn : this.waking.turn;
   }
 
   public onResponseAsync(method: string, result: JsonReader | null): Promise<void> {

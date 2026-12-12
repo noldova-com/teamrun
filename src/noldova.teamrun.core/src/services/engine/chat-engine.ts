@@ -299,8 +299,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       requireChatAsync: (id, transaction) => this.requireChatAsync(id, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
-      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine) =>
-        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked),
       refuseRaisedModeAsync: params => this.refuseRaisedModeAsync(params),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
@@ -533,8 +533,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.events.publish(new Event(EventName.MessageSendAbandoned, new MessageSendAbandonedPayload(sendId).toJson()));
   }
 
-  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null): Promise<string> {
-    return this.outside.sendOutsideAsync(teammateId, text, label, chatId);
+  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null,
+    revoked: AbortSignal = new AbortController().signal): Promise<string> {
+    return this.outside.sendOutsideAsync(teammateId, text, label, chatId, revoked);
   }
 
   public createChatAsync(params: ChatCreateParams): Promise<Chat> {
