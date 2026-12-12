@@ -1558,6 +1558,10 @@ export class Resources {
     return `A command step's move offer in the chat ${chatId} wasn't kept: ${failureKind}.`;
   }
 
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
+    return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
+  }
+
   public static formatNoMovableCommand(messageId: string): string {
     return `The reply "${messageId}" waits on no command that can move to the background.`;
   }

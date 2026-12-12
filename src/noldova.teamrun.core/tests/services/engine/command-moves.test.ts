@@ -13,7 +13,7 @@ import { MovableCommand, Resources, TurnDetail } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ChatSessionResetParams, CommandMoveParams, CommandMoveResult, DepartmentCreateParams, DepartmentMemberSetParams, DetailKind, ErrorCode, Harness,
-  Message, MessageListParams, MessageSendParams,
+  Message, MessageIdParams, MessageListParams, MessageSendParams,
   MethodName, OrganizationParent, ReportCommandMoveParams, Request, RequestedSettings, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -105,7 +105,8 @@ export class CommandMovesTests {
 
     const reply = await CommandMovesTests.replyOfAsync(host, work.id, bob);
 
-    Assert.areEqual(JSON.stringify({ moved: ["npm test"], ended: [], failed: [] }), JSON.stringify(moved[0]?.toJson()));
+    Assert.areEqual(JSON.stringify({ moved: ["npm test"], ended: [], failed: [], skipped: [], unrecorded: [], interrupted: false }),
+      JSON.stringify(moved[0]?.toJson()));
     Assert.isTrue(reply?.details.some(t => t.text === Resources.formatCommandMoved("Alice")) === true);
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.Conflict, ErrorCode.NotFound, ErrorCode.InvalidParams].join(","), refusals.join(","));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
@@ -170,9 +171,11 @@ export class CommandMovesTests {
     await host.engine.sendAsync(new MessageSendParams(work.id, "@Bob run the tests", null, null, [], [bob.id]));
     await offered.promise;
     await host.engine.sendAsync(new MessageSendParams(own.id, "@Alice check on Bob", null, null, [], [alice.id]));
-    await host.until("Alice's turn ends", async () =>
-      (await CommandMovesTests.dispatchAsync(host, MethodName.ChatSessionReset, new ChatSessionResetParams(work.id, null, tokens[0] ?? "none").toJson()))
-        .info?.name === ErrorCode.Unauthorized && tokens.length === 1);
+    await host.until("Alice's turn ends", async () => {
+      const [token] = tokens;
+      return !Object.isUndefined(token) && (await CommandMovesTests.dispatchAsync(host, MethodName.ChatSessionReset,
+        new ChatSessionResetParams(work.id, null, token).toJson())).info?.name === ErrorCode.Unauthorized;
+    });
     held.resolve(true);
     const stopped = await batches[0];
     await host.engine.sendAsync(new MessageSendParams((await host.createChatAsync()).id, "@Alice move Bob's commands", null, null, [], [alice.id]));
@@ -181,8 +184,71 @@ export class CommandMovesTests {
     release.resolve();
     await host.engine.waitForIdle();
 
-    Assert.areEqual(`${ErrorCode.Unauthorized} ${ErrorCode.InvalidParams}`, `${stopped} ${reassigned}`);
+    Assert.areEqual([CommandMovesTests.interrupted("npm run tu1"), CommandMovesTests.interrupted("npm run tu2")].join(), `${stopped},${reassigned}`);
     Assert.areEqual("tu1,tu2", moves.join(","));
+  }
+
+  @TestMethod
+  public async stopsTheBatchOfAManagerStoppedWhileItsFirstMoveWaitsKeepingThatMove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const own = await host.createChatAsync();
+    const work = await host.createChatAsync();
+    const alice = await CommandMovesTests.teammateAsync(host, "Alice");
+    const bob = await CommandMovesTests.teammateAsync(host, "Bob");
+    const devs = await host.organization.createAsync(new DepartmentCreateParams(Resources.defaultOrganizationId, "DEVS", await host.typeAsync(),
+      OrganizationParent.person, alice.id));
+    await host.organization.setMemberAsync(new DepartmentMemberSetParams(Resources.defaultOrganizationId, bob.id, devs.id));
+    const offered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const aborted = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<boolean>();
+    const release = Promise.withResolvers<void>();
+    const moves: string[] = [];
+    const results: string[] = [];
+    host.adapter.holdTurn = async (request, signal) => {
+      if (request.instructions?.startsWith("Bob") === true) {
+        const listener = host.adapter.lastListener;
+        for (const id of ["tu1", "tu2"])
+          await listener?.onDetailAsync(new TurnDetail(DetailKind.Command, `npm run ${id}`, { toolUseId: id }, `command-${id}`));
+        listener?.onCommandMovable?.(new MovableCommand("tu1", () => {
+          moves.push("tu1");
+          entered.resolve();
+          return held.promise;
+        }));
+        listener?.onCommandMovable?.(new MovableCommand("tu2", () => {
+          moves.push("tu2");
+          return Promise.resolve(true);
+        }));
+        offered.resolve();
+        await release.promise;
+        return;
+      }
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      signal.addEventListener("abort", () => aborted.resolve());
+      results.push(JSON.stringify((await host.engine.moveReportCommandsAsync(new ReportCommandMoveParams(token, bob.id, work.id))).toJson()));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(work.id, "@Bob run the tests", null, null, [], [bob.id]));
+    await offered.promise;
+    await host.engine.sendAsync(new MessageSendParams(own.id, "@Alice check on Bob", null, null, [], [alice.id]));
+    await entered.promise;
+    const manager = await CommandMovesTests.replyOfAsync(host, own.id, alice);
+    Assert.isDefined(manager, "Alice has no reply to stop.");
+    const stopping = host.engine.cancelAsync(new MessageIdParams(manager.id));
+    await aborted.promise;
+    held.resolve(true);
+    await stopping;
+    release.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(CommandMovesTests.interrupted("npm run tu1"), results.join());
+    Assert.areEqual("tu1", moves.join(","));
+  }
+
+  private static interrupted(moved: string): string {
+    return JSON.stringify({ moved: [moved], ended: [], failed: [], skipped: [], unrecorded: [], interrupted: true });
   }
 
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {

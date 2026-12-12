@@ -103,6 +103,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly taskStarts: Map<string, Promise<void>> = new Map();
   private readonly movableCommands: Map<string, MovableCommand> = new Map();
   private readonly movingCommands: Set<string> = new Set();
+  private readonly settledCommands: Set<string> = new Set();
+  private readonly movedCommands: Set<string> = new Set();
   private message: Message;
   private provenance: Provenance;
   private readonly run: ActiveRun;
@@ -446,6 +448,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onCommandSettled(toolUseId: string): void {
+    if (this.movingCommands.has(toolUseId))
+      this.settledCommands.add(toolUseId);
     if (this.movableCommands.delete(toolUseId))
       this.markMovable(toolUseId);
   }
@@ -458,39 +462,57 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandNotMovable(this.message.id, sequence), [this.message.id]);
     let isMoved: boolean;
     try {
-      isMoved = await this.moveAsync(command, by);
+      isMoved = await this.moveAsync(command);
     }
     catch (error) {
       throw new ServiceException(ErrorCode.ProviderError, Resources.formatCommandMoveFailed(ReplyRun.describe(error)), [this.message.id]);
     }
     if (!isMoved)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandEnded(this.message.id, sequence), [this.message.id]);
+    await this.recordMoveAsync(command, by);
   }
 
   public async moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult> {
     const offered = [...this.movableCommands.keys()];
-    if (this.finished || offered.length === 0)
+    if (this.isClosedToMoves || offered.length === 0)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoMovableCommand(this.message.id), [this.message.id]);
     const moved: string[] = [];
     const ended: string[] = [];
     const failed: string[] = [];
+    const skipped: string[] = [];
+    const unrecorded: string[] = [];
     for (const toolUseId of offered) {
       const name = this.commandNameOf(toolUseId);
-      await allowAsync();
+      let refusal: unknown = null;
+      try {
+        await allowAsync();
+      }
+      catch (error) {
+        refusal = error;
+      }
+      if (!Object.isNull(refusal) || this.isClosedToMoves) {
+        if (moved.length + ended.length + failed.length + skipped.length > 0)
+          return new CommandMoveResult(moved, ended, failed, skipped, unrecorded, true);
+        throw Object.isNull(refusal) ? new ServiceException(ErrorCode.Conflict, Resources.formatNoMovableCommand(this.message.id), [this.message.id]) : refusal;
+      }
       const command = this.claim(toolUseId);
       if (Object.isUndefined(command)) {
-        if (!this.movingCommands.has(toolUseId))
-          ended.push(name);
+        (this.movingCommands.has(toolUseId) || this.movedCommands.has(toolUseId) ? skipped : ended).push(name);
         continue;
       }
+      let isMoved: boolean;
       try {
-        (await this.moveAsync(command, by) ? moved : ended).push(name);
+        isMoved = await this.moveAsync(command);
       }
       catch (error) {
         failed.push(Resources.formatCommandMoveFailure(name, ReplyRun.describe(error)));
+        continue;
       }
+      (isMoved ? moved : ended).push(name);
+      if (isMoved && !await this.recordMoveAsync(command, by))
+        unrecorded.push(name);
     }
-    return new CommandMoveResult(moved, ended, failed);
+    return new CommandMoveResult(moved, ended, failed, skipped, unrecorded, false);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
@@ -1157,8 +1179,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  private get isClosedToMoves(): boolean {
+    return this.finished || this.run.isCancelled;
+  }
+
   private claim(toolUseId: string): MovableCommand | undefined {
-    const command = this.finished ? undefined : this.movableCommands.get(toolUseId);
+    const command = this.isClosedToMoves ? undefined : this.movableCommands.get(toolUseId);
     if (!Object.isUndefined(command)) {
       this.movableCommands.delete(toolUseId);
       this.movingCommands.add(toolUseId);
@@ -1167,29 +1193,41 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return command;
   }
 
-  private async moveAsync(command: MovableCommand, by: string | null): Promise<boolean> {
+  private async moveAsync(command: MovableCommand): Promise<boolean> {
     let isMoved: boolean;
     try {
       isMoved = await command.move();
     }
     catch (error) {
       this.movingCommands.delete(command.toolUseId);
-      this.onCommandMovable(command);
+      if (!this.settledCommands.delete(command.toolUseId))
+        this.onCommandMovable(command);
       throw error;
     }
     this.movingCommands.delete(command.toolUseId);
-    if (!isMoved)
-      return false;
+    this.settledCommands.delete(command.toolUseId);
+    if (isMoved)
+      this.movedCommands.add(command.toolUseId);
+    return isMoved;
+  }
+
+  private async recordMoveAsync(command: MovableCommand, by: string | null): Promise<boolean> {
     const text = Resources.formatCommandMoved(by);
     const payload = { source: Resources.commandMovedSource, [ProtocolResources.movedToolUseIdField]: command.toolUseId, [ProtocolResources.byNameField]: by };
-    if (!this.finished) {
-      await this.appendDetailAsync(DetailKind.Note, text, payload);
+    try {
+      if (!this.finished)
+        await this.appendDetailAsync(DetailKind.Note, text, payload);
+      else {
+        const appended = Promise.allSettled([this.followed]).then(() => this.appendLateAsync(text, payload));
+        this.followed = appended;
+        await appended;
+      }
       return true;
     }
-    const appended = Promise.allSettled([this.followed]).then(() => this.appendLateAsync(text, payload));
-    this.followed = appended;
-    await appended;
-    return true;
+    catch (error) {
+      this.log?.write(Resources.formatCommandMoveNotRecorded(this.message.chatId, Resources.formatFailureKind(error)));
+      return false;
+    }
   }
 
   private async appendLateAsync(text: string, payload: JsonObject): Promise<void> {

@@ -6475,6 +6475,11 @@ export declare class Resources {
   public static formatMovableMarkNotKept(chatId: string, failureKind: string): string;
 
   /**
+   * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
+   */
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
    * Composes the message for a reply that waits on no command that can move to the background.
    */
   public static formatNoMovableCommand(messageId: string): string;

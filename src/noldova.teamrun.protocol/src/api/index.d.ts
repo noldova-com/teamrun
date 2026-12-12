@@ -668,7 +668,8 @@ export declare enum MethodName {
   /**
    * Moves the commands a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
    * without asking the person, as a Stop would. The reply notes who moved them. Parameters: `ReportCommandMoveParams`. Result:
-   * `CommandMoveResult`, naming the commands that moved, the ones that had already ended and the ones the provider couldn't move.
+   * `CommandMoveResult`, naming the commands that moved, the ones that had already ended, the ones another move had already taken and the
+   * ones the provider couldn't move, the moved ones whose note couldn't be saved, and whether the caller lost the right to move them midway.
    * @throws ServiceException `NotFound` when the token, the report or the chat is unknown; `InvalidParams` when the report isn't the
    * teammate's direct report; `Conflict` when the report runs no reply there or its reply waits on no command that can move.
    */
@@ -2224,6 +2225,18 @@ export declare class Resources {
    * Name of a command move result's field listing the commands the provider couldn't move, each with its reason: `failed`.
    */
   public static readonly failedField: string;
+  /**
+   * Name of a command move result's field listing the commands another move had already taken: `skipped`.
+   */
+  public static readonly skippedField: string;
+  /**
+   * Name of a command move result's field listing the moved commands whose note TeamRun couldn't save: `unrecorded`.
+   */
+  public static readonly unrecordedField: string;
+  /**
+   * Name of a command move result's field telling whether the move stopped before it reached every command: `interrupted`.
+   */
+  public static readonly interruptedField: string;
   /**
    * The moveKind protocol value.
    */
@@ -8089,8 +8102,8 @@ export declare class LinkedFolderListParams {
 }
 
 /**
- * Result of `ReportCommandMove`: the commands of the report's reply that moved to the background, the ones that had already ended, and the
- * ones the provider couldn't move, each named by its step's first line.
+ * Result of `ReportCommandMove`: the commands of the report's reply that moved to the background, the ones that had already ended, the
+ * ones another move had already taken, and the ones the provider couldn't move, each named by its step's first line.
  */
 export declare class CommandMoveResult {
   /** The commands that moved to the background. */
@@ -8099,19 +8112,29 @@ export declare class CommandMoveResult {
   public readonly ended: readonly string[];
   /** The commands the provider couldn't move, each followed by its reason. */
   public readonly failed: readonly string[];
+  /** The commands another move, such as the person's, had already taken, which this move left to it. */
+  public readonly skipped: readonly string[];
+  /** The moved commands whose note naming the mover TeamRun couldn't save; each is also in `moved`. */
+  public readonly unrecorded: readonly string[];
+  /** Whether the move stopped before it reached every command, since the caller lost the right to move them. */
+  public readonly interrupted: boolean;
 
   /**
    * Initializes the result.
    * @param moved The commands that moved.
    * @param ended The commands that had already ended.
    * @param failed The commands that couldn't move, with their reasons.
+   * @param skipped The commands another move had already taken.
+   * @param unrecorded The moved commands whose note couldn't be saved.
+   * @param interrupted Whether the move stopped before it reached every command.
    * @throws ArgumentException when an entry is blank.
    */
-  public constructor(moved: readonly string[], ended: readonly string[], failed: readonly string[]);
+  public constructor(moved: readonly string[], ended: readonly string[], failed: readonly string[], skipped: readonly string[],
+    unrecorded: readonly string[], interrupted: boolean);
 
   /**
    * Reads the result from untrusted JSON.
-   * @param value The untrusted value, expected to carry `moved`, `ended` and `failed`.
+   * @param value The untrusted value, expected to carry `moved`, `ended`, `failed`, `skipped`, `unrecorded` and `interrupted`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The result.
    * @throws JsonException when a field is missing or invalid.
@@ -8120,7 +8143,7 @@ export declare class CommandMoveResult {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `moved`, `ended` and `failed`.
+   * @returns The object with `moved`, `ended`, `failed`, `skipped`, `unrecorded` and `interrupted`.
    */
   public toJson(): JsonObject;
 }

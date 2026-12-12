@@ -532,7 +532,8 @@ export class Resources {
   public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
     + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
     + "when it ends, and the chat shows that you moved it. Only a provider that can move a running command, such as Claude Code, offers one. "
-    + "It answers with the commands that moved, the ones that had already ended and the ones that couldn't move, with why.";
+    + "It answers with the commands that moved, the ones that had already ended, the ones someone else was already moving, the ones that couldn't "
+    + "move, with why, and whether it stopped midway because you can no longer move them.";
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
   public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";

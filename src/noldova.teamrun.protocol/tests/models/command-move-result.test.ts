@@ -16,22 +16,27 @@ import { CommandMoveResult } from "@noldova/teamrun.protocol";
 export class CommandMoveResultTests {
   @TestMethod
   public roundTripsThroughJson(): void {
-    const json = { moved: ["npm test"], ended: ["npm run lint"], failed: ["npm run build: tasks are off"] };
+    const json = { moved: ["npm test"], ended: ["npm run lint"], failed: ["npm run build: tasks are off"], skipped: ["npm run dev"],
+      unrecorded: ["npm test"], interrupted: true };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(CommandMoveResult.fromJson(json).toJson()));
-    Assert.areEqual(JSON.stringify({ moved: [], ended: [], failed: [] }), JSON.stringify(new CommandMoveResult([], [], []).toJson()));
+    Assert.areEqual(JSON.stringify({ moved: [], ended: [], failed: [], skipped: [], unrecorded: [], interrupted: false }),
+      JSON.stringify(new CommandMoveResult([], [], [], [], [], false).toJson()));
   }
 
   @TestMethod
   public rejectsABlankCommandInEveryList(): void {
-    Assert.throws(() => new CommandMoveResult([" "], [], []), ArgumentException);
-    Assert.throws(() => new CommandMoveResult([], [""], []), ArgumentException);
-    Assert.throws(() => new CommandMoveResult([], [], [" "]), ArgumentException);
+    Assert.throws(() => new CommandMoveResult([" "], [], [], [], [], false), ArgumentException);
+    Assert.throws(() => new CommandMoveResult([], [""], [], [], [], false), ArgumentException);
+    Assert.throws(() => new CommandMoveResult([], [], [" "], [], [], false), ArgumentException);
+    Assert.throws(() => new CommandMoveResult([], [], [], [""], [], false), ArgumentException);
+    Assert.throws(() => new CommandMoveResult([], [], [], [], [" "], false), ArgumentException);
   }
 
   @TestMethod
   public rejectsInvalidValuesWithTheirPath(): void {
-    const exception = Assert.throws(() => CommandMoveResult.fromJson({ moved: [], ended: ["a", 7], failed: [] }), JsonException);
+    const json = { moved: [], ended: ["a", 7], failed: [], skipped: [], unrecorded: [], interrupted: false };
+    const exception = Assert.throws(() => CommandMoveResult.fromJson(json), JsonException);
 
     Assert.areEqual("$.ended.1", exception.path);
   }

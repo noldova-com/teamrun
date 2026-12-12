@@ -775,19 +775,22 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult> {
-    const sender = await this.sendPlanner.senderOfAsync(this.requireTurn(params.senderToken));
+    const turn = this.requireTurn(params.senderToken);
+    const sender = await this.sendPlanner.senderOfAsync(turn);
     const report = await this.organizationChats.requireReportAsync(sender.teammateId, params.reportId);
     await this.requireChatAsync(params.chatId);
     const work = [...this.state.replyRuns.keys()].find(t => t.message.chatId === params.chatId && t.message.teammateId === report.id && !t.isEnded);
     const run = Object.isUndefined(work) ? undefined : this.state.replyRuns.get(work);
     if (Object.isUndefined(run))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReportReply(report.name, params.chatId), [params.chatId]);
-    return await run.moveCommandsAsync(sender.name, () => this.checkMoverAsync(params.senderToken, report.id));
+    return await run.moveCommandsAsync(sender.name, () => this.checkMoverAsync(params.senderToken, turn, report.id));
   }
 
-  private async checkMoverAsync(token: string, reportId: string): Promise<void> {
-    const sender = await this.sendPlanner.senderOfAsync(this.requireTurn(token));
+  private async checkMoverAsync(token: string, turn: ReplyWork, reportId: string): Promise<void> {
+    const sender = await this.sendPlanner.senderOfAsync(turn);
     await this.organizationChats.requireReportAsync(sender.teammateId, reportId);
+    if (this.state.turns.get(token) !== turn || turn.run.isCancelled)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
   }
 
   public async approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult> {

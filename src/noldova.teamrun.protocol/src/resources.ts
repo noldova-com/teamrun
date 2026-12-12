@@ -604,6 +604,9 @@ export class Resources {
   public static readonly endedField: string = "ended";
   public static readonly movedField: string = "moved";
   public static readonly failedField: string = "failed";
+  public static readonly skippedField: string = "skipped";
+  public static readonly unrecordedField: string = "unrecorded";
+  public static readonly interruptedField: string = "interrupted";
   public static readonly movableField: string = "movable";
   public static readonly movedToolUseIdField: string = "movedToolUseId";
   public static readonly runningField: string = "running";
