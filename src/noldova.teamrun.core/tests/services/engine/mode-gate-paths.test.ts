@@ -270,7 +270,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(`${PermissionAnswer.AllowedOnce} ${PermissionAnswer.Denied}`, `${allowed} ${retried}`);
-    Assert.areEqual(1, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
+    Assert.areEqual(1, host.listener.count(EventName.ApprovalCreated));
     Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
   }
 
