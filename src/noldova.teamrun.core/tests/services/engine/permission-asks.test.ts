@@ -1055,13 +1055,13 @@ export class PermissionAsksTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project, "Bugs");
-    const named = await host.createProviderAsync("fake", "Fake provider");
     await PermissionAsksTests.startTurnAsync(host, first.id);
     const token = PermissionAsksTests.from(host, second.id, "Look", []).senderToken;
     const describe = async (providerId: string | null): Promise<SendAsk | null> => host.engine.describeSendAsync(
       new MessageSendParams(second.id, "Look", new RequestedSettings("fake", null, null), providerId, [], [], null, token));
 
     const unnamed = await describe(null);
+    const named = await host.createProviderAsync("fake", "Fake provider");
     const labelled = await describe(named.id);
 
     Assert.areEqual(JSON.stringify(["The chat's default teammate: Fake provider, its default mode", "The chat's default teammate: Fake provider, its default mode"]),
