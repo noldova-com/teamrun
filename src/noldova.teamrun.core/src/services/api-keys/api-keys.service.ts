@@ -80,9 +80,9 @@ export class ApiKeysService implements IApiKeysService {
 
   public async removeAsync(params: ApiKeyIdParams): Promise<void> {
     const stored = await this.store.requireAsync(params.apiKeyId);
+    const digest = await this.digestOfAsync(stored);
     for (const provider of (await this.providers.listAsync()).filter(t => t.apiKeyId === stored.id))
       await this.providers.setApiKeyAsync(provider.id, null);
-    const digest = await this.digestOfAsync(stored);
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(Resources.deleteApiKey, [stored.id]));
       await this.context.recordDeletionAsync(ChangeEntity.ApiKey, stored.id, transaction);
@@ -115,9 +115,9 @@ export class ApiKeysService implements IApiKeysService {
       value = await this.secrets.readAsync(stored.reference);
     }
     catch {
-      value = null;
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyNotRemoved(stored.key.label), [stored.id]);
     }
-    if (Object.isNull(value) || value.length === 0) {
+    if (Object.isNull(value) || value.length < Resources.minimumKeptDigestLength) {
       this.log?.write(Resources.formatApiKeyDigestNotKept(stored.key.label));
       return null;
     }

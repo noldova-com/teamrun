@@ -290,6 +290,7 @@ export class Resources {
   public static readonly selectRemovedApiKeyDigests: string = "SELECT id, json, removedAt FROM removedApiKeyDigests WHERE vendor = ? "
     + "ORDER BY removedAt, id";
   public static readonly removedAtColumn: string = "removedAt";
+  public static readonly minimumKeptDigestLength: number = 20;
   public static readonly keyDigestBase: number = 257;
   public static readonly keyDigestModulus: number = 1_000_000_007;
   public static readonly keyDigestAlgorithm: string = "sha256";
@@ -1334,7 +1335,13 @@ export class Resources {
   }
 
   public static formatApiKeyDigestNotKept(label: string): string {
-    return `The API key ${label} was removed, but its value couldn't be read to keep hiding it in what Claude Code wrote while it was in use.`;
+    return `The API key ${label} was removed without a digest, since it has no saved value or is too short to keep one of safely, `
+      + "so it isn't hidden in what Claude Code wrote while it was in use.";
+  }
+
+  public static formatApiKeyNotRemoved(label: string): string {
+    return `The API key ${label} couldn't be read from the secret store, so it wasn't removed: TeamRun keeps a digest of a removed key `
+      + "to go on hiding it in what Claude Code wrote. Unlock the secret store, then remove the key again.";
   }
 
   public static formatApiKeyMissing(label: string): string {

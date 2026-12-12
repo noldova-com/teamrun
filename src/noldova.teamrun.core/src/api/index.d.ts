@@ -3740,6 +3740,8 @@ export declare class Resources {
   public static readonly insertRemovedApiKeyDigest: string;
   public static readonly selectRemovedApiKeyDigests: string;
   public static readonly removedAtColumn: string;
+  /** The shortest value whose removal keeps a digest; a shorter one keeps none, since its rolling hash or digest could be searched back to it. */
+  public static readonly minimumKeptDigestLength: number;
   /** The rolling hash a removed key's digest keeps, the same as the one the Claude adapter's masks search text with. */
   public static readonly keyDigestBase: number;
   public static readonly keyDigestModulus: number;
@@ -3756,8 +3758,10 @@ export declare class Resources {
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyNotReadable(label: string): string;
-  /** The log line of a removed key whose value couldn't be read, so no digest is kept to hide it; names the key, never a value. */
+  /** The log line of a removed key with no saved value or too short a value, so no digest is kept to hide it; names the key, never a value. */
   public static formatApiKeyDigestNotKept(label: string): string;
+  /** Why a key whose value the secret store can't give isn't removed; names the key, never the store's error. */
+  public static formatApiKeyNotRemoved(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -14067,7 +14071,9 @@ export declare class StoredApiKey {
 
 /**
  * What TeamRun keeps of a removed API key to hide it where it was quoted while in use: its whole value's length, rolling hash and SHA-256 digest,
- * never the value or a digest of any piece of it, so nothing kept can rebuild the key; a cut-off piece of a removed key isn't hidden.
+ * never the value or a digest of any piece of it; a cut-off piece of a removed key isn't hidden. `ApiKeysService` keeps one only for a value of at least
+ * `Resources.minimumKeptDigestLength` characters, since the rolling hash or digest of a shorter one could be searched back to it. Rows are kept for
+ * good, on this computer only, and aren't in the Changes feed.
  */
 export declare class RemovedApiKeyDigest {
   public readonly id: string;
@@ -14139,7 +14145,11 @@ export interface IApiKeysService {
   createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
   /** Renames a key. */
   renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
-  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  /**
+   * Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. It first reads the value to keep its
+   * `RemovedApiKeyDigest`, and refuses the removal, keeping the key and its providers, when the secret store can't give the value.
+   * @throws ServiceException named `ErrorCode.Unavailable` with `Resources.formatApiKeyNotRemoved` when the value can't be read.
+   */
   removeAsync(params: ApiKeyIdParams): Promise<void>;
   /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
   setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;

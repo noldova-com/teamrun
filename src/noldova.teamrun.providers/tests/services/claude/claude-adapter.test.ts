@@ -3286,6 +3286,31 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async hidesACutOffPieceOfAKeyAddedBackAfterItsRemovalThoughTheRemovedKeysWholeOnlyMaskWasKeptFirst(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const key = NamedApiKeys.valueOf("added-back-key-0123456789abcdef");
+    const piece = key.slice(0, 30);
+    const own = host.createProvider("acc-1", "own");
+    mkdirSync(join(own.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(own.profileDir, "projects", "D--work", "s-1.jsonl"), JSON.stringify({ type: "user", isCompactSummary: true,
+      message: { role: "user", content: `The .env held ${key}` } }));
+    writeFileSync(join(own.profileDir, "projects", "D--work", "s-2.jsonl"), JSON.stringify({ type: "user", isCompactSummary: true,
+      message: { role: "user", content: `It starts ${piece}` } }));
+    const keys = new NamedApiKeys();
+    keys.removedDigests.push(RemovedApiKeyDigest.of(ApiKeyVendor.Anthropic, key, "2026-12-12T00:00:00.000Z"));
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+
+    const removed = await adapter.readCompaction(own, "s-1");
+    keys.vendorKeys.push(key);
+    const addedBack = await adapter.readCompaction(own, "s-2");
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([`The .env held ${Resources.hiddenProcessSecret}`, `It starts ${Resources.hiddenProcessSecret}`]),
+      JSON.stringify([removed, addedBack]));
+  }
+
+  @TestMethod
   public async readsNoCompactionSummaryOfAKeyedProviderOnAnAdapterWithNoKeyStoreButReadsAnUnkeyedOnesSummary(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

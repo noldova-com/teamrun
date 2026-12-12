@@ -9307,6 +9307,8 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
 
   /**
    * Keeps the mask of a key, once per key. `ClaudeKeyHandoffs` keeps each key's mask as soon as it reads the key, before anything else runs.
+   * A mask of the same key that hides shorter pieces replaces the kept one, so a key added back after its removal hides its cut-off pieces again,
+   * though the removed key's whole-only mask was kept first.
    * @param mask The key's mask.
    */
   public keep(mask: SecretMask): void;
