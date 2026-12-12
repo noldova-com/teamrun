@@ -52,6 +52,7 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
+import { Required } from "../../../fixtures/required.fixture";
 
 describe("ConversationComponent", () => {
   const answer = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
@@ -61,6 +62,7 @@ describe("ConversationComponent", () => {
   const elsewhere = new Message("n0", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "From the *second* tab")], null,
     SampleData.timestamp, null, SampleData.timestamp);
   let context: FakeWindowPartContext;
+  let replied: Message = answer;
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<ConversationComponent>;
 
@@ -72,10 +74,11 @@ describe("ConversationComponent", () => {
   };
 
   beforeEach(() => {
+    replied = answer;
     shown = signal(false);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
-      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, answer], false, false)
+      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, replied], false, false)
         .toJson())
       .answer(MethodName.ChatRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
     TestBed.configureTestingModule({
@@ -320,6 +323,26 @@ describe("ConversationComponent", () => {
   ])("in $look", ({ mode }) => {
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
     afterEach(() => AppearanceFixture.reset());
+
+    it.each([
+      { reply: "a finished reply's footer row", status: MessageStatus.Completed },
+      { reply: "a running reply's row with Stop", status: MessageStatus.Running }
+    ])("leaves a space step between $reply, the history's last row, and the composer's top edge", async ({ status }) => {
+      const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
+      replied = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
+      context.answer(MethodName.ApprovalList, () => []);
+      shown.set(true);
+      await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
+      await settle();
+      const gap = (): number => {
+        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
+        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
+          - Required.of(last.querySelector(".nol-message-footer")).getBoundingClientRect().bottom;
+      };
+
+      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+    });
 
     it("starts the history right under the teammate row, with no line between them", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
