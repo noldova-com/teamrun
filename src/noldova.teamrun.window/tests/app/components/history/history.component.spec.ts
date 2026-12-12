@@ -2215,7 +2215,7 @@ describe("HistoryComponent", () => {
           .toEqual([false, true]);
         expect(["Started the build.", "The build passed."].map((t, index) => [Required.of(rows.replyOf(t)).getBoundingClientRect().top - Required.of(before[index]).top,
           Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5))).toEqual([[true, true], [true, false]]);
-        expect([...Required.of(rows.replyOf("The build passed.")).querySelectorAll(".end-notes .hand-off-note")].map(t => t.textContent?.trim()))
+        expect([...Required.of(rows.replyOf("The build passed.")).querySelectorAll(".background-ended-note")].map(t => t.textContent?.trim()))
           .toEqual([Resources.formatBackgroundEnded("1m 10s")]);
       });
 

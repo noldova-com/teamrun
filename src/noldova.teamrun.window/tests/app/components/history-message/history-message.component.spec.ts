@@ -5138,7 +5138,7 @@ describe("HistoryMessageComponent", () => {
         [detail(0, DetailKind.Text, "Two agents are on it."), agent(1, first), agent(2, second), step(3, 1, "2026-09-10T08:04:00.000Z"),
           step(4, 2, "2026-09-10T08:09:58.000Z"), step(5, 0, "2026-09-10T08:20:00.000Z")], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, ended);
       const chips = (): string[] => [...element().querySelectorAll(".nol-message-header .nol-chip")].map(t => Required.of(t.textContent).trim());
-      const notes = (): string[] => [...element().querySelectorAll(".end-notes .hand-off-note")].map(t => Required.of(t.textContent).trim());
+      const notes = (): string[] => [...element().querySelectorAll(".background-ended-note")].map(t => Required.of(t.textContent).trim());
       const shown: string[][][] = [];
       const show = async (first: SubAgentStatus, second: SubAgentStatus): Promise<void> => {
         render(reply(first, second));
@@ -5160,13 +5160,15 @@ describe("HistoryMessageComponent", () => {
 
       expect(shown).toEqual([[["2 tasks, 2 agents running"], []], [["1 task, 1 agent running"], []], [["1 agent running"], []],
         [[], ["The background work went on for 8m 58s after this reply."]]]);
+      const text = Required.of([...element().querySelectorAll("p")].find(t => t.textContent?.trim() === "Two agents are on it."));
+      AppearanceFixture.expectPixels(Required.of(element().querySelector(".background-ended-note")).getBoundingClientRect().left, text.getBoundingClientRect().left);
     });
 
     it("takes a background agent's own end from its row's start and duration when it ends after its last step, or has no step at all", async () => {
       const ended = "2026-09-10T08:01:00.000Z";
       const agent = (sequence: number, at: string, durationMs: number | null): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, `Agent ${sequence}`,
         new SubAgent(`a${sequence}`, "Explore", `Agent ${sequence}`, null, SubAgentStatus.Completed, true, null, null, durationMs).toJson(), at);
-      const notes = (): string[] => [...element().querySelectorAll(".end-notes .hand-off-note")].map(t => Required.of(t.textContent).trim());
+      const notes = (): string[] => [...element().querySelectorAll(".background-ended-note")].map(t => Required.of(t.textContent).trim());
       const shown: string[][] = [];
       const show = async (...rows: MessageDetail[]): Promise<void> => {
         render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [detail(0, DetailKind.Text, "On it."), ...rows],

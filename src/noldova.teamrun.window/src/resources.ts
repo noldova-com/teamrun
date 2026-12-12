@@ -693,6 +693,7 @@ export class Resources {
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
+  public static readonly backgroundEndedSlot: string = "backgroundEnded";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
   public static readonly planActionsInset: string = "calc(var(--nol-space-2) + var(--nol-border-width) + (var(--nol-code-header-height) - var(--nol-icon-button-target)) / 2)";

@@ -129,7 +129,7 @@ TeamRun's own sub-agents still running after the reply count there too.
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
 Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 58s after this reply."
 
-![A finished reply with the line The background work went on for 8m 58s after this reply.](/screenshots/approving-background-ended.png)
+![A finished reply with the line The background work went on for 8m 58s after this reply., above its footer](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 

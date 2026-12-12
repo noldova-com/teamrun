@@ -438,16 +438,16 @@ export class HistoryMessageComponent implements OnInit {
 
     return tasks + agents > 0 ? Resources.formatRunningWork(tasks, agents) : null;
   });
-  private readonly backgroundEnded: Signal<readonly string[]> = computed(() => {
+  protected readonly backgroundEnded: Signal<string | null> = computed(() => {
     const message = this.message();
     if (Object.isNull(message.endedAt) || this.isPerson())
-      return [];
+      return null;
     const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
     const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
     if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
-      return [];
+      return null;
     const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
-    return after >= Resources.backgroundEndedMinimum ? [Resources.formatBackgroundEnded(Resources.formatDuration(after))] : [];
+    return after >= Resources.backgroundEndedMinimum ? Resources.formatBackgroundEnded(Resources.formatDuration(after)) : null;
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -521,7 +521,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly endNotes: Signal<readonly string[]> = computed(() => {
     const details = this.message().details;
     if (!this.isChatReply())
-      return [...details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text), ...this.backgroundEnded()];
+      return details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text);
     const reply = this.shownReply();
     const outcome = Object.isNull(reply) || !HistoryMessageComponent.hasOutcome(reply) ? [] : [Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text)];
     return [...outcome, ...this.isLastReply() ? details.filter(t => t.kind === DetailKind.Note || this.formatter.isHandOffNote(t)).map(t => t.text) : []];
@@ -996,7 +996,8 @@ export class HistoryMessageComponent implements OnInit {
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
-    return [...wake, ...resume, ...sustain, ...blocks];
+    const ended = Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)];
+    return [...wake, ...resume, ...sustain, ...blocks, ...ended];
   }
 
   private linkedText(key: number, text: string): string {
