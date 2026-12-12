@@ -39,6 +39,8 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
 During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
 Choose a file to open its diff, where each change's actions sit in the gutter.
+The colour of a line number and a stripe at the edge of the gutter mark a changed line.
+Choose **Show 12 unchanged lines**, for example, to see the lines between two changes.
 
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
   A folder's buttons act on every file under it.
@@ -77,6 +79,7 @@ The card names the module and the tool, the teammate and its chat, such as `Git 
 ## GitHub links in a chat
 
 A link to a GitHub issue or pull request in a message, yours or a teammate's, shows as a chip with GitHub's mark.
+The same chip appears in a message from another chat, a sub-agent's result or a thought in the **Activity** panel.
 Its card shows the item's state, number, title, repository and author, and each part opens its page on GitHub.
 
 - `owner/repository#123` counts too.

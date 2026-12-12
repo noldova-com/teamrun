@@ -13,7 +13,8 @@ The next two say how to [build your organization](organization-build.md) and how
 - **Unit:** a group in your organization, such as a team or a department.
   TeamRun calls them all units.
 - **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
-  Each type can have an icon and a colour, and a unit's buttons use its type's name, such as **Delete Team**.
+  Each type can have an icon and a colour.
+  The **Delete** button and confirmation name the unit itself, such as **Delete App**.
 - **Leader:** the teammate who leads a unit.
   A unit can also have no leader: it only groups people, and its members, and the leaders of units inside it, report to the nearest leader above it, or to you.
 - **Reports to:** whom a teammate or a unit answers to: a unit's leader, another teammate, or you.
