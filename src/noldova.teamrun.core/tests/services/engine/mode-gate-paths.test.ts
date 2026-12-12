@@ -299,7 +299,7 @@ export class ModeGatePathsTests {
 
   private static async askAndSendAsync(): Promise<void> {
     await using host = await ModeGatePathsTests.toolsHostAsync();
-    const { chat, bob, other } = await ModeGatePathsTests.arrangeSendAsync(host, "edit");
+    const { chat, bob, other } = await ModeGatePathsTests.arrangeSendAsync(host, "read");
     const reply = await ModeGatePathsTests.holdAsync(host, chat, bob);
     await host.engine.askPermissionAsync("session-1", "notes", ModeGatePathsTests.notes, new AbortController().signal).catch(() => PermissionAnswer.Denied);
     await host.engine.sendAsync(ModeGatePathsTests.from(host, other.id)).catch(() => null);

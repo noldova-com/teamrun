@@ -153,7 +153,9 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const only = new ApprovalAsk("only", ApprovalKind.Command, "command", "Only allow", null,
       [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
-    const { executed, approval } = await ReplyRunTests.decidedAsync(host, only, new ModeGateCeiling("Bob", 0, false, null, null));
+    host.adapter.modeIds = ["read"];
+    host.adapter.readOnlyModes = ["read"];
+    const { executed, approval } = await ReplyRunTests.decidedAsync(host, only, new ModeGateCeiling("Bob", 0, false, "fake", null));
     await executed.catch(() => undefined);
     const saved = await host.approvals.findAsync(approval.id);
 
