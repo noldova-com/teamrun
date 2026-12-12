@@ -88,8 +88,6 @@ export class CommandRun {
       this.exit = exit;
       this.ending.resolve(exit);
     });
-    if (this.stopped)
-      void running.stopAsync();
   }
 
   public cancelLaunch(): void {
