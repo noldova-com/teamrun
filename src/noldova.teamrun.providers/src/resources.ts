@@ -3019,6 +3019,13 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
+  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
+  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
+  public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
+  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
   public static readonly copilotExplorerAbility: string = "TeamRun doesn't support this for it yet; Copilot has a read-only mode, but TeamRun names none for it";

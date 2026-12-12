@@ -928,6 +928,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly titleField: string = "title";
   public static readonly toolUseIdField: string = "toolUseId";
+  public static readonly movableField: string = "movable";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
   public static readonly exitCodeField: string = "exitCode";
@@ -1110,6 +1111,7 @@ export class Resources {
   public static readonly planNotApproved: string = "Not approved";
   public static readonly planApproved: string = "Approved";
   public static readonly approvePlanLabel: string = "Approve plan";
+  public static readonly moveToBackgroundLabel: string = "Move to background";
   public static readonly planViewIcon: IconName = "checklist";
   public static readonly backgroundTasksViewName: string = "teamrun.backgroundTasks";
   public static readonly pagesViewName: string = "teamrun.pages";
@@ -1340,6 +1342,7 @@ export class Resources {
     [ChatAction.StopReplies]: "Couldn't stop the chat's replies",
     [ChatAction.Answer]: "Couldn't send the answer",
     [ChatAction.ApprovePlan]: "Couldn't approve the plan",
+    [ChatAction.MoveCommand]: "Couldn't move the command to the background",
     [ChatAction.ShowInFolder]: "Couldn't show the file in its folder",
     [ChatAction.OpenAttachment]: "Couldn't open the attached file",
     [ChatAction.OpenFile]: "Couldn't open the file",

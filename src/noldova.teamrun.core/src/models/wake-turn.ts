@@ -12,6 +12,7 @@ import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
 import { Resources } from "../resources.js";
 import type { ApprovalAsk } from "./approval-ask.js";
+import type { MovableCommand } from "./movable-command.js";
 import type { QuestionAsk } from "./question-ask.js";
 import type { SharedMcpFailure } from "./shared-mcp-failure.js";
 import type { TaskEnd } from "./task-end.js";
@@ -116,6 +117,14 @@ export class WakeTurn implements ITurnListener {
 
   public onRetrying(retry: TurnRetry | null): void {
     this.forward(t => t.onRetrying?.(retry));
+  }
+
+  public onCommandMovable(command: MovableCommand): void {
+    this.forward(t => t.onCommandMovable?.(command));
+  }
+
+  public onCommandSettled(toolUseId: string): void {
+    this.forward(t => t.onCommandSettled?.(toolUseId));
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

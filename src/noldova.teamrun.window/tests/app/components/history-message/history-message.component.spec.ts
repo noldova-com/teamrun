@@ -15,6 +15,7 @@ import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
 import {
+  AbilityCell,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -36,6 +37,7 @@ import {
   ChatRenameParams,
   ChatRewindParams,
   ChatRewindResult,
+  CommandMoveParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -58,6 +60,7 @@ import {
   PlanStepStatus,
   Project,
   Provenance,
+  ProviderAbility,
   ProviderKind,
   ProviderModel,
   QuestionAnswer,
@@ -2225,6 +2228,88 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(context.noticeText()).toContain("The reply has no plan waiting for approval."));
     expect([context.shownNotices().at(-1)?.title, approveButton()?.getAttribute("aria-disabled")])
       .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
+  });
+
+  it("offers Move to background under a running command its provider offered to move, moves it once, and offers none on another step or provider",
+    async () => {
+      const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null,
+        SampleData.abilities({ [ProviderAbility.MoveCommand]: AbilityCell.cannot("it has no request to move one") }));
+      context.answer(MethodName.ProviderKindList, () => [codex.toJson(), claude.toJson(), new ProviderKind("grok", "Grok", true).toJson()]);
+      await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["codex", "claude", "grok"]));
+      const answer = new DeferredResponse();
+      context.answer(MethodName.MessageCommandMove, () => answer.promise);
+      const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
+      const reply = (kind: string, status: MessageStatus, details: readonly MessageDetail[]): Message =>
+        new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
+          new Provenance("a1", new RequestedSettings(kind, null, null), new ObservedSettings(kind, null, null, null), "s1", false),
+          SampleData.timestamp, SampleData.timestamp, null);
+      const move = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+      const open = async (shown: Message): Promise<void> => {
+        await show(shown);
+        await frames(() => !Object.isNull(element().querySelector(".activity-toggle, nol-teamrun-activity-block")));
+        if (Object.isNull(element().querySelector("nol-teamrun-activity-block")))
+          await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+        await frames(() => !Object.isNull(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")));
+      };
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+
+      const tests = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" });
+      const calls = (): Element[] => [...element().querySelectorAll("nol-teamrun-activity-block nol-tool-call")];
+      const placed = (): boolean[] => {
+        const [built, tested] = calls().map(t => t.getBoundingClientRect());
+        const button = Required.of(move()).getBoundingClientRect();
+        return [move()?.previousElementSibling === calls()[0], button.top >= Required.of(built).bottom, button.bottom <= Required.of(tested).top];
+      };
+      render(reply("claude", MessageStatus.Running, [build, tests]));
+      await open(reply("claude", MessageStatus.Running, [build, tests]));
+      expect([move()?.textContent?.trim(), element().querySelectorAll("nol-teamrun-activity-block .step-move").length])
+        .toEqual([Resources.moveToBackgroundLabel, 1]);
+      const wide = placed();
+      element().style.width = "240px";
+      await frames(() => calls().length === 2);
+      expect([wide, placed()]).toEqual([[true, true, true], [true, true, true]]);
+      element().style.width = "";
+      await click(move());
+      await click(move());
+
+      expect([context.count(MethodName.MessageCommandMove), context.parametersOf(MethodName.MessageCommandMove), move()?.getAttribute("aria-disabled")])
+        .toEqual([1, new CommandMoveParams("m2", 0).toJson(), "true"]);
+      answer.resolve(reply("claude", MessageStatus.Running, [build]).toJson());
+      await Wait.until(() => expect(move()?.getAttribute("aria-disabled")).toBeNull());
+
+      const shown: (HTMLButtonElement | null)[] = [];
+      for (const kind of ["codex", "grok", "copilot"]) {
+        await open(reply(kind, MessageStatus.Running, [build]));
+        shown.push(move());
+      }
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.FileChange, "Edit: D:\\repo\\a.ts",
+        { tool: "Edit", input: { file_path: "D:\\repo\\a.ts", old_string: "a", new_string: "b" } })]));
+      shown.push(move());
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]));
+      shown.push(move());
+      expect(shown).toEqual([null, null, null, null, null]);
+    });
+
+  it("says why a command couldn't move to the background, and offers Move to background again", async () => {
+    const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+    context.answer(MethodName.ProviderKindList, () => [claude.toJson()]);
+    await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["claude"]));
+    context.fail(MethodName.MessageCommandMove, "The command already ended.");
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
+    render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [build],
+      new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null));
+    await frames(() => !Object.isNull(element().querySelector(".activity-toggle")));
+    await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+    const move = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+    await frames(() => !Object.isNull(move()));
+
+    await click(move());
+
+    await Wait.until(() => expect(context.noticeText()).toContain("The command already ended."));
+    expect([context.shownNotices().at(-1)?.title, move()?.getAttribute("aria-disabled")]).toEqual([Resources.chatActionTitles[ChatAction.MoveCommand], null]);
   });
 
   it("opens a reply's plan in its block, its text then its checklist, shows the Plans view with that reply, and closes it again", async () => {

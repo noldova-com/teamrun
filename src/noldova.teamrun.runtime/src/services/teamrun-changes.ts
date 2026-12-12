@@ -181,6 +181,12 @@ export class TeamRunChanges {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.resetTeammateIdDescription)
   }, [], ToolRisk.Medium);
 
+  public static readonly moveCommand: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.moveCommandTool,
+      Resources.moveCommandTitle, Resources.moveCommandDescription, {
+    [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.reportIdDescription),
+    [Resources.chatIdArgument]: TeamRunChanges.text(Resources.moveCommandChatIdDescription)
+  }, [Resources.teammateIdArgument, Resources.chatIdArgument]);
+
   public static readonly setChatSettings: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.setChatSettingsTool,
       Resources.setChatSettingsTitle, Resources.setChatSettingsDescription, {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.settingsTeammateIdDescription),

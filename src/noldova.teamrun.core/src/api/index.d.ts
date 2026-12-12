@@ -186,6 +186,9 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ReportCommandMoveParams,
+  CommandMoveParams,
+  CommandMoveResult,
   ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
@@ -1103,6 +1106,17 @@ export interface ITurnListener {
    *   can't, such as when its turn just ended; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  /**
+   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload; absent on a
+   * listener that takes no move. The adapter withdraws it through `onCommandSettled` once the command ends or moved on its own.
+   * @param command The command's tool use id and its move.
+   */
+  onCommandMovable?(command: MovableCommand): void;
+  /**
+   * Withdraws the move of a command that ended or moved to the background; nothing for an unknown id.
+   * @param toolUseId The command's tool use id.
+   */
+  onCommandSettled?(toolUseId: string): void;
 
   /**
    * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
@@ -1949,6 +1963,15 @@ export interface IMessagesService {
    * @param transaction The transaction to work in, or none for its own.
    */
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
+   * update and no logged change.
+   * @param message The message.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether a stored message had its id and was replaced.
+   */
+  updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -2622,6 +2645,28 @@ export interface IChatEngine {
    * is refused.
    */
   cancelAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * Moves one command a running reply waits on to the background, through the provider's move for it: the reply carries on, the command
+   * turns into a background task whose end wakes its teammate, and the reply notes "You moved the command to the background.".
+   * @param params The reply and the sequence of its command detail.
+   * @returns The reply as it is after the move.
+   * @throws ServiceException named `ErrorCode.NotFound` when the message does not exist, `ErrorCode.Conflict` when the reply isn't running or
+   * the detail isn't a command its provider offered to move, and `ErrorCode.ProviderError` with the reason when the provider refused.
+   */
+  moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+
+  /**
+   * Moves every command a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
+   * without asking the person; the reply notes each move with that teammate's name. It checks the turn and the report again before each
+   * move.
+   * @param params The moving turn's token, the report and the chat.
+   * @returns The commands that moved, the ones that had already ended and the ones the provider couldn't move, with their reasons.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, `ErrorCode.NotFound` when the report or the chat doesn't
+   * exist, `ErrorCode.InvalidParams` when the report isn't the teammate's direct report, and `ErrorCode.Conflict` when the report runs no
+   * reply in the chat or its reply waits on no command that can move.
+   */
+  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
@@ -4296,6 +4341,10 @@ export declare class Resources {
    */
   public static readonly taskIdParameterName: string;
   /**
+   * Parameter name of a command's tool use id.
+   */
+  public static readonly toolUseIdParameterName: string;
+  /**
    * Parameter name of a lasting work's key.
    */
   public static readonly keyParameterName: string;
@@ -4990,6 +5039,10 @@ export declare class Resources {
    * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
    */
   public static readonly wentAheadSource: string;
+  /**
+   * The `source` of the note that tells a command of the reply moved to the background, and who moved it.
+   */
+  public static readonly commandMovedSource: string;
   /**
    * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
    */
@@ -6423,6 +6476,56 @@ export declare class Resources {
    * Composes the message for a stop the provider refused, with its reason.
    */
   public static formatBackgroundTaskStopFailed(reason: string): string;
+
+  /**
+   * Composes the message for a move to the background the provider refused, with its reason.
+   */
+  public static formatCommandMoveFailed(reason: string): string;
+
+  /**
+   * Composes the message for a step that isn't a running command its provider can move to the background.
+   */
+  public static formatCommandNotMovable(messageId: string, sequence: number): string;
+
+  /**
+   * Composes the message for a step whose command had already ended when the move reached it.
+   */
+  public static formatCommandEnded(messageId: string, sequence: number): string;
+
+  /**
+   * Composes a command move result's entry for a command the provider couldn't move: "{command}: {reason}".
+   */
+  public static formatCommandMoveFailure(command: string, reason: string): string;
+
+  /**
+   * Composes the log line for a command step whose move offer couldn't be written to the reply.
+   */
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
+   */
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the message for a reply that waits on no command that can move to the background.
+   */
+  public static formatNoMovableCommand(messageId: string): string;
+
+  /**
+   * Composes the note of a command moved to the background: "{by} moved the command to the background.", "You" for the person.
+   */
+  public static formatCommandMoved(by: string | null): string;
+
+  /**
+   * Composes the message for a reply that isn't running.
+   */
+  public static formatReplyNotRunning(messageId: string): string;
+
+  /**
+   * Composes the message for a direct report that runs no reply in a chat.
+   */
+  public static formatNoReportReply(name: string, chatId: string): string;
 
   /**
    * Composes the log line for a stop the provider refused for a task of a teammate who left, with the task's id and the failure's kind, never
@@ -8429,6 +8532,10 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onRetrying(retry: TurnRetry | null): void;
   /** @inheritdoc */
+  public onCommandMovable(command: MovableCommand): void;
+  /** @inheritdoc */
+  public onCommandSettled(toolUseId: string): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -8519,6 +8626,29 @@ export declare class TurnStart {
    * @throws ArgumentException when a resumed session has no id or a non-null id is blank.
    */
   public constructor(nativeSessionId: string | null, resumedNativeSession: boolean, roleApplied?: RoleApplication | null);
+}
+
+/**
+ * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail.
+ */
+export declare class MovableCommand {
+  /**
+   * The `toolUseId` of the command's detail payload.
+   */
+  public readonly toolUseId: string;
+  /**
+   * Asks the provider to move the command to the background; resolves `false` when the provider found nothing to move, which drops the
+   * command, and rejects with the provider's reason when it refused, which keeps it.
+   */
+  public readonly move: () => Promise<boolean>;
+
+  /**
+   * Initializes the command.
+   * @param toolUseId The command's tool use id.
+   * @param move How to move it.
+   * @throws ArgumentException when `toolUseId` is blank.
+   */
+  public constructor(toolUseId: string, move: () => Promise<boolean>);
 }
 
 /**
@@ -9652,6 +9782,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -11708,6 +11843,43 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns `true` once the provider took it; `false` when the turn offers no steer, or its steer refused or failed, which is logged.
    */
   public steer(steer: TurnSteer): Promise<boolean>;
+
+  /**
+   * Keeps a command's move until it settles or moves; ignored after the run ends.
+   * @param command The command's tool use id and its move.
+   */
+  public onCommandMovable(command: MovableCommand): void;
+
+  /**
+   * Drops a command's move.
+   * @param toolUseId The command's tool use id.
+   */
+  public onCommandSettled(toolUseId: string): void;
+
+  /**
+   * Moves the command of a detail to the background and appends a note naming who moved it, with the `source` `commandMoved`, the
+   * `movedToolUseId` and the `byName`, to the reply as stored when the reply ended before the provider answered. The move takes the
+   * command's offer before it starts, so a second move of it at the same time is refused, and refuses on a stopped reply; a failed move
+   * offers it again unless the provider settled the command meanwhile or the reply stopped. A move the provider took stays taken when its
+   * note can't be saved: the note is kept in the reply only once it is saved, and the failure goes to the log.
+   * @param sequence The sequence of the command's detail.
+   * @param by The moving teammate's name, or `null` for the person.
+   * @returns The reply as the run holds it after the move.
+   * @throws ServiceException named `ErrorCode.Conflict` when the detail is no command with a move or its command had already ended, and
+   * `ErrorCode.ProviderError` with the reason when the move failed.
+   */
+  public moveCommandAsync(sequence: number, by: string | null): Promise<Message>;
+
+  /**
+   * Moves every command with a move to the background, in the order they were offered, noting each. Before each move it checks the mover
+   * again and takes that command's offer only then, so a command that ended, moved by another caller or whose reply ended meanwhile is
+   * left alone, and a failed move doesn't stop the others.
+   * @param by The moving teammate's name, or `null` for the person.
+   * @param allowAsync Checks the mover may still move, before each move; what it throws stops the remaining moves.
+   * @returns The commands that moved, the ones that had already ended and the ones whose move failed, named by their steps' first lines.
+   * @throws ServiceException named `ErrorCode.Conflict` when the reply has ended or offers none.
+   */
+  public moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult>;
 }
 
 /**
@@ -11934,6 +12106,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * @inheritdoc

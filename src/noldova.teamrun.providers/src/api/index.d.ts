@@ -1020,6 +1020,14 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
   stopTask(taskId: string): Promise<void>;
 
   /**
+   * Asks Claude Code to move a foreground task to the background, as Ctrl+B does for one tool call: the blocking tool call returns at once,
+   * the turn carries on, and the task reports `task_updated` with `is_backgrounded` and later its `task_notification`.
+   * @param toolUseId The id of the tool use that started the task.
+   * @returns `true` once it moved; `false` when no foreground task matched; rejects when the session's background tasks are turned off.
+   */
+  backgroundTasks(toolUseId?: string): Promise<boolean>;
+
+  /**
    * Merges settings into the open query's flag layer, as each later turn's sender token is set in the environment of the processes Claude Code
    * starts from then on.
    * @param settings The settings, such as `env`.
@@ -8588,6 +8596,13 @@ export declare class Resources {
   public static readonly piBackgroundCommandsAbility: string;
   public static readonly fxBackgroundCommandsAbility: string;
   public static readonly acpAgentBackgroundCommandsAbility: string;
+  public static readonly codexMoveCommandAbility: string;
+  public static readonly copilotMoveCommandAbility: string;
+  public static readonly grokMoveCommandAbility: string;
+  public static readonly cursorMoveCommandAbility: string;
+  public static readonly antigravityMoveCommandAbility: string;
+  public static readonly fxMoveCommandAbility: string;
+  public static readonly acpAgentMoveCommandAbility: string;
   public static readonly claudeExplorerAbility: string;
   public static readonly codexExplorerAbility: string;
   public static readonly copilotExplorerAbility: string;
@@ -9421,16 +9436,17 @@ export declare class ClaudeTasks {
   public noteResult(toolUseId: string, text: string): void;
 
   /**
-   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background.
+   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background, and offers
+   * the listener its move through the query's `backgroundTasks` with its tool use id.
    * @param message The message.
-   * @param query The session that stops the task.
+   * @param query The session that stops and moves the task.
    * @param listener Receives the task's start, output and end.
    * @returns A promise that settles once the listener took the task's start.
    */
   public handleStartedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void>;
 
   /**
-   * Handles a `task_updated` message: a foreground shell task that moved to the background starts.
+   * Handles a `task_updated` message: a foreground shell task that moved to the background withdraws its move and starts.
    * @param message The message.
    * @param query The session that stops the task.
    * @returns A promise that settles once the listener took the task's start.
@@ -9438,8 +9454,8 @@ export declare class ClaudeTasks {
   public handleUpdatedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskUpdatedMessage, query: IClaudeQuery): Promise<void>;
 
   /**
-   * Handles a `task_notification` message: a started task sends the rest of the output file it follows when that is the file the message names, or
-   * else the end of the named file, and ends with Claude Code's status.
+   * Handles a `task_notification` message: a foreground task withdraws its move, and a started task sends the rest of the output file it follows
+   * when that is the file the message names, or else the end of the named file, and ends with Claude Code's status.
    * @param message The message.
    * @returns The wake for the ended task, once the listener took the task's end: its shown command and its own description, or neither for a task
    * that wasn't shown.
