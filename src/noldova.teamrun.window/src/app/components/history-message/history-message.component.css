@@ -118,6 +118,10 @@
   cursor: pointer;
 }
 
+.run-toggle.under-header {
+  margin-block-start: calc((var(--nol-pointer-target) - var(--nol-line-panel)) / 2);
+}
+
 .activity-toggle:hover,
 .run-toggle:hover {
   color: var(--nol-text);
@@ -290,6 +294,9 @@
 
 .sender-place {
   margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-2));
+}
+
+span.sender-place {
   color: var(--nol-text-muted);
 }
 
@@ -299,7 +306,7 @@
   line-height: var(--nol-line-label);
 }
 
-.sender-open {
+.sender-fold {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -316,7 +323,7 @@
   cursor: pointer;
 }
 
-.sender-open:is(:hover, [data-nol-state="Hover"]) {
+.sender-fold:is(:hover, [data-nol-state="Hover"]) {
   background-color: var(--nol-toolbar-hover);
   color: var(--nol-text);
 }
@@ -326,7 +333,7 @@
     color: LinkText;
   }
 
-  .sender-open {
+  .sender-fold {
     color: ButtonText;
   }
 }

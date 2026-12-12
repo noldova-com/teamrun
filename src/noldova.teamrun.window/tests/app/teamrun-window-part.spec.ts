@@ -500,12 +500,14 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares Messages from other chats on the TeamRun page's Chat details, Folded or Open, Folded by default, for sent messages and wakes that brought no reply back", () => {
+  it("declares Messages from other chats in Chat details, Folded by default, for sent messages, wakes with no reply and messages from other chats", () => {
     const shown = settings.settings.find(t => t.name === "teamrun.otherChatMessages");
 
     expect([shown?.title, shown?.type, shown?.default, shown?.locality, shown?.page, shown?.group]).toEqual(["Messages from other chats",
       { kind: "Choice", options: [{ value: "Folded", title: "Folded" }, { value: "Open", title: "Open" }] }, "Folded", "Shared", "TeamRun", "Chat details"]);
-    expect(shown?.description).toContain("a message a teammate's reply sent to another chat, and the line saying no reply came back from work sent to another chat");
+    expect(shown?.description)
+      .toContain("a message a teammate's reply sent to another chat, the line saying no reply came back from work sent to another chat");
+    expect(shown?.description).toContain("and a message or answer that comes from another chat");
     expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
   });
 

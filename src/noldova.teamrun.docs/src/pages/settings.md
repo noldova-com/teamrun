@@ -46,8 +46,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
 - **Messages from other chats** sets how the **To**, **Reply to** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
+  It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
-  The receiving chat always shows incoming messages and answers in full.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Show a message's footer**, **On hover** by default or **Always**, shows the footer line under each message, with how long a reply worked, Copy, the stats button and Rewind to here, only while you point at or focus the message, or always.

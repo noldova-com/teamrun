@@ -2355,6 +2355,8 @@ export declare class Resources {
   public static readonly toolField: string;
   public static readonly servedToolField: string;
   public static readonly servedInputField: string;
+  /** Matches a command echoed with a prompt, tool name or quotation marks in a step title. */
+  public static readonly commandTitleWrapper: RegExp;
   /**
    * The shellCommandField protocol value: the payload field of a command step that holds the command it runs, as the person reads it.
    */
@@ -5700,6 +5702,14 @@ export declare class MessageDetail {
    * `MessageContentRead` or `MessageCutRead`.
    */
   public get isPartial(): boolean;
+
+  /**
+   * Checks whether a step title simply repeats a command.
+   * @param title The suggested title.
+   * @param command The command shown when the step opens.
+   * @returns Whether the title echoes the command, including a prompt or quoted form.
+   */
+  public static repeatsCommand(title: string, command: string): boolean;
 
   /**
    * Reads a detail from untrusted JSON.

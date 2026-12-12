@@ -229,6 +229,40 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  @TestData("read", { path: "index.ts" }, "Read index.ts")
+  @TestData("write", { path: "index.ts" }, "Edited index.ts")
+  @TestData("edit", {}, "Used edit")
+  @TestData("ls", {}, "Listed the folder")
+  @TestData("ls", { path: "src" }, "Listed src")
+  @TestData("grep", { pattern: "parser", path: "src" }, "Searched for parser in src")
+  @TestData("find", {}, "Used find")
+  @TestData("WebSearch", { query: "parsers" }, "Searched the web for parsers")
+  @TestData("WebSearch", {}, "Used WebSearch")
+  @TestData("WebFetch", { url: "https://example.com/docs?topic=test" }, "Read example.com")
+  @TestData("WebFetch", { url: "bad address" }, "Used WebFetch")
+  @TestData("WebFetch", {}, "Used WebFetch")
+  @TestData("lookup", { query: "arguments" }, "Used lookup")
+  public async namesToolsByTheirSubject(toolName: string, args: JsonObject, expected: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args });
+    await turn.drainAsync();
+
+    Assert.areEqual(expected, listener.details.map(t => UsageValues.fieldOf(t.payload, "title")).join());
+  }
+
+  @TestMethod
+  public async namesTheFileACommandReadsOnBothUpdates(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "cat index.ts" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "bash", result: { content: [{ type: "text", text: "hello" }] }, isError: false });
+    await turn.drainAsync();
+
+    Assert.areEqual("Read index.ts|Read index.ts", listener.details.map(t => UsageValues.fieldOf(t.payload, "title")).join("|"));
+  }
+
+  @TestMethod
   public async givesACommandToolItsShellCommandAndTheToolsLanguage(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
