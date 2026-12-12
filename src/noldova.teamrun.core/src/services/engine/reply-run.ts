@@ -331,12 +331,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async onPlanLeavingAsync(): Promise<boolean> {
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit);
-    if (!Object.isNull(verdict.refusal)) {
-      this.stopRefused(verdict.refusal);
-      return false;
-    }
+    if (Object.isNull(verdict.refusal))
+      return true;
+    this.stopRefused(verdict.refusal);
+    return false;
+  }
+
+  public onPlanLeft(): void {
     this.leftPlan = true;
-    return true;
   }
 
   private itemOf(path: ModeGatePath, gated: ModeGateItem): ModeGateItem {

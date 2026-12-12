@@ -392,6 +392,7 @@ export class AcpTurn implements IAcpClientListener {
     else if (kind === Resources.acpCurrentModeUpdate && !Object.isNull(this.leavingPlan)) {
       const leaving = this.leavingPlan;
       this.leavingPlan = null;
+      this.listener.onPlanLeft?.();
       void this.leavePlan(leaving).catch((error: unknown) => FailureDescriber.isClosedRun(error) ? undefined
         : this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatChatModeKeptOut(this.providerName, FailureDescriber.describe(error)), null, null)));
     }
@@ -552,17 +553,23 @@ export class AcpTurn implements IAcpClientListener {
     const chosen = choice === Resources.acpApprovePlanOption ? true : choice === Resources.acpKeepPlanningOption ? false : null;
     if (Object.isNull(chosen) || cancel.signal.aborted || this.signal.aborted)
       return reader.reply(params, null);
-    const approved = chosen && await this.listener.onPlanLeavingAsync?.() !== false;
-    const decided = PlanDetails.text(plan.text, !approved, approved);
+    const decided = PlanDetails.text(plan.text, !chosen, chosen);
     if (!Object.isNull(decided))
       await this.listener.onDetailAsync(decided);
+    const approved = chosen && await this.listener.onPlanLeavingAsync?.() === true && !cancel.signal.aborted && !this.signal.aborted;
+    const kept = chosen && !approved ? PlanDetails.text(plan.text, true, false) : null;
+    if (!Object.isNull(kept))
+      await this.listener.onDetailAsync(kept);
     this.refusesWrites = approved && this.readOnlyChat;
     if (approved && reader.leavesPlan) {
       this.planning = false;
       this.leavingPlan = sessionId;
     }
     else if (approved)
-      this.planning = await this.leavePlan(sessionId).then(() => false, async (error: unknown) => {
+      this.planning = await this.leavePlan(sessionId).then(() => {
+        this.listener.onPlanLeft?.();
+        return false;
+      }, async (error: unknown) => {
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatPlanModeKept(this.providerName, FailureDescriber.describe(error)), null, null));
         return true;
       });

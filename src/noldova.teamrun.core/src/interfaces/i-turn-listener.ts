@@ -45,4 +45,5 @@ export interface ITurnListener {
   onCommandSettled?(toolUseId: string): void;
   onRetrying?(retry: TurnRetry | null): void;
   onPlanLeavingAsync?(): Promise<boolean>;
+  onPlanLeft?(): void;
 }

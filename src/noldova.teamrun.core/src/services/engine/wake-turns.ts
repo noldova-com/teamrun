@@ -136,8 +136,8 @@ export class WakeTurns {
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
     const planFirst = await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
-    const refusal = await this.modeCeilingRefusalAsync(source, requested.withPlanFirst(planFirst), ModeGatePath.Wake);
-    if (!Object.isNull(refusal))
+    const checked = requested.withPlanFirst(planFirst);
+    if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
       return null;
     const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode);
     const step = this.replyHops.get(source.chatId)?.get(source.id);
@@ -177,7 +177,8 @@ export class WakeTurns {
       activity.leave(lease);
       throw error;
     });
-    if (Object.isNull(reply) || this.state.closing) {
+    const refused = Object.isNull(reply) ? null : await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake);
+    if (Object.isNull(reply) || this.state.closing || !Object.isNull(refused)) {
       activity.leave(lease);
       if (!Object.isNull(reply))
         await this.interruptUnstartedAsync(reply);

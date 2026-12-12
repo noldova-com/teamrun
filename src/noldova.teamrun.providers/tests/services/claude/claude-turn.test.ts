@@ -567,10 +567,29 @@ export class ClaudeTurnTests {
       await turn.decide("ExitPlanMode", { plan: "# Move the cache" }, new AbortController().signal, "tu-1");
       await TurnFeed.consume(turn, query);
 
-      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}`);
+      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}`);
     }
 
-    Assert.areEqual("true:1:1,false:1:0", seen.join(","));
+    Assert.areEqual("true:1:1:1,false:1:0:0", seen.join(","));
+  }
+
+  @TestMethod
+  public async confirmsLeavingThePlanAtOnceForATurnThatHasNoPlanModeToLeave(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null);
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-8", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Move the cache" })],
+        "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]),
+      SdkMessages.success("s-8", "Done.")
+    ]);
+    listener.defaultDecision = "allow";
+
+    await turn.decide("ExitPlanMode", { plan: "# Move the cache" }, new AbortController().signal, "tu-1");
+    await TurnFeed.consume(turn, query);
+
+    Assert.areEqual("1 1", `${String(listener.planLeavings)} ${String(listener.planLefts)}`);
   }
 
   @TestMethod
@@ -592,6 +611,7 @@ export class ClaudeTurnTests {
     await failure.catch(() => undefined);
 
     Assert.isTrue(listener.details.some(t => t.kind === DetailKind.Plan && ReplyPlan.fromJson(t.payload).approved));
+    Assert.areEqual(0, listener.planLefts);
     Assert.areEqual("Claude Code couldn't leave its plan mode once the plan was approved: Claude Code isn't reading input.",
       listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
   }

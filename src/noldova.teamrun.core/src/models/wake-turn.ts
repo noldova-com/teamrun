@@ -135,6 +135,14 @@ export class WakeTurn implements ITurnListener {
     return this.relayAsync(t => t.onApprovalRequested(ask, signal));
   }
 
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.relayAsync(t => t.onPlanLeavingAsync?.() ?? Promise.resolve(false));
+  }
+
+  public onPlanLeft(): void {
+    this.forward(t => t.onPlanLeft?.());
+  }
+
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     return this.relayAsync(t => t.onQuestionsAsked(ask, signal));
   }

@@ -1190,10 +1190,17 @@ export interface ITurnListener {
 
   /**
    * Asks, right before the provider leaves its plan mode for the turn's working mode after the person approved the plan, whether it still may.
-   * Absent on a listener that doesn't check.
+   * It only checks: the turn keeps planning until `onPlanLeft` confirms the provider left. Absent on a listener that doesn't check, and a
+   * provider then keeps planning.
    * @returns `true` to leave plan mode; `false` when the teammate's own mode no longer allows the working mode, and the turn is stopped.
    */
   onPlanLeavingAsync?(): Promise<boolean>;
+
+  /**
+   * Confirms that the provider left its plan mode for the turn's working mode, so later asks are checked by that mode; never called when the
+   * switch failed or timed out. Absent on a listener that doesn't track it.
+   */
+  onPlanLeft?(): void;
 }
 
 /**
@@ -8710,6 +8717,10 @@ export declare class WakeTurn implements ITurnListener {
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
+  /** Passes the check on to the listener the wake runs under, once it has one; `false` when that listener doesn't check. */
+  public onPlanLeavingAsync(): Promise<boolean>;
+  /** @inheritdoc */
+  public onPlanLeft(): void;
 
   /**
    * @inheritdoc
@@ -11880,6 +11891,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /** @inheritdoc */
   public onPlanLeavingAsync(): Promise<boolean>;
+
+  /** @inheritdoc */
+  public onPlanLeft(): void;
 
   /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.

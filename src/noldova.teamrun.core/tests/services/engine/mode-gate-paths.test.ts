@@ -187,6 +187,23 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async keepsCheckingAsksAsWhileItPlansWhenItsProviderFailsToLeaveAnApprovedPlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    host.adapter.approvalAsks = [ModeGatePathsTests.ask(true)];
+    host.adapter.leavesPlanMode = false;
+
+    const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual("decided yes|left plan true|Run tests: no", texts.filter(t => t.startsWith("decided") || t.startsWith("left") || t.startsWith("Run"))
+      .join("|"));
+    Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
+  }
+
+  @TestMethod
   public async deniesACommandAskWhileItPlansAndKeepsTheReplyRunning(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
@@ -253,6 +270,30 @@ export class ModeGatePathsTests {
 
     Assert.isNull(wake);
     Assert.areEqual(1, replies.length);
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async dropsAWakeTheGateRefusesOnceItsReplyIsSavedSoItsProviderGetsNoTurnToResume(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob run it in the background", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    let wakeChecks = 0;
+    const gate = mock.method(ModeGate.prototype, "passAsync", (item: ModeGateItem): Promise<string | null> =>
+      Promise.resolve(item.path === ModeGatePath.Wake && ++wakeChecks > 1 ? "No mode fits" : null));
+    let wake: WakeTurn | null | undefined;
+    try {
+      wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake("item-1", "npm run dev"));
+      await host.engine.waitForIdle();
+    } finally {
+      gate.mock.restore();
+    }
+    const replies = await ModeGatePathsTests.repliesAsync(host, chat);
+
+    Assert.isNull(wake);
+    Assert.areEqual(2, wakeChecks);
+    Assert.isFalse(replies.some(t => t.status === MessageStatus.Running));
     Assert.areEqual(1, host.adapter.requests.length);
   }
 

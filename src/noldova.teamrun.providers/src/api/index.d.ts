@@ -9460,6 +9460,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
   public onCommandMovable(command: MovableCommand): void;
   public onCommandSettled(toolUseId: string): void;
+  /** Passes the check on; `false` when the listener under it doesn't check. */
+  public onPlanLeavingAsync(): Promise<boolean>;
+  public onPlanLeft(): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }

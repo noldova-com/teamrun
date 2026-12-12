@@ -82,6 +82,14 @@ export class ClaudeHiddenWake extends WakeTurn {
     this.#hidden.onCommandSettled?.(toolUseId);
   }
 
+  public override onPlanLeavingAsync(): Promise<boolean> {
+    return this.#hidden.onPlanLeavingAsync?.() ?? Promise.resolve(false);
+  }
+
+  public override onPlanLeft(): void {
+    this.#hidden.onPlanLeft?.();
+  }
+
   public override onWakeOwed(taskId: string | null): void {
     this.#hidden.onWakeOwed?.(taskId);
   }

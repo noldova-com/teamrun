@@ -123,6 +123,14 @@ export class ClaudeHiddenListener implements ITurnListener {
     this.#listener.onCommandSettled?.(toolUseId);
   }
 
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.#listener.onPlanLeavingAsync?.() ?? Promise.resolve(false);
+  }
+
+  public onPlanLeft(): void {
+    this.#listener.onPlanLeft?.();
+  }
+
   public onWakeOwed(taskId: string | null): void {
     this.#listener.onWakeOwed?.(taskId);
   }

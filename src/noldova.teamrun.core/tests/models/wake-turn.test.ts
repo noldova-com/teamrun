@@ -188,6 +188,31 @@ export class WakeTurnTests {
   }
 
   @TestMethod
+  public async passesAPlanExitCheckAndItsConfirmationToItsReplyAndRefusesTheExitForAReplyThatDoesntCheck(): Promise<void> {
+    const calls: string[] = [];
+    const listener = (checks: boolean): ITurnListener => ({
+      onStartedAsync: () => Promise.resolve(), onDetailAsync: () => Promise.resolve(), onThinking: () => undefined, onCompacting: () => undefined,
+      onApprovalRequested: () => Promise.resolve("allow"), onQuestionsAsked: () => Promise.resolve(null), onQuestionsPostedAsync: () => Promise.resolve(),
+      onObservedAsync: () => Promise.resolve(), onUsageAsync: () => Promise.resolve(), onPlanUsageAsync: () => Promise.resolve(),
+      onTaskStartedAsync: () => Promise.resolve(), onTaskOutput: () => undefined, onTaskEndedAsync: () => Promise.resolve(),
+      onWakeAsync: () => Promise.resolve(null), onSharedServerFailedAsync: () => Promise.resolve(),
+      ...checks ? { onPlanLeavingAsync: () => { calls.push("leaving"); return Promise.resolve(true); }, onPlanLeft: () => { calls.push("left"); } } : {}
+    });
+    const checked = new WakeTurn({});
+    const unchecked = new WakeTurn({});
+
+    const kept = checked.onPlanLeavingAsync();
+    checked.onPlanLeft();
+    void checked.follow(listener(true), new AbortController().signal);
+    void unchecked.follow(listener(false), new AbortController().signal);
+    const leaves = await kept;
+    const refused = await unchecked.onPlanLeavingAsync();
+    unchecked.onPlanLeft();
+
+    Assert.areEqual("true false leaving|left", `${String(leaves)} ${String(refused)} ${calls.join("|")}`);
+  }
+
+  @TestMethod
   public routesASenderTokenOnlyThroughTheEngineThatMadeIt(): void {
     const adopted: string[] = [];
 

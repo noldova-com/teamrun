@@ -92,6 +92,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public planMode: string | null = null;
   public planExitKind: string | null = null;
   public beforePlanLeaving: (() => Promise<unknown>) | null = null;
+  public leavesPlanMode: boolean = true;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -296,12 +297,16 @@ export class FakeProviderAdapter implements IProviderAdapter {
       listener.onThinking();
     if (!Object.isNull(this.usage))
       await listener.onUsageAsync(this.usage);
-    if (!Object.isNull(this.approvalAsk)) {
-      const optionId = await listener.onApprovalRequested(this.approvalAsk);
+    const asked = this.approvalAsk;
+    if (!Object.isNull(asked)) {
+      const optionId = await listener.onApprovalRequested(asked);
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `decided ${optionId}`, null, null));
-      if (this.approvalAsk.nativeKind === this.planExitKind && optionId === "yes") {
+      if (asked.nativeKind === this.planExitKind && optionId === "yes") {
         await this.beforePlanLeaving?.();
-        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `left plan ${String(await listener.onPlanLeavingAsync?.() ?? null)}`, null, null));
+        const leaves = await listener.onPlanLeavingAsync?.() ?? null;
+        if (leaves === true && this.leavesPlanMode)
+          listener.onPlanLeft?.();
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `left plan ${String(leaves)}`, null, null));
       }
     }
     await Promise.all(this.approvalAsks.map(async t => {

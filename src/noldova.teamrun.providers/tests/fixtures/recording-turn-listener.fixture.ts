@@ -48,6 +48,7 @@ export class RecordingTurnListener implements ITurnListener {
   public defaultDecision: string = "accept";
   public leavesPlan: boolean = true;
   public planLeavings: number = 0;
+  public planLefts: number = 0;
   public decisionFailure: Error | null = null;
   public heldDecision: Promise<string> | null = null;
   public readonly heldDecisions: Promise<string>[] = [];
@@ -112,6 +113,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean> {
     this.planLeavings++;
     return Promise.resolve(this.leavesPlan);
+  }
+
+  public onPlanLeft(): void {
+    this.planLefts++;
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
