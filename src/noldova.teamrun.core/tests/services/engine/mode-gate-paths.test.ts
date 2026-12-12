@@ -10,12 +10,12 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, ModeGate, ModeGatePath, PermissionAnswer, PermissionAsk, ReplyRun, Resources, TurnOutcome, TurnResult, TurnWake, UsageLimit }
+import { ApprovalAsk, ModeGate, ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources, TurnOutcome, TurnResult, TurnWake, UsageLimit }
   from "@noldova/teamrun.core";
-import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
-  ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
-  MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, Request, SenderEnvironment, type Teammate,
-  TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
+  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
+  MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request, SenderEnvironment,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -289,6 +289,81 @@ export class ModeGatePathsTests {
     Assert.areEqual(PermissionAnswer.Denied, answer);
     Assert.areEqual(0, host.listener.count(EventName.ApprovalCreated));
     Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).some(t => t.startsWith(Resources.formatTurnStopped(""))));
+  }
+
+  @TestMethod
+  public async deniesAnAllowedAskWhoseTeammatesModeIsLoweredWhileItsReplyIsMarkedRunningAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.approvalAsk = ModeGatePathsTests.ask(true);
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    const held = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const update = host.messages.updateAsync.bind(host.messages);
+    const updating = mock.method(host.messages, "updateAsync", async (...args: Parameters<typeof update>) => {
+      if (args[0].id === pending.messageId && args[0].status === MessageStatus.Running) {
+        reached.resolve();
+        await held.promise;
+      }
+      await update(...args);
+    });
+
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes"));
+    await reached.promise;
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    held.resolve();
+    await host.engine.waitForIdle();
+    updating.mock.restore();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(ApprovalStatus.Approved, decided.status);
+    const saved = await host.approvals.findAsync(pending.id);
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
+    Assert.isTrue(texts.includes("decided no"));
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
+  public async passesTheAnswersOfAQuestionFromATeammateWhoseOwnModeOnlyReads(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host, "read");
+    host.adapter.questionAsk = new QuestionAsk("req-q", "AskUserQuestion", [new ApprovalQuestion("platform", "Platform", "Which platform?",
+      [new QuestionOption("Desktop app", "The window"), new QuestionOption("Web", "A browser")], false, false, false)]);
+
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, Resources.answerOptionId,
+      [new QuestionAnswer("platform", ["Web"], null)]));
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(Resources.answerOptionId, decided.decision);
+    Assert.isTrue(texts.some(t => t.startsWith("answered [") && t.includes("Web")), texts.join("|"));
+  }
+
+  @TestMethod
+  public async marksAReplyRunningAgainWhenItsOnlyCardIsCancelledAndTheProviderGoesOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host, "read");
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => held.promise;
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob tidy the notes", null, null, [], [bob.id]));
+    await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
+    const reply = sent.replies[0];
+    Assert.isDefined(reply);
+
+    const asked = host.adapter.lastListener?.onApprovalRequested(ModeGatePathsTests.ask(false)).catch(() => "withdrawn");
+    await host.until("the card", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
+    const card = (await host.approvals.listAsync(new ChatIdParams(chat.id)))[0];
+    Assert.isDefined(card);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(card.id, "yes"));
+    const answer = await asked;
+    const status = (await host.messages.findAsync(reply.id))?.status;
+    held.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(ApprovalStatus.Cancelled, decided.status);
+    Assert.areEqual("withdrawn", answer);
+    Assert.areEqual(MessageStatus.Running, status);
   }
 
   @TestMethod

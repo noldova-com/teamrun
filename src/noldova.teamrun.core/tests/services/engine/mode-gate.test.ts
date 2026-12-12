@@ -61,18 +61,16 @@ export class ModeGateTests {
   }
 
   @TestMethod
-  public async refusesAnAskOrASendWithoutStoppingTheRunWhenTheTeammatesModeOnlyReadsUnlessTheRunPlans(): Promise<void> {
+  public async refusesAnAskOrASendWithoutStoppingTheRunWhenTheTeammatesModeOnlyReads(): Promise<void> {
     const gate = ModeGateTests.gate(ModeGateTests.readOnly, false);
 
     const verdicts = await Promise.all([ModeGatePath.Grant, ModeGatePath.Send, ModeGatePath.ApprovalDecision, ModeGatePath.Steer]
       .map(t => gate.verdictAsync(ModeGateTests.item("read", false, t))));
-    const planning = await gate.verdictAsync(ModeGateTests.item("read", true, ModeGatePath.Grant));
     const stopping = await gate.verdictAsync(ModeGateTests.item("edit", false, ModeGatePath.Grant));
 
     const readOnly = Resources.formatGrantReadOnly("Bob", "Fake provider");
     Assert.areEqual([readOnly, readOnly, readOnly, ""].join("|"), verdicts.map(t => t.refusal ?? "").join("|"));
     Assert.isFalse(verdicts.some(t => t.stops));
-    Assert.isNull(planning.refusal);
     Assert.areEqual(`${Resources.formatModeCeilingChanged("Bob", "Fake provider")} true`, `${stopping.refusal ?? ""} ${String(stopping.stops)}`);
   }
 
@@ -88,6 +86,18 @@ export class ModeGateTests {
 
     Assert.areEqual(Resources.formatGrantReadOnly("Bob", "Fake provider"), listed.refusal);
     Assert.isNull(unlisted.refusal);
+  }
+
+  @TestMethod
+  public async refusesACommandAskWithoutStoppingTheRunWhileItPlansButPassesItsPlanExit(): Promise<void> {
+    const gate = ModeGateTests.gate(ModeGateTests.unrestricted, false);
+
+    const command = await gate.verdictAsync(ModeGateTests.item("read", true, ModeGatePath.ApprovalDecision));
+    const exit = await gate.verdictAsync(ModeGateTests.item("read", true, ModeGatePath.PlanExit));
+
+    Assert.areEqual(`${Resources.formatGrantWhilePlanning("Bob", "Fake provider")} false`, `${command.refusal ?? ""} ${String(command.stops)}`);
+    Assert.isNull(exit.refusal);
+    Assert.areEqual("0:0", exit.generation);
   }
 
   @TestMethod

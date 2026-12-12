@@ -73,14 +73,14 @@ So a Codex teammate in Read Only skips Claude, whose only mode that just reads i
 An entry whose provider has no such mode is passed over, even with usage left, and the next entry is tried.
 When it's the only entry left, the teammate counts as out of usage, so a [hand-off to another teammate](#handing-off-to-another-teammate) can take the turn.
 
-TeamRun checks the mode again right before the provider starts or wakes the turn, before a message is steered into it, when you allow one of its asks, such as approving its plan, again as your answer reaches the provider, when a tool asks for permission, when it sends to another chat, and as soon as you lower the teammate's mode.
+TeamRun checks the mode again right before the provider starts the turn, before TeamRun follows up a finished background task, before a message is steered into it, when you allow one of its asks, such as approving its plan, again as your answer reaches the provider, when a tool asks for permission, when it sends to another chat, and as soon as you lower the teammate's mode.
 If the turn's mode no longer stays within the teammate's own, it doesn't go on in it:
 
 - before the provider starts, the reply stops with a line saying why, such as "This reply didn't run on Claude Code: Reviewer's own mode changed after the reply was prepared";
 - when you allow an ask, the ask is denied, or cancelled when it offers no Deny, and the turn stops;
 - while the provider runs it, the turn stops with the same reason.
 
-A teammate whose own mode only reads gets no permission while it isn't planning: an ask you allow is denied, or cancelled when it offers no Deny, a tool's ask is denied and a send to another chat is refused, and its turn goes on.
+A teammate whose own mode only reads, or that plans first and whose plan isn't approved yet, gets no permission: an ask you allow is denied, or cancelled when it offers no Deny, a tool's ask is denied and a send to another chat is refused, and its turn goes on.
 
 If you turned Plan first on after the reply was prepared, it stops the same way, and sending it again plans first.
 

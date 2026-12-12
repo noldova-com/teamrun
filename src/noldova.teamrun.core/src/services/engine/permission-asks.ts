@@ -83,14 +83,15 @@ export class PermissionAsks {
     const pending = await this.approvals.findAsync(asked.approvalId);
     const reply = Object.isNull(pending) || !Object.isNull(ReplyRun.replyToOf(pending)) ? undefined
       : [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId);
-    const allows = pending?.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved) === true;
+    const allows = pending?.kind !== ApprovalKind.Question
+      && pending?.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved) === true;
     const verdict = Object.isUndefined(reply) || !allows ? null : await reply.grantVerdictAsync(ModeGatePath.ApprovalDecision);
     const refusal = verdict?.refusal ?? null;
     const denial = Object.isNull(refusal) ? undefined : pending?.options.find(t => t.outcome === ApprovalOutcome.Denied);
     const params = Object.isUndefined(denial) ? asked : new ApprovalDecideParams(asked.approvalId, denial.id);
     const cancels = !Object.isNull(refusal) && Object.isUndefined(denial);
     const gated = allows && Object.isNull(refusal) ? reply : undefined;
-    const generation = gated?.modeGeneration ?? "";
+    const generation = verdict?.generation ?? "";
     const moved = (): boolean => !Object.isUndefined(gated) && gated.modeGeneration !== generation;
     const saved = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval> => {
       const approval = await this.approvals.findAsync(params.approvalId, transaction);

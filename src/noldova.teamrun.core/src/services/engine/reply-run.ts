@@ -307,7 +307,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return new ModeGateVerdict(null, false);
-    return await this.gate.verdictAsync(new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
+    return await ReplyRun.settledAsync(this.gate, new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
   }
 
   public get modeGeneration(): string {
@@ -317,7 +317,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async requireSendAsync(chatId: string): Promise<string> {
     const verdict = await this.grantVerdictAsync(ModeGatePath.Send);
     if (Object.isNull(verdict.refusal))
-      return this.modeGeneration;
+      return verdict.generation;
     if (verdict.stops)
       this.stopRefused(verdict.refusal);
     throw new ServiceException(ErrorCode.Unauthorized, verdict.refusal, [chatId]);
@@ -1011,17 +1011,29 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     try {
       decided = await decision;
     }
+    catch (error) {
+      if (this.isTurnOpen && !this.run.isAwaitingDecision && this.message.status === MessageStatus.AwaitingApproval)
+        await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
+      throw error;
+    }
     finally {
       signal?.removeEventListener(Resources.abortEvent, withdraw);
       await Promise.all(withdrawals);
     }
-    const allowed = approval.options.some(t => t.id === decided.optionId && t.outcome === ApprovalOutcome.Approved);
-    const verdict = allowed ? await this.grantVerdictAsync(ModeGatePath.ApprovalDecision) : new ModeGateVerdict(null, false);
-    if (!Object.isNull(verdict.refusal))
-      return await this.refuseDecisionAsync(approval, verdict.refusal, verdict.stops);
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
       await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
+    if (!ReplyRun.grants(approval, decided))
+      return decided;
+    const verdict = await this.grantVerdictAsync(ModeGatePath.ApprovalDecision);
+    if (!Object.isNull(verdict.refusal))
+      return await this.refuseDecisionAsync(approval, verdict.refusal, verdict.stops);
+    if (this.run.isCancelled)
+      return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false);
     return decided;
+  }
+
+  private static grants(approval: Approval, decided: ApprovalDecideParams): boolean {
+    return approval.kind !== ApprovalKind.Question && approval.options.some(t => t.id === decided.optionId && t.outcome === ApprovalOutcome.Approved);
   }
 
   private async refuseDecisionAsync(approval: Approval, refusal: string, stops: boolean): Promise<ApprovalDecideParams> {
@@ -1038,7 +1050,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async passAsync(item: ModeGateItem): Promise<string | null> {
     this.gated = item;
-    return Object.isNull(this.gate) ? null : await this.gate.passAsync(item);
+    return Object.isNull(this.gate) ? null : (await ReplyRun.settledAsync(this.gate, item)).refusal;
+  }
+
+  private static async settledAsync(gate: ModeGate, item: ModeGateItem): Promise<ModeGateVerdict> {
+    for (;;) {
+      const verdict = await gate.verdictAsync(item);
+      if (gate.generationOf(item) === verdict.generation)
+        return verdict;
+    }
   }
 
   private async refuseAsync(refusal: string): Promise<void> {

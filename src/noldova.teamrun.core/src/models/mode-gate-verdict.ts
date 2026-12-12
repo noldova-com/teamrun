@@ -9,9 +9,11 @@
 export class ModeGateVerdict {
   public readonly refusal: string | null;
   public readonly stops: boolean;
+  public readonly generation: string;
 
-  public constructor(refusal: string | null, stops: boolean) {
+  public constructor(refusal: string | null, stops: boolean, generation: string = "") {
     this.refusal = refusal;
     this.stops = stops;
+    this.generation = generation;
   }
 }

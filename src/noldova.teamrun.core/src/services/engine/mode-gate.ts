@@ -48,7 +48,7 @@ export class ModeGate {
       const generation = this.generationOf(item);
       const verdict = await this.checkAsync(item);
       if (this.generationOf(item) === generation)
-        return verdict;
+        return new ModeGateVerdict(verdict.refusal, verdict.stops, generation);
     }
   }
 
@@ -61,9 +61,11 @@ export class ModeGate {
     const refusal = ModeGate.refusalOf(item, ceiling, adapter);
     if (!Object.isNull(refusal))
       return new ModeGateVerdict(refusal, true);
-    if (ModeGate.grants.includes(item.path) && !item.planning && this.readsOnly(ceiling))
-      return new ModeGateVerdict(Resources.formatGrantReadOnly(ceiling.teammate, kind), false);
-    return new ModeGateVerdict(null, false);
+    if (!ModeGate.grants.includes(item.path))
+      return new ModeGateVerdict(null, false);
+    if (item.planning)
+      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false);
+    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false);
   }
 
   private readsOnly(ceiling: ModeGateCeiling): boolean {

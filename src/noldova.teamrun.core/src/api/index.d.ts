@@ -6377,6 +6377,14 @@ export declare class Resources {
   public static formatGrantReadOnly(teammate: string, kind: string): string;
 
   /**
+   * Why an ask or a send wasn't allowed: its teammate plans first and its plan isn't approved yet.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatGrantWhilePlanning(teammate: string, kind: string): string;
+
+  /**
    * The answer of a reply refused because Plan first was turned on for its teammate after the reply was prepared to run without it.
    * @param teammate The teammate's name.
    * @param kind The kind's display name.
@@ -14667,13 +14675,18 @@ export declare class ModeGateVerdict {
    * Whether the refusal stops the run, rather than only the ask or send.
    */
   public readonly stops: boolean;
+  /**
+   * The generation of the teammate's and chat's modes the check read, or empty when nothing was checked.
+   */
+  public readonly generation: string;
 
   /**
    * Creates the verdict.
    * @param refusal The refusal, or `null` when the item passes.
    * @param stops Whether the refusal stops the run.
+   * @param generation The generation the check read, or empty when nothing was checked.
    */
-  public constructor(refusal: string | null, stops: boolean);
+  public constructor(refusal: string | null, stops: boolean, generation?: string);
 }
 
 /**

@@ -15,7 +15,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling,
+import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
@@ -112,6 +112,34 @@ export class ReplyRunTests {
     Assert.areEqual("stopped", stopped.join(","));
     Assert.areEqual(MessageStatus.Cancelled, saved?.status);
     Assert.areEqual(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"), saved?.details.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async checksTheGateAgainWhenTheModeChangesRightAfterAPassAndBeforeTheTurnUsesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("settled-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const ceilings = [new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, false, "fake", null), new ModeGateCeiling("Bob", 0, false, null, null)];
+    let read = 0;
+    const gate = new ModeGate(() => host.adapter, () => Promise.resolve(ceilings[Math.min(read++, 1)] ?? null));
+    const verdict = gate.verdictAsync.bind(gate);
+    gate.verdictAsync = async (item: ModeGateItem) => {
+      const passed = await verdict(item);
+      if (read === 1)
+        gate.changed(null, chat.id);
+      return passed;
+    };
+    run.guardMode(gate);
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+
+    Assert.areEqual(2, read);
+    Assert.areEqual(0, host.adapter.requests.length);
+    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(reply.id))?.status);
   }
 
   @TestMethod

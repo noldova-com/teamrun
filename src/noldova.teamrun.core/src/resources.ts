@@ -1511,6 +1511,10 @@ export class Resources {
     return `This ask wasn't allowed on ${kind}: ${teammate}'s own mode only reads, so nothing that needs permission runs for it.`;
   }
 
+  public static formatGrantWhilePlanning(teammate: string, kind: string): string {
+    return `This ask wasn't allowed on ${kind}: ${teammate} plans first, so nothing that needs permission runs before its plan is approved.`;
+  }
+
   public static formatPlanFirstTurnedOn(teammate: string, kind: string): string {
     return `This reply didn't run on ${kind}: Plan first was turned on for ${teammate} after the reply was prepared. Send it again to plan first.`;
   }
