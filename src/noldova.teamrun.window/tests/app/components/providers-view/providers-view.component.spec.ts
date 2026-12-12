@@ -375,7 +375,7 @@ describe("ProvidersViewComponent", () => {
     providers = [desk.withApiKey("k1").withCheck(AuthStatus.LoggedIn, null, "2.1.200 (Claude Code)", SampleData.timestamp, null)];
     const team = new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp);
     await create(t => t.answer(MethodName.ApiKeyList, () => [team.toJson()]));
-    element().style.width = "30rem";
+    element().style.width = "18rem";
     await Wait.until(() => expect(texts(".nol-teamrun-api-key-in-use")).toHaveLength(1));
     const line = Listed.at(element().querySelectorAll<HTMLElement>(".nol-teamrun-api-key-in-use"), 0);
     const menu = button(".nol-teamrun-row-menu", row("Desk")).getBoundingClientRect();
