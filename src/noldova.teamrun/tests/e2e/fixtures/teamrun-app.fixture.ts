@@ -394,8 +394,9 @@ export class TeamRunApp {
       this.codexLog);
     const application = await _electron.launch({
       executablePath: TeamRunApp.electron,
-      args: [...[...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN, `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS,
-        ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [], ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
+      args: [...[...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN, `--data-dir=${this.data}`, `--device-dir=${this.device}`,
+        ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
+        ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
       cwd: TeamRunApp.APP_ROOT,
       env: environment
     });
@@ -452,7 +453,8 @@ export class TeamRunApp {
     return content === wanted || (content < wanted && bound >= room);
   }
 
-  public async openChatAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [], switches: readonly string[] = []): Promise<Page> {
+  public async openChatAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [],
+    switches: readonly string[] = []): Promise<Page> {
     const page = await this.startAsync(variables, preloads, switches);
     const providers = page.locator("nol-teamrun-providers-view");
     await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });

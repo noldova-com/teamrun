@@ -166,10 +166,12 @@ export class CodexDouble {
         this.respond(id, this.sceneOf("account/read") ?? { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } });
         break;
       case "account/rateLimits/read":
-        this.respond(id, this.sceneOf("account/rateLimits/read") ?? { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
+        this.respond(id, this.sceneOf("account/rateLimits/read")
+          ?? { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
         break;
       case "model/list":
-        this.respond(id, this.sceneOf("model/list") ?? { data: [{ model: "double-model", hidden: false, displayName: "Double", description: "The end-to-end double", isDefault: true,
+        this.respond(id, this.sceneOf("model/list") ?? { data: [{ model: "double-model", hidden: false, displayName: "Double",
+          description: "The end-to-end double", isDefault: true,
           supportedReasoningEfforts: [{ reasoningEffort: "medium" }], inputModalities: ["text", "image"] }], nextCursor: null });
         break;
       case "config/read":
@@ -510,7 +512,8 @@ export class CodexDouble {
         if (command !== null) {
           const opened = await this.callAsync(client, turn, "scene-open", "terminal_open", { explanation: "Run the tests in a terminal of this chat." });
           const terminalId = String(opened.readObject("structuredContent").readValue("terminal_id"));
-          await this.runOnceStartedAsync(client, turn, { terminal_id: terminalId, command, explanation: "Run the project's tests to see what fails.", yield_ms: 2000 });
+          await this.runOnceStartedAsync(client, turn,
+            { terminal_id: terminalId, command, explanation: "Run the project's tests to see what fails.", yield_ms: 2000 });
         }
       }
       finally {

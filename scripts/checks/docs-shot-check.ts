@@ -58,7 +58,8 @@ export class DocsShotCheck implements ICheck {
             + `take it there with DocsShot.takeAsync(page, "${name}") and run npm run docs:shots.`);
         for (const shot of [name, `${name}${DocsShotCheck.DARK_SUFFIX}`].map(t => `${t}${DocsShotCheck.SHOT_EXTENSION}`))
           if (taken.has(name) && !shots.has(shot))
-            findings.push(`${file}:${line}: shows "${name}", but ${DocsShotCheck.SCREENSHOTS}${shot} is missing; run npm run docs:shots and commit what it makes.`);
+            findings.push(`${file}:${line}: shows "${name}", but ${DocsShotCheck.SCREENSHOTS}${shot} is missing; `
+              + "run npm run docs:shots and commit what it makes.");
       }
     for (const shot of [...shots].sort())
       if (!linked.has(DocsShotCheck.nameOf(shot)))

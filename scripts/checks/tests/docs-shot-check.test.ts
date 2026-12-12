@@ -37,7 +37,8 @@ describe("DocsShotCheck", () => {
 
   it("passes a page's screenshot that a spec takes, with both its light and dark files", async () => {
     const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
-      [DocsShotRepository.SPEC]: "await DocsShot.takeAsync(app.page, \"git-chip\", chip);\n", [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
+      [DocsShotRepository.SPEC]: "await DocsShot.takeAsync(app.page, \"git-chip\", chip);\n",
+      [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
 
     assert.deepEqual(lines, ["Checked 1 docs shots against 1 screenshots the docs pages show."]);
     assert.equal(passed, true);
