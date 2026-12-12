@@ -10,7 +10,7 @@ import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
@@ -1851,6 +1851,18 @@ export class ClaudeChatTests {
     const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
 
     Assert.isFalse(await chat.prepare({}, new RecordingTurnListener()));
+  }
+
+  @TestMethod
+  public async namesAModeItHasNoNameForByItsIdWhenSwitchingToItTimesOut(): Promise<void> {
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, null, 20);
+    const query = new FakeClaudeQuery([]);
+    query.permissionModeHangs.add("dontAsk");
+    chat.attach(query, "acceptEdits");
+
+    const error = await Assert.throwsAsync(() => chat.setPermissionMode("dontAsk"), TimeoutException);
+
+    Assert.areEqual(Resources.formatClaudeModeSwitchTimedOut("dontAsk", 20), error.message);
   }
 
   @TestMethod
