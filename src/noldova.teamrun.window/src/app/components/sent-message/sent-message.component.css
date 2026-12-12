@@ -22,6 +22,10 @@
   line-height: var(--nol-line-label);
 }
 
+.sent-line + .sent-text {
+  margin-block-start: calc(var(--nol-space-2) - (var(--nol-icon-button-target) - var(--nol-line-label)) / 2);
+}
+
 .sent-toggle,
 .sent-chevron {
   display: inline-flex;

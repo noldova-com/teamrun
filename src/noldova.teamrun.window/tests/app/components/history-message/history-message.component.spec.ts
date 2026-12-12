@@ -5543,6 +5543,41 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
     });
 
+    it("starts a To line's, a Reply to line's and a message from another chat's opened text one paragraph gap below its line", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const text = "First.\n\nSecond.";
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Text, text, { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
+        SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+      ]));
+      await Wait.until(() => expect(element().querySelectorAll(".sent-toggle")).toHaveLength(2));
+      const gaps = async (line: HTMLElement, region: number): Promise<readonly number[]> => {
+        const paragraphs = await Wait.until(() => {
+          const shown = [...element().querySelectorAll<HTMLElement>(".sent-text")].at(region)?.querySelectorAll<HTMLElement>("p") ?? [];
+          expect(shown).toHaveLength(2);
+          return [...shown].map(t => t.getBoundingClientRect());
+        }, MarkdownWait.coldImport);
+        const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight);
+        const lineBottom = middleOf(line.getBoundingClientRect()) + lineHeight / 2;
+        return [Required.of(paragraphs[0]).top - lineBottom, Required.of(paragraphs[1]).top - Required.of(paragraphs[0]).bottom];
+      };
+      const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".sent-toggle")];
+      await click(Required.of(toggles()[0]));
+      const sent = await gaps(Required.of(toggles()[0]), 0);
+      await click(Required.of(toggles()[1]));
+      const reply = await gaps(Required.of(toggles()[1]), 1);
+
+      await show(sentFrom("c1", [detail(0, DetailKind.Text, text)]));
+      await click(one(".sender-fold"));
+      const received = await gaps(one("button.sender-place"), 0);
+
+      for (const [lineGap, paragraphGap] of [sent, reply, received])
+        AppearanceFixture.expectPixels(Number(lineGap), Number(paragraphGap));
+      AppearanceFixture.expectPixels(Number(sent[1]), AppearanceFixture.measureLook("space-2"));
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
     it("puts a sent message's chevron one header gap after the chat's place, centred on its line, in the muted colour, an icon button's target with the toolbar hover fill", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
