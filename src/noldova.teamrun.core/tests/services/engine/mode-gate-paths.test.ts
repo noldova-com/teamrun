@@ -275,6 +275,25 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async deniesAToolsAskAndStopsTheReplyOnceTheTeammatesOwnProviderKindIsGone(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const gone = new FakeProviderAdapter("gone");
+    host.registry.register(gone);
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const moved = await host.createProviderAsync("gone", "Moved");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: moved.id }));
+    host.registry.unregister("gone");
+
+    const answer = await host.engine.askPermissionAsync("session-1", "notes", ModeGatePathsTests.notes, new AbortController().signal);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(0, host.listener.count(EventName.ApprovalCreated));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).some(t => t.startsWith(Resources.formatTurnStopped(""))));
+  }
+
+  @TestMethod
   public async savesAnAllowedAskAsDeniedWhenTheTeammatesModeChangesWhileTheDecisionIsSaved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);

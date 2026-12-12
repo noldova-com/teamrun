@@ -1553,23 +1553,6 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async movesATeammateWhoseOwnKindIsGoneToAFallbacksReadOnlyModeWhenItsReplyMovesOn(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const other = ReplySustainTests.otherKind(host, ["look"], new ModeMarks([], ["look"]), null);
-    ReplySustainTests.ownModes(host, ["edit"], new ModeMarks(["edit"], []));
-    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "edit");
-    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
-    host.adapter.holdTurn = (): Promise<void> => {
-      host.registry.unregister("fake");
-      return Promise.resolve();
-    };
-
-    await ReplySustainTests.ask(host, chat, bob, "one");
-
-    Assert.areEqual("look", other.requests.map(t => String(t.requested.mode)).join(","));
-  }
-
-  @TestMethod
   public async keepsOutsideWorkWithinTheOwnKindsDefaultModeOnAFallback(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ReplySustainTests.otherKind(host, ["accept", "plan"], new ModeMarks(["accept"], ["plan"]), "plan");
