@@ -365,7 +365,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The activity block keeps only the steps the person opened or folded by hand in the reply's `ReplyExpansion`, so a change of the switch moves every other failed step in the replies already shown, and a hand-set step keeps its state.
   The group also has Group messages within (`teamrun.groupMinutes`, 0 to 60 minutes, 10 by default), which `ChatDetails.groupMinutes` reads, falling back to 10 for a value that isn't a whole number of 0 or more, and Show a message's footer (`teamrun.messageFooter`, Hover or Always, Hover by default), which `ChatDetails.footerAlways` reads and the history message binds to the kit's `actionsShown`, so Always shows every message's footer line without hover or focus.
   It also has Messages from other chats (`teamrun.otherChatMessages`, Folded or Open, Folded by default), which folds or opens a sent message's line and a wake row that brought no reply back.
-  A message another chat's teammate sends, and each reply a chat's wake brings back, is no longer folded: it shows as a teammate's message in the gutter layout, under the teammate's avatar and name, with its sender's place, a `reply` tag on a wake's reply, and a chevron button, `Open <chat>`, whose tooltip opens at the end side, that opens the sender's chat; it never offers Rewind, which only the person's own words do.
+  Messages from other chats also controls the initial fold of a message another chat's teammate sends and each reply a chat's wake brings back.
+  The sender's place opens its chat when available.
+  The chevron toggles the text under the sender's name, with a `reply` tag on a wake's reply.
+  Only the person's own words offer Rewind.
+  An opened incoming message keeps each text detail's sequence so its preview can show the same loading status and Retry control as a clipped answer.
+  Retry reads just that detail.
   A message a teammate sends to its own chat, whose sender's chat is the message's chat, isn't from another chat: it shows under its teammate's name alone.
   When that chat is the teammate's own Organization chat, the link names the teammate's place instead, `· <department>`, or `· <organization>` for a teammate in no department, from `OrganizationPlace` and the organizations `OrganizationCatalog` lists, so the line reads `FLAKES · Operations`.
   A sent message's line does the same for a message to only that chat's teammate, matched by the teammate ids the send's result names so a later rename keeps it, `To FLAKES · Operations`, and every other chat keeps its title.

@@ -85,10 +85,13 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.foldedMessageSlot">
     @if (isMessageOpen()) {
       <div class="sent-text" role="region" [attr.aria-label]="foldLabel()">
-        @for (text of foldedTexts(); track $index) {
-          <nol-markdown-view class="sent-markdown" [text]="text" [mentions]="mentions()" [fileLinks]="!isPerson()" [math]="!isPerson()"
+        @for (part of foldedTexts(); track $index) {
+          <nol-markdown-view class="sent-markdown" [text]="part.text" [mentions]="mentions()" [fileLinks]="!isPerson()" [math]="!isPerson()"
             [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" [folderLinks]="folderLinks()" (linkOpen)="openLink($event)"
             (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" />
+          @if (clippedNoteOf(part); as clip) {
+            <ng-container [ngTemplateOutlet]="clippedNote" [ngTemplateOutletContext]="{ $implicit: clip }" />
+          }
         }
       </div>
     }
@@ -296,14 +299,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @for (clip of clippedNotes(); track clip.sequence) {
     <ng-template [nolMessageSlot]="clippedSlotOf(clip.sequence)">
-      @if (areSlotsShown()) {
-        <p class="clipped-note nol-teamrun-note-line" role="status">
-          <span class="nol-teamrun-note-line-text">{{ clippedStateOf([clip.sequence]) === loading ? resources.loadingRestLabel : clip.text }}</span>
-          @if (clippedStateOf([clip.sequence]) === failed) {
-            <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped([clip.sequence])">{{ resources.retryLabel }}</button>
-          }
-        </p>
-      }
+      <ng-container [ngTemplateOutlet]="clippedNote" [ngTemplateOutletContext]="{ $implicit: clip }" />
     </ng-template>
   }
   <ng-template [nolMessageSlot]="resources.readingRestSlot">
@@ -352,6 +348,16 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-message>
 <span [nolContextMenuTriggerFor]="fileMenuItems"></span>
+<ng-template #clippedNote let-clip>
+  @if (areSlotsShown()) {
+    <p class="clipped-note nol-teamrun-note-line" role="status">
+      <span class="nol-teamrun-note-line-text">{{ clippedStateOf([clip.sequence]) === loading ? resources.loadingRestLabel : clip.text }}</span>
+      @if (clippedStateOf([clip.sequence]) === failed) {
+        <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped([clip.sequence])">{{ resources.retryLabel }}</button>
+      }
+    </p>
+  }
+</ng-template>
 <ng-template #fileMenuItems>
   @if (fileMenuTarget(); as target) {
     <nol-menu>
