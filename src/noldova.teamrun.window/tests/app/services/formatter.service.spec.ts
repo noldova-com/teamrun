@@ -512,6 +512,7 @@ describe("FormatterService", () => {
   });
 
   it.each([
+    { tool: "terminal_run", command: "ls", title: "Run in Tools", expected: "Run in Tools" },
     { tool: "Bash", command: "npm test", title: "Check the build", expected: "Check the build" },
     { tool: "bash", command: "cat index.ts", title: "Read index.ts", expected: "Read index.ts" },
     { tool: "run_command", command: "npm test", title: null, expected: "Running a command" },

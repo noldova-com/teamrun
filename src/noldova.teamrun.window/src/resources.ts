@@ -1014,6 +1014,7 @@ export class Resources {
   public static readonly sustainHandoverHeading: string = "The handover, the new session's first prompt";
   public static readonly sustainShowHandover: string = "Show handover";
   public static readonly sustainHideHandover: string = "Hide handover";
+  public static readonly terminalStepTools: readonly string[] = ["terminal_run", "terminal_write"];
   public static readonly commandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly readTools: readonly string[] = ["Read"];
   public static readonly searchTools: readonly string[] = ["Glob", "Grep", "WebSearch", "WebFetch", "webSearch"];

@@ -693,7 +693,7 @@ describe("HistoryComponent", () => {
         expect([feed.fromEnd() <= 1, steps.paragraph("Paragraph 0"), steps.stepTitle()]).toEqual([true, undefined, "Paragraph 0"]);
 
         await steps.appearAsync("left-step-end");
-        await Wait.until(() => expect(steps.stepTitle()).toBe("> make"));
+        await Wait.until(() => expect(steps.stepTitle()).toBe("Running a command"));
         await feed.settleAsync();
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
@@ -740,7 +740,7 @@ describe("HistoryComponent", () => {
         const moved = await steps.paintedAsync(() => (feed.slotOf(10)?.getBoundingClientRect().top ?? Number.NaN) - steps.viewTop(), async () => {
           for (const turn of turns) {
             context.emit(EventName.DetailAppended, new DetailEventPayload("left-step-end-11", turn).toJson());
-            await Wait.until(() => expect(steps.stepTitle()).toBe(turn.text));
+            await Wait.until(() => expect(steps.stepTitle()).toBe(turn.kind === DetailKind.Command ? "Running a command" : turn.text));
             await feed.settleAsync();
             expect([ReplyTexts.outsideSteps(Required.of(feed.slotOf(11))), Math.abs(steps.heightOf() - height) < 1]).toEqual([[], true]);
           }
@@ -821,7 +821,7 @@ describe("HistoryComponent", () => {
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         expect(moved).toEqual([0]);
-        await Wait.until(() => expect(steps.stepTitle()).toBe("> make"));
+        await Wait.until(() => expect(steps.stepTitle()).toBe("Running a command"));
         expect(steps.paragraph("Paragraph 4")).toBeUndefined();
 
         await steps.backToEndAsync();
@@ -957,7 +957,7 @@ describe("HistoryComponent", () => {
         await fixture.whenStable();
         fixture.detectChanges();
         await Wait.until(() => expect(cutting.views()).toBe(3));
-        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-activity-block")?.textContent).toContain("> make"));
+        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-activity-block")?.textContent).toContain("Running a command"));
         await feed.settleAsync();
         const view = feed.viewport();
         view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));

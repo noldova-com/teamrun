@@ -670,7 +670,7 @@ describe("ReplyHistoryComponent", () => {
     const closed = await refreshes(3);
     expect(context.count(MethodName.MessageDetails) + context.count(MethodName.MessageDetailsAfter)).toBe(0);
     [...element().querySelectorAll("nol-teamrun-reply-history-row")].at(-1)?.querySelector<HTMLButtonElement>("button.step")?.click();
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> ls\nout 0"));
     const open = await refreshes(3);
 
     expect(context.count(MethodName.MessageDetails)).toBe(1);

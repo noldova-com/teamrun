@@ -854,7 +854,9 @@ export class FormatterService {
     const payload = FormatterService.payloadOf(detail);
     const title = payload?.[Resources.titleField];
     const tool = this.toolName(detail);
-    if (this.categoryOf(detail) === StepCategory.Command) {
+    if (detail.kind === DetailKind.Command || !Object.isNull(tool) && Resources.commandTools.includes(tool)) {
+      if (Object.isString(tool) && Resources.terminalStepTools.includes(tool) && Object.isString(title))
+        return title;
       const command = payload?.[ProtocolResources.shellCommandField] ?? payload?.[ProtocolResources.commandField];
       const raw = Object.isString(command) ? Object.isString(title) && title.includes(command.trim())
         : Object.isString(payload?.[Resources.acpToolCallIdField]) || title === FormatterService.firstLineOf(detail.text);
