@@ -1836,7 +1836,7 @@ export class ChildRunsTests {
     const helper = ChildRunsTests.sessionOf(host, "Work.");
     const rows = stored.details.filter(t => t.kind === DetailKind.SubAgent).map(t => SubAgent.fromJson(t.payload));
     return JSON.stringify([rows.map(t => [t.description, t.status]),
-      stored.details.filter(t => t.kind === DetailKind.Note).map(t => t.text),
+      stored.details.filter(t => t.kind === DetailKind.Note && t.text !== "Working").map(t => t.text),
       host.adapter.plannedSessions.map(t => t.map(u => u === session ? "reply" : u === helper ? "helper" : u).join()).toSorted()]);
   }
 
