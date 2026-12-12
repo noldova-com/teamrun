@@ -33,7 +33,7 @@ class GettingStarted {
   ];
 }
 
-test("the getting started page's shots: the welcome, Add provider, a signed-in Codex, the first teammate, the first chat and its first approval",
+test("the getting started and providers pages' shots: the welcome, Add provider, a signed-in Codex, the first teammate, the first chat and its first approval",
   async ({ app }) => {
     const scene = new DocsScene().reply(GettingStarted.QUESTION, GettingStarted.ANSWER, GettingStarted.STEPS)
       .command(GettingStarted.TESTS, "npm test", "Two tests fail.");
@@ -49,6 +49,7 @@ test("the getting started page's shots: the welcome, Add provider, a signed-in C
     await panel.locator(".nol-teamrun-kind-card[data-kind='codex']").click();
     await expect(panel.getByRole("textbox", { name: "Name" })).not.toHaveValue("");
     await DocsShot.takeAsync(page, "getting-started-add-provider", panel.locator(".nol-teamrun-add-panel"));
+    await DocsShot.takeAsync(page, "providers-add", panel.locator(".nol-teamrun-add-panel"));
     await panel.locator(".nol-teamrun-add-cancel").click();
     await expect(panel).toBeHidden();
 
@@ -57,6 +58,7 @@ test("the getting started page's shots: the welcome, Add provider, a signed-in C
     const yours = providers.locator(".nol-teamrun-your-providers");
     await expect(yours.getByText(DocsScene.ACCOUNT)).toBeVisible({ timeout: 60_000 });
     await DocsShot.takeAsync(page, "getting-started-signed-in", yours);
+    await DocsShot.takeAsync(page, "providers-rows", yours);
 
     await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
     const teammate = providers.getByRole("form", { name: "Your first teammate" });
