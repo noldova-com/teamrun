@@ -9286,6 +9286,14 @@ export declare class SecretMask {
 }
 
 /**
+ * Identifies the task output of one original Claude turn and its wakes.
+ */
+export declare class ClaudeOutputScope {
+  /** A unique weak map key for this turn. */
+  public readonly key: symbol;
+}
+
+/**
  * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
  * lines, notes, failure texts and the errors it rethrows.
  */
@@ -9342,18 +9350,18 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * back, which waits for the next output or the task's end.
    * @param taskId The task.
    * @param text The new output.
-   * @param scope The identity shared by one turn and its wakes. Defaults to this diagnostics instance.
+   * @param scope The identity shared by one turn and its wakes.
    * @returns The masked output to show now, possibly empty.
    */
-  public outputOf(taskId: string, text: string, scope?: object): string;
+  public outputOf(taskId: string, text: string, scope: ClaudeOutputScope): string;
 
   /**
    * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
    * @param taskId The task.
-   * @param scope The same identity passed to `outputOf`. Defaults to this diagnostics instance.
+   * @param scope The same identity passed to `outputOf`.
    * @returns The rest, or an empty string.
    */
-  public endOutput(taskId: string, scope?: object): string;
+  public endOutput(taskId: string, scope: ClaudeOutputScope): string;
 
   /**
    * Tells whether masking leaves the text as it is.
@@ -9438,9 +9446,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    * Initializes the listener.
    * @param listener The listener it passes everything to.
    * @param diagnostics The diagnostics whose keys it hides.
-   * @param outputScope The originating turn’s output scope for a wake. A new turn gets a fresh scope by default.
+   * @param outputScope The originating turn's output scope for a wake. A new turn gets a fresh scope by default.
    */
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: object);
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
 
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;

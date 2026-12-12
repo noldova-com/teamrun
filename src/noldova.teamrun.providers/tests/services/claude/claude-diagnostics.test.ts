@@ -9,7 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome, TurnResult } from "@noldova/teamrun.core";
 import { ObservedSettings } from "@noldova/teamrun.protocol";
-import { ClaudeDiagnostics, ProviderRefusedException, Resources, SecretMask } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudeOutputScope, ProviderRefusedException, Resources, SecretMask } from "@noldova/teamrun.providers";
 
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 
@@ -62,16 +62,17 @@ export class ClaudeDiagnosticsTests {
   @TestMethod
   public holdsBackAPossibleKeyStartOnlyWhileAKeyIsKeptAndMasksObservedSettingsAndResults(): void {
     const plain = new ClaudeDiagnostics();
+    const scope = new ClaudeOutputScope();
     const diagnostics = new ClaudeDiagnostics();
     const key = "sk-ant-api03-placeholder0123456789abcdefghijklmnopqrstuvwxyz";
     diagnostics.keep(new SecretMask(key));
     const secret = Resources.hiddenProcessSecret;
 
-    const unkept = [plain.isHiding, plain.holdBack("all of it"), plain.outputOf("t", "all of it"), plain.endOutput("t")];
+    const unkept = [plain.isHiding, plain.holdBack("all of it"), plain.outputOf("t", "all of it", scope), plain.endOutput("t", scope)];
     const held = [diagnostics.isHiding, diagnostics.holdBack(`says ${key.slice(0, 30)}`), diagnostics.holdBack(`short text`),
       diagnostics.holdBack(`a ${key} then words that follow it`)];
-    const outputs = [diagnostics.outputOf("t", `out ${key.slice(0, 10)}`), diagnostics.outputOf("t", `${key.slice(10)} and the rest of the line`),
-      diagnostics.endOutput("t"), diagnostics.endOutput("none")];
+    const outputs = [diagnostics.outputOf("t", `out ${key.slice(0, 10)}`, scope), diagnostics.outputOf("t", `${key.slice(10)} and the rest of the line`, scope),
+      diagnostics.endOutput("t", scope), diagnostics.endOutput("none", scope)];
     const observed = diagnostics.hideObserved(new ObservedSettings(null, `model ${key}`, null, null));
     const result = diagnostics.hideResult(new TurnResult(TurnOutcome.Failed, null, new ObservedSettings("claude", null, null, key), `broke ${key}`));
 
@@ -80,7 +81,7 @@ export class ClaudeDiagnosticsTests {
     Assert.areEqual(`out ${secret} and the rest of the line`, outputs.join(String.empty));
     Assert.areEqual("out ", outputs[0]);
     Assert.areEqual(JSON.stringify(["Local: http://localhost:5173/\n", "ready\n"]),
-      JSON.stringify([diagnostics.outputOf("server", "Local: http://localhost:5173/\n"), diagnostics.outputOf("server", "ready\n")]));
+      JSON.stringify([diagnostics.outputOf("server", "Local: http://localhost:5173/\n", scope), diagnostics.outputOf("server", "ready\n", scope)]));
     Assert.areEqual(JSON.stringify([null, `model ${secret}`]), JSON.stringify([observed.kind, observed.model]));
     Assert.areEqual(JSON.stringify([secret, `broke ${secret}`]), JSON.stringify([result.observed.harnessVersion, result.error]));
     Assert.isTrue(diagnostics.isClean("nothing secret"));

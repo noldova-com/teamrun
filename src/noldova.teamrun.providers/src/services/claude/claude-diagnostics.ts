@@ -13,6 +13,7 @@ import { ObservedSettings } from "@noldova/teamrun.protocol";
 
 import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
 import type { IStreamHold } from "../../interfaces/i-stream-hold.js";
+import type { ClaudeOutputScope } from "../../models/claude-output-scope.js";
 import type { SecretMask } from "../../models/secret-mask.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
@@ -20,7 +21,7 @@ import { FailureDescriber } from "../failure-describer.js";
 export class ClaudeDiagnostics implements ILog, IStreamHold {
   readonly #log: ILog | null;
   readonly #masks: SecretMask[] = [];
-  readonly #outputs: WeakMap<object, Map<string, string>> = new WeakMap();
+  readonly #outputs: WeakMap<symbol, Map<string, string>> = new WeakMap();
 
   public constructor(log: ILog | null = null) {
     this.#log = log;
@@ -50,7 +51,7 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
     return this.hide(final ? text : text.slice(0, this.shownLength(text)));
   }
 
-  public outputOf(taskId: string, text: string, scope: object = this): string {
+  public outputOf(taskId: string, text: string, scope: ClaudeOutputScope): string {
     const outputs = this.#outputsOf(scope);
     const held = outputs.get(taskId);
     const combined = `${Object.isUndefined(held) ? String.empty : held}${text}`;
@@ -62,7 +63,7 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
     return this.hide(combined.slice(0, shown));
   }
 
-  public endOutput(taskId: string, scope: object = this): string {
+  public endOutput(taskId: string, scope: ClaudeOutputScope): string {
     const outputs = this.#outputsOf(scope);
     const held = outputs.get(taskId);
     outputs.delete(taskId);
@@ -111,11 +112,11 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
     this.#log?.write(this.hide(message));
   }
 
-  #outputsOf(scope: object): Map<string, string> {
-    let outputs = this.#outputs.get(scope);
+  #outputsOf(scope: ClaudeOutputScope): Map<string, string> {
+    let outputs = this.#outputs.get(scope.key);
     if (Object.isUndefined(outputs)) {
       outputs = new Map();
-      this.#outputs.set(scope, outputs);
+      this.#outputs.set(scope.key, outputs);
     }
     return outputs;
   }

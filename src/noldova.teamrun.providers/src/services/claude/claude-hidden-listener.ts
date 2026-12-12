@@ -12,6 +12,7 @@ import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcp
   TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalOption, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
 
+import { ClaudeOutputScope } from "../../models/claude-output-scope.js";
 import { ClaudeShownQuestions } from "../../models/claude-shown-questions.js";
 import type { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenWake } from "./claude-hidden-wake.js";
@@ -19,9 +20,9 @@ import { ClaudeHiddenWake } from "./claude-hidden-wake.js";
 export class ClaudeHiddenListener implements ITurnListener {
   readonly #listener: ITurnListener;
   readonly #diagnostics: ClaudeDiagnostics;
-  readonly #outputScope: object;
+  readonly #outputScope: ClaudeOutputScope;
 
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope: object = {}) {
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope: ClaudeOutputScope = new ClaudeOutputScope()) {
     this.#listener = listener;
     this.#diagnostics = diagnostics;
     this.#outputScope = outputScope;
