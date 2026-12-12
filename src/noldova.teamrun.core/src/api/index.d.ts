@@ -251,6 +251,49 @@ export declare enum ChangeEntity {
 }
 
 /**
+ * Where a mode reaches {@link ModeGate}: each point where a provider is about to use a mode, and the push that re-checks running replies once a
+ * teammate's mode is lowered.
+ */
+export declare enum ModeGatePath {
+  /**
+   * Right before a reply's turn reaches its provider.
+   */
+  TurnStart = "TurnStart",
+  /**
+   * When Plan first is turned on or off for a running or prepared reply.
+   */
+  PlanFirstToggle = "PlanFirstToggle",
+  /**
+   * Right before a provider leaves its plan mode for the working mode, or switches its mode on its own.
+   */
+  PlanExit = "PlanExit",
+  /**
+   * At a provider's last point before a wake it starts on its own uses its mode.
+   */
+  Wake = "Wake",
+  /**
+   * Right before a reply resumes a wake.
+   */
+  WakeFollow = "WakeFollow",
+  /**
+   * When the person allows an ask, before the decision is saved.
+   */
+  ApprovalDecision = "ApprovalDecision",
+  /**
+   * Right before a turn that Sustain moved to another provider reaches it.
+   */
+  MovedTurn = "MovedTurn",
+  /**
+   * When a sub-agent launches, asks or is re-checked.
+   */
+  SubAgent = "SubAgent",
+  /**
+   * When a teammate's mode or provider changes, for each of its replies a provider is running.
+   */
+  Push = "Push"
+}
+
+/**
  * How a provider's turn ended, as the adapter reports it.
  */
 export declare enum TurnOutcome {
@@ -2718,6 +2761,15 @@ export interface IChatEngine {
    * @returns When every such provider has been told.
    */
   planFirstAsync(chatId: string): Promise<void>;
+
+  /**
+   * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
+   * its stop note.
+   * @param teammateId The teammate whose mode or provider changed.
+   * @param chatId The chat whose member mode changed, or `null` for every chat.
+   * @returns When every such reply is checked.
+   */
+  regateAsync(teammateId: string, chatId: string | null): Promise<void>;
 
   /**
    * Decides a pending approval by one of its options, records it, publishes `ApprovalUpdated`, and
@@ -6295,6 +6347,14 @@ export declare class Resources {
    * @returns The note.
    */
   public static formatModeCeilingChanged(teammate: string, kind: string): string;
+
+  /**
+   * The answer of a reply refused because Plan first was turned on for its teammate after the reply was prepared to run without it.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatPlanFirstTurnedOn(teammate: string, kind: string): string;
 
   /**
    * An entry in `formatSustainAllOut` that the reply's chain already tried and whose limit has ended since.
@@ -11458,12 +11518,34 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public followAsync(wake: WakeTurn): Promise<void>;
 
   /**
-   * Sets the check that refuses the run when its mode no longer stays within its teammate's own mode.
-   * The run asks it right before its turn or wake reaches the provider, and after each decision on an ask; a refusal before the provider ends the
-   * reply with the refusal as its note, and a refusal after a decision denies the ask and stops the turn.
-   * @param check Gives the refusal, or `null` when the run may go on.
+   * The reply's id.
    */
-  public guardCeiling(check: () => Promise<string | null>): void;
+  public get messageId(): string;
+
+  /**
+   * Whether the run's turn or wake has reached its provider.
+   */
+  public get isDispatched(): boolean;
+
+  /**
+   * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
+   * A refusal there ends the reply stopped, with the refusal as its note, and cancels a refused wake.
+   * @param gate The gate.
+   */
+  public guardMode(gate: ModeGate): void;
+
+  /**
+   * Checks the mode the run's provider uses against its gate again.
+   * @param path Where the check comes from.
+   * @returns The refusal, or `null` when the mode passes or the run has no gate or hasn't reached its gate yet.
+   */
+  public modeRefusalAsync(path: ModeGatePath): Promise<string | null>;
+
+  /**
+   * Stops the run's turn because its gate refused its mode, with the refusal as its stop note.
+   * @param refusal The refusal.
+   */
+  public stopRefused(refusal: string): void;
 
   /**
    * Keeps why a module stopped the turn, for the note the reply ends with once its turn is cancelled.
@@ -11910,6 +11992,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public forgetTeammate(teammateId: string, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public regateAsync(teammateId: string, chatId: string | null): Promise<void>;
 
   /**
    * @inheritdoc
@@ -14470,6 +14557,98 @@ export declare class LaunchServers {
    * @param shared The shared MCP servers.
    */
   public constructor(provider: Provider | null, shared: SharedMcpSelection);
+}
+
+/**
+ * The one place that decides whether a mode may run: every point where a provider is about to use a mode asks it, with the exact mode it will use.
+ */
+export declare class ModeGate {
+  /**
+   * Creates the gate.
+   * @param adapterOf Gives the adapter of a kind.
+   * @param ceilingOfAsync Gives the ceiling the item's teammate allows now, or `null` when the item has no teammate.
+   */
+  public constructor(adapterOf: (kind: string) => IProviderAdapter, ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>);
+
+  /**
+   * Checks an item's mode against its teammate's ceiling now.
+   * A mode the kind doesn't list is refused, an item that should plan first and doesn't is refused, and the kind's plan mode always passes.
+   * @param item The item.
+   * @returns The refusal, or `null` when the mode passes.
+   */
+  public passAsync(item: ModeGateItem): Promise<string | null>;
+}
+
+/**
+ * What {@link ModeGate} checks: the reply, the kind that will run it and the exact mode that kind will use.
+ */
+export declare class ModeGateItem {
+  /**
+   * Where the check comes from.
+   */
+  public readonly path: ModeGatePath;
+  /**
+   * The reply.
+   */
+  public readonly reply: Message;
+  /**
+   * The kind that will run it.
+   */
+  public readonly kind: string;
+  /**
+   * The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
+   */
+  public readonly mode: string | null;
+  /**
+   * Whether the reply plans first.
+   */
+  public readonly planning: boolean;
+
+  /**
+   * Creates the item.
+   * @param path Where the check comes from.
+   * @param reply The reply.
+   * @param kind The kind that will run it.
+   * @param mode The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
+   * @param planning Whether the reply plans first.
+   */
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean);
+}
+
+/**
+ * What a teammate allows now, for {@link ModeGate}.
+ */
+export declare class ModeGateCeiling {
+  /**
+   * The teammate's name, for the refusal.
+   */
+  public readonly teammate: string;
+  /**
+   * The level of the teammate's own mode now.
+   */
+  public readonly level: number;
+  /**
+   * Whether the chat plans first for the teammate on the item's kind.
+   */
+  public readonly plansFirst: boolean;
+  /**
+   * The teammate's own kind, or null when TeamRun no longer has it.
+   */
+  public readonly ownKind: string | null;
+  /**
+   * The mode the teammate runs in on its own kind now.
+   */
+  public readonly ownMode: string | null;
+
+  /**
+   * Creates the ceiling.
+   * @param teammate The teammate's name.
+   * @param level The level of the teammate's own mode now.
+   * @param plansFirst Whether the chat plans first for the teammate on the item's kind.
+   * @param ownKind The teammate's own kind, or null when TeamRun no longer has it.
+   * @param ownMode The mode the teammate runs in on its own kind now.
+   */
+  public constructor(teammate: string, level: number, plansFirst: boolean, ownKind: string | null, ownMode: string | null);
 }
 
 /**

@@ -85,6 +85,7 @@ import {
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
@@ -130,6 +131,7 @@ import { AttachmentStore } from "./attachment-store.js";
 import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
 import { LastingWorks } from "./lasting-works.js";
+import { ModeGate } from "./mode-gate.js";
 import { OrganizationChats } from "./organization-chats.js";
 import { OwnCompactions } from "./own-compactions.js";
 import { ReplyStops } from "./reply-stops.js";
@@ -175,6 +177,8 @@ import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
 import { ChatTitles } from "./chat-titles.js";
+import { ModeGateCeiling } from "../../models/mode-gate-ceiling.js";
+import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyRun } from "./reply-run.js";
@@ -201,6 +205,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly approvals: IApprovalsService;
   private readonly providers: IProvidersService;
   private readonly registry: ProviderKindRegistry;
+  private readonly modeGate: ModeGate;
   private readonly events: IEventSink;
   private readonly attachments: AttachmentStore;
   private readonly sharedImages: SharedImages;
@@ -272,6 +277,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.providers = providers;
     this.teammates = teammates;
     this.registry = registry;
+    this.modeGate = new ModeGate(kind => this.registry.get(kind), item => this.modeGateCeilingAsync(item));
     this.events = events;
     this.wakes = new ChatWakes(context, log, () => this.changeWork());
     this.attachments = attachments ?? new AttachmentStore(context.dataDirectory);
@@ -324,7 +330,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       requireTurn: token => this.requireTurn(token),
       chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
       unkeptFallbacksAsync: (teammate, chatId, outside) => this.unkeptFallbacksAsync(teammate, chatId, outside),
-      modeCeilingRefusalAsync: (reply, requested) => this.modeCeilingRefusalAsync(reply, requested),
+      modeCeilingRefusalAsync: (reply, requested) => this.modeGate.passAsync(new ModeGateItem(ModeGatePath.TurnStart, reply, requested.kind, requested.mode,
+        requested.planFirst)),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
@@ -833,6 +840,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.stoppedCommands.forgetTeammate(teammateId, chatId);
   }
 
+  public async regateAsync(teammateId: string, chatId: string | null): Promise<void> {
+    for (const [item, run] of [...this.state.replyRuns])
+      if (item.message.teammateId === teammateId && (Object.isNull(chatId) || item.message.chatId === chatId) && run.isDispatched) {
+        const refusal = await run.modeRefusalAsync(ModeGatePath.Push);
+        if (!Object.isNull(refusal))
+          run.stopRefused(refusal);
+      }
+  }
+
   public async planFirstAsync(chatId: string): Promise<void> {
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
@@ -953,18 +969,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return source === kind || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
   }
 
-  private async modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings): Promise<string | null> {
+  private async modeGateCeilingAsync(item: ModeGateItem): Promise<ModeGateCeiling | null> {
+    const reply = item.reply;
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate))
       return null;
-    const source = await this.ownKindOfAsync(teammate);
-    if (source === requested.kind)
-      return null;
-    const adapter = this.registry.get(requested.kind);
-    const ceiling = await this.modeCeilingOfAsync(teammate, source, reply.chatId, await this.answersOutsideAsync(reply));
-    if (Object.isNull(ModeLevels.translate(adapter, ceiling)))
-      return Resources.formatModeCeilingUnkept(teammate.name, adapter.descriptor.displayName);
-    return ModeLevels.allows(adapter, requested.mode, ceiling) ? null : Resources.formatModeCeilingChanged(teammate.name, adapter.descriptor.displayName);
+    const ownKind = await this.ownKindOfAsync(teammate);
+    const outside = await this.answersOutsideAsync(reply);
+    const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, outside);
+    const ownMode = Object.isNull(ownKind) ? null : await this.ownModeOfAsync(teammate, ownKind, reply.chatId, outside);
+    return new ModeGateCeiling(teammate.name, level, await this.plansFirstAsync(reply.chatId, item.kind, teammate.id), ownKind, ownMode);
   }
 
   private async ownKindOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string | null> {
@@ -1285,7 +1299,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.chats, this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain);
-    run.guardCeiling(() => this.modeCeilingRefusalAsync(item.message, requested));
+    run.guardMode(this.modeGate);
     return run;
   }
 

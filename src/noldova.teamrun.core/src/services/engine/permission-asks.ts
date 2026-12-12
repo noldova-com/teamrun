@@ -9,9 +9,11 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Approval, type ApprovalDecideParams, ApprovalKind, type ApprovalQuestion, ApprovalStatus, ErrorCode, Event, EventName, type Message, MessageSendParams,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type ApprovalQuestion, ApprovalStatus, ErrorCode, Event, EventName, type Message,
+  MessageSendParams,
   PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, type QuestionAnswer } from "@noldova/teamrun.protocol";
 
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -77,7 +79,15 @@ export class PermissionAsks {
     return this.answers.has(chatId);
   }
 
-  public async decideAsync(params: ApprovalDecideParams): Promise<Approval> {
+  public async decideAsync(asked: ApprovalDecideParams): Promise<Approval> {
+    const pending = await this.approvals.findAsync(asked.approvalId);
+    const reply = Object.isNull(pending) || !Object.isNull(ReplyRun.replyToOf(pending)) ? undefined
+      : [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId);
+    const allows = pending?.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved) === true;
+    const refusal = Object.isUndefined(reply) || !allows ? null : await reply.modeRefusalAsync(ModeGatePath.ApprovalDecision);
+    const denial = Object.isNull(refusal) ? undefined : pending?.options.find(t => t.outcome === ApprovalOutcome.Denied);
+    const params = Object.isUndefined(denial) ? asked : new ApprovalDecideParams(asked.approvalId, denial.id);
+    const cancels = !Object.isNull(refusal) && Object.isUndefined(denial);
     const { approval: decided, queued } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval> => {
       const approval = await this.approvals.findAsync(params.approvalId, transaction);
       if (Object.isNull(approval))
@@ -92,14 +102,17 @@ export class PermissionAsks {
         return await this.decidePostedAsync(approval, params, replyTo, transaction);
 
       this.requireDecision(approval);
-      const decision = approval.withDecision(params.optionId, new Date().toISOString(), PermissionAsks.keptAnswers(approval, params));
+      const decision = cancels ? approval.withCancellation(new Date().toISOString())
+        : approval.withDecision(params.optionId, new Date().toISOString(), PermissionAsks.keptAnswers(approval, params));
       await this.approvals.updateAsync(decision, transaction);
       return new DecidedApproval(decision, null);
     });
     this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
     const run = this.state.runs.get(decided.messageId);
-    if (Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id))
+    if (!cancels && Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id))
       run.decide(params);
+    if (!Object.isUndefined(reply) && !Object.isNull(refusal))
+      reply.stopRefused(refusal);
     if (!Object.isNull(queued)) {
       this.queueAnswer(queued);
       await this.sendAnswersAsync(queued.params.chatId);

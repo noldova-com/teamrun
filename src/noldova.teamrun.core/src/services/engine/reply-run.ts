@@ -14,7 +14,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatMemberParams,
   Approval,
-  ApprovalDecideParams,
+  type ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -43,6 +43,7 @@ import { ChatMemberParams,
   WrittenImageReader
 } from "@noldova/teamrun.protocol";
 
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
@@ -57,6 +58,7 @@ import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import { Guid } from "../../models/guid.js";
+import { ModeGateItem } from "../../models/mode-gate-item.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
@@ -86,6 +88,7 @@ import type { ChatTitles } from "./chat-titles.js";
 import { CommandWrites } from "./command-writes.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
+import type { ModeGate } from "./mode-gate.js";
 import { ToolWindows } from "./tool-windows.js";
 
 export class ReplyRun implements ITurnListener, IPermissionDecider {
@@ -132,7 +135,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
-  private ceiling: (() => Promise<string | null>) | null = null;
+  private gate: ModeGate | null = null;
+  private gated: ModeGateItem | null = null;
+  private dispatched: boolean = false;
 
   public constructor(
     message: Message,
@@ -201,11 +206,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
-      const refusal = await this.ceilingRefusalAsync();
+      const requested = request.requested;
+      const path = Object.isNull(moved) ? ModeGatePath.TurnStart : ModeGatePath.MovedTurn;
+      const refusal = await this.passAsync(new ModeGateItem(path, this.message, requested.kind, requested.mode, requested.planFirst));
       if (!Object.isNull(refusal)) {
         await this.refuseAsync(refusal);
         return;
       }
+      this.dispatched = true;
       const result = await adapter.runTurn(request, this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -239,11 +247,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.writes = this.startWrites();
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
-      const refusal = await this.ceilingRefusalAsync();
+      const refusal = await this.passAsync(new ModeGateItem(ModeGatePath.WakeFollow, this.message, this.provenance.requested.kind, wake.mode, wake.planFirst));
       if (!Object.isNull(refusal)) {
+        wake.cancel();
         await this.refuseAsync(refusal);
         return;
       }
+      this.dispatched = true;
       const result = await wake.follow(this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -273,8 +283,28 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  public guardCeiling(check: () => Promise<string | null>): void {
-    this.ceiling = check;
+  public get messageId(): string {
+    return this.message.id;
+  }
+
+  public get isDispatched(): boolean {
+    return this.dispatched;
+  }
+
+  public guardMode(gate: ModeGate): void {
+    this.gate = gate;
+  }
+
+  public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {
+    const gated = this.gated;
+    if (Object.isNull(this.gate) || Object.isNull(gated))
+      return null;
+    return await this.gate.passAsync(new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
+  }
+
+  public stopRefused(refusal: string): void {
+    this.noteStop(refusal);
+    this.run.cancel();
   }
 
   public noteStop(reason: string): void {
@@ -959,25 +989,19 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       signal?.removeEventListener(Resources.abortEvent, withdraw);
       await Promise.all(withdrawals);
     }
-    const refusal = await this.ceilingRefusalAsync();
-    const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
-    if (!Object.isNull(refusal) && !Object.isUndefined(denial)) {
-      this.noteStop(refusal);
-      this.run.cancel();
-      return new ApprovalDecideParams(approval.id, denial.id);
-    }
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
       await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
     return decided;
   }
 
-  private async ceilingRefusalAsync(): Promise<string | null> {
-    return Object.isNull(this.ceiling) ? null : await this.ceiling();
+  private async passAsync(item: ModeGateItem): Promise<string | null> {
+    this.gated = item;
+    return Object.isNull(this.gate) ? null : await this.gate.passAsync(item);
   }
 
   private async refuseAsync(refusal: string): Promise<void> {
     await this.appendDetailAsync(DetailKind.Note, refusal, null);
-    await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
+    await this.updateAsync(this.message.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
     this.finished = true;
     this.run.close();
   }

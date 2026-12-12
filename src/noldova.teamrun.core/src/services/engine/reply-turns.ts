@@ -188,7 +188,7 @@ export class ReplyTurns {
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, await this.memories.ofAsync(reply.teammateId, requested.kind)), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
           early);
-        if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
     }

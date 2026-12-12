@@ -8,6 +8,7 @@
 
 export { ChangeEntity } from "../enums/change-entity.js";
 export { DenyingTurn } from "../enums/denying-turn.js";
+export { ModeGatePath } from "../enums/mode-gate-path.js";
 export { TurnOutcome } from "../enums/turn-outcome.js";
 export { PermissionAnswer } from "../enums/permission-answer.js";
 export { FolderState } from "../enums/folder-state.js";
@@ -204,6 +205,8 @@ export { ProjectImageReader } from "../services/engine/project-image.reader.js";
 export { SharedImages } from "../services/engine/shared-images.js";
 export { ChatEngine } from "../services/engine/chat-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
+export { ModeGateCeiling } from "../models/mode-gate-ceiling.js";
+export { ModeGateItem } from "../models/mode-gate-item.js";
 export { ModeLevels } from "../models/mode-levels.js";
 export { ReadOnlyLaunch } from "../services/engine/read-only-launch.js";
 export { OfferedSettings } from "../models/offered-settings.js";
@@ -214,6 +217,7 @@ export { ToolWindows } from "../services/engine/tool-windows.js";
 export { GitIgnores } from "../services/engine/git-ignores.js";
 export { ReplyCheckpoints } from "../services/engine/reply-checkpoints.js";
 export { ChatTitles } from "../services/engine/chat-titles.js";
+export { ModeGate } from "../services/engine/mode-gate.js";
 export { ReplyRun } from "../services/engine/reply-run.js";
 export { MemberTokens } from "../services/engine/member-tokens.js";
 export { SessionTokens } from "../services/engine/session-tokens.js";

@@ -268,14 +268,14 @@ export class RequestDispatcher {
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
         if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return (await this.teammates.updateAsync(params)).toJson();
+          return (await this.regatedAsync(params.teammateId, null, this.teammates.updateAsync(params))).toJson();
         const next = params.applyTo(current, current.updatedAt);
         if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
           await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        return (await this.teammates.updateAsync(params, current)).toJson();
+        return (await this.regatedAsync(params.teammateId, null, this.teammates.updateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
@@ -378,8 +378,10 @@ export class RequestDispatcher {
         this.engine.forgetTeammate(params.teammateId, params.chatId);
         return null;
       }
-      case MethodName.ChatSetMemberMode:
-        return (await this.chats.setMemberModeAsync(ChatMemberModeParams.fromJson(payload))).toJson();
+      case MethodName.ChatSetMemberMode: {
+        const params = ChatMemberModeParams.fromJson(payload);
+        return (await this.regatedAsync(params.teammateId, params.chatId, this.chats.setMemberModeAsync(params))).toJson();
+      }
       case MethodName.ChatSetMemberSettings:
         return (await this.engine.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
       case MethodName.ChatSetPlanFirst: {
@@ -739,6 +741,12 @@ export class RequestDispatcher {
 
   private kindOf(kind: string): ProviderKind | null {
     return this.kinds.list().find(t => t.id === kind) ?? null;
+  }
+
+  private async regatedAsync<T>(teammateId: string, chatId: string | null, changing: Promise<T>): Promise<T> {
+    const changed = await changing;
+    await this.engine.regateAsync(teammateId, chatId);
+    return changed;
   }
 
   private async publishDeletedAsync(chatIds: readonly string[]): Promise<void> {

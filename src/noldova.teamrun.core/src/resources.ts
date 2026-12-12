@@ -1507,6 +1507,10 @@ export class Resources {
       + "within it. Send it again to run in a mode that does.";
   }
 
+  public static formatPlanFirstTurnedOn(teammate: string, kind: string): string {
+    return `This reply didn't run on ${kind}: Plan first was turned on for ${teammate} after the reply was prepared. Send it again to plan first.`;
+  }
+
   public static formatSustainEntryTried(account: string): string {
     return `${account} already stopped at a limit in this reply`;
   }

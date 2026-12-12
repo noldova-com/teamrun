@@ -66,17 +66,21 @@ When no entry has usage left at a turn's start, the turn runs on the first entry
 ### The mode on another provider
 
 An entry on another kind of provider runs in that provider's mode that allows the most without going past the teammate's own mode in the chat.
-So a Codex teammate in Read Only moves to a Claude mode that only reads, never to Accept edits, and one in Full Access may move to Bypass permissions.
+So a teammate whose own mode asks before edits never moves to Claude's Accept edits, and a Codex teammate in Full Access may move to Bypass permissions.
 TeamRun compares what the modes allow, never their names, and never picks a provider's plan mode as the working mode.
+So a Codex teammate in Read Only skips Claude, whose only mode that just reads is Plan, and the next entry is tried.
 
 An entry whose provider has no such mode is passed over, even with usage left, and the next entry is tried.
 When it's the only entry left, the teammate counts as out of usage, so a [hand-off to another teammate](#handing-off-to-another-teammate) can take the turn.
 
-TeamRun checks the mode again right before the provider starts or wakes the turn, and when you answer one of its asks, such as approving its plan.
-If you lowered the teammate's mode since the turn was prepared, the turn doesn't run in the old one:
+TeamRun checks the mode again right before the provider starts or wakes the turn, when you allow one of its asks, such as approving its plan, and as soon as you lower the teammate's mode.
+If the turn's mode no longer stays within the teammate's own, it doesn't go on in it:
 
-- before the provider starts, the reply ends with a line saying why, such as "This reply didn't run on Claude Code: Reviewer's own mode changed after the reply was prepared";
-- during the turn, the ask is denied and the turn stops.
+- before the provider starts, the reply stops with a line saying why, such as "This reply didn't run on Claude Code: Reviewer's own mode changed after the reply was prepared";
+- when you allow an ask, the ask is denied, or cancelled when it offers no Deny, and the turn stops;
+- while the provider runs it, the turn stops with the same reason.
+
+If you turned Plan first on after the reply was prepared, it stops the same way, and sending it again plans first.
 
 Send the message again to run in a mode that fits.
 

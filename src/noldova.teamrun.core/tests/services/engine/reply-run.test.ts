@@ -15,7 +15,8 @@ import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, PermissionAnswer, PermissionAsk, QuestionAsk,
+import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling,
+  ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
@@ -47,6 +48,7 @@ export class ReplyRunTests {
   private static readonly cart: { url: string; title: string } = { url: "https://shop.test/cart", title: "Cart" };
   private static readonly paid: { url: string; title: string } = { url: "https://shop.test/paid", title: "Paid" };
   private static readonly MISSING: string = "ENOENT";
+  private static readonly unrestricted: number = 3;
 
   @TestMethod
   public async ignoresAProvidersTitleWithNoChatTitlesToTakeIt(): Promise<void> {
@@ -59,7 +61,7 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async endsATurnItsCeilingRefusesRightBeforeTheProviderWithTheRefusalAndNoRequest(): Promise<void> {
+  public async endsATurnItsModeGateRefusesRightBeforeTheProviderAsCancelledWithTheRefusalAndNoRequest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
@@ -68,22 +70,24 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
     const asked: string[] = [];
-    run.guardCeiling(async () => {
-      asked.push((await host.messages.findAsync(reply.id))?.status ?? "gone");
-      return "Lowered.";
-    });
+    run.guardMode(new ModeGate(() => host.adapter, async item => {
+      asked.push(`${item.path} ${(await host.messages.findAsync(reply.id))?.status ?? "gone"}`);
+      return new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, true, null, null);
+    }));
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const saved = await host.messages.findAsync(reply.id);
 
     Assert.areEqual(0, host.adapter.requests.length);
-    Assert.areEqual(MessageStatus.Running, asked.join(","));
-    Assert.areEqual(MessageStatus.Completed, saved?.status);
-    Assert.areEqual("Lowered.", saved?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.isFalse(run.isDispatched);
+    Assert.areEqual(`${ModeGatePath.TurnStart} ${MessageStatus.Running}`, asked.join(","));
+    Assert.areEqual(MessageStatus.Cancelled, saved?.status);
+    Assert.areEqual(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"),
+      saved?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
   }
 
   @TestMethod
-  public async endsAWakeItsCeilingRefusesBeforeTheWakeResumes(): Promise<void> {
+  public async endsAWakeItsModeGateRefusesBeforeItResumesAndStopsTheWakeEvenIfItsProviderListensLater(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
@@ -91,68 +95,38 @@ export class ReplyRunTests {
       null, []);
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
-    const wake = new WakeTurn({});
+    const wake = new WakeTurn({}, false, () => false, "edit");
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm test", null, "c1"));
-    run.guardCeiling(() => Promise.resolve("Lowered."));
+    const gated: string[] = [];
+    run.guardMode(new ModeGate(() => host.adapter, item => {
+      gated.push(`${item.path} ${item.mode ?? "none"}`);
+      return Promise.resolve(new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, true, null, null));
+    }));
+    const stopped: string[] = [];
 
     await run.followAsync(wake);
+    wake.onInterrupt(() => stopped.push("stopped"));
     const saved = await host.messages.findAsync(reply.id);
 
-    Assert.areEqual(MessageStatus.Completed, saved?.status);
-    Assert.areEqual("Lowered.", saved?.details.map(t => t.text).join("|"));
+    Assert.areEqual(`${ModeGatePath.WakeFollow} edit`, gated.join(","));
+    Assert.areEqual("stopped", stopped.join(","));
+    Assert.areEqual(MessageStatus.Cancelled, saved?.status);
+    Assert.areEqual(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"), saved?.details.map(t => t.text).join("|"));
   }
 
   @TestMethod
-  public async deniesAnAskAndStopsTheTurnWhenItsCeilingRefusesOnceTheAskIsDecided(): Promise<void> {
+  public async passesNoRefusalForAPathBeforeTheRunIsGated(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
-    const chat = await host.createChatAsync(project);
-    const reply = new Message("lowered-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
-      null, []);
-    await host.messages.insertAsync(reply);
-    const active = new ActiveRun(reply.id);
-    const run = new ReplyRun(reply, ReplyRunTests.provenance, active, host.messages, host.approvals, host.events, host.directory.path);
-    const ceiling: { refusal: string | null } = { refusal: null };
-    run.guardCeiling(() => Promise.resolve(ceiling.refusal));
-    host.adapter.approvalAsk = ReplyRunTests.ask("Leave plan");
-    const created = host.listener.next(EventName.ApprovalCreated);
+    const chat = await host.createChatAsync();
+    const reply = new Message("ungated", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
 
-    const executed = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
-    await created;
-    ceiling.refusal = "Lowered.";
-    active.decide(new ApprovalDecideParams((await ReplyRunTests.pendingAsync(host, reply.id, "Leave plan")).id, "yes"));
-    await executed;
-    const texts = (await host.messages.findAsync(reply.id))?.details.map(t => t.text) ?? [];
+    const ungated = await run.modeRefusalAsync(ModeGatePath.Push);
+    run.guardMode(new ModeGate(() => host.adapter, () => Promise.resolve(new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, true, null, null))));
 
-    Assert.isTrue(active.isCancelled);
-    Assert.isTrue(texts.includes("decided no"));
-    Assert.isTrue(texts.includes(Resources.formatTurnStopped("Lowered.")));
-  }
-
-  @TestMethod
-  public async keepsAnAsksDecisionWhenItsCeilingRefusesAndTheAskHasNoDenial(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
-    const chat = await host.createChatAsync(project);
-    const reply = new Message("kept-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
-      null, []);
-    await host.messages.insertAsync(reply);
-    const active = new ActiveRun(reply.id);
-    const run = new ReplyRun(reply, ReplyRunTests.provenance, active, host.messages, host.approvals, host.events, host.directory.path);
-    const ceiling: { refusal: string | null } = { refusal: null };
-    run.guardCeiling(() => Promise.resolve(ceiling.refusal));
-    host.adapter.approvalAsk = new ApprovalAsk("only", ApprovalKind.Command, "command", "Only allow", null,
-      [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
-    const created = host.listener.next(EventName.ApprovalCreated);
-
-    const executed = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
-    await created;
-    ceiling.refusal = "Lowered.";
-    active.decide(new ApprovalDecideParams((await ReplyRunTests.pendingAsync(host, reply.id, "Only allow")).id, "yes"));
-    await executed;
-
-    Assert.isFalse(active.isCancelled);
-    Assert.isTrue((await host.messages.findAsync(reply.id))?.details.some(t => t.text === "decided yes") ?? false);
+    Assert.isNull(ungated);
+    Assert.isNull(await run.modeRefusalAsync(ModeGatePath.Push));
+    Assert.areEqual("ungated", run.messageId);
   }
 
   @TestMethod
