@@ -1764,11 +1764,13 @@ describe("HistoryComponent", () => {
       const gap = AppearanceFixture.measureLook("message-block-gap");
       const footer = AppearanceFixture.measureLook("space-half") - (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon-button")) / 2
         + AppearanceFixture.measureLook("icon-button-target");
+      const footerLine = AppearanceFixture.measureLook("message-footer-gap") - (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon")) / 2
+        + AppearanceFixture.measureLook("icon-button-target");
 
       expect(first?.querySelector("nol-message .hand-off-note")).toBeNull();
       expect([KitMessage.isContinuation(middle), Object.isUndefined(last)]).toEqual([false, false]);
       AppearanceFixture.expectPixels(note.top - ReplyRows.bounds(first).bottom, gap);
-      AppearanceFixture.expectPixels(note.top - ReplyRows.textBottom(first), footer + gap);
+      AppearanceFixture.expectPixels(note.top - ReplyRows.textBottom(first), footerLine + gap);
       AppearanceFixture.expectPixels(ReplyRows.bounds(middle).top - note.bottom, footer);
       AppearanceFixture.expectPixels(note.left, first?.querySelector(".nol-markdown-view")?.getBoundingClientRect().left ?? Number.NaN);
     });
