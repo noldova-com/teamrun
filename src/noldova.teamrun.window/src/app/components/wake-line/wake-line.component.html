@@ -46,7 +46,7 @@ LICENSE file in the root directory of this source tree.
           <p class="wake-reply-text wake-command-text">{{ text }}</p>
         } @else {
           <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
-            (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+            (linkOpen)="openLink($event)" (linkMenu)="fileMenu.open($event)" (fileActivate)="openFile($event)" />
         }
       }
     }
@@ -54,7 +54,7 @@ LICENSE file in the root directory of this source tree.
       <p class="wake-reply-heading">{{ headingOf(reply) }}</p>
       @if (reply.text; as text) {
         <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
-          (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+          (linkOpen)="openLink($event)" (linkMenu)="fileMenu.open($event)" (fileActivate)="openFile($event)" />
       }
     }
   </div>
@@ -62,3 +62,4 @@ LICENSE file in the root directory of this source tree.
 @for (note of notes(); track $index) {
   <p class="wake-note">{{ note }}</p>
 }
+<nol-teamrun-file-menu #fileMenu [message]="message()" [rootPath]="folder()" />

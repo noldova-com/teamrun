@@ -14,8 +14,10 @@ import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, typ
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import { FileMenuComponent } from "../file-menu/file-menu.component";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
+import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
 import type { WakeChat } from "../../models/wake-chat";
@@ -29,7 +31,7 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [MarkdownViewComponent],
+  imports: [FileMenuComponent, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["./wake-line.component.css"],
@@ -39,7 +41,6 @@ export class WakeLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
-  private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
 
   private readonly fallback: MessageControlState = new MessageControlState();
 
@@ -49,9 +50,14 @@ export class WakeLineComponent {
   public readonly alone: InputSignal<boolean> = input<boolean>(false);
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
+  protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
-  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const rootPath = this.folder();
+    return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
+  });
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder, this.fileReferences);
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;

@@ -14,7 +14,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
-import { ContentClip, ContentRange, DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
+import { ContentClip, ContentRange, DetailKind, LinkedFile, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus,
+  Provenance, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
 import { DefaultTheme, LinkReference, LinkReferenceImage, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -22,6 +23,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { userEvent } from "vitest/browser";
 
 import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
+import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
@@ -34,6 +36,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PlanFold } from "../../../fixtures/plan-fold.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
@@ -502,6 +505,30 @@ describe("ReplyHistoryRowComponent", () => {
     } finally {
       withdraw();
     }
+  });
+
+  it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a thought in the Activity panel", async () => {
+    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+    void store.initialize();
+    await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt follows [the architecture](documents/ARCHITECTURE.md).", null, SampleData.timestamp)]);
+    await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("nol-teamrun-activity-block button.step");
+    await Wait.until(() => expect(element().querySelector(".step-thought a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
+
+    RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
+    await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+    Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
+    await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+    RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
+    await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+    Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
+
+    await Wait.until(() => expect([context.shownInFolder, context.openedFiles]).toEqual([["D:\\repo\\documents/ARCHITECTURE.md"], ["D:\\repo\\documents/ARCHITECTURE.md"]]));
   });
 
   it("opens a file a thought links to in the Activity panel from the chat's folder, without choosing the row", async () => {

@@ -46,11 +46,12 @@ import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
 import { CheckpointNoteComponent } from "../checkpoint-note/checkpoint-note.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
+import { FileMenuComponent } from "../file-menu/file-menu.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 
 @Component({
   selector: "nol-teamrun-reply-history-row",
-  imports: [ActivityBlockComponent, ButtonComponent, CheckpointNoteComponent, EditedFilesComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
+  imports: [ActivityBlockComponent, ButtonComponent, CheckpointNoteComponent, EditedFilesComponent, FileMenuComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   host: { "[class.nol-teamrun-reply-plan-row]": "panel() === planPanel" },
   templateUrl: "./reply-history-row.component.html",
