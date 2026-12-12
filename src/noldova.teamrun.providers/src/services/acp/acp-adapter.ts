@@ -326,6 +326,7 @@ export class AcpAdapter implements IProviderAdapter {
     const turnClient = new CurrentAcpClient();
     let launchEnvironment: NodeJS.ProcessEnv = this.agent.baseEnvironment;
     let sessionId: string | null = null;
+    let hooked = true;
     let observed = new ObservedSettings(kindId, null, null, null);
     let confirming: Promise<boolean> | null = null;
     const interruptWait = new AbortController();
@@ -379,9 +380,11 @@ export class AcpAdapter implements IProviderAdapter {
       const planned = this.plannedOf(policy);
       await this.noteWakeModeAsync(client, planned, t);
       const woken = createTurn(t, u, policy, planned);
+      const unchecked = hooked ? undefined : this.readOnlyModeOf(planned);
       woken.switchingMode(this.keepsLaunchMode(request, planned)
         ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
-        : this.switchWakeMode(client, sessionId, t, planned));
+        : Object.isUndefined(unchecked) ? this.switchWakeMode(client, sessionId, t, planned)
+          : this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForUncheckedMode(this.descriptor.displayName, unchecked.name)));
       return woken;
     },
       t => client?.notify(Resources.acpSessionCancel, { sessionId: t }), (reason, session, seen) => this.wakeResult(reason, session, seen), this.descriptor.displayName,
@@ -421,7 +424,8 @@ export class AcpAdapter implements IProviderAdapter {
           : new ModelListException(Resources.formatModelsNotLoaded(this.descriptor.displayName, request.requested.model));
       if (!Object.isNull(request.requested.effort) && !Object.isNullOrUndefined(selected?.effortLevels) && !selected.effortLevels.includes(request.requested.effort))
         throw new SettingUnavailableException(Resources.formatUnknownEffort(request.requested.effort, selected.displayName));
-      if (!Object.isUndefined(readOnlyMode) && !Object.isUndefined(this.agent.toolGate) && Object.isNull(this.agent.toolGate.metaOf(initialized)))
+      hooked = Object.isUndefined(this.agent.toolGate) || !Object.isNull(this.agent.toolGate.metaOf(initialized));
+      if (!Object.isUndefined(readOnlyMode) && !hooked)
         throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, readOnlyMode.name));
       if (this.agent.authenticates && !this.canAuthenticate(initialized))
         throw new SignInException(this.agent.formatSignIn(request.provider));
@@ -996,13 +1000,21 @@ export class AcpAdapter implements IProviderAdapter {
     const modeId = this.sessionModeOf(planned.requested.mode);
     let switched = Promise.resolve<string | null>(null);
     if (!Object.isNull(client) && !Object.isNull(sessionId) && !Object.isNull(modeId))
-      switched = client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(async () => {
+      switched = client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
         this.sessionModes.set(client, modeId);
-        return modeId === this.planMode || !await wake.plansFirstNowAsync() ? null
-          : this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForPlanFirst(this.descriptor.displayName));
-      }).catch((error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
+        return modeId === this.planMode ? null : this.recheckPlanFirstAsync(client, sessionId, wake);
+      }, (error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
         FailureDescriber.describe(error))));
     return switched;
+  }
+
+  private async recheckPlanFirstAsync(client: AcpClient, sessionId: string, wake: WakeTurn): Promise<string | null> {
+    const plansFirst = await wake.plansFirstNowAsync().catch((error: unknown) => FailureDescriber.describe(error));
+    if (plansFirst === false)
+      return null;
+    const name = this.descriptor.displayName;
+    return this.stopWakeAsync(client, sessionId, wake, plansFirst === true ? Resources.formatWakeStoppedForPlanFirst(name)
+      : Resources.formatWakeStoppedForPlanFirstUnread(name, plansFirst));
   }
 
   private async stopWakeAsync(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, note: string): Promise<string> {

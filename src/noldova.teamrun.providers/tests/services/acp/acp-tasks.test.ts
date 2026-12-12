@@ -662,6 +662,47 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async stopsTheTurnGrokStartsWhenItsPlanFirstCantBeReadOnceGrokConfirmsTheSwitchAndSaysSo(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "ask", () => Promise.reject(new Error("The database is locked.")));
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const adapter = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "hold" });
+
+    await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    await Wait.until(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
+    writeFileSync(host.directory.resolve("mode-released.txt"), "");
+    await woken;
+
+    Assert.areEqual(0, reply.asks.length);
+    Assert.isTrue(reply.texts.includes(Resources.formatWakeStoppedForPlanFirstUnread(Resources.grokDisplayName, "The database is locked.")));
+  }
+
+  @TestMethod
+  public async stopsTheTurnGrokStartsInAModeThatOnlyReadsWhenItsSessionOffersNoHookForTeamRunToCheckItsTools(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "ask");
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const environment = { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify({ agentCapabilities: { loadSession: true } }) };
+
+    const started = await AcpTasksTests.adapter(host, host.elapsedIdleTimer, environment).runTurn(host.request("background"), listener,
+      new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    await woken;
+
+    Assert.areEqual(TurnOutcome.Completed, started.outcome);
+    Assert.areEqual(0, reply.asks.length);
+    Assert.isTrue(reply.texts.includes(Resources.formatWakeStoppedForUncheckedMode(Resources.grokDisplayName, Resources.grokAskModeName)));
+    Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[]")));
+  }
+
+  @TestMethod
   public async startsAFreshGrokForTheNextMessageAfterGrokRefusedTheSwitchOfATurnItStartedOnceItsOwnTurnEnded(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpTasksTests.adapter(host, host.idleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "fail-ask" });

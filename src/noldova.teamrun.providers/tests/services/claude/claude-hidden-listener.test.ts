@@ -240,7 +240,7 @@ export class ClaudeHiddenListenerTests {
     const key = ClaudeHiddenListenerTests.key;
     const diagnostics = ClaudeHiddenListenerTests.diagnostics();
     const inner = new RecordingTurnListener();
-    const wakeTurn = new WakeTurn({});
+    const wakeTurn = new WakeTurn({}, false, () => false, null, () => Promise.resolve(true));
     inner.wakeTurn = wakeTurn;
     const wakeTarget = new RecordingTurnListener();
     const wakeResult = wakeTurn.follow(wakeTarget, new AbortController().signal);
@@ -271,7 +271,7 @@ export class ClaudeHiddenListenerTests {
       JSON.stringify([inner.owedTasks, inner.droppedTasks, wakeTarget.owedTasks, wakeTarget.droppedTasks]));
     Assert.isFalse(refused.message.includes(key), refused.message);
     Assert.isFalse(wakeRefused.message.includes(key), wakeRefused.message);
-    Assert.isFalse(plansFirst);
+    Assert.isTrue(plansFirst);
   }
 
   private static showsPieceOf(text: string, key: string): boolean {

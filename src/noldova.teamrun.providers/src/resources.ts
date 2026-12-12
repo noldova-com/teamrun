@@ -4633,6 +4633,16 @@ export class Resources {
       + `Your next message starts ${kind} again in plan mode.`;
   }
 
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string {
+    return `TeamRun couldn't read whether this chat plans first once ${kind} switched this reply's mode, so it stopped the reply before it ran any tool. `
+      + `Your next message starts ${kind} again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string {
+    return `${kind} offers TeamRun no way to check its tools in this session, which the mode ${mode} needs, so TeamRun stopped this reply before it ran `
+      + `any tool.`;
+  }
+
   public static formatWakeBeganInEarlierMode(kind: string): string {
     return `${kind} began this reply on its own, so the steps it took before switching to the chat's current mode may have run in the mode it had.`;
   }

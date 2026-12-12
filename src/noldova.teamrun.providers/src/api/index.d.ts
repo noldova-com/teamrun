@@ -7599,6 +7599,24 @@ export declare class Resources {
    */
   public static formatWakeStoppedForPlanFirst(kind: string): string;
   /**
+   * Notes on a woken reply that TeamRun couldn't read whether its chat plans first once the provider switched the reply's mode, so it stopped the reply
+   * before any tool; the session is closed, so the next message starts the provider again.
+   * @param kind The provider's display name.
+   * @param reason Why the read failed.
+   * @returns Such as "TeamRun couldn't read whether this chat plans first once Grok switched this reply's mode, so it stopped the reply before it ran any
+   * tool. Your next message starts Grok again in the chat's current mode. The database is locked.".
+   */
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string;
+  /**
+   * Notes on a woken reply whose chat's mode only reads that the provider's session offers no hook through which TeamRun checks its tools, so TeamRun
+   * stopped the reply before any tool, as it refuses a turn launched in that mode.
+   * @param kind The provider's display name.
+   * @param mode The mode's name.
+   * @returns Such as "Grok offers TeamRun no way to check its tools in this session, which the mode Ask needs, so TeamRun stopped this reply before it ran
+   * any tool.".
+   */
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string;
+  /**
    * Notes on a woken reply whose chat's mode differs from its session's that the steps before the switch may have run in the earlier mode.
    * @param kind The provider's display name.
    * @returns Such as "Grok began this reply on its own, so the steps it took before switching to the chat's current mode may have run in the mode it had.".
