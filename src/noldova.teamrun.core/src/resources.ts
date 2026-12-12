@@ -1412,7 +1412,7 @@ export class Resources {
 
   private static formatVariableList(variables: readonly string[]): string {
     const tokens = variables.map(t => Resources.formatVariableToken(t));
-    return tokens.length === 1 ? tokens.join(String.empty) : `${tokens.slice(0, -1).join(", ")} and ${tokens.at(-1) ?? String.empty}`;
+    return tokens.length === 1 ? tokens.join(String.empty) : `${tokens.slice(0, -1).join(", ")} and ${tokens.slice(-1).join(String.empty)}`;
   }
 
   public static formatApiKeyNotFound(apiKeyId: string): string {

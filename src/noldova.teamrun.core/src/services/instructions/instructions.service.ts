@@ -106,6 +106,6 @@ export class InstructionsService implements IInstructionsService {
   }
 
   private static variablesOf(text: string): readonly string[] {
-    return [...new Set([...text.matchAll(Resources.instructionVariablePattern)].map(t => t[1] ?? String.empty))];
+    return [...new Set([...text.matchAll(Resources.instructionVariablePattern)].map(t => String(t[1])))];
   }
 }
