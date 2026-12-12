@@ -663,7 +663,7 @@ export class AcpTasksTests {
   @TestMethod
   public async startsAFreshGrokForTheNextMessageAfterGrokRefusedTheSwitchOfATurnItStartedOnceItsOwnTurnEnded(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = AcpTasksTests.adapter(host, host.idleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "fail" });
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "fail-ask" });
     const groks = (): number[] => host.programs.started.filter(t => t.arguments.some(a => a.endsWith("fake-acp-agent.fixture.js"))).map(t => t.processId);
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
