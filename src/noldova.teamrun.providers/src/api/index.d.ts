@@ -16821,8 +16821,8 @@ export declare class CodexKeyTicket {
 }
 
 /**
- * One app-server start of `CodexAdapter` and the tickets waiting for it. A keyed start holds its provider's API key only between
- * `CodexKeyDelivery.readAsync` and the hand-over, and is wanted while one of its tickets isn't withdrawn.
+ * One app-server start of `CodexAdapter` and the tickets waiting for it. It never holds the provider's API key, and is wanted while one of its
+ * tickets isn't withdrawn.
  */
 export declare class CodexKeyStart {
   public readonly provider: Provider | null;
@@ -16833,13 +16833,8 @@ export declare class CodexKeyStart {
   public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
   /** Whether a ticket still waits for the start. */
   public get isWanted(): boolean;
-  /** The key read for the start, or `null` before the read and after the hand-over. */
-  public get key(): string | null;
   /** Adds a caller that reuses the start. */
   public join(ticket: CodexKeyTicket): void;
-  public keep(key: string): void;
-  /** Drops the key. */
-  public forget(): void;
 }
 
 /**
@@ -16859,14 +16854,15 @@ export declare class CodexKeyDelivery {
   /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
   public checkStart(start: CodexKeyStart): void;
   /**
-   * Reads a keyed start's key with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking the start before and after; a key that
-   * can't be read throws `SignInException` with `Resources.codexKeyUnreadable`, and a provider whose stored row changed throws
-   * `Resources.codexProviderReleased`. Does nothing for a start without a key.
+   * Checks, before Codex starts, that a keyed start's key can be read with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking
+   * the start before and after, and keeps nothing; a key that can't be read throws `SignInException` with `Resources.codexKeyUnreadable`, and a
+   * provider whose stored row changed throws `Resources.codexProviderReleased`. Does nothing for a start without a key.
    */
   public readAsync(start: CodexKeyStart): Promise<void>;
   /**
-   * Under the provider's lock checks the start and, in the same tick, passes its key to `send`; the start drops the key either way, and the
-   * returned promise ends with the sent request.
+   * Under the provider's lock checks the start, reads the key again from the live row with `IProviderApiKeys.readCurrentAsync`, checks the start
+   * again and, in the same tick, passes the key to `send`, so a key changed, removed or turned off since the first read is never sent; refuses as
+   * `readAsync` does, and a start without a key with `Resources.codexKeyUnreadable`. The returned promise ends with the sent request.
    */
   public handOverAsync(start: CodexKeyStart, send: (key: string) => Promise<unknown>): Promise<void>;
   /** Moves the provider to its next generation, so every ticket and start taken before fails its next check. */

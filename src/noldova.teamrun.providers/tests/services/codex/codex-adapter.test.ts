@@ -1225,6 +1225,53 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async sendsNoKeyWhoseRowChangedWhileTheRouteIsReadEvenBeforeTheReleaseAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
+      host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      const checking = adapter.checkSignIn(keyed);
+      await Wait.untilOrSettled(() => existsSync(join(keyed.profileDir, "config-held")), checking);
+      keys.changed.add(keyed.id);
+      writeFileSync(join(keyed.profileDir, "config-release"), "");
+      const check = await checking;
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexProviderReleased}`, `${check.authStatus} ${check.error}`);
+      Assert.isFalse(existsSync(join(keyed.profileDir, "api-key-login")));
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAKeyedTurnStoppedWhileItsAppServerStartsAsStoppedWithoutSigningInAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
+      host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const stop = new AbortController();
+    try {
+      const turning = adapter.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(keyed.profileDir, "config-held")), turning);
+      stop.abort();
+      writeFileSync(join(keyed.profileDir, "config-release"), "");
+      const turn = await turning;
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(TurnOutcome.Interrupted, turn.outcome, turn.error ?? "no error");
+      Assert.isFalse(existsSync(join(keyed.profileDir, "api-key-login")));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async startsNoAppServerForATurnWhoseKeyedProviderIsReleasedRightAfterItIsAskedAsync(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
@@ -1484,8 +1531,8 @@ export class CodexAdapterTests {
     }
     reached.push(`after release ${keys.currentReads - beforeRelease}`);
 
-    Assert.areEqual(["checkSignIn 1", "listModels 1", "listOwnMcpServers 1", "signIn 1", "runTurn 1", "/review 1", "/fork 1", "forkSession 1",
-      "checkFoundSignIn 0", "readPlanUsage 0", "signOut 0", "after release 2"].join("|"), reached.join("|"));
+    Assert.areEqual(["checkSignIn 2", "listModels 2", "listOwnMcpServers 2", "signIn 2", "runTurn 2", "/review 2", "/fork 2", "forkSession 2",
+      "checkFoundSignIn 0", "readPlanUsage 0", "signOut 0", "after release 4"].join("|"), reached.join("|"));
     Assert.areEqual(0, keys.plainReads);
   }
 
@@ -4225,6 +4272,33 @@ export class CodexAdapterTests {
       Assert.areEqual("/downloads/codex-app-server: The Codex app-server exited (code 3, signal null): error: unknown configuration key", program.refusals.join("\n"));
       Assert.areEqual(`${exiting} -c features.apps=false|app-server -c features.apps=false`,
         host.programs.started.map(t => t.arguments.filter(a => a !== CodexTestHost.FAKE_SERVER_PATH).join(" ")).join("|"));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async keepsTheDownloadForTheNextStartWhenAKeyedStartIsStoppedBeforeItLaunchesAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
+    const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
+    const held = Promise.withResolvers<void>();
+    program.holding = held.promise;
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings, host.versionReader,
+      undefined, undefined, null, null, undefined, undefined, host.idleTimer, program, new NamedApiKeys());
+    const keyed = host.createProvider().withApiKey("k1");
+    const stop = new AbortController();
+    try {
+      const stopping = adapter.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => program.chooses === 1, stopping);
+      stop.abort();
+      held.resolve();
+      const stopped = await stopping;
+      const next = await adapter.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed, String.empty, 1]),
+        JSON.stringify([stopped.outcome, next.outcome, program.refusals.join("|"), host.programs.started.length]));
     }
     finally {
       await adapter.shutdown();

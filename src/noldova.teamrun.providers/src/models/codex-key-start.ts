@@ -17,7 +17,6 @@ export class CodexKeyStart {
   public readonly generation: number;
   public readonly isKeyed: boolean;
   readonly #tickets: CodexKeyTicket[];
-  #key: string | null = null;
 
   public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean) {
     this.provider = provider;
@@ -30,19 +29,8 @@ export class CodexKeyStart {
     return this.#tickets.some(t => !t.isWithdrawn);
   }
 
-  public get key(): string | null {
-    return this.#key;
-  }
-
   public join(ticket: CodexKeyTicket): void {
     this.#tickets.push(ticket);
   }
 
-  public keep(key: string): void {
-    this.#key = key;
-  }
-
-  public forget(): void {
-    this.#key = null;
-  }
 }

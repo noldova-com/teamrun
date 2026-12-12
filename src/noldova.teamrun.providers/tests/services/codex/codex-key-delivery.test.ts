@@ -15,25 +15,31 @@ import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 @TestClass
 export class CodexKeyDeliveryTests {
   @TestMethod
-  public async handsTheKeyOverOnlyInsideTheCheckAndDropsItAfterwardAsync(): Promise<void> {
-    const delivery = new CodexKeyDelivery(new NamedApiKeys());
+  public async readsTheKeyAgainFromTheLiveRowRightBeforeTheHandOverAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    const delivery = new CodexKeyDelivery(keys);
     const keyed = CodexKeyDeliveryTests.createProvider().withApiKey("k1");
+    const plain = CodexKeyDeliveryTests.createProvider("acc-3");
     const start = delivery.startOf(delivery.ticketOf(keyed), keyed);
+    const switched = delivery.startOf(delivery.ticketOf(keyed), keyed);
     const sent: string[] = [];
+    const send = (key: string): Promise<void> => {
+      sent.push(key);
+      return Promise.resolve();
+    };
 
     await delivery.readAsync(start);
-    const read = start.key;
-    await delivery.handOverAsync(start, t => {
-      sent.push(t);
-      return Promise.resolve();
-    });
+    const readsBefore = keys.currentReads;
+    await delivery.handOverAsync(start, send);
+    await delivery.readAsync(switched);
+    keys.changed.add(keyed.id);
+    const refused = await Assert.throwsAsync(() => delivery.handOverAsync(switched, send), ProviderStoppedException);
+    const unkeyed = await Assert.throwsAsync(() => delivery.handOverAsync(delivery.startOf(delivery.ticketOf(plain), plain), send), SignInException);
 
-    Assert.areEqual(NamedApiKeys.valueOf("k1"), read);
+    Assert.areEqual(JSON.stringify([1, 4]), JSON.stringify([readsBefore, keys.currentReads]));
     Assert.areEqual(NamedApiKeys.valueOf("k1"), sent.join("|"));
-    Assert.isNull(start.key);
-    const unread = await Assert.throwsAsync(() => delivery.handOverAsync(start, () => Promise.resolve()), SignInException);
-
-    Assert.areEqual(Resources.codexKeyUnreadable, unread.message);
+    Assert.areEqual(Resources.codexProviderReleased, refused.message);
+    Assert.areEqual(Resources.codexKeyUnreadable, unkeyed.message);
   }
 
   @TestMethod
@@ -99,7 +105,6 @@ export class CodexKeyDeliveryTests {
     Assert.areEqual(Resources.codexProviderReleased, released.message);
     Assert.areEqual(Resources.codexStartWithdrawn, withdrawn.message);
     Assert.areEqual(0, sent.length);
-    Assert.isNull(withdrawnStart.key);
     Assert.isTrue(joined.isWanted);
   }
 
@@ -126,7 +131,6 @@ export class CodexKeyDeliveryTests {
     Assert.areEqual(Resources.codexShutDown, Assert.throws(() => delivery.check(delivery.ticketOf(keyed)), ProviderStoppedException).message);
     Assert.areEqual(Resources.codexProviderDisabled, Assert.throws(() => new CodexKeyDelivery(keys).check(delivery.ticketOf(keyed.withEnabled(false))),
       ProviderStoppedException).message);
-    Assert.isNull(start.key);
   }
 
   @TestMethod
@@ -148,7 +152,6 @@ export class CodexKeyDeliveryTests {
 
     Assert.areEqual(1, readsWhileHeld);
     Assert.areEqual(2, keys.currentReads);
-    Assert.areEqual(JSON.stringify([NamedApiKeys.valueOf("k1"), NamedApiKeys.valueOf("k1")]), JSON.stringify([first.key, second.key]));
   }
 
   private static createProvider(id: string = "acc-1"): Provider {

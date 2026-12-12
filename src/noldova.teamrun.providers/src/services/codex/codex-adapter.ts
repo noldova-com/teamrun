@@ -396,7 +396,7 @@ export class CodexAdapter implements IProviderAdapter {
       client = await this.connect(request.provider, ticket);
     }
     catch (error) {
-      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
 
     const lease = this.lease(client);
@@ -1393,19 +1393,14 @@ export class CodexAdapter implements IProviderAdapter {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.codexNotFound);
-    try {
-      await this.delivery.readAsync(start);
-      const server = start.isKeyed ? [...route, ...Resources.codexKeyRouteArguments] : route;
-      const client = await this.startProgram(command, Object.isNull(provider) ? null : provider.profileDir, origin, keepsOwnServers, server, start);
-      if (!Object.isNull(provider))
-        this.clientProviders.set(client, provider.id);
-      if (start.isKeyed)
-        await this.signInWithKeyAsync(client, start);
-      return client;
-    }
-    finally {
-      start.forget();
-    }
+    await this.delivery.readAsync(start);
+    const server = start.isKeyed ? [...route, ...Resources.codexKeyRouteArguments] : route;
+    const client = await this.startProgram(command, Object.isNull(provider) ? null : provider.profileDir, origin, keepsOwnServers, server, start);
+    if (!Object.isNull(provider))
+      this.clientProviders.set(client, provider.id);
+    if (start.isKeyed)
+      await this.signInWithKeyAsync(client, start);
+    return client;
   }
 
   private async signInWithKeyAsync(client: AppServerClient, start: CodexKeyStart): Promise<void> {
@@ -1525,7 +1520,7 @@ export class CodexAdapter implements IProviderAdapter {
       return await this.startOn(choice, command, environment, origin, keepsOwnServers, server, start);
     }
     catch (error) {
-      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped)
+      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || error instanceof ProviderStoppedException)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
       return this.startOn(shared, command, environment, origin, keepsOwnServers, server, start);

@@ -59,28 +59,22 @@ export class CodexKeyDelivery {
       return;
     await this.lockedAsync(provider.id, async () => {
       this.checkStart(start);
-      const key = await this.readCurrentAsync(provider);
+      await this.readCurrentAsync(provider);
       this.checkStart(start);
-      start.keep(key);
     });
   }
 
   public async handOverAsync(start: CodexKeyStart, send: (key: string) => Promise<unknown>): Promise<void> {
     const provider = start.provider;
-    const key = start.key;
-    if (Object.isNull(provider) || Object.isNull(key))
+    if (!start.isKeyed || Object.isNull(provider))
       throw new SignInException(Resources.codexKeyUnreadable);
     const sent: Promise<unknown>[] = [];
-    try {
-      await this.lockedAsync(provider.id, () => {
-        this.checkStart(start);
-        sent.push(send(key));
-        return Promise.resolve();
-      });
-    }
-    finally {
-      start.forget();
-    }
+    await this.lockedAsync(provider.id, async () => {
+      this.checkStart(start);
+      const key = await this.readCurrentAsync(provider);
+      this.checkStart(start);
+      sent.push(send(key));
+    });
     await Promise.all(sent);
   }
 
