@@ -250,8 +250,12 @@ export class HistoryMessageComponent implements OnInit {
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
-  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments()
-    .flatMap(t => this.formatter.sentOf(this.message(), t.entries)));
+  private readonly returned: Signal<SentMessage | null> = computed(() => SentMessage.returnedBy(this.message()));
+  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => {
+    const sent = this.activitySegments().flatMap(t => this.formatter.sentOf(this.message(), t.entries));
+    const returned = this.returned();
+    return Object.isNull(returned) ? sent : [...sent, returned];
+  });
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -274,8 +278,9 @@ export class HistoryMessageComponent implements OnInit {
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
-  protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.fold().foldedKeys.has(t.key)
-    ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));
+  protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
+    t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
+      ? [new ActivityEntry(t.requiredDetail, null)] : []));
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -629,6 +634,10 @@ export class HistoryMessageComponent implements OnInit {
       const state = this.state();
       if (Object.isNull(step) || Object.isNull(this.flashStart()))
         return;
+      if (step === this.returned()?.sequence) {
+        state.sentChoices.update(t => new Map(t).set(step, true));
+        return;
+      }
       const runs = this.segments().filter(t => t.key <= step).slice(-1).filter(t => t.kind === SegmentKind.Activity).map(t => t.key);
       const isFolded = runs.length > 0 || this.fold().foldedKeys.has(step);
       untracked(() => {
@@ -984,6 +993,9 @@ export class HistoryMessageComponent implements OnInit {
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
+    const returned = this.returned();
+    if (!Object.isNull(returned))
+      blocks.push(new MessageSlot(Resources.formatSentSlot(returned.sequence)));
     return [...wake, ...resume, ...sustain, ...blocks];
   }
 
@@ -1011,6 +1023,8 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private segmentBlocks(segment: ReplySegment): readonly MessageBlock[] {
+    if (segment.key === this.returned()?.sequence)
+      return this.clippedBlocks(segment.requiredDetail);
     if (this.fold().foldedKeys.has(segment.key))
       return [];
     if (segment.kind === SegmentKind.Activity)

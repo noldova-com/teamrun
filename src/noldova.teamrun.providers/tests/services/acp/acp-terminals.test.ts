@@ -51,8 +51,8 @@ export class AcpTerminalsTests {
       "linux");
     let settled = 0;
     const failures: unknown[] = [];
-    terminals.begin("s", () => settled++, t => failures.push(t));
-    const created = await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    terminals.begin("s", () => settled++, t => failures.push(t), () => Promise.resolve(true));
+    const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
     started.attach(7, new PassThrough(), output, errors, () => Promise.resolve());
 
@@ -91,8 +91,8 @@ export class AcpTerminalsTests {
       endLeftovers: () => { after.push("leftovers"); return Promise.resolve(); } };
     const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer, process.cwd(),
       () => ({}), null, tree, "linux");
-    terminals.begin("s", () => undefined, () => undefined);
-    const created = await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
     timer.advance(5);
     const spawned = timer.now();
@@ -100,7 +100,7 @@ export class AcpTerminalsTests {
     timer.advance(5);
 
     let answered = false;
-    const killing = terminals.request("terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId })).finally(() => { answered = true; });
+    const killing = terminals.request("r", "terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId })).finally(() => { answered = true; });
     await Wait.until(() => asked.length === 1, "The tree was not ended.");
     await new Promise(resolve => setImmediate(resolve));
     const beforeExit = answered;
@@ -118,13 +118,13 @@ export class AcpTerminalsTests {
       endLeftovers: () => Promise.resolve() };
     const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
       process.cwd(), () => ({}), null, tree, "linux");
-    terminals.begin("s", () => undefined, () => undefined);
-    const created = await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
     started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
 
     let answered = false;
-    const killing = terminals.request("terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId })).finally(() => { answered = true; });
+    const killing = terminals.request("r", "terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId })).finally(() => { answered = true; });
     await Wait.until(() => timer.pendingWithin(Resources.acpTerminalExitWait) === 1, "The kill did not wait for the exit.");
     timer.advance(Resources.acpTerminalExitWait - 1);
     await new Promise(resolve => setImmediate(resolve));
@@ -142,14 +142,14 @@ export class AcpTerminalsTests {
       endLeftovers: () => Promise.resolve() };
     const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(),
       process.cwd(), () => ({}), null, tree, "linux");
-    terminals.begin("s", () => undefined, () => undefined);
-    const created = await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
 
     started.fail(new Error("spawn node EACCES"));
     started.end(-4092, null);
-    const exited = await terminals.request("terminal/wait_for_exit", JsonReader.fromValue({ sessionId: "s", terminalId }));
-    const output = await terminals.request("terminal/output", JsonReader.fromValue({ sessionId: "s", terminalId }));
+    const exited = await terminals.request("r", "terminal/wait_for_exit", JsonReader.fromValue({ sessionId: "s", terminalId }));
+    const output = await terminals.request("r", "terminal/output", JsonReader.fromValue({ sessionId: "s", terminalId }));
 
     Assert.areEqual(JSON.stringify([{ exitCode: null, signal: null }, `spawn node EACCES${Resources.lineSeparator}`]),
       JSON.stringify([exited, JsonReader.fromValue(output).readString("output")]));
@@ -168,16 +168,38 @@ export class AcpTerminalsTests {
     const terminalsWith = (folders: string): AcpTerminals => {
       const made = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: command => { starts.push(command.executable); return new StartedProcess(); },
         readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(), directory.path, () => ({ PATH: folders, PATHEXT: ".exe" }), null, tree, "win32");
-      made.begin("s", () => undefined, () => undefined);
+      made.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
       return made;
     };
     const create = { sessionId: "s", command: "git", args: ["status"], env: [{ name: "PATH", value: directory.path }] };
 
-    await terminalsWith(bin).request("terminal/create", JsonReader.fromValue(create));
-    const refused = await Assert.throwsAsync(() => terminalsWith(".").request("terminal/create", JsonReader.fromValue(create)), AcpRequestException);
+    await terminalsWith(bin).request("r", "terminal/create", JsonReader.fromValue(create));
+    const refused = await Assert.throwsAsync(() => terminalsWith(".").request("r", "terminal/create", JsonReader.fromValue(create)), AcpRequestException);
 
     Assert.areEqual(JSON.stringify([[`${path.join(bin, "git")}.exe`], -32602, Resources.formatCommandNotOnPath("git")]),
       JSON.stringify([starts, refused.code, refused.message]));
+  }
+
+  @TestMethod
+  public async startsNothingForACreateItsAuthorizeDeclines(): Promise<void> {
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endLeftovers: () => Promise.resolve() };
+    let starts = 0;
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => {
+      starts++;
+      return new StartedProcess();
+    }, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
+    const asked: string[] = [];
+    terminals.begin("s", () => undefined, () => undefined, (launch, id) => {
+      asked.push(`${id}|${launch.commandLine}|${launch.directory}|${launch.folder}`);
+      return Promise.resolve(false);
+    });
+
+    const create = JsonReader.fromValue({ sessionId: "s", command: "node", args: ["-v"] });
+    const refused = await Assert.throwsAsync(() => terminals.request("r7", "terminal/create", create), AcpRequestException);
+
+    Assert.areEqual(JSON.stringify([[`r7|node -v|${process.cwd()}|${process.cwd()}`], 0, -32602, Resources.formatAcpTerminalRefused("Agent", "node -v")]),
+      JSON.stringify([asked, starts, refused.code, refused.message]));
   }
 
   @TestMethod
@@ -186,10 +208,11 @@ export class AcpTerminalsTests {
       endLeftovers: () => Promise.resolve() };
     const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => new StartedProcess(), readEnvironmentAsync: own => Promise.resolve(own) },
       new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
-    terminals.begin("s", () => undefined, () => undefined);
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
 
     const refused = await Promise.all([{ sessionId: 7, command: "node" }, { sessionId: "s", command: 7 }, { sessionId: "s", terminalId: [] }].map((params, index) =>
-      Assert.throwsAsync(() => terminals.request(index === 2 ? "terminal/output" : "terminal/create", JsonReader.fromValue(params)), AcpRequestException)));
+      Assert.throwsAsync(() => terminals.request("r", index === 2 ? "terminal/output" : "terminal/create", JsonReader.fromValue(params)),
+        AcpRequestException)));
 
     Assert.areEqual(JSON.stringify([-32602, -32602, -32602]), JSON.stringify(refused.map(t => t.code)));
   }
@@ -209,11 +232,11 @@ export class AcpTerminalsTests {
     const terminalsIn = (folder: string): AcpTerminals => {
       const made = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: (_command, _environment, cwd) => { starts.push(cwd ?? ""); return new StartedProcess(); },
         readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(), folder, () => ({}), null, tree, "linux");
-      made.begin("s", () => undefined, () => undefined);
+      made.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
       return made;
     };
     const create = (terminals: AcpTerminals, cwd: string): Promise<JsonValue> =>
-      terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd }));
+      terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd }));
 
     await create(terminalsIn(directory.path), inner);
     await create(terminalsIn(directory.path), missing);

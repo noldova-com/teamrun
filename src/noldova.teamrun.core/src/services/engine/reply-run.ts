@@ -88,6 +88,7 @@ import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { CommandWrites } from "./command-writes.js";
 import { ParticipantContext } from "./participant-context.js";
+import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import type { ModeGate } from "./mode-gate.js";
 import { ToolWindows } from "./tool-windows.js";
@@ -133,6 +134,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly steerable: (() => Promise<void>) | null;
   private readonly account: string | null;
   private readonly chain: string | null;
+  private readonly owedWakes: OwedWakes | null;
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
@@ -159,9 +161,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     titles: ChatTitles | null = null,
     steerable: (() => Promise<void>) | null = null,
     account: string | null = null,
-    chain: string | null = null) {
+    chain: string | null = null,
+    owedWakes: OwedWakes | null = null) {
     this.message = message;
     this.chain = chain;
+    this.owedWakes = owedWakes;
     this.provenance = provenance;
     this.run = run;
     this.messages = messages;
@@ -500,10 +504,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.releaseIfDoneAsync();
   }
 
+  public onWakeOwed(taskId: string | null): void {
+    if (this.finished)
+      this.owedWakes?.owe(this.message, taskId);
+  }
+
+  public onWakeDropped(taskId: string | null): void {
+    this.owedWakes?.take(this.message.chatId, taskId);
+  }
+
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
-    if (Object.isNull(this.wakes))
-      return null;
-    return await this.wakes(this.message, wake, !this.finished);
+    try {
+      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, !this.finished);
+    }
+    finally {
+      this.owedWakes?.take(this.message.chatId, wake.taskId);
+    }
   }
 
   public async onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void> {

@@ -13,7 +13,7 @@ import type { OutsideReply } from "../models/outside-reply.js";
 export interface IOutsideMessages {
   listOutsideAsync(): Promise<readonly JsonObject[]>;
   listOutsideChatsAsync(): Promise<readonly JsonObject[]>;
-  sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null): Promise<string>;
+  sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null, revoked?: AbortSignal): Promise<string>;
   readOutsideAsync(messageId: string): Promise<OutsideReply>;
   forgetOutsideAsync(): Promise<void>;
 }

@@ -28,6 +28,8 @@ export class CodexItemReader {
 
   public readStarted(item: JsonReader): TurnDetail | null {
     const type = item.readNonBlankString(Resources.typeField);
+    if (type === Resources.sleepItemType)
+      return CodexItemReader.readSleep(item);
     if (type === Resources.mcpToolCallItemType && CodexItemReader.isTerminalStep(item))
       return this.readMcpToolCall(item, item.readNonBlankString(Resources.idField), false);
     if (type !== Resources.commandExecutionItemType)
@@ -64,6 +66,7 @@ export class CodexItemReader {
       case Resources.exitedReviewModeItemType:
       case Resources.collabAgentToolCallItemType:
       case Resources.subAgentActivityItemType:
+      case Resources.sleepItemType:
         return null;
       case Resources.imageGenerationItemType:
         return CodexItemReader.readImageGeneration(item, id);
@@ -102,6 +105,14 @@ export class CodexItemReader {
     };
 
     return new TurnDetail(DetailKind.Note, Resources.formatGeneratedImage(savedPath), payload, id);
+  }
+
+  private static readSleep(item: JsonReader): TurnDetail {
+    const reported = item.toJson()[Resources.durationMsField];
+    const duration = Object.isNumber(reported) ? reported : null;
+
+    return new TurnDetail(DetailKind.Note, Resources.formatSleep(duration), { itemType: Resources.sleepItemType, [Resources.durationMsField]: duration },
+      item.readNonBlankString(Resources.idField));
   }
 
   private static readUnknown(item: JsonReader, id: string): TurnDetail {

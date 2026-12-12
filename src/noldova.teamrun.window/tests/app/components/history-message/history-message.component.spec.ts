@@ -2548,6 +2548,53 @@ describe("HistoryMessageComponent", () => {
     expect([textOf(".sender-place"), element().querySelector(".sender-open")]).toEqual([Resources.senderChatGone, null]);
   });
 
+  it("folds only the answer delivered to the sender, opens its Markdown and links to the sender's department", async () => {
+    OrganizationChats.answer(context);
+    await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+    const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("org-bob", "bob", "Bob").toJson() });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+    await Wait.until(() => expect(element().textContent).toContain("Checking."), MarkdownWait.coldImport);
+    expect([textOf(".sent-toggle"), textOf(".sent-chat"), textOf(".sent-chevron"), element().textContent?.includes("done")])
+      .toEqual(["Reply to Bob", "· Operations", Resources.collapsedIcon, false]);
+    await click(one(".sent-toggle"));
+    await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
+    expect(one(".sent-toggle").getAttribute("aria-expanded")).toBe("true");
+    await click(one(".sent-chevron"));
+    expect(element().querySelector(".sent-text")).toBeNull();
+    fixture.componentRef.setInput("revealsText", "done");
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
+    await click(one(".sent-chat"));
+    expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "org-bob" });
+  });
+
+  it("keeps an answer inline until delivery supplies a readable sender", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.", { replyTo: {} })]));
+    await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("Done."), MarkdownWait.coldImport);
+    expect(element().querySelector(".sent-line")).toBeNull();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Done.", { replyTo: new MessageSender("c1", null, "Codex").toJson() })
+    ]));
+    expect([textOf(".sent-toggle"), element().querySelector(".nol-markdown-view")]).toEqual(["Reply to Codex", null]);
+  });
+
+  it.each([true, false])("keeps the send and its tool before the returned answer with last text only set to %s", async lastOnly => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.showLastTextOnlySetting, lastOnly);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Final.", { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Check it" }),
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+    ]));
+    expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["To Bob", "Reply to Codex"]);
+    await click(one(lastOnly ? ".activity-toggle" : ".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+    expect(element().textContent).not.toContain("Final.");
+    await click(one(".sent-toggle"));
+    await Wait.until(() => expect(textOf(".sent-text")).toBe("Check it"), MarkdownWait.coldImport);
+    expect(element().textContent).not.toContain("Final.");
+  });
+
   it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     const result = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
@@ -5434,6 +5481,33 @@ describe("HistoryMessageComponent", () => {
         await userEvent.unhover(chevron);
         probe.remove();
       }
+    });
+
+    it.each([
+      { sender: new MessageSender("org-bob", "bob", "Bob"), place: "· Operations" },
+      { sender: new MessageSender("c1", "alice", "Alice"), place: "in First" }
+    ])("aligns the returned answer with the send line $place and keeps the same height and control gaps", async ({ sender, place }) => {
+      OrganizationChats.answer(context);
+      await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        SendSteps.call(0, "teamrun_send_message", { chat_id: sender.chatId, text: "Check this" }),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [sender.name], []).toJson())),
+        detail(2, DetailKind.Text, "Checked.", { replyTo: sender.toJson() })
+      ]));
+      expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual([`To ${sender.name}`, `Reply to ${sender.name}`]);
+      expect([...element().querySelectorAll(".sent-chat")].map(t => t.textContent?.trim())).toEqual([place, place]);
+      const measures = [...element().querySelectorAll(".sent-line")].map(line => {
+        const name = one(".sent-toggle", line);
+        const link = one(".sent-chat", line);
+        const chevron = one(".sent-chevron", line);
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const bounds = line.getBoundingClientRect();
+        return [HeaderLook.of(name, link, chevron), bounds.height / rem, name.getBoundingClientRect().left / rem,
+          (chevron.getBoundingClientRect().left - link.getBoundingClientRect().right) / rem];
+      });
+      expect(measures).toHaveLength(2);
+      expect(measures[1]).toEqual(measures[0]);
+      expect(one(".sent-line").getBoundingClientRect().height).toBeGreaterThan(0);
     });
 
     it("draws a chat's wake's line in the label size, its names muted as its chevron and its chat's link in the link colour one space-1 on, as a sent message's line in a reply", async () => {

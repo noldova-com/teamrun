@@ -100,6 +100,7 @@ export class Resources {
   public static readonly supportsImagesField: string = "supportsImages";
   public static readonly defaultEffortField: string = "defaultEffort";
   public static readonly effortNamesField: string = "effortNames";
+  public static readonly effortNotesField: string = "effortNotes";
   public static readonly speedsField: string = "speeds";
   public static readonly defaultSpeedField: string = "defaultSpeed";
   public static readonly speedField: string = "speed";
@@ -186,6 +187,7 @@ export class Resources {
   public static readonly wakeChatField: string = "wakeChatId";
   public static readonly wakeRepliesField: string = "wakeReplies";
   public static readonly wakeReplyField: string = "wakeReplyId";
+  public static readonly replyToField: string = "replyTo";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
   public static readonly wakeChatsField: string = "wakeChats";

@@ -219,6 +219,8 @@ export { GitIgnores } from "../services/engine/git-ignores.js";
 export { ReplyCheckpoints } from "../services/engine/reply-checkpoints.js";
 export { ChatTitles } from "../services/engine/chat-titles.js";
 export { ModeGate } from "../services/engine/mode-gate.js";
+export { OwedWake } from "../models/owed-wake.js";
+export { OwedWakes } from "../services/engine/owed-wakes.js";
 export { ReplyRun } from "../services/engine/reply-run.js";
 export { MemberTokens } from "../services/engine/member-tokens.js";
 export { SessionTokens } from "../services/engine/session-tokens.js";
