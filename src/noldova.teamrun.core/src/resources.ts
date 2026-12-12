@@ -1934,6 +1934,10 @@ export class Resources {
     return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
   }
 
+  public static formatFolderNotReleased(folderId: string, reason: string): string {
+    return `The checkpoints module still watches the folder ${folderId}, which no chat uses: ${reason}.`;
+  }
+
   public static formatChatFolderKept(chatId: string, reason: string): string {
     return `The folder of the chat ${chatId} was kept: ${reason}.`;
   }

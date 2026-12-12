@@ -33,6 +33,7 @@ import {
   ReadOutcome,
   type ReadRequest,
   ReadResult,
+  type ReleaseFolderRequest,
   RestoreAction,
   RestoreOutcome,
   RestorePlan,
@@ -58,6 +59,10 @@ export class FakeCheckpoints implements ICheckpointsService {
   public readonly restores: RestoreRequest[] = [];
   public readonly deletes: DeleteFolderRequest[] = [];
   public readonly lists: ListRequest[] = [];
+  public readonly releases: ReleaseFolderRequest[] = [];
+  public releaseError: Error | null = null;
+  public releaseGate: Promise<void> | null = null;
+  public releasesAnswered: number = 0;
   public listError: Error | null = null;
   public deleteError: Error | null = null;
   public deleteOutcome: DeleteFolderOutcome = DeleteFolderOutcome.Deleted;
@@ -67,7 +72,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreError: Error | null = null;
   public captureOutcome: CaptureOutcome | null = null;
   public compareOutcome: CompareOutcome | null = null;
-  public holds: "capture" | "compare" | "preview" | "restore" | "delete" | "list" | null = null;
+  public holds: "capture" | "compare" | "preview" | "restore" | "delete" | "release" | "list" | null = null;
   public isAbortIgnored: boolean = false;
   public previewGate: (() => Promise<void>) | null = null;
   public readonly signals: (AbortSignal | undefined)[] = [];
@@ -230,6 +235,19 @@ export class FakeCheckpoints implements ICheckpointsService {
     if (!Object.isNull(this.deleteError))
       return Promise.reject(this.deleteError);
     return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
+  }
+
+  public releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void> {
+    this.releases.push(request);
+    this.signals.push(signal);
+    ChangeSignal.notify();
+    if (this.holds === "release")
+      return this.holdAsync(signal);
+    if (!Object.isNull(this.releaseError))
+      return Promise.reject(this.releaseError);
+    if (!Object.isNull(this.releaseGate))
+      return this.releaseGate.then(() => { this.releasesAnswered += 1; });
+    return Promise.resolve();
   }
 
   public settleHeldRestores(error: Error | null): void {
