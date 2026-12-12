@@ -8,6 +8,8 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { RemovedApiKeyDigest } from "@noldova/teamrun.core";
+import { ApiKeyVendor } from "@noldova/teamrun.protocol";
 import { SecretMask } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -52,6 +54,21 @@ export class SecretMaskTests {
     Assert.areEqual(0, mask.headAtEnd(`${secret.slice(0, 30)}x`));
     Assert.areEqual(31, mask.tailAtStart(`${secret.slice(-31)}x`));
     Assert.areEqual(0, mask.tailAtStart(`x${secret.slice(-31)}`));
+  }
+
+  @TestMethod
+  public hidesARemovedKeyFromItsDigestWhereverItIsWholeButNoCutOffPieceOfIt(): void {
+    const secret = "sk-ant-api03-placeholder0123456789abcdefghijklmnopqrstuvwxyz";
+    const mask = new SecretMask(RemovedApiKeyDigest.of(ApiKeyVendor.Anthropic, secret, "2026-12-12T00:00:00.000Z"));
+
+    Assert.isTrue(mask.matches(new SecretMask(secret)));
+    Assert.areEqual(secret.length, mask.shortestPiece);
+    Assert.areEqual(secret.length, mask.secretLength);
+    Assert.areEqual("a [secret] b [secret][secret] c", mask.hide(`a ${secret} b ${secret}${secret} c`));
+    Assert.areEqual(`cut ${secret.slice(0, secret.length - 1)}`, mask.hide(`cut ${secret.slice(0, secret.length - 1)}`));
+    Assert.areEqual(`${secret.slice(1)} goes on`, mask.hide(`${secret.slice(1)} goes on`));
+    Assert.areEqual(0, mask.headAtEnd(`x${secret.slice(0, 30)}`));
+    Assert.areEqual(0, mask.tailAtStart(`${secret.slice(-31)}x`));
   }
 
   @TestMethod

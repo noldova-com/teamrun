@@ -26,7 +26,7 @@ export class NodeTypeColorsMigrationTests {
     const builder = new MigrationBuilder();
     migration.apply(builder);
 
-    Assert.areEqual("20261212110000_NodeTypeColors", migration.id);
+    Assert.areEqual("20261212220000_NodeTypeColors", migration.id);
     Assert.isTrue(migration.id > Resources.listedApprovalsIndexMigrationId);
     Assert.areEqual(Resources.addNodeTypeColors.join(";"), builder.toOperations().map(t => t.render(new SQLiteDialect())).join(";"));
   }

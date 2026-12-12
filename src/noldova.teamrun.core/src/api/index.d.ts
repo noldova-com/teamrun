@@ -3686,6 +3686,11 @@ export declare class Resources {
   public static readonly deleteAcpAgent: string;
   /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
   public static readonly apiKeysMigrationId: string;
+  /**
+   * The removed API key digests migration's fixed id, and the table it creates: per removed key, its vendor, when it was removed and the digest of
+   * its whole value that hides it in text written while it was in use, never the value or any piece of it.
+   */
+  public static readonly removedApiKeyDigestsMigrationId: string;
   /** The reply panel indexes migration's fixed id: `20261210210000_ReplyPanelIndexes`. */
   public static readonly replyPanelIndexesMigrationId: string;
   /** Indexes a chat's messages with a `SubAgent` detail by sequence, so the SubAgents page reads them without scanning the chat. */
@@ -3731,6 +3736,19 @@ export declare class Resources {
   public static readonly insertApiKey: string;
   public static readonly updateApiKey: string;
   public static readonly deleteApiKey: string;
+  public static readonly removedApiKeyDigestsTable: string;
+  public static readonly insertRemovedApiKeyDigest: string;
+  public static readonly selectRemovedApiKeyDigests: string;
+  public static readonly removedAtColumn: string;
+  /** The shortest value whose removal keeps a digest; a shorter one keeps none, since its rolling hash or digest could be searched back to it. */
+  public static readonly minimumKeptDigestLength: number;
+  /** The rolling hash a removed key's digest keeps, the same as the one the Claude adapter's masks search text with. */
+  public static readonly keyDigestBase: number;
+  public static readonly keyDigestModulus: number;
+  public static readonly keyDigestAlgorithm: string;
+  public static readonly keyLengthField: string;
+  public static readonly keyRollingField: string;
+  public static readonly keyDigestField: string;
   public static readonly referenceColumn: string;
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
@@ -3740,6 +3758,10 @@ export declare class Resources {
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyNotReadable(label: string): string;
+  /** The log line of a removed key with no saved value or too short a value, so no digest is kept to hide it; names the key, never a value. */
+  public static formatApiKeyDigestNotKept(label: string): string;
+  /** Why a key whose value the secret store can't give isn't removed; names the key, never the store's error. */
+  public static formatApiKeyNotRemoved(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -3878,7 +3900,7 @@ export declare class Resources {
   public static readonly selectLaterPlanReply: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
-  /** The node type colors migration's fixed id: `20261212110000_NodeTypeColors`. */
+  /** The node type colors migration's fixed id: `20261212220000_NodeTypeColors`. */
   public static readonly nodeTypeColorsMigrationId: string;
   /**
    * Gives each node type without a color, stored and in the change feed, a palette color: in type order, the first palette colors no colored type of its organization
@@ -14054,6 +14076,41 @@ export declare class StoredApiKey {
   public get updatedAt(): string;
 }
 
+/**
+ * What TeamRun keeps of a removed API key to hide it where it was quoted while in use: its whole value's length, rolling hash and SHA-256 digest,
+ * never the value or a digest of any piece of it; a cut-off piece of a removed key isn't hidden. `ApiKeysService` keeps one only for a value of at least
+ * `Resources.minimumKeptDigestLength` characters, since the rolling hash or digest of a shorter one could be searched back to it. Rows are kept for
+ * good, on this computer only, and aren't in the Changes feed.
+ */
+export declare class RemovedApiKeyDigest {
+  public readonly id: string;
+  public readonly vendor: ApiKeyVendor;
+  public readonly length: number;
+  public readonly rolling: number;
+  public readonly digest: string;
+  public readonly removedAt: string;
+  public constructor(id: string, vendor: ApiKeyVendor, length: number, rolling: number, digest: string, removedAt: string);
+  /**
+   * The digest of a key being removed.
+   * @param vendor The key's vendor.
+   * @param value The key's value, used only for the digest and not kept.
+   * @param removedAt When the key was removed.
+   */
+  public static of(vendor: ApiKeyVendor, value: string, removedAt: string): RemovedApiKeyDigest;
+  /** The digest as its row keeps it, with the length, rolling hash and digest in the row's JSON. */
+  public static fromJson(id: string, vendor: ApiKeyVendor, removedAt: string, value: unknown): RemovedApiKeyDigest;
+  /** The length, rolling hash and digest, for the row's JSON. */
+  public toJson(): JsonObject;
+}
+
+/** Creates the `removedApiKeyDigests` table: each removed key's digest id, vendor, digest JSON and removal time. */
+export declare class RemovedApiKeyDigestsMigration extends SqlMigration {
+  /** Uses the fixed removed API key digests migration id. */
+  public constructor();
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** An added ACP agent or local ACP command as the `acpAgents` table keeps it; only the catalog reads its JSON. */
 export declare class AcpStoredAgent {
   public readonly kind: string;
@@ -14095,7 +14152,11 @@ export interface IApiKeysService {
   createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
   /** Renames a key. */
   renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
-  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  /**
+   * Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. It first reads the value to keep its
+   * `RemovedApiKeyDigest`, and refuses the removal, keeping the key and its providers, when the secret store can't give the value.
+   * @throws ServiceException named `ErrorCode.Unavailable` with `Resources.formatApiKeyNotRemoved` when the value can't be read.
+   */
   removeAsync(params: ApiKeyIdParams): Promise<void>;
   /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
   setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
@@ -14122,6 +14183,12 @@ export interface IProviderApiKeys {
    * the secret store's own reason, which could quote a value.
    */
   readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  /**
+   * The digests of the vendor's removed keys, to keep hiding a removed key in text written while it was in use.
+   * @param vendor The vendor whose removed keys' digests are read.
+   * @returns The digests, oldest removal first.
+   */
+  readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
 
 /**
@@ -14140,6 +14207,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
   public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
 
 /**

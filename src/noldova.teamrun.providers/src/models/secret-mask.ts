@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
+import { RemovedApiKeyDigest } from "@noldova/teamrun.core";
 
 import { Resources } from "../resources.js";
 
@@ -22,15 +23,20 @@ export class SecretMask {
   private readonly heads: Map<number, string> = new Map();
   private readonly tails: Map<number, string> = new Map();
 
-  public constructor(secret: string) {
+  public constructor(secret: string | RemovedApiKeyDigest) {
+    if (secret instanceof RemovedApiKeyDigest) {
+      this.length = secret.length;
+      this.rolling = secret.rolling;
+      this.digest = secret.digest;
+      this.highest = SecretMask.highestOf(secret.length);
+      this.shortest = secret.length;
+      return;
+    }
     ArgumentException.throwIfNullOrWhitespace(secret, Resources.valueParameterName);
     this.length = secret.length;
     this.rolling = SecretMask.rollingOf(secret, 0, secret.length);
     this.digest = SecretMask.digestOf(secret);
-    let highest = 1;
-    for (let at = 1; at < secret.length; at++)
-      highest = (highest * Resources.secretMaskBase) % Resources.secretMaskModulus;
-    this.highest = highest;
+    this.highest = SecretMask.highestOf(secret.length);
     this.shortest = Math.max(1, Math.min(Resources.secretMaskShortestPiece, Math.ceil(secret.length / 2)));
     for (let size = this.shortest; size < secret.length; size++) {
       this.heads.set(size, SecretMask.digestOf(secret.slice(0, size)));
@@ -102,6 +108,13 @@ export class SecretMask {
   private next(hash: number, leaving: number, entering: number): number {
     const without = (hash - (leaving * this.highest) % Resources.secretMaskModulus + Resources.secretMaskModulus) % Resources.secretMaskModulus;
     return (without * Resources.secretMaskBase + entering) % Resources.secretMaskModulus;
+  }
+
+  private static highestOf(length: number): number {
+    let highest = 1;
+    for (let at = 1; at < length; at++)
+      highest = (highest * Resources.secretMaskBase) % Resources.secretMaskModulus;
+    return highest;
   }
 
   private static rollingOf(text: string, start: number, length: number): number {

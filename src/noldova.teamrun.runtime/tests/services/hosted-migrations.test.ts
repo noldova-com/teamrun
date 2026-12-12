@@ -36,7 +36,8 @@ export class HostedMigrationsTests {
       "20261211150000-planrepliesindex",
       "20261212090000-createdpullrequests",
       "20261212100000-listedapprovalsindex",
-      "20261212110000-nodetypecolors"
+      "20261212190000-removedapikeydigests",
+      "20261212220000-nodetypecolors"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }
