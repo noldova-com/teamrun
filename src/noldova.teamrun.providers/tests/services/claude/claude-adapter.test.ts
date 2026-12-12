@@ -3090,6 +3090,29 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async reportsNoVersionForAnUnkeyedSignInCheckWhoseClaudeCodeIsReplacedWhileItsVersionIsRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const reader = new StampedVersionReader();
+    reader.versions = ["2.1.300 (Claude Code)", "2.1.300 (Claude Code)"];
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, reader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"), "linux");
+    const plain = host.createProvider("acc-1", "plain");
+
+    const steady = await adapter.checkSignIn(plain);
+    reader.onRead = () => {
+      reader.stamp = "2";
+    };
+    const replaced = await adapter.checkSignIn(plain);
+    reader.onRead = null;
+    await adapter.shutdown();
+
+    Assert.areEqual("2.1.300 (Claude Code)", steady.harnessVersion);
+    Assert.isNull(replaced.harnessVersion);
+    Assert.areEqual(steady.authStatus, replaced.authStatus);
+  }
+
+  @TestMethod
   public async hidesTheKeyInEveryNoteLogAndFailureOfAKeyedChatsStartModeSwitchesAndSender(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
