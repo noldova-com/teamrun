@@ -4870,6 +4870,13 @@ export declare class Resources {
   public static readonly compactionPayload: JsonObject;
 
   /**
+   * Why a Claude Code turn or sign-in check starts nothing when a stored Anthropic key can't be read: without the key there's no mask to hide it
+   * in what Claude Code shows, so nothing starts rather than show it unmasked.
+   * @param reason The key store's message, which names the key and leaves out the store's own error.
+   */
+  public static formatClaudeStoredKeyUnreadable(reason: string): string;
+
+  /**
    * The failure of a compact summary whose content isn't a string.
    */
   public static formatClaudeCompactSummaryNotText(file: string): string;
@@ -9556,6 +9563,8 @@ export declare class ClaudeKeyHandoffs {
   /**
    * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
    * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
+   * Whether or not the provider has a key, it also keeps a mask for every stored Anthropic key, so the process's output hides a key it meets
+   * that isn't its own, and throws as `keepStoredMasksAsync` does when the stored keys can't be read.
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
@@ -9571,6 +9580,14 @@ export declare class ClaudeKeyHandoffs {
    * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
   public keepMasksAsync(provider: Provider | null): Promise<void>;
+
+  /**
+   * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
+   * hand no key over, so a key added since the chat opened, or a key a fresh adapter hasn't read yet, is hidden too.
+   * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
+   * Any other failure is thrown as it is.
+   */
+  public keepStoredMasksAsync(): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -10200,6 +10217,9 @@ export declare class ClaudeChat {
    * @param streamInterval How often a wake reply's streamed text is reported, in milliseconds.
    * @param wakeGrace How long an idle query stays open after a task ended, for the turn its end may start, in milliseconds.
    * @param onClosed Called once, when the query closes.
+   * @param refreshMasks Reads the stored keys again for the masks the chat's diagnostics keep, awaited as each wake begins, before any of its output is
+   * handled: a wake Claude Code starts itself, a wake for ended tasks and an idle compaction. A key stored since the chat's last turn is then hidden in
+   * the wake too. When it fails, the wake fails with its message and sends nothing, and a wake Claude Code started is interrupted.
    * @param tasks The query's shell tasks; by default they follow output files every {@link Resources.taskOutputFollowInterval} milliseconds.
    * @param plan The session's to-do list, which a query that resumes the session takes over; a new one by default.
    * @param subAgents The query's sub-agents; a new set by default.
@@ -10221,9 +10241,10 @@ export declare class ClaudeChat {
    * listener decides goes first: the chat stays open for it, and a wake given meanwhile ends interrupted without sending `/compact`. A wake the
    * listener fails to give is logged, and the chat closes at the idle limit.
    */
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
-    plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
-    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number);
+  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+    refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
+    silenceLimit?: number, idleLimit?: number);
 
   /**
    * The settings the query was started with.
