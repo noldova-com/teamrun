@@ -63,6 +63,7 @@ export class InstructionsPageComponent {
   });
   protected readonly isEdited: Signal<boolean> = computed(() => (this.store.instructions() ?? []).some(t => !Object.isNull(t.text)));
   private readonly dialogs: DialogService = inject(DialogService);
+  private opened: string = String.empty;
 
   public constructor() {
     void this.list();
@@ -143,14 +144,14 @@ export class InstructionsPageComponent {
 
   private show(instruction: Instruction, mode: InstructionMode): void {
     this.saveError.set(null);
-    this.draft.set(InstructionsPageComponent.shownText(instruction));
+    this.opened = InstructionsPageComponent.shownText(instruction);
+    this.draft.set(this.opened);
     this.open.set(instruction.key);
     this.mode.set(mode);
   }
 
   private leave(next: () => void): void {
-    const open = (this.store.instructions() ?? []).find(t => t.key === this.open());
-    if (this.mode() !== InstructionMode.Edit || Object.isUndefined(open) || this.draft() === InstructionsPageComponent.shownText(open)) {
+    if (this.mode() !== InstructionMode.Edit || this.draft() === this.opened) {
       next();
       return;
     }

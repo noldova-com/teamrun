@@ -154,6 +154,8 @@ describe("InstructionsPageComponent", () => {
     await page.searchAsync("folder");
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Scratch folder"]));
     const marked = page.texts(".nol-teamrun-instruction-match");
+    page.inputFrom(document.createElement("div"));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Scratch folder"]));
     await page.searchAsync("plan.");
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Plan tool"]));
     const inText = page.texts(".nol-teamrun-instruction-in-text");
@@ -174,6 +176,19 @@ describe("InstructionsPageComponent", () => {
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-changed")).toEqual([]));
     expect(InstructionKeyParams.fromJson(Required.of(page.context.parametersOf(MethodName.InstructionKeep))).key).toBe(InstructionKey.Scratch);
     expect(page.texts(".nol-teamrun-instruction-status")[1]).toBe("Edited");
+  });
+
+  it("keeps both texts side by side with TeamRun's reason when it refuses to keep the person's text", async () => {
+    await page.openAsync();
+    page.context.refuse(MethodName.InstructionKeep, ErrorCode.InvalidParams, "The default changed again.");
+
+    await userEvent.click(page.one(".nol-teamrun-instruction-changed"));
+    await Wait.until(() => expect(page.texts(".nol-markdown-compare-title")).toEqual([Resources.instructionMineTitle, Resources.instructionNewDefaultTitle]));
+    await userEvent.click(page.button(Resources.instructionKeepMineLabel));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["The default changed again."]));
+    expect(page.texts(".nol-markdown-compare-title")).toEqual([Resources.instructionMineTitle, Resources.instructionNewDefaultTitle]);
+    expect(page.texts(".nol-teamrun-instruction-changed").length).toBe(1);
   });
 
   it("brings back one default or every default", async () => {

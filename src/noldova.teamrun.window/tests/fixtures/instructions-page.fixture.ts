@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -78,6 +79,10 @@ export class InstructionsPage {
     await userEvent.clear(field);
     if (text.length > 0)
       await userEvent.type(field, text);
+  }
+
+  public inputFrom(target: EventTarget): void {
+    Required.of(this.host).debugElement.query(By.css("input.nol-teamrun-instructions-search")).triggerEventHandler("input", { target });
   }
 
   public button(label: string, root: ParentNode = this.element()): HTMLButtonElement {
