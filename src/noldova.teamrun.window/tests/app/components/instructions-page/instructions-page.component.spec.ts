@@ -1,0 +1,166 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { userEvent } from "vitest/browser";
+
+import "@noldova/context.core";
+import { ErrorCode, EventName, Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams, MethodName } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../../../src/resources";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { InstructionsPage } from "../../../fixtures/instructions-page.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("InstructionsPageComponent", () => {
+  let page: InstructionsPage;
+
+  beforeEach(() => {
+    page = new InstructionsPage();
+  });
+
+  afterEach(() => ChatStoreService.release(page.context));
+
+  it("lists each text by name with when it's sent and its status, Edit only where it can change and Reset only where it did", async () => {
+    await page.openAsync();
+
+    expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Plan tool", "Scratch folder", "Chat title"]);
+    expect(page.texts(".nol-teamrun-instruction-status")).toEqual(["Default", "Edited", `${Resources.instructionLockGlyph} Locked`]);
+    expect(page.texts(".nol-teamrun-instruction-marker")).toEqual([Resources.instructionEditedGlyph]);
+    expect(page.texts("button", page.row(InstructionKey.Plan))).toEqual(["Edit"]);
+    expect(page.texts("button", page.row(InstructionKey.Scratch))).toEqual(["Reset", "Edit"]);
+    expect(page.texts("button", page.row(InstructionKey.Title))).toEqual([]);
+    expect(page.texts(".nol-teamrun-instruction-changed")).toEqual([`${Resources.instructionEditedGlyph} default changed`]);
+    expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(false);
+  });
+
+  it("opens a row to its text, and a locked row with the reason it stays as it is", async () => {
+    await page.openAsync();
+
+    await userEvent.click(page.one(".nol-teamrun-instruction-name", page.row(InstructionKey.Scratch)));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-detail nol-markdown-document").length).toBe(1));
+    const scratch = Required.of(page.detail().textContent);
+    page.one<HTMLElement>(".nol-teamrun-instruction-name", page.row(InstructionKey.Title)).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    const note = `${Resources.instructionLockGlyph} ${Resources.instructionLockedNote}`;
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-locked-note")).toEqual([note]));
+
+    expect(scratch.includes("{scratch folder}")).toBe(true);
+    expect(page.one(".nol-teamrun-instruction-name", page.row(InstructionKey.Title)).getAttribute("aria-expanded")).toBe("true");
+    expect(page.one(".nol-teamrun-instruction-name", page.row(InstructionKey.Scratch)).getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(page.one(".nol-teamrun-instruction-name", page.row(InstructionKey.Title)));
+    await Wait.until(() => expect(page.element().querySelector(".nol-teamrun-instruction-detail")).toBeNull());
+  });
+
+  it("saves an edited text for every teammate and shows the row as edited", async () => {
+    await page.openAsync();
+
+    await userEvent.click(page.button("Edit", page.row(InstructionKey.Plan)));
+    const field = page.one<HTMLTextAreaElement>(".nol-markdown-editor-field");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Keep a short plan.");
+    await userEvent.click(page.one(".nol-markdown-editor-save"));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")[0]).toBe("Edited"));
+    const params = InstructionEditParams.fromJson(Required.of(page.context.parametersOf(MethodName.InstructionEdit)));
+    expect([params.key, params.text]).toEqual([InstructionKey.Plan, "Keep a short plan."]);
+    expect(page.element().querySelector(".nol-markdown-editor-field")).toBeNull();
+  });
+
+  it("keeps the editor open with TeamRun's reason when it refuses the text", async () => {
+    await page.openAsync();
+    page.context.refuse(MethodName.InstructionEdit, ErrorCode.InvalidParams, "Keep {scratch folder} in the text: TeamRun fills it in.");
+
+    await userEvent.click(page.button("Edit", page.row(InstructionKey.Scratch)));
+    await userEvent.type(page.one<HTMLTextAreaElement>(".nol-markdown-editor-field"), " More.");
+    await userEvent.click(page.one(".nol-markdown-editor-save"));
+
+    await Wait.until(() => expect(page.texts("nol-field-message")).toEqual(["Keep {scratch folder} in the text: TeamRun fills it in."]));
+    expect(page.one<HTMLTextAreaElement>(".nol-markdown-editor-field").value.endsWith(" More.")).toBe(true);
+  });
+
+  it("asks before it drops unsaved changes, and drops none it wasn't allowed to", async () => {
+    await page.openAsync();
+    await userEvent.click(page.button("Edit", page.row(InstructionKey.Plan)));
+    await userEvent.click(page.one(".nol-markdown-editor-cancel"));
+    await Wait.until(() => expect(page.element().querySelector(".nol-markdown-editor-field")).toBeNull());
+
+    await userEvent.click(page.button("Edit", page.row(InstructionKey.Plan)));
+    await userEvent.type(page.one<HTMLTextAreaElement>(".nol-markdown-editor-field"), " Now.");
+    await userEvent.click(page.one(".nol-markdown-editor-cancel"));
+    await Wait.until(() => expect(page.inDialog(".nol-dialog-title").textContent?.trim()).toBe(Resources.instructionDiscardTitle));
+    page.inDialog<HTMLButtonElement>(".nol-teamrun-cancel").click();
+    await Wait.until(() => expect(document.querySelector("nol-dialog")).toBeNull());
+    const kept = page.one<HTMLTextAreaElement>(".nol-markdown-editor-field").value;
+    await userEvent.click(page.one(".nol-markdown-editor-cancel"));
+    await Wait.until(() => expect(document.querySelector("nol-dialog .nol-teamrun-confirm")).not.toBeNull());
+    page.inDialog<HTMLButtonElement>(".nol-teamrun-confirm").click();
+
+    await Wait.until(() => expect(page.element().querySelector(".nol-markdown-editor-field")).toBeNull());
+    expect(kept).toBe("Keep a plan. Now.");
+    expect(page.context.count(MethodName.InstructionEdit)).toBe(0);
+  });
+
+  it("finds a text by its name, when it's sent or its words, marks the match and says when only the text matched", async () => {
+    await page.openAsync();
+
+    await page.searchAsync("folder");
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Scratch folder"]));
+    const marked = page.texts(".nol-teamrun-instruction-match");
+    await page.searchAsync("plan.");
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Plan tool"]));
+    const inText = page.texts(".nol-teamrun-instruction-in-text");
+    await page.searchAsync("nothing like it");
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instructions-empty")).toEqual([Resources.instructionsEmpty]));
+    expect(marked).toEqual(["folder", "folder"]);
+    expect(inText).toEqual([Resources.instructionMatchesInText]);
+  });
+
+  it("shows the person's text beside the new default and keeps theirs, or takes the default", async () => {
+    await page.openAsync();
+
+    await userEvent.click(page.one(".nol-teamrun-instruction-changed"));
+    await Wait.until(() => expect(page.texts(".nol-markdown-compare-title")).toEqual([Resources.instructionMineTitle, Resources.instructionNewDefaultTitle]));
+    await userEvent.click(page.button(Resources.instructionKeepMineLabel));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-changed")).toEqual([]));
+    expect(InstructionKeyParams.fromJson(Required.of(page.context.parametersOf(MethodName.InstructionKeep))).key).toBe(InstructionKey.Scratch);
+    expect(page.texts(".nol-teamrun-instruction-status")[1]).toBe("Edited");
+  });
+
+  it("brings back one default or every default", async () => {
+    await page.openAsync();
+    await userEvent.click(page.button("Edit", page.row(InstructionKey.Plan)));
+    await userEvent.type(page.one<HTMLTextAreaElement>(".nol-markdown-editor-field"), " Now.");
+    await userEvent.click(page.one(".nol-markdown-editor-save"));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")[0]).toBe("Edited"));
+
+    await userEvent.click(page.button("Reset", page.row(InstructionKey.Plan)));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")[0]).toBe("Default"));
+    await userEvent.click(page.one(".nol-teamrun-instructions-reset-all"));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")).toEqual(["Default", "Default", `${Resources.instructionLockGlyph} Locked`]));
+    expect(page.context.requests.filter(t => t.method === MethodName.InstructionReset).map(t => InstructionKeyParams.fromJson(Required.of(t.parameters)).key))
+      .toEqual([InstructionKey.Plan, null]);
+    expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("says why it couldn't read the texts and reads them again on Retry, and follows a change made elsewhere", async () => {
+    page.unreadable = true;
+    await page.openAsync();
+    expect(page.texts(".nol-teamrun-read-failed .nol-teamrun-error-text")).toEqual(["The runtime is restarting."]);
+
+    page.unreadable = false;
+    await userEvent.click(page.one(".nol-teamrun-retry-read"));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-name").length).toBe(3));
+    page.instructions = [new Instruction(InstructionKey.Plan, "Plan tool", "Every turn", "Keep a plan.", "Plan it.", "Keep a plan.", false, [])];
+    page.context.emit(EventName.InstructionsChanged, null);
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")).toEqual(["Edited"]));
+  });
+});

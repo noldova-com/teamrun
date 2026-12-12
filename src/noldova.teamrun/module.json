@@ -57,7 +57,7 @@
     "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.page", "teamrun.canvas"],
     "placeholders": ["teamrun.noChat"],
     "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.preventSleep", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showWakeReason", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.otherChatMessages", "teamrun.groupMinutes", "teamrun.messageFooter", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.defaultTeammate", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder"],
-    "settingsPages": ["teamrun.abilities", "teamrun.apiKeys"],
+    "settingsPages": ["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions"],
     "tools": [
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_read_content", "teamrun_read_cut", "teamrun_list_approvals", "teamrun_list_providers",
       "teamrun_check_provider", "teamrun_list_teammates", "teamrun_open_panel", "teamrun_close_panel", "teamrun_open_project",
