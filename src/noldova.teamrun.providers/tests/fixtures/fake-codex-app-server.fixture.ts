@@ -160,7 +160,7 @@ export class FakeCodexAppServer {
       return;
     }
     const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
-    if (failing === method) {
+    if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined)) {
       this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
       return;
     }
@@ -358,6 +358,8 @@ export class FakeCodexAppServer {
     if (pages.length > 0)
       FakeCodexAppServer.mark("login-starts", String(this.loginCounter));
     const completed = (success: boolean, error: string | null): void => this.notify("account/login/completed", { loginId: "login-1", success, error });
+    if (params["type"] !== "apiKey")
+      FakeCodexAppServer.mark("chatgpt-login", String(params["type"]));
     if (params["type"] === "apiKey") {
       FakeCodexAppServer.mark("api-key-login", "sent");
       const store = { ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }["cli_auth_credentials_store"];
@@ -443,7 +445,7 @@ export class FakeCodexAppServer {
 
   private handleAccountRead(id: number | string): void {
     if (this.loginApiKey !== null) {
-      this.respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
+      this.respond(id, { account: process.env["TEAMRUN_FAKE_CODEX_KEYED_ACCOUNT"] === "none" ? null : { type: "apiKey" }, requiresOpenaiAuth: true });
       return;
     }
     if (this.signedOut) {

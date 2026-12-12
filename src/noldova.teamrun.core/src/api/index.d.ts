@@ -13706,6 +13706,14 @@ export interface IProviderApiKeys {
    */
   readAsync(provider: Provider): Promise<string | null>;
   /**
+   * The value, read only while the provider's stored row is still the one asked for: enabled, on the same key, profile folder and server address.
+   * An adapter reads the key it hands to a program with it, under its own lock, right before it hands it over, so a provider turned off, moved to
+   * another key or folder, or deleted since the adapter was asked gets no key.
+   * @returns The value, or `null` when the provider runs on its own sign-in or its stored row has changed or is gone.
+   * @throws ServiceException as `readAsync` does.
+   */
+  readCurrentAsync(provider: Provider): Promise<string | null>;
+  /**
    * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
@@ -13726,6 +13734,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
+  public readCurrentAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
 }
 

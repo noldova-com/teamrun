@@ -230,6 +230,9 @@ export { CodexAppServerDownload } from "../services/codex/codex-app-server-downl
 export { CodexAppServerProgram } from "../services/codex/codex-app-server-program.js";
 export { CodexServerChoice } from "../models/codex-server-choice.js";
 export { CodexServerReading } from "../models/codex-server-reading.js";
+export { CodexKeyTicket } from "../models/codex-key-ticket.js";
+export { CodexKeyStart } from "../models/codex-key-start.js";
+export { CodexKeyDelivery } from "../services/codex/codex-key-delivery.js";
 export { CopilotInstaller } from "../services/copilot/copilot-installer.js";
 export { GrokInstaller } from "../services/grok/grok-installer.js";
 export { AntigravityProfile } from "../services/antigravity/antigravity-profile.js";

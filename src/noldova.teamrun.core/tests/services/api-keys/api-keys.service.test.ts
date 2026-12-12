@@ -9,8 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyStore, ApiKeysService } from "@noldova/teamrun.core";
-import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams }
-  from "@noldova/teamrun.protocol";
+import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams,
+  ProviderEnabledParams, ProviderIdParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -52,6 +52,29 @@ export class ApiKeysServiceTests {
     Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.NotFound}`, `${taken.info.name} ${missing.info.name}`);
     Assert.areEqual(3, host.listener.names().filter(t => t === EventName.ApiKeysChanged).length);
     Assert.isFalse(JSON.stringify(await keys.listAsync()).includes(ApiKeysServiceTests.work));
+  }
+
+  @TestMethod
+  public async givesTheCurrentValueOnlyWhileTheProvidersStoredRowIsStillTheOneAsked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    const store = ApiKeysServiceTests.store(host);
+    const work = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
+    const home = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Home", ApiKeysServiceTests.home));
+    const created = await host.providers.createAsync(new ProviderCreateParams("keyed", "Work", null));
+    const keyed = await keys.setProviderKeyAsync(new ProviderApiKeySetParams(created.id, work.id));
+    const own = await host.providers.createAsync(new ProviderCreateParams("keyed", "Own", null));
+
+    const current = await store.readCurrentAsync(keyed);
+    const changed = await Promise.all([keyed.withApiKey(home.id), keyed.withApiKey(null), keyed.withServerAddress("http://127.0.0.1:4000"),
+      keyed.withProfile("Work", `${keyed.profileDir}-moved`), created, own].map(t => store.readCurrentAsync(t)));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(keyed.id, false));
+    const off = await store.readCurrentAsync(keyed);
+    await host.providers.deleteAsync(new ProviderIdParams(keyed.id));
+    const gone = await store.readCurrentAsync(keyed);
+
+    Assert.areEqual(ApiKeysServiceTests.value, current);
+    Assert.areEqual(JSON.stringify([null, null, null, null, null, null, null, null]), JSON.stringify([...changed, off, gone]));
   }
 
   @TestMethod

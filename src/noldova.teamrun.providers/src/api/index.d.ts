@@ -5933,8 +5933,14 @@ export declare class Resources {
    */
   public static readonly codexProviderReleased: string;
 
+  /** The failure of Codex work that starts or reaches its key's read or hand-over after TeamRun began closing. */
+  public static readonly codexShutDown: string;
   /** The failure of Codex work for a provider that is turned off and runs on an API key, which never starts or reuses an app-server. */
   public static readonly codexProviderDisabled: string;
+  /**
+   * The failure of a keyed Codex start whose callers were all cancelled before its key was read or handed over; it stops without the key.
+   */
+  public static readonly codexStartWithdrawn: string;
 
   /** The failure of a turn on an API key whose thread Codex started on another provider than OpenAI's; it never names the provider Codex chose. */
   public static readonly codexKeyRouteOverridden: string;
@@ -6659,6 +6665,11 @@ export declare class Resources {
    * Why a Codex sign-in failed when its `account/login/completed` can't be read.
    */
   public static readonly codexSignInUnreadable: string;
+  /**
+   * The sign-in failures a Codex provider on an API key may show as they are, since none carries Codex's own text; any other failure of a keyed
+   * provider is shown as `formatCodexKeyedFailure` with the error's kind only.
+   */
+  public static readonly codexKeyedSignInMessages: readonly string[];
   public static readonly claudeNoResult: string;
   /**
    * Why a Claude chat refuses to run a turn before its Claude Code query is attached.
@@ -16793,6 +16804,75 @@ export declare class CodexServerChoice {
   /** The downloaded program the command runs, refused when it fails to start, or `null` when it runs the installed Codex. */
   public readonly download: string | null;
   public constructor(command: ProcessCommand, download: string | null);
+}
+
+/**
+ * One caller's claim on a Codex start, taken when the caller enters `CodexAdapter`, before any await: the provider's settings generation it
+ * started from and the signal that cancels it.
+ */
+export declare class CodexKeyTicket {
+  public readonly provider: Provider | null;
+  /** The provider's release count in `CodexKeyDelivery` when the ticket was taken. */
+  public readonly generation: number;
+  public readonly signal: AbortSignal | null;
+  public constructor(provider: Provider | null, generation: number, signal?: AbortSignal | null);
+  /** Whether the caller's signal was aborted, so it no longer waits for the start. */
+  public get isWithdrawn(): boolean;
+}
+
+/**
+ * One app-server start of `CodexAdapter` and the tickets waiting for it. A keyed start holds its provider's API key only between
+ * `CodexKeyDelivery.readAsync` and the hand-over, and is wanted while one of its tickets isn't withdrawn.
+ */
+export declare class CodexKeyStart {
+  public readonly provider: Provider | null;
+  /** The generation of the ticket that began the start. */
+  public readonly generation: number;
+  /** Whether the start signs Codex in with the provider's API key. */
+  public readonly isKeyed: boolean;
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
+  /** Whether a ticket still waits for the start. */
+  public get isWanted(): boolean;
+  /** The key read for the start, or `null` before the read and after the hand-over. */
+  public get key(): string | null;
+  /** Adds a caller that reuses the start. */
+  public join(ticket: CodexKeyTicket): void;
+  public keep(key: string): void;
+  /** Drops the key. */
+  public forget(): void;
+}
+
+/**
+ * The one step through which `CodexAdapter` reads a provider's API key and hands it to Codex. Per provider it runs the read and the hand-over
+ * under one lock, and each checks right before it acts, in the same tick, that TeamRun isn't closing, a keyed provider is turned on, the
+ * provider wasn't released since the start's ticket was taken, and a caller still waits; otherwise it throws `ProviderStoppedException`.
+ */
+export declare class CodexKeyDelivery {
+  public constructor(apiKeys: IProviderApiKeys | null);
+  /** Whether the provider runs on an API key: it has one and no server address. */
+  public static isKeyed(provider: Provider | null): boolean;
+  /** A ticket at the provider's current generation. */
+  public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
+  /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
+  public check(ticket: CodexKeyTicket): void;
+  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
+  public checkStart(start: CodexKeyStart): void;
+  /**
+   * Reads a keyed start's key with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking the start before and after; a key that
+   * can't be read throws `SignInException` with `Resources.codexKeyUnreadable`, and a provider whose stored row changed throws
+   * `Resources.codexProviderReleased`. Does nothing for a start without a key.
+   */
+  public readAsync(start: CodexKeyStart): Promise<void>;
+  /**
+   * Under the provider's lock checks the start and, in the same tick, passes its key to `send`; the start drops the key either way, and the
+   * returned promise ends with the sent request.
+   */
+  public handOverAsync(start: CodexKeyStart, send: (key: string) => Promise<unknown>): Promise<void>;
+  /** Moves the provider to its next generation, so every ticket and start taken before fails its next check. */
+  public release(provider: Provider): void;
+  /** Marks TeamRun as closing and waits for every read and hand-over under way. */
+  public stopAsync(): Promise<void>;
 }
 
 /**

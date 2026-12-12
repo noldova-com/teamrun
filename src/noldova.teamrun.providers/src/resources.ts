@@ -2818,11 +2818,17 @@ export class Resources {
   public static readonly codexShutDown: string = "Codex was stopped because TeamRun is closing.";
   public static readonly codexProviderReleased: string = "Codex was stopped because its provider changed. Try again.";
   public static readonly codexProviderDisabled: string = "Codex wasn't started because its provider is turned off and runs on an API key.";
+  public static readonly codexStartWithdrawn: string = "Codex wasn't signed in with the API key, because nothing waits for it any more.";
   public static readonly codexKeyRouteOverridden: string =
     "Codex chose another provider than OpenAI's for this API key, as a managed requirement can, so TeamRun didn't send the turn.";
   public static readonly codexSignInNotCompleted: string = "the sign-in did not complete";
   public static readonly codexSignInPageRefused: string = "Codex asked to open a sign-in page that isn't on auth.openai.com over HTTPS, so TeamRun didn't open it.";
   public static readonly codexSignInUnreadable: string = "Codex reported the end of the sign-in in a form TeamRun can't read.";
+  public static readonly codexKeyedSignInMessages: readonly string[] = [Resources.codexKeyUnreadable, Resources.codexKeyLoginRefused,
+    Resources.codexKeyLoginFailed, Resources.codexKeyRouteUnread, Resources.codexKeyRouteManaged, Resources.codexKeyedStopFailed,
+    Resources.codexSignInCancelled, Resources.codexSignInPageRefused, Resources.codexSignInUnreadable, Resources.appServerExitedDuringSignIn,
+    Resources.formatCodexKeyRouteChanged(Resources.codexModelProviderSetting), Resources.formatCodexKeyRouteChanged(Resources.codexOpenAiBaseUrlSetting),
+    Resources.formatCodexKeyRouteChanged(Resources.codexCredentialsStoreSetting)];
   public static readonly claudeNoResult: string = "Claude Code ended without a result message.";
   public static readonly claudeChatNotStarted: string = "The Claude chat has no Claude Code query yet, so it can't run a turn.";
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";

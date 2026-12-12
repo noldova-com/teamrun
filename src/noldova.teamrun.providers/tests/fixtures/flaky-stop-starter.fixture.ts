@@ -13,6 +13,8 @@ export class FlakyStopStarter implements IProcessStarter {
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
   private readonly providerEnvironment: NodeJS.ProcessEnv;
   private refusals: number;
+  public holding: Promise<void> = Promise.resolve();
+  public stopsAsked: number = 0;
 
   public constructor(providerEnvironment: NodeJS.ProcessEnv, refusals: number) {
     this.providerEnvironment = providerEnvironment;
@@ -29,11 +31,13 @@ export class FlakyStopStarter implements IProcessStarter {
 
     const started = this.inner.start(command, { ...environment, ...this.providerEnvironment }, directory);
     const stop = started.stopAsync.bind(started);
-    started.stopAsync = (): Promise<void> => {
+    started.stopAsync = async (): Promise<void> => {
+      this.stopsAsked++;
+      await this.holding;
       if (this.refusals === 0)
         return stop();
       this.refusals--;
-      return Promise.reject(new Error("stop refused"));
+      throw new Error("stop refused");
     };
     return started;
   }

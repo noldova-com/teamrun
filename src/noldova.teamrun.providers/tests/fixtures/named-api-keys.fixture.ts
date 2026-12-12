@@ -15,12 +15,29 @@ export class NamedApiKeys implements IProviderApiKeys {
   public readonly blank: Set<string> = new Set();
   public readonly nameless: Set<string> = new Set();
   public reads: number = 0;
+  public currentReads: number = 0;
+  public plainReads: number = 0;
+  public readonly changed: Set<string> = new Set();
+  public beforeRead: (provider: Provider) => Promise<void> = () => Promise.resolve();
 
   public static valueOf(apiKeyId: string): string {
     return `placeholder-${apiKeyId}`;
   }
 
   public readAsync(provider: Provider): Promise<string | null> {
+    this.plainReads += 1;
+    return this.readKeyAsync(provider);
+  }
+
+  public async readCurrentAsync(provider: Provider): Promise<string | null> {
+    this.currentReads += 1;
+    await this.beforeRead(provider);
+    if (!provider.enabled || this.changed.has(provider.id))
+      return null;
+    return await this.readKeyAsync(provider);
+  }
+
+  private readKeyAsync(provider: Provider): Promise<string | null> {
     this.reads += 1;
     if (Object.isNull(provider.apiKeyId))
       return Promise.resolve(null);

@@ -1,0 +1,135 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
+import { CodexKeyDelivery, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
+
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
+
+@TestClass
+export class CodexKeyDeliveryTests {
+  @TestMethod
+  public async handsTheKeyOverOnlyInsideTheCheckAndDropsItAfterwardAsync(): Promise<void> {
+    const delivery = new CodexKeyDelivery(new NamedApiKeys());
+    const keyed = CodexKeyDeliveryTests.createProvider().withApiKey("k1");
+    const start = delivery.startOf(delivery.ticketOf(keyed), keyed);
+    const sent: string[] = [];
+
+    await delivery.readAsync(start);
+    const read = start.key;
+    await delivery.handOverAsync(start, t => {
+      sent.push(t);
+      return Promise.resolve();
+    });
+
+    Assert.areEqual(NamedApiKeys.valueOf("k1"), read);
+    Assert.areEqual(NamedApiKeys.valueOf("k1"), sent.join("|"));
+    Assert.isNull(start.key);
+    const unread = await Assert.throwsAsync(() => delivery.handOverAsync(start, () => Promise.resolve()), SignInException);
+
+    Assert.areEqual(Resources.codexKeyUnreadable, unread.message);
+  }
+
+  @TestMethod
+  public async readsNoKeyForAStartWithoutOneAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    const delivery = new CodexKeyDelivery(keys);
+    const plain = CodexKeyDeliveryTests.createProvider();
+
+    await delivery.readAsync(delivery.startOf(delivery.ticketOf(plain), plain));
+    await delivery.readAsync(delivery.startOf(delivery.ticketOf(null), null));
+
+    Assert.areEqual(0, keys.currentReads + keys.plainReads);
+    Assert.isFalse(CodexKeyDelivery.isKeyed(null));
+    Assert.isFalse(CodexKeyDelivery.isKeyed(plain.withApiKey("k1").withServerAddress("http://127.0.0.1:4000")));
+  }
+
+  @TestMethod
+  public async refusesAKeyThatCannotBeReadOrAProviderWhoseStoredRowChangedAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    keys.unreadable.add("gone");
+    keys.blank.add("blank");
+    const changed = CodexKeyDeliveryTests.createProvider("acc-2").withApiKey("k1");
+    keys.changed.add(changed.id);
+    const delivery = new CodexKeyDelivery(keys);
+    const storeless = new CodexKeyDelivery(null);
+    const messages: string[] = [];
+    const cases: [CodexKeyDelivery, Provider][] = [[delivery, CodexKeyDeliveryTests.createProvider().withApiKey("gone")],
+      [delivery, CodexKeyDeliveryTests.createProvider().withApiKey("blank")], [storeless, CodexKeyDeliveryTests.createProvider().withApiKey("k1")],
+      [delivery, changed]];
+    for (const [owner, provider] of cases)
+      messages.push((await Assert.throwsAsync(() => owner.readAsync(owner.startOf(owner.ticketOf(provider), provider)), Error)).message);
+
+    Assert.areEqual([Resources.codexKeyUnreadable, Resources.codexKeyUnreadable, Resources.codexKeyUnreadable, Resources.codexProviderReleased].join("|"),
+      messages.join("|"));
+  }
+
+  @TestMethod
+  public async checksTheStartAgainAfterTheKeyReadAndRightBeforeTheHandOverAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    const keyed = CodexKeyDeliveryTests.createProvider().withApiKey("k1");
+    const delivery = new CodexKeyDelivery(keys);
+    const held = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => held.promise;
+    const releasedStart = delivery.startOf(delivery.ticketOf(keyed), keyed);
+    const reading = delivery.readAsync(releasedStart);
+    delivery.release(keyed);
+    held.resolve();
+    const released = await Assert.throwsAsync(() => reading, ProviderStoppedException);
+    keys.beforeRead = (): Promise<void> => Promise.resolve();
+
+    const cancelled = new AbortController();
+    const withdrawnStart = delivery.startOf(delivery.ticketOf(keyed, cancelled.signal), keyed);
+    await delivery.readAsync(withdrawnStart);
+    cancelled.abort();
+    const sent: string[] = [];
+    const withdrawn = await Assert.throwsAsync(() => delivery.handOverAsync(withdrawnStart, t => {
+      sent.push(t);
+      return Promise.resolve();
+    }), ProviderStoppedException);
+    const joined = delivery.startOf(delivery.ticketOf(keyed, cancelled.signal), keyed);
+    joined.join(delivery.ticketOf(keyed));
+
+    Assert.areEqual(Resources.codexProviderReleased, released.message);
+    Assert.areEqual(Resources.codexStartWithdrawn, withdrawn.message);
+    Assert.areEqual(0, sent.length);
+    Assert.isNull(withdrawnStart.key);
+    Assert.isTrue(joined.isWanted);
+  }
+
+  @TestMethod
+  public async refusesEveryCheckOnceStoppedAndWaitsForAReadUnderWayAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    const keyed = CodexKeyDeliveryTests.createProvider().withApiKey("k1");
+    const delivery = new CodexKeyDelivery(keys);
+    const held = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => held.promise;
+    const start = delivery.startOf(delivery.ticketOf(keyed), keyed);
+    const reading = delivery.readAsync(start).then(() => "read", (error: unknown) => error instanceof Error ? error.message : "unknown");
+    let stopped = false;
+    const stopping = delivery.stopAsync().then(() => {
+      stopped = true;
+    });
+    await Promise.resolve();
+    const stoppedEarly = stopped;
+    held.resolve();
+    await stopping;
+
+    Assert.isFalse(stoppedEarly);
+    Assert.areEqual(Resources.codexShutDown, await reading);
+    Assert.areEqual(Resources.codexShutDown, Assert.throws(() => delivery.check(delivery.ticketOf(keyed)), ProviderStoppedException).message);
+    Assert.areEqual(Resources.codexProviderDisabled, Assert.throws(() => new CodexKeyDelivery(keys).check(delivery.ticketOf(keyed.withEnabled(false))),
+      ProviderStoppedException).message);
+    Assert.isNull(start.key);
+  }
+
+  private static createProvider(id: string = "acc-1"): Provider {
+    return new Provider(id, "codex", "Work", `/profiles/${id}`, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+  }
+}

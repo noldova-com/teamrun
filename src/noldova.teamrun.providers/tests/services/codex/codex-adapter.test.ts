@@ -1174,7 +1174,8 @@ export class CodexAdapterTests {
     const messageOf = (error: unknown): string => error instanceof ProviderRefusedException || error instanceof SignInException ? error.message
       : `raw ${String(error)}`;
     for (const method of ["model/list", "config/read", "account/read"]) {
-      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: marker };
+      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: marker,
+        TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY: method === "config/read" ? "1" : "0" };
       const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
       try {
         shown.push(await adapter.listModels(keyed).then(() => "listed", messageOf));
@@ -1192,6 +1193,9 @@ export class CodexAdapterTests {
     await cancelling.shutdown();
 
     Assert.isTrue(shown.some(t => t.startsWith("Codex reported the error ")), shown.join("|"));
+    Assert.areEqual("listed", shown[3]);
+    Assert.isTrue(String(shown[4]).startsWith("Codex reported the error "), shown.join("|"));
+    Assert.areEqual("signed in", shown[5]);
     Assert.isFalse(shown.some(t => t.startsWith("raw ") || t.includes(marker)), shown.join("|"));
     Assert.areEqual(Resources.codexSignInCancelled, cancel);
   }
@@ -1435,6 +1439,219 @@ export class CodexAdapterTests {
     Assert.areEqual("Codex didn't finish signing out within 0.2 s.", hung.message);
     Assert.areEqual(Resources.codexNotFound, missing.message);
     Assert.areEqual(0, keys.reads);
+  }
+
+  @TestMethod
+  public async readsAKeyedProvidersKeyOnlyThroughTheDeliveryStepOnEveryPathThatStartsCodexAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const keyed = host.createProvider().withApiKey("k1");
+    const signal = new AbortController().signal;
+    const forkRequest = new ForkRequest(keyed, host.directory.path, "resumable", "turn-7", new RequestedSettings("codex", null, null));
+    const paths: [string, (adapter: CodexAdapter) => Promise<unknown>][] = [
+      ["checkSignIn", t => t.checkSignIn(keyed)],
+      ["listModels", t => t.listModels(keyed)],
+      ["listOwnMcpServers", t => t.listOwnMcpServers(keyed)],
+      ["signIn", t => t.signIn(keyed, signal, { openLink: (): void => undefined })],
+      ["runTurn", t => t.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), signal)],
+      ["/review", t => t.runTurn(CodexAdapterTests.commandRequest(host, "/review", null, keyed), new RecordingTurnListener(), signal)],
+      ["/fork", t => t.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(), signal)],
+      ["forkSession", t => t.forkSession(forkRequest)],
+      ["checkFoundSignIn", t => t.checkFoundSignIn(keyed)],
+      ["readPlanUsage", t => t.readPlanUsage(keyed)],
+      ["signOut", t => t.signOut(keyed)]];
+    const reached: string[] = [];
+    for (const [name, path] of paths) {
+      const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+      const before = keys.currentReads;
+      try {
+        await path(adapter).catch(() => undefined);
+      }
+      finally {
+        await adapter.shutdown();
+      }
+      reached.push(`${name} ${keys.currentReads - before}`);
+    }
+    const released = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const beforeRelease = keys.currentReads;
+    try {
+      await released.checkSignIn(keyed);
+      await released.releaseProviderAsync(keyed);
+      await released.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), signal);
+    }
+    finally {
+      await released.shutdown();
+    }
+    reached.push(`after release ${keys.currentReads - beforeRelease}`);
+
+    Assert.areEqual(["checkSignIn 1", "listModels 1", "listOwnMcpServers 1", "signIn 1", "runTurn 1", "/review 1", "/fork 1", "forkSession 1",
+      "checkFoundSignIn 0", "readPlanUsage 0", "signOut 0", "after release 2"].join("|"), reached.join("|"));
+    Assert.areEqual(0, keys.plainReads);
+  }
+
+  @TestMethod
+  public async startsNoAppServerForAKeyedProviderReleasedWhileItsKeyOrEnvironmentIsReadAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keyed = host.createProvider().withApiKey("k1");
+    const keys = new NamedApiKeys();
+    const keyRead = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => keyRead.promise;
+    const reading = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const starter = new WatchingProcessStarter(() => undefined);
+    const environmentRead = Promise.withResolvers<void>();
+    const loading = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(starter));
+    try {
+      const checking = reading.checkSignIn(keyed);
+      await Wait.until(() => keys.currentReads === 1, "The key read did not begin.");
+      const releasing = reading.releaseProviderAsync(keyed);
+      keyRead.resolve();
+      await releasing;
+      const duringKey = await checking;
+      starter.reading = environmentRead.promise;
+      const loadingCheck = loading.checkSignIn(keyed);
+      await Wait.until(() => starter.reads === 1, "The environment read did not begin.");
+      const releasingLoaded = loading.releaseProviderAsync(keyed);
+      environmentRead.resolve();
+      await releasingLoaded;
+      const duringEnvironment = await loadingCheck;
+
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexProviderReleased}`, `${duringKey.authStatus} ${duringKey.error}`);
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexProviderReleased}`, `${duringEnvironment.authStatus} ${duringEnvironment.error}`);
+      Assert.areEqual(0, host.programs.started.length);
+      Assert.isFalse(starter.started.some(t => t.arguments.includes("app-server")));
+      Assert.isFalse(existsSync(join(keyed.profileDir, "api-key-login")));
+    }
+    finally {
+      await Promise.all([reading.shutdown(), loading.shutdown()]);
+    }
+  }
+
+  @TestMethod
+  public async startsNoAppServerForAKeyedProviderWhoseStoredSettingsChangedBeforeItWasAskedAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const keyed = host.createProvider().withApiKey("k1");
+    keys.changed.add(keyed.id);
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    try {
+      const check = await adapter.checkSignIn(keyed);
+      const turn = await adapter.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexProviderReleased}`, `${check.authStatus} ${check.error}`);
+      Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexProviderReleased}`, `${turn.outcome} ${turn.error}`);
+      Assert.areEqual(0, host.programs.started.length);
+      Assert.areEqual("2 0", `${keys.currentReads} ${keys.reads}`);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async startsNoAppServerForAKeyReadThatEndsAfterShutdownBeganAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const keyRead = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => keyRead.promise;
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const checking = adapter.checkSignIn(keyed);
+    await Wait.until(() => keys.currentReads === 1, "The key read did not begin.");
+    const shutting = adapter.shutdown();
+    keyRead.resolve();
+    await shutting;
+    const check = await checking;
+
+    Assert.areEqual(`${AuthStatus.Error} ${Resources.codexShutDown}`, `${check.authStatus} ${check.error}`);
+    Assert.areEqual(0, host.programs.started.length);
+    Assert.areEqual(0, adapter.clientCount);
+  }
+
+  @TestMethod
+  public async sendsNoKeyForASignInCancelledWhileItsRouteIsReadUnlessAnotherCallerStillWaitsAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" };
+    const alone = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
+    const shared = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
+    const first = host.createProvider().withApiKey("k1");
+    const second = host.createProvider("acc-2", "profile-2").withApiKey("k2");
+    const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
+    try {
+      const cancelled = new AbortController();
+      const signing = alone.signIn(first, cancelled.signal, { openLink: (): void => undefined }).then(() => "signed in", messageOf);
+      await Wait.untilOrSettled(() => existsSync(join(first.profileDir, "config-held")), signing);
+      cancelled.abort();
+      const cancel = await signing;
+      writeFileSync(join(first.profileDir, "config-release"), "");
+      await host.programs.endedAt(1);
+      await Wait.until(() => alone.clientCount === 0, "The withdrawn start was kept.");
+
+      const leaving = new AbortController();
+      const left = shared.signIn(second, leaving.signal, { openLink: (): void => undefined }).then(() => "signed in", messageOf);
+      const staying = shared.checkSignIn(second);
+      await Wait.untilOrSettled(() => existsSync(join(second.profileDir, "config-held")), staying);
+      leaving.abort();
+      const leftMessage = await left;
+      writeFileSync(join(second.profileDir, "config-release"), "");
+      const stayed = await staying;
+
+      Assert.areEqual(Resources.codexSignInCancelled, cancel);
+      Assert.isFalse(existsSync(join(first.profileDir, "api-key-login")));
+      Assert.areEqual(Resources.codexSignInCancelled, leftMessage);
+      Assert.areEqual(AuthStatus.LoggedIn, stayed.authStatus);
+      Assert.isTrue(existsSync(join(second.profileDir, "api-key-login")));
+      Assert.areEqual(1, shared.clientCount);
+    }
+    finally {
+      await Promise.all([alone.shutdown(), shared.shutdown()]);
+    }
+  }
+
+  @TestMethod
+  public async refusesAKeyedSignInWhoseAccountIsMissingWithoutOpeningAChatGptSignInAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const marker = "placeholder-marker-1019";
+    const keyed = host.createProvider().withApiKey("k1");
+    const links: string[] = [];
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_KEYED_ACCOUNT: "none",
+      TEAMRUN_FAKE_CODEX_AUTH_URLS: JSON.stringify([`https://auth.openai.com/oauth/authorize?state=${marker}`]) }, host.programs.wrap(host.starter));
+    try {
+      const refused = await Assert.throwsAsync(() => adapter.signIn(keyed, new AbortController().signal, { openLink: (t: string): void => {
+        links.push(t);
+      } }), SignInException);
+
+      Assert.areEqual(Resources.codexKeyLoginRefused, refused.message);
+      Assert.areEqual(0, links.length);
+      Assert.isFalse(existsSync(join(keyed.profileDir, "chatgpt-login")));
+      Assert.isFalse(refused.message.includes(marker));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForAnIdleStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    const held = Promise.withResolvers<void>();
+    starter.holding = held.promise;
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
+    host.idleTimer.advance(Resources.idleLimit);
+    await Wait.until(() => starter.stopsAsked === 1, "The idle stop did not begin.");
+    const shutting = adapter.shutdown();
+    held.resolve();
+    await shutting;
+    await host.programs.endedAt(1);
+
+    Assert.isTrue(log.lines.includes(Resources.formatCodexStopFailed("Error")));
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(2, starter.stopsAsked);
+    Assert.areEqual(0, adapter.clientCount);
   }
 
   @TestMethod
