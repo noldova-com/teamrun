@@ -2777,6 +2777,20 @@ export interface IChatEngine {
   forgetTeammate(teammateId: string, chatId: string | null): void;
 
   /**
+   * Raises the restriction epoch of one chat or of every chat, so a launch that read its settings before the raise reads them again before it starts.
+   * @param chatId The chat whose settings were restricted; `null` when a change, such as a teammate's mode, may restrict any chat.
+   */
+  restrict(chatId: string | null): void;
+
+  /**
+   * Reads a chat's restriction epoch, which only grows while the chat is kept: a launch that sees it unchanged since it read its settings starts
+   * with them, and one that sees it raised reads them again.
+   * @param chatId The chat.
+   * @returns The chat's restriction epoch.
+   */
+  restrictionEpochOf(chatId: string): number;
+
+  /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
    * @param chatId The chat whose Plan first was turned on.
@@ -12212,6 +12226,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public forgetTeammate(teammateId: string, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public restrict(chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public restrictionEpochOf(chatId: string): number;
 
   /**
    * @inheritdoc

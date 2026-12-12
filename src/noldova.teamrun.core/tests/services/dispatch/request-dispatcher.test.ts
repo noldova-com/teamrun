@@ -142,6 +142,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 class RecordingEngine extends ChatEngine {
   public readonly forgotten: string[] = [];
   public readonly planning: string[] = [];
+  public readonly restricted: (string | null)[] = [];
   public readonly released: string[] = [];
   public forgetFailure: Error | null = null;
   public releaseFailure: Error | null = null;
@@ -164,6 +165,11 @@ class RecordingEngine extends ChatEngine {
     if (!Object.isNull(this.releaseFailure))
       throw this.releaseFailure;
     await super.releaseFolderAsync(chatId);
+  }
+
+  public override restrict(chatId: string | null): void {
+    this.restricted.push(chatId);
+    super.restrict(chatId);
   }
 
   public override async planFirstAsync(chatId: string): Promise<void> {
@@ -2089,6 +2095,27 @@ export class RequestDispatcherTests {
     const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
     Assert.isFalse(stored.planFirst);
+  }
+
+  @TestMethod
+  public async restrictsEveryChatAfterEachRequestThatMayChangeAModeEvenOneThatFailsButAfterNoOtherRequest(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const engine = RecordingEngine.of(host);
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
+      host.approvals, engine, host.teammates, host.events);
+    const changes = [MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave,
+      MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet];
+
+    for (const method of changes) {
+      const before = engine.restricted.length;
+      const response = await dispatcher.dispatch(new Request(method, method, {}));
+      Assert.isTrue(response.hasErrors);
+      Assert.areEqual(JSON.stringify([null]), JSON.stringify(engine.restricted.slice(before)));
+    }
+    await dispatcher.dispatch(new Request("list", MethodName.ChatList, {}));
+    await dispatcher.dispatch(new Request("create", MethodName.ChatCreate, {}));
+
+    Assert.areEqual(changes.length, engine.restricted.length);
   }
 
   @TestMethod
