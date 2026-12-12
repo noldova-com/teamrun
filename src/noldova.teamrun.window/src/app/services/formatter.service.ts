@@ -302,8 +302,16 @@ export class FormatterService {
   }
 
   public offersModelChoice(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.ChooseModel);
+  }
+
+  public offersNewSession(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  private static offers(detail: MessageDetail, action: ReplyAction): boolean {
     const payload = FormatterService.payloadOf(detail);
-    return !Object.isNull(payload) && payload[ProtocolResources.actionField] === ReplyAction.ChooseModel;
+    return !Object.isNull(payload) && payload[ProtocolResources.actionField] === action;
   }
 
   public usedUpUntilOf(detail: MessageDetail | null): string | null | undefined {

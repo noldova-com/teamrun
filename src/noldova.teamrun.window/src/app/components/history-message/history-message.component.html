@@ -213,6 +213,11 @@ LICENSE file in the root directory of this source tree.
             @if (offersModelChoice(segment)) {
               <button type="button" nol-button class="choose-model" [variant]="secondary" (click)="chooseModel()">{{ resources.chooseModelLabel }}</button>
             }
+            @if (offersNewSession(segment)) {
+              <button type="button" nol-button class="start-new-session" [variant]="secondary" (click)="startNewSession()">
+                {{ resources.startNewSessionLabel }}
+              </button>
+            }
           </div>
         </div>
       }

@@ -12,7 +12,8 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
-  SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult, type TurnSteer, type TurnTools, type WakeTurn }
+  SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult,
+  type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
   from "@noldova/teamrun.core";
 import { RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
   ProviderIdentity, type ProviderKind, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
@@ -581,13 +582,16 @@ export class AcpAdapter implements IProviderAdapter {
       step = Resources.turnStepHandled;
       if (!Object.isNull(client))
         await client.whenHandledAsync();
+      const limited = !signal.aborted && this.isUsageLimit(error);
       if (!Object.isNull(client) && !signal.aborted)
-        await this.reportPlanAfterFailure(client, request.provider, listener, error);
+        await (limited ? this.reportPlanUsage(client, request.provider, listener, turn.lastText)
+          : this.reportPlanAfterFailure(client, request.provider, listener, error));
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
         : !Object.isNull(client) && this.stoppedForSignOut.has(client) ? Resources.formatTurnStoppedForSignOut(this.descriptor.displayName)
         : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describe(error);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionId, this.unconfirmed(observed, request.requested), signal.aborted ? null : failure,
-        turn.nativeTurnId, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null);
+        turn.nativeTurnId, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
+        limited ? new UsageLimit(null) : null);
     }
     finally {
       listener.onSteerable?.(null);
@@ -1457,6 +1461,10 @@ export class AcpAdapter implements IProviderAdapter {
       await channel?.endAsync();
     }
     this.clients.delete(client);
+  }
+
+  private isUsageLimit(error: unknown): boolean {
+    return error instanceof AcpRequestException && this.agent.isUsageLimit?.(error.code, FailureDescriber.describe(error)) === true;
   }
 
   private isAuthRequired(error: unknown): boolean {

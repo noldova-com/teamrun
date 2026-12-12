@@ -1666,6 +1666,7 @@ export class Resources {
   public static readonly grokShortHomeNameLength: number = 8;
   public static readonly grokShortHomeHash: string = "sha256";
   public static readonly grokShortHomeEncoding: "hex" = "hex";
+  public static readonly grokUsageLimitPattern: RegExp = /\bstatus 402\b|usage balance exhausted/iu;
   public static readonly grokImageNamePattern: RegExp = /^\d{1,6}\.(?:jpe?g|png|webp)$/i;
   public static readonly pathSeparatorPattern: RegExp = /[\\/]/;
   public static readonly executableSuffixPattern: RegExp = /\.exe$/;

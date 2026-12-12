@@ -257,6 +257,12 @@ A failed reply shows its reason in the chat.
 - When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
+  Grok's answer that its usage balance is exhausted counts as a used-up plan too.
+- When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
+  **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
+
+![A failed reply whose error says it failed again in the session its last reply failed in, with Start a new session under it](/screenshots/approving-failed-again.png)
+
 - When the chat wasn't on screen, a notification tells you, with **Open chat**.
 
 More fixes are on [Troubleshooting](troubleshooting.md).

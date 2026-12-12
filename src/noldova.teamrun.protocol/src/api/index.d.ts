@@ -15854,7 +15854,11 @@ export declare enum ReplyAction {
   /**
    * The provider doesn't offer the model the reply asked for: open the teammate, or the composer's model menu, refresh the models, and choose one.
    */
-  ChooseModel = "ChooseModel"
+  ChooseModel = "ChooseModel",
+  /**
+   * The reply failed again in the session the teammate's last reply failed in: start a new session for that teammate in the chat.
+   */
+  NewSession = "NewSession"
 }
 
 /**

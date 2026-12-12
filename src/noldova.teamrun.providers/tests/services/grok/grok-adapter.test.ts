@@ -1555,6 +1555,22 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async failsATurnGrokRefusesForAUsedUpBalanceAsAUsageLimitWithGroksWordsAndReadsThePlanUseAgain(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+
+    const exhausted = await host.createAdapter().runTurn(host.request("exhausted"), listener, new AbortController().signal);
+    const refused = await host.createAdapter().runTurn(host.request("reject"), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Failed, exhausted.outcome);
+    Assert.areEqual("Internal error: API error (status 402 Payment Required): Grok Build usage balance exhausted", exhausted.error);
+    Assert.areEqual("null", String(exhausted.limit?.resetsAt));
+    Assert.areEqual("WeeklyCredits 37.5", listener.planUsages.map(t => t.map(w => `${w.name} ${w.usedPercent}`).join(",")).join("|"));
+    Assert.areEqual("Prompt refused", refused.error);
+    Assert.isNull(refused.limit);
+  }
+
+  @TestMethod
   public async readsThePlanUseAfterEachReplySoASecondReplyMovesItAndNothingWhenGrokCannotSay(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter(host.environment);

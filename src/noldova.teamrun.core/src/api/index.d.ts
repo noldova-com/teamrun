@@ -4155,6 +4155,14 @@ export declare class Resources {
    */
   public static readonly failedTurnKind: string;
   /**
+   * The failure kind a log line gives a reply whose turn the provider failed at a usage limit.
+   */
+  public static readonly usageLimitTurnKind: string;
+  /**
+   * How many earlier messages of the chat a failed reply looks through for the teammate's last reply, to tell whether it failed in the same session.
+   */
+  public static readonly failedAgainLookBack: number;
+  /**
    * The failure kind a log line gives a sign-in check whose status the provider reported as `Error`.
    */
   public static readonly signInCheckErrorKind: string;
@@ -6860,6 +6868,10 @@ export declare class Resources {
    * Composes the text of the error detail appended to a failed reply.
    */
   public static formatTurnFailed(error: string): string;
+  /**
+   * Composes the error detail of a reply that failed in the same resumed session the teammate's last reply failed in, offering a new session.
+   */
+  public static formatTurnFailedAgain(error: string): string;
 
   /**
    * Composes the not-found message for a message outside the conversation.

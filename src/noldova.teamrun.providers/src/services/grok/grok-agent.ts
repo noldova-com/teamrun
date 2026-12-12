@@ -193,4 +193,8 @@ export class GrokAgent implements IAcpAgent {
   public formatStopped(reason: string): string {
     return Resources.formatGrokStopped(reason);
   }
+
+  public isUsageLimit(_code: number | null, message: string): boolean {
+    return Resources.grokUsageLimitPattern.test(message);
+  }
 }

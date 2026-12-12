@@ -942,6 +942,15 @@ export class HistoryMessageComponent implements OnInit {
     return !Object.isNull(segment.detail) && this.formatter.offersModelChoice(segment.detail);
   }
 
+  protected offersNewSession(segment: ReplySegment): boolean {
+    return !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail);
+  }
+
+  protected startNewSession(): void {
+    const message = this.message();
+    void this.store.resetSession(message.chatId, message.teammateId);
+  }
+
   protected usedUpNote(segment: ReplySegment): string | null {
     const provenance = this.message().provenance;
     const until = this.formatter.usedUpUntilOf(segment.detail);

@@ -6115,6 +6115,7 @@ export declare class Resources {
   public static readonly grokShortHomeNameLength: number;
   public static readonly grokShortHomeHash: string;
   public static readonly grokShortHomeEncoding: "hex";
+  public static readonly grokUsageLimitPattern: RegExp;
   public static readonly grokImageNamePattern: RegExp;
   public static readonly pathSeparatorPattern: RegExp;
   public static readonly executableSuffixPattern: RegExp;
@@ -14561,6 +14562,11 @@ export interface IAcpAgent {
    */
   isSignedOutRefusal?(code: number | null, message: string): boolean;
   /**
+   * Whether a failed turn's error means the person's plan or balance with the provider is used up, such as Grok's `402 Payment Required`; the reply then
+   * ends with the usage-limit note and the plan's usage is read again for its reset. Absent when the agent's errors don't say so.
+   */
+  isUsageLimit?(code: number | null, message: string): boolean;
+  /**
    * The config option apart from the `mode` option that turns one of the listed modes on, such as Copilot's `allow_all`; a turn turns it on when
    * that mode is the one chosen, and off when another is and the session starts with it on. `null` when the agent has none.
    */
@@ -15864,6 +15870,8 @@ export declare class GrokAgent implements IAcpAgent {
   public formatUnsupported(version: string | null): string | null;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
+  /** Whether Grok's error is its `status 402` or `usage balance exhausted` answer, `Resources.grokUsageLimitPattern`, whatever its code. */
+  public isUsageLimit(code: number | null, message: string): boolean;
 }
 
 /**

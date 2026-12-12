@@ -111,6 +111,7 @@ import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { KeyboardFocus } from "../../../fixtures/keyboard-focus.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -2556,6 +2557,29 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
     withdraw();
+  });
+
+  it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {
+    context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
+    const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession });
+    const failed = (error: MessageDetail, teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
+      [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
+      Object.isNull(teammateId) ? null : "Alice");
+    render(failed(detail(1, DetailKind.Error, "The provider's turn failed: Internal error"), "alice"));
+    expect(element().querySelector(".start-new-session")).toBeNull();
+
+    await show(failed(again, "alice"));
+    expect(textOf(".start-new-session")).toBe(Resources.startNewSessionLabel);
+    expect(element().querySelector(".choose-model")).toBeNull();
+    expect(box(".start-new-session").left).toBeCloseTo(box(".reply-error-text").left, 1);
+    expect(box(".start-new-session").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
+    await click(element().querySelector(".start-new-session"));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice"]));
+
+    await show(failed(again, null));
+    await click(element().querySelector(".start-new-session"));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice", "c1/default"]));
   });
 
   it("names a teammate's reply by the teammate and TeamRun's own messages as TeamRun", async () => {

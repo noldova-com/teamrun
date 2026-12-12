@@ -266,6 +266,34 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = (await host.providerOfAsync()).id;
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Internal error";
+    const send = async (text: string): Promise<string> => {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      await host.engine.waitForIdle();
+      const error = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.details.find(t => t.kind === DetailKind.Error);
+      return `${error?.text}|${JSON.stringify(error?.payload)}`;
+    };
+
+    const first = await send("one");
+    const again = await send("two");
+    host.adapter.outcome = TurnOutcome.Completed;
+    host.adapter.error = null;
+    await send("three");
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Internal error";
+    const afterAnAnswer = await send("four");
+
+    Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, first);
+    Assert.areEqual(`${Resources.formatTurnFailedAgain("Internal error")}|${JSON.stringify({ action: ReplyAction.NewSession })}`, again);
+    Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, afterAnAnswer);
+  }
+
+  @TestMethod
   public async marksAFailedTurnsErrorUsedUpWithItsResetOnlyWhileItsOwnProvidersPlanIsUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

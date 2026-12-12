@@ -190,6 +190,7 @@ export class ReplySustainTests {
 
     Assert.areEqual([work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual(0, (await ReplySustainTests.notesAsync(host, chat)).length);
+    Assert.areEqual(2, host.log.lines.filter(t => t === Resources.formatReplyFailed("fake", work.id, Resources.usageLimitTurnKind)).length);
   }
 
   @TestMethod
@@ -206,6 +207,7 @@ export class ReplySustainTests {
 
     Assert.areEqual([work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual(0, (await ReplySustainTests.notesAsync(host, chat)).length);
+    Assert.isTrue(host.log.lines.includes(Resources.formatReplyFailed("fake", work.id, Resources.failedTurnKind)));
   }
 
   @TestMethod

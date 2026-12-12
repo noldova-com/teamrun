@@ -42,7 +42,8 @@ export class MessagesCommand extends TeamRunCommand {
   }
 
   private static describe(message: Message, titles: ReadonlyMap<string, string>): string {
-    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(message.id, t)).join(Resources.wordSeparator);
+    const text = message.details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error).map(t => MessagesCommand.textOf(message.id, t))
+      .join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);
     const cuts = message.details.flatMap(t => t.cuts.map(u => Resources.formatCutNote(message.id, t.sequence, u)));

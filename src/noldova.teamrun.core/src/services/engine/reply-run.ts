@@ -27,13 +27,16 @@ import { ChatMemberParams,
   Event,
   EventName,
   Message,
+  MessageAuthor,
   MessageDetail,
   MessageIdParams,
+  MessagePageParams,
   MessageStatus,
   type ObservedSettings,
   type PlanUsage,
   type PlanWindow,
   type Provenance,
+  ReplyAction,
   ReplyPlan,
   ReplyRetryingPayload,
   type QuestionAnswer,
@@ -130,6 +133,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly windows: ToolWindows = new ToolWindows();
   private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
   private failedTurn: TurnResult | null = null;
+  private failedAgain: boolean = false;
   private stopNote: string | null = null;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
@@ -906,7 +910,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.saveMemberSessionAsync();
     if (result.outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
-      await this.failAsync(this.failureText(result), Resources.failedTurnKind, this.failurePayload(result));
+      this.failedAgain = await this.isFailedAgainAsync(result);
+      const kind = Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind;
+      await this.failAsync(this.failureText(result), kind, this.failurePayload(result));
       return;
     }
     const interrupted = this.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Interrupted;
@@ -922,8 +928,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.planUsage?.list().find(t => t.kind === this.provenance.requested.kind && t.providerId === this.provenance.providerId && t.usedUp);
   }
 
+  private async isFailedAgainAsync(result: TurnResult): Promise<boolean> {
+    if (!Object.isNull(result.limit) || !Object.isNull(result.action) || !this.provenance.resumedNativeSession)
+      return false;
+    const page = await this.messages.pageAsync(new MessagePageParams(this.message.chatId, this.message.sequence, null, Resources.failedAgainLookBack));
+    const earlier = page.messages.findLast(t => t.author === MessageAuthor.Provider && t.teammateId === this.message.teammateId);
+    return earlier?.status === MessageStatus.Failed && earlier.provenance?.nativeSessionId === this.provenance.nativeSessionId;
+  }
+
+  private offersNewSession(): boolean {
+    return this.failedAgain && Object.isUndefined(this.usedUp());
+  }
+
   private failureText(result: TurnResult): string {
     const account = this.account;
+    if (this.offersNewSession())
+      return Resources.formatTurnFailedAgain(String(result.error));
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
     const resetsAt = result.limit.resetsAt ?? this.usedUp()?.usedUpUntil ?? null;
@@ -934,8 +954,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private failurePayload(result: TurnResult): JsonObject | null {
     const usage = this.usedUp();
     const stopped = !Object.isNull(result.limit) && !Object.isNull(this.account);
+    const action = this.offersNewSession() ? ReplyAction.NewSession : result.action;
     const payload: JsonObject = {
-      ...(Object.isNull(result.action) ? {} : { [ProtocolResources.actionField]: result.action }),
+      ...(Object.isNull(action) ? {} : { [ProtocolResources.actionField]: action }),
       ...(Object.isUndefined(usage) ? {} : { [ProtocolResources.usedUpField]: true, [ProtocolResources.usedUpUntilField]: usage.usedUpUntil }),
       ...(stopped ? { [Resources.sustainStoppedField]: true } : {})
     };

@@ -345,6 +345,8 @@ export class Resources {
   public static readonly loggedIdLength: number = 12;
   public static readonly noLoggedProvider: string = "no provider";
   public static readonly failedTurnKind: string = "the provider reported a failed turn";
+  public static readonly usageLimitTurnKind: string = "the provider reported a usage limit";
+  public static readonly failedAgainLookBack: number = 20;
   public static readonly signInCheckErrorKind: string = "the provider reported an error";
   public static readonly profileSearchFolderNotAbsolute: string = "Every folder a profile search looks in must be an absolute path.";
   public static readonly profileSearchWithoutEntries: string = "A profile search needs at least one entry name, and none may be blank.";
@@ -2636,6 +2638,10 @@ export class Resources {
 
   public static formatTurnFailed(error: string): string {
     return `The provider's turn failed: ${error}`;
+  }
+
+  public static formatTurnFailedAgain(error: string): string {
+    return `The provider's turn failed again in the session its last reply failed in, so a new session may get past it: ${error}`;
   }
 
   public static formatAnswersMismatch(approvalId: string): string {
