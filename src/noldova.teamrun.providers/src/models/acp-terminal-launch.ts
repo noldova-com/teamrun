@@ -27,10 +27,18 @@ export class AcpTerminalLaunch {
   }
 
   public get commandLine(): string {
-    return [this.executable, ...this.args].join(Resources.acpTerminalCommandSeparator);
+    return [this.executable, ...this.args].map(t => AcpTerminalLaunch.shown(t)).join(Resources.acpTerminalCommandSeparator);
+  }
+
+  public get isPlain(): boolean {
+    return [this.executable, ...this.args].every(t => Resources.acpTerminalPlainArgument.test(t));
   }
 
   public get assignments(): readonly string[] {
     return Object.entries(this.variables).map(([name, value]) => Resources.formatAcpTerminalVariable(name, value));
+  }
+
+  private static shown(argument: string): string {
+    return Resources.acpTerminalBareArgument.test(argument) ? argument : Resources.formatAcpTerminalQuoted(argument);
   }
 }

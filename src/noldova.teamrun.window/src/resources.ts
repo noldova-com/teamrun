@@ -879,6 +879,9 @@ export class Resources {
   public static readonly approvalInputField: string = "input";
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
+  public static readonly approvalCwdField: string = "cwd";
+  public static readonly approvalEnvField: string = "env";
+  public static readonly approvalTerminalNativeKind: string = "execute";
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
@@ -2306,6 +2309,14 @@ export class Resources {
 
   public static formatApprovalNativeKind(nativeKind: string): string {
     return `Kind: ${nativeKind}`;
+  }
+
+  public static formatApprovalTerminalLine(command: string, folder: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${folder}` : `${command} in ${folder} with ${assignments.join(", ")}`;
+  }
+
+  public static formatApprovalTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatAcpListOld(failure: string): string {

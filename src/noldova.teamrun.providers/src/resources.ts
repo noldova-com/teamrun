@@ -633,6 +633,8 @@ export class Resources {
   public static readonly acpSignalField: string = "signal";
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
+  public static readonly acpTerminalPlainArgument: RegExp = /^[^\s"'\\]+$/u;
+  public static readonly acpTerminalBareArgument: RegExp = /^[^\s"']+$/u;
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
@@ -3993,6 +3995,10 @@ export class Resources {
 
   public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string {
     return assignments.length === 0 ? `${command} in ${directory}` : `${command} in ${directory} with ${assignments.join(", ")}`;
+  }
+
+  public static formatAcpTerminalQuoted(argument: string): string {
+    return `"${argument.replaceAll("\"", "\\\"")}"`;
   }
 
   public static formatAcpTerminalVariable(name: string, value: string): string {

@@ -3680,6 +3680,8 @@ export declare class Resources {
   public static readonly acpSignalField: string;
   public static readonly acpTerminalIdPrefix: string;
   public static readonly acpTerminalCommandSeparator: string;
+  public static readonly acpTerminalPlainArgument: RegExp;
+  public static readonly acpTerminalBareArgument: RegExp;
   public static readonly acpTerminalOutputLimit: number;
   /**
    * How long, in milliseconds, a kill of an ACP client terminal waits for its process's exit once it has ended the process, so the kill answers once the
@@ -6890,6 +6892,7 @@ export declare class Resources {
    * A terminal's approval card: its command line, its folder and the variables the agent sets, as `NAME=value`.
    */
   public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string;
+  public static formatAcpTerminalQuoted(argument: string): string;
   public static formatAcpTerminalVariable(name: string, value: string): string;
   public static formatAcpTerminalOutside(providerName: string, directory: string): string;
   /**
@@ -14622,9 +14625,16 @@ export declare class AcpTerminalLaunch {
     limit: number);
 
   /**
-   * The command and its arguments, joined by spaces.
+   * The command and its arguments, joined by spaces, with an empty argument or one that holds a space or a quote in double quotes, its own double quotes
+   * escaped with a backslash.
    */
   public get commandLine(): string;
+
+  /**
+   * Whether no argument needs quoting, so that the command line names this argument list alone. Only such a launch can run on an approved permission's
+   * command text.
+   */
+  public get isPlain(): boolean;
 
   /**
    * The variables the agent sets, each as `NAME=value`. A launch with any is always asked about, even for a command a permission approved.

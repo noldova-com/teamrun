@@ -168,6 +168,7 @@ The card shows the command, the folder it runs in and every environment variable
 
 A permission card you approved for that same command in that same folder covers one run without asking again.
 A command that sets variables of its own always asks, even then.
+An argument that holds a space or a quote shows in quotes on the card, such as `echo "a b"`, and a command with such an argument always asks too.
 
 ### What a Browser step says
 

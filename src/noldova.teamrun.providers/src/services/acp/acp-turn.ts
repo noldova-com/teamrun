@@ -185,18 +185,16 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   public async authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean> {
-    if (!this.active || !this.canAsk || this.readOnlyChat)
+    if (!this.active || !this.canAsk || this.readOnlyChat || this.cancelled.delete(id))
       return false;
     if (this.allowsAll && !this.planning)
       return true;
-    const granted = launch.assignments.length > 0 ? -1 : this.grants.findIndex(t => t.command === launch.commandLine
+    const granted = launch.assignments.length > 0 || !launch.isPlain ? -1 : this.grants.findIndex(t => t.command === launch.commandLine
       && (Object.isNull(t.directory) ? launch.folder : t.directory) === launch.directory);
     if (granted >= 0) {
       this.grants.splice(granted, 1);
       return true;
     }
-    if (this.cancelled.delete(id))
-      return false;
     const cancel = new AbortController();
     this.asking.set(id, cancel);
     const allow = new ApprovalOption(Resources.acpTerminalRunOption, Resources.acpTerminalAllowName, ApprovalOutcome.Approved, ApprovalScope.Once);

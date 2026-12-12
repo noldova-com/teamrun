@@ -648,6 +648,49 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async runsOnAGrantOnlyTheArgumentListItsTextNamesAndShowsArgumentBoundariesOnTheCard(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    listener.decisions.push("yes", "yes", Resources.acpTerminalSkipOption);
+    for (const id of ["p1", "p2"])
+      await turn.onRequest(id, "session/request_permission", JsonReader.fromValue({
+        sessionId: "s", toolCall: { toolCallId: id, kind: "execute", title: "Run", rawInput: { command: "echo a b" } },
+        options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject] }));
+
+    const joined = await turn.authorizeTerminalAsync("1", new AcpTerminalLaunch("echo", ["a b"], "/w", "/w", {}, 1024));
+    const split = await turn.authorizeTerminalAsync("2", new AcpTerminalLaunch("echo", ["a", "b"], "/w", "/w", {}, 1024));
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([joined, split]));
+    Assert.areEqual("s:p1,s:p2,s:1", listener.asks.map(t => t.providerRequestId).join(","));
+    Assert.areEqual("echo \"a b\" in /w", listener.asks[2]?.summary);
+    const odd = new AcpTerminalLaunch("echo", ["", "it's", "say \"hi\"", "C:\\w"], "/w", "/w", {}, 1024);
+    Assert.areEqual(JSON.stringify(["echo \"\" \"it's\" \"say \\\"hi\\\"\" C:\\w", false]), JSON.stringify([odd.commandLine, odd.isPlain]));
+  }
+
+  @TestMethod
+  public async refusesACancelledTerminalRequestWithoutUsingItsGrantOrItsTurnsAllowAll(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
+    const allowing = AcpTurnTests.terminalTurn(listener, new AbortController().signal, true, false, false);
+    for (const t of [turn, allowing])
+      await t.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    listener.decisions.push("yes");
+    await turn.onRequest("p1", "session/request_permission", JsonReader.fromValue({
+      sessionId: "s", toolCall: { toolCallId: "p1", kind: "execute", title: "Run", rawInput: { command: "npm test" } },
+      options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject] }));
+    for (const t of [turn, allowing])
+      await t.onNotificationAsync(Resources.acpCancelRequest, JsonReader.fromValue({ requestId: "1" }));
+
+    const cancelled = await turn.authorizeTerminalAsync("1", AcpTurnTests.launchOf("npm test", "/w"));
+    const allowed = await allowing.authorizeTerminalAsync("1", AcpTurnTests.launchOf("npm test", "/w"));
+    const granted = await turn.authorizeTerminalAsync("2", AcpTurnTests.launchOf("npm test", "/w"));
+
+    Assert.areEqual(JSON.stringify([false, false, true]), JSON.stringify([cancelled, allowed, granted]));
+    Assert.areEqual("s:p1", listener.asks.map(t => t.providerRequestId).join(","));
+  }
+
+  @TestMethod
   public async refusesATerminalWhoseRequestTheAgentCancelledOrWhoseTurnEndedWhileItWasAsked(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
