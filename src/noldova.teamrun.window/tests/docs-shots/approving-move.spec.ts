@@ -25,6 +25,7 @@ import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.componen
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -71,11 +72,14 @@ describe("the approving page's docs shot", () => {
 
   it("shows a running npm run dev step with Move to background under it, in a conversation, in light and dark", async () => {
     const reply = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1);
-    await Wait.until(() => expect(reply()?.querySelector(".activity-toggle")).not.toBeNull());
+    const shownIn = (selector: string): Element | null => {
+      fixture.detectChanges();
+      return reply()?.querySelector(selector) ?? null;
+    };
+    await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
+    await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    await Wait.until(() => expect(reply()?.querySelector("nol-teamrun-activity-block .step-move")).not.toBeNull());
+    await Wait.until(() => expect(shownIn("nol-teamrun-activity-block .step-move")).not.toBeNull(), MarkdownWait.coldImport);
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
