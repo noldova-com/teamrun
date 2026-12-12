@@ -8,6 +8,7 @@
 
 import { expect } from "playwright/test";
 
+import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
@@ -29,6 +30,9 @@ test("the organization pages' shots: the tree, the Explorer, the canvas controls
       await row.locator(".nol-teamrun-twistie").click();
     await expect(explorer.getByRole("treeitem", { name: "App", exact: true })).toBeVisible();
     await DocsShot.takeAsync(page, "organization-explorer", explorer);
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
+    await view.locator(".nol-canvas-fit").click();
     await DocsShot.takeAsync(page, "organization-canvas-controls", view.locator(".nol-canvas-tools"));
 
     await view.getByRole("button", { name: "Cards show" }).click();
