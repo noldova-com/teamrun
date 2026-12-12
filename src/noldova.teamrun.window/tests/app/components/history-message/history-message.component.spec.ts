@@ -5164,6 +5164,29 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(Required.of(element().querySelector(".background-ended-note")).getBoundingClientRect().left, text.getBoundingClientRect().left);
     });
 
+    it("puts its footer's Worked for text one footer gap, 1rem, under its last line in the app's theme, whether that line is its text or the background-work line", async () => {
+      const ended = "2026-09-10T08:01:00.000Z";
+      const agent = new MessageDetail(1, DetailKind.SubAgent, "Agent 1", new SubAgent("a1", "Explore", "Agent 1", null, SubAgentStatus.Completed, true, null, null, 600000).toJson(),
+        "2026-09-10T08:00:10.000Z");
+      const reply = (...rows: MessageDetail[]): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
+        [detail(0, DetailKind.Text, "On it."), ...rows], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, ended);
+      const gaps: number[] = [];
+      const measure = async (message: Message, last: () => Element): Promise<void> => {
+        render(message);
+        await Wait.until(() => expect(textOf(".activity-label")).toMatch(/^Worked for/u), MarkdownWait.coldImport);
+        await Wait.until(() => expect(element().querySelector(".nol-markdown-view p")).not.toBeNull());
+        gaps.push(one(".activity-label").getBoundingClientRect().top - last().getBoundingClientRect().bottom);
+      };
+
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      await measure(reply(agent), () => one(".background-ended-note"));
+      await measure(reply(), () => one(".nol-markdown-view p"));
+
+      expect(element().querySelector(".background-ended-note")).toBeNull();
+      for (const gap of gaps)
+        AppearanceFixture.expectPixels(gap, AppearanceFixture.measureLook("space-4"));
+    });
+
     it("takes a background agent's own end from its row's start and duration when it ends after its last step, or has no step at all", async () => {
       const ended = "2026-09-10T08:01:00.000Z";
       const agent = (sequence: number, at: string, durationMs: number | null): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, `Agent ${sequence}`,
