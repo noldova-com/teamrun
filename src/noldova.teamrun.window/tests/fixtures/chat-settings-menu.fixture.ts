@@ -22,7 +22,8 @@ export class ChatSettingsMenu {
 
   public static answerModelsOn(context: FakeWindowPartContext): void {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
-      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true, "high", {}, [new ProviderSpeed("standard"), new ProviderSpeed("fast", "Fast")], "standard"),
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true, "high", {},
+        [new ProviderSpeed("standard"), new ProviderSpeed("fast", "Fast")], "standard", null, null, null, { high: "Runs long." }),
       new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["low", "medium"], false, null, true, "medium")]));
   }
 

@@ -2856,6 +2856,10 @@ export declare class Resources {
    */
   public static readonly codexEffortNames: Readonly<Record<string, string>>;
   /**
+   * The notes the model menus show under Codex effort levels that need a warning: `persistent` can run for hours.
+   */
+  public static readonly codexEffortNotes: Readonly<Record<string, string>>;
+  /**
    * The field of a Codex model that lists its service tiers, each with an id, a name and a description: `serviceTiers`.
    */
   public static readonly codexServiceTiersField: string;
@@ -8158,6 +8162,12 @@ export declare class Resources {
    */
   public static formatToolCall(tool: string): string;
 
+  /**
+   * Formats the note for a Codex `sleep` item, with the longest it waits when Codex reports it.
+   * @param milliseconds The longest wait, or `null` when not reported.
+   * @returns The text.
+   */
+  public static formatSleep(milliseconds: number | null): string;
   /**
    * Formats a web search.
    * @param query The query.

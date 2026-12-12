@@ -4011,7 +4011,8 @@ describe("ComposerComponent", () => {
 
   it("checks the effort the provider's configuration sets while none is chosen, as an unlisted row when the model doesn't list it, and tags the model's own default", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
-      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh"),
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh",
+        { xhigh: "Runs for hours." }),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low", "medium"], false, null, true, "medium", { xhigh: "Extra high" }, [], null, null, null, "xhigh")
     ]));
     await prepare();
@@ -4026,6 +4027,7 @@ describe("ComposerComponent", () => {
     await choose();
     expect([choice()?.effort ?? null, buttonLabel()]).toEqual([null, "Codex · GPT-5 · Extra high"]);
     expect([labels(), checked(), tags()]).toEqual([["Low", "High", "Extra high"], ["Extra high"], [null, Resources.recommendedEffortTag, null]]);
+    expect(rowsOf("efforts").map(t => t.querySelector(".nol-menu-item-description")?.textContent?.trim() ?? null)).toEqual([null, null, "Runs for hours."]);
     await close();
 
     await choose("GPT-5 Mini");
