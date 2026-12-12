@@ -130,7 +130,7 @@ export class AcpTasks {
     const command = task?.command ?? snapshot.readOptionalString(Resources.commandField) ?? null;
     const wakes = update.toJson()[Resources.xaiWillWakeField] === true;
     if (wakes)
-      this.listener.onWakeOwed?.();
+      this.listener.onWakeOwed?.(taskId);
     if (!Object.isUndefined(task)) {
       this.write(taskId, snapshot.readOptionalString(Resources.outputField) ?? String.empty);
       const exitCode = snapshot.hasField(Resources.xaiExitCodeField) ? snapshot.readNullableInteger(Resources.xaiExitCodeField) : null;

@@ -377,7 +377,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit, this.ownCompactions);
+      readTurnLimit, this.ownCompactions, this.owedWakes);
   }
 
   public get activeRunCount(): number {

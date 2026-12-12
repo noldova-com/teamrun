@@ -1063,15 +1063,17 @@ export interface ITurnListener {
    * Reports that the provider will start a turn on its own in this session once it reads a background sub-agent's or task's end, so a sender
    * who asked to be woken when this reply ends waits for that turn; called before the end itself is reported. Absent on a listener whose provider
    * starts no such turn.
+   * @param taskId The sub-agent or task whose end the turn answers, or null when the provider can't name it.
    */
-  onWakeOwed?(): void;
+  onWakeOwed?(taskId: string | null): void;
 
   /**
    * Reports that the turn the provider said it would start once it read a background sub-agent's or task's end won't start: the session
    * stopped or closed, or the provider dropped the end unread, so a sender waiting for that turn is woken now. Absent on a listener whose provider
    * starts no such turn.
+   * @param taskId The sub-agent or task whose turn won't start, or null for every turn the session owed.
    */
-  onWakeDropped?(): void;
+  onWakeDropped?(taskId: string | null): void;
 
   /**
    * Reports that the provider started a turn on its own in this reply's session, such as when one of its background tasks ended, so that
@@ -8445,9 +8447,9 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
   /** @inheritdoc */
-  public onWakeOwed(): void;
+  public onWakeOwed(taskId: string | null): void;
   /** @inheritdoc */
-  public onWakeDropped(): void;
+  public onWakeDropped(taskId: string | null): void;
   /**
    * Passes the wake to the reply's listener, or returns `null` before the reply follows the turn.
    * @param wake What started the next turn.
@@ -11289,6 +11291,26 @@ export declare class TitleModel {
 }
 
 /**
+ * One turn a provider said it will start on its own once it reads a background sub-agent's or task's end.
+ */
+export declare class OwedWake {
+  /** The reply whose sender waits for the turn. */
+  public readonly messageId: string;
+  /** The reply's chat. */
+  public readonly chatId: string;
+  /** The sub-agent or task whose end the turn answers, or null when the provider can't name it. */
+  public readonly taskId: string | null;
+
+  /**
+   * Initializes the mark.
+   * @param messageId The reply.
+   * @param chatId The reply's chat.
+   * @param taskId The sub-agent or task.
+   */
+  public constructor(messageId: string, chatId: string, taskId: string | null);
+}
+
+/**
  * Holds the replies whose provider said it will start a turn on its own once it reads a background sub-agent's or task's end, so a sender
  * waiting for such a reply is woken after that turn, not before it. A mark ends when the provider starts its turn, or says it won't start it.
  */
@@ -11300,10 +11322,11 @@ export declare class OwedWakes {
   public constructor(settle: (chatId: string) => void);
 
   /**
-   * Marks a reply whose provider will start a turn on its own once it reads a background sub-agent's or task's end.
+   * Marks a reply whose provider will start a turn on its own once it reads a background sub-agent's or task's end, one mark per end.
    * @param message The reply.
+   * @param taskId The sub-agent or task whose end the turn answers, or null when the provider can't name it.
    */
-  public owe(message: Message): void;
+  public owe(message: Message, taskId: string | null): void;
 
   /**
    * Tells whether a reply still waits for the turn its provider said it would start.
@@ -11313,10 +11336,20 @@ export declare class OwedWakes {
   public owes(messageId: string): boolean;
 
   /**
-   * Clears the marks of a chat once its provider started its own turn there, or said it won't, and settles the chat's wakes.
+   * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
    * @param chatId The chat.
+   * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
+   * @returns The replies' IDs.
    */
-  public take(chatId: string): void;
+  public ownersOf(chatId: string, taskId: string | null): readonly string[];
+
+  /**
+   * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, or said it won't, and settles the chat's wakes. A null
+   * task, a mark with no task, or a task no mark names takes every mark in the chat.
+   * @param chatId The chat.
+   * @param taskId The sub-agent or task.
+   */
+  public take(chatId: string, taskId: string | null): void;
 
   /**
    * Clears every mark without settling, at shutdown.
@@ -11636,14 +11669,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @remarks
    * Marks the reply only once its turn has ended, since an end the provider reads during the turn is answered in that turn.
    */
-  public onWakeOwed(): void;
+  public onWakeOwed(taskId: string | null): void;
 
   /**
    * @inheritdoc
    * @remarks
-   * Takes the chat's marks and settles its wakes.
+   * Takes the chat's marks for that sub-agent or task and settles its wakes.
    */
-  public onWakeDropped(): void;
+  public onWakeDropped(taskId: string | null): void;
 
   /**
    * @inheritdoc

@@ -558,8 +558,8 @@ export class ClaudeChat {
   }
 
   private dropEnded(): void {
-    if (this.ended.length > 0)
-      this.listener?.onWakeDropped?.();
+    for (const ended of this.ended)
+      this.listener?.onWakeDropped?.(ended.wake.taskId);
   }
 
   private async wakeForEndedAsync(ended: readonly EndedClaudeTask[]): Promise<void> {

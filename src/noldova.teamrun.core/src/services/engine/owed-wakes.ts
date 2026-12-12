@@ -8,31 +8,43 @@
 
 import type { Message } from "@noldova/teamrun.protocol";
 
+import { OwedWake } from "../../models/owed-wake.js";
+
 export class OwedWakes {
-  private readonly owed: Map<string, string> = new Map();
+  private owed: readonly OwedWake[] = [];
   private readonly settle: (chatId: string) => void;
 
   public constructor(settle: (chatId: string) => void) {
     this.settle = settle;
   }
 
-  public owe(message: Message): void {
-    this.owed.set(message.id, message.chatId);
+  public owe(message: Message, taskId: string | null): void {
+    this.owed = [...this.owed, new OwedWake(message.id, message.chatId, taskId)];
   }
 
   public owes(messageId: string): boolean {
-    return this.owed.has(messageId);
+    return this.owed.some(t => t.messageId === messageId);
   }
 
-  public take(chatId: string): void {
-    const taken = [...this.owed].filter(t => t[1] === chatId);
-    for (const [id] of taken)
-      this.owed.delete(id);
-    if (taken.length > 0)
-      this.settle(chatId);
+  public ownersOf(chatId: string, taskId: string | null): readonly string[] {
+    return [...new Set(this.coveredBy(chatId, taskId).map(t => t.messageId))];
+  }
+
+  public take(chatId: string, taskId: string | null): void {
+    const taken = this.coveredBy(chatId, taskId);
+    if (taken.length === 0)
+      return;
+    this.owed = this.owed.filter(t => !taken.includes(t));
+    this.settle(chatId);
   }
 
   public clear(): void {
-    this.owed.clear();
+    this.owed = [];
+  }
+
+  private coveredBy(chatId: string, taskId: string | null): readonly OwedWake[] {
+    const inChat = this.owed.filter(t => t.chatId === chatId);
+    const matched = inChat.filter(t => Object.isNull(taskId) || Object.isNull(t.taskId) || t.taskId === taskId);
+    return matched.length > 0 ? matched : inChat;
   }
 }

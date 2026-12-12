@@ -912,7 +912,7 @@ export class CodexAdapter implements IProviderAdapter {
       if (!aborted && running.followUpItems === followUps)
         await this.wakeAsync(client, parent, listener, held, wake);
       else
-        listener.onWakeDropped?.();
+        listener.onWakeDropped?.(wake.taskId);
     });
     this.turnEnds.set(running, ends);
   }

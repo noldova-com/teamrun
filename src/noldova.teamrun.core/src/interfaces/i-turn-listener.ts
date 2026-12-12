@@ -34,8 +34,8 @@ export interface ITurnListener {
   onTaskStartedAsync(start: TaskStart): Promise<void>;
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
-  onWakeOwed?(): void;
-  onWakeDropped?(): void;
+  onWakeOwed?(taskId: string | null): void;
+  onWakeDropped?(taskId: string | null): void;
   onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   onTitleAsync?(title: string): Promise<void>;

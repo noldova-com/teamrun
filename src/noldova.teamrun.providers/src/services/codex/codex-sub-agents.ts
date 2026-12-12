@@ -405,7 +405,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
 
   private async endAsync(entry: ICodexSubAgent, status: SubAgentStatus, changes: Parameters<SubAgent["with"]>[0]): Promise<void> {
     if (!this.stopped && status !== SubAgentStatus.Stopped)
-      this.listener.onWakeOwed?.();
+      this.listener.onWakeOwed?.(entry.itemId);
     await this.updateAsync(entry, { ...changes, status });
     this.stopping.delete(entry.itemId);
     if (this.tasks.delete(entry.itemId))

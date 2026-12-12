@@ -177,7 +177,7 @@ export class AcpTasksTests {
     await AcpTasksTests.completeAsync(tasks, { task_id: "quiet", exit_code: 0 }, false);
     await AcpTasksTests.completeAsync(tasks, { task_id: "waking", exit_code: 0 }, true);
 
-    Assert.areEqual(JSON.stringify([1]), JSON.stringify(listener.owedWakes));
+    Assert.areEqual(JSON.stringify([[1], ["waking"]]), JSON.stringify([listener.owedWakes, listener.owedTasks]));
     Assert.areEqual(2, listener.taskEnds.length);
   }
 
@@ -899,7 +899,7 @@ export class AcpTasksTests {
     await wakingAdapter.shutdown();
 
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(running.taskEnds.map(t => t.status)));
-    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([expecting.wakes.length, expecting.droppedWakes]));
+    Assert.areEqual(JSON.stringify([0, 1, expecting.owedTasks]), JSON.stringify([expecting.wakes.length, expecting.droppedWakes, expecting.droppedTasks]));
     Assert.areEqual(1, expectingHost.programs.ended.length);
     Assert.areEqual(TurnOutcome.Interrupted, (await woken).outcome);
   }

@@ -438,13 +438,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.releaseIfDoneAsync();
   }
 
-  public onWakeOwed(): void {
+  public onWakeOwed(taskId: string | null): void {
     if (this.finished)
-      this.owedWakes?.owe(this.message);
+      this.owedWakes?.owe(this.message, taskId);
   }
 
-  public onWakeDropped(): void {
-    this.owedWakes?.take(this.message.chatId);
+  public onWakeDropped(taskId: string | null): void {
+    this.owedWakes?.take(this.message.chatId, taskId);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
@@ -452,7 +452,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, !this.finished);
     }
     finally {
-      this.owedWakes?.take(this.message.chatId);
+      this.owedWakes?.take(this.message.chatId, wake.taskId);
     }
   }
 

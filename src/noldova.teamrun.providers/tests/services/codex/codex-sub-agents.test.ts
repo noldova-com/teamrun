@@ -1101,7 +1101,7 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, after.outcome);
       Assert.isTrue(next.texts.includes("Done."));
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([listener.wakes.length, listener.droppedWakes]));
+      Assert.areEqual(JSON.stringify([0, 1, listener.owedTasks]), JSON.stringify([listener.wakes.length, listener.droppedWakes, listener.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -1233,7 +1233,7 @@ export class CodexSubAgentsTests {
       await running;
 
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([listener.wakes.length, listener.droppedWakes]));
+      Assert.areEqual(JSON.stringify([0, 1, listener.owedTasks]), JSON.stringify([listener.wakes.length, listener.droppedWakes, listener.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }
