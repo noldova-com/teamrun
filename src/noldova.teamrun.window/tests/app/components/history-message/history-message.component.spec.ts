@@ -5523,15 +5523,20 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
       await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
       const line = getComputedStyle(one(".sent-line"));
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "CanvasText" : "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      const hoverColor = getComputedStyle(probe).color;
+      probe.remove();
       const looks = async (link: HTMLElement): Promise<readonly string[]> => {
         const paragraph = await Wait.until(() => one(".sent-text p"));
         const style = getComputedStyle(paragraph);
+        const resting = getComputedStyle(link).color;
         await userEvent.hover(link);
-        const decoration = getComputedStyle(link).textDecorationLine;
+        const hovered = [getComputedStyle(link).textDecorationLine, getComputedStyle(link).color];
         await userEvent.unhover(link);
-        return [style.color, style.fontSize, style.lineHeight, decoration];
+        return [style.color, style.fontSize, style.lineHeight, ...hovered, resting === Required.of(hovered[1]) ? "same" : "changed"];
       };
-      const expected = [line.color, line.fontSize, line.lineHeight, "none"];
+      const expected = [line.color, line.fontSize, line.lineHeight, "none", hoverColor, "changed"];
       await click(one(".sent-toggle"));
       const reply = await looks(one(".sent-chat"));
 

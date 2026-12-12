@@ -21,6 +21,10 @@
   cursor: pointer;
 }
 
+:is(.sent-chat, .wake-chat):hover {
+  color: color-mix(in srgb, var(--nol-link) 70%, var(--nol-text));
+}
+
 .sent-text {
   display: flex;
   flex-direction: column;
@@ -42,5 +46,9 @@
 @media (forced-colors: active) {
   .sent-chat {
     color: LinkText;
+  }
+
+  :is(.sent-chat, .wake-chat):hover {
+    color: CanvasText;
   }
 }
