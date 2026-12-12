@@ -2790,6 +2790,16 @@ describe("HistoryMessageComponent", () => {
     expect(shown()).not.toContain("c-gone");
   });
 
+  it("shows a chat's wake reply that carries no sender in full, with no fold", async () => {
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }]);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(new Message(wake.id, wake.chatId, wake.sequence, wake.author, null, wake.status, wake.details, null, SampleData.timestamp, null,
+      SampleData.timestamp));
+    await Wait.until(() => expect(element().textContent).toContain("The login fix is in."), MarkdownWait.coldImport);
+
+    expect([element().querySelector(".sender-fold"), element().querySelector(".sent-text")]).toEqual([null, null]);
+  });
+
   it("says a session that couldn't be resumed as a note about the chat, above the reply, and keeps it out of its Activity", async () => {
     const note = "The native session could not be resumed, so a fresh one was started: Invalid params";
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
