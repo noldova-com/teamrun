@@ -5933,6 +5933,12 @@ export declare class Resources {
    */
   public static readonly codexProviderReleased: string;
 
+  /** The failure of Codex work for a provider that is turned off and runs on an API key, which never starts or reuses an app-server. */
+  public static readonly codexProviderDisabled: string;
+
+  /** The failure of a turn on an API key whose thread Codex started on another provider than OpenAI's; it never names the provider Codex chose. */
+  public static readonly codexKeyRouteOverridden: string;
+
   /**
    * The field of a `codexErrorInfo` HTTP failure that holds the response's status: `httpStatusCode`.
    */
@@ -7949,6 +7955,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexFailedStartStopFailed(kind: string): string;
+
+  /**
+   * Formats the log line for a Codex app-server that TeamRun retired, closed when idle or let go after its last lease, and which then did not stop.
+   * @param kind The kind of the stop's failure.
+   * @returns The text.
+   */
+  public static formatCodexStopFailed(kind: string): string;
 
   /**
    * Formats the log line for a Codex turn whose thread its background tasks hold with a token TeamRun no longer accepts.

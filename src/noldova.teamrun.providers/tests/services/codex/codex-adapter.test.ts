@@ -19,7 +19,7 @@ import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind,
   ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
-  type IProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException, SignOutException }
+  type IProcessStarter, ProviderAbilityTable, ProviderRefusedException, ProviderTimings, Resources, SharedMcpLaunch, SignInException, SignOutException }
   from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -1126,6 +1126,156 @@ export class CodexAdapterTests {
 
       Assert.areEqual(1, kept);
       Assert.isTrue(starter.refusalsUsed);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async startsOrReusesNoAppServerForATurnedOffKeyedProviderOnAnyPathAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const off = keyed.withEnabled(false);
+    const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
+    const signal = new AbortController().signal;
+    try {
+      const running = await adapter.checkSignIn(keyed);
+      const shown = [
+        String((await adapter.checkSignIn(off)).error),
+        await adapter.listModels(off).then(() => "listed", messageOf),
+        await adapter.listOwnMcpServers(off).then(() => "listed", messageOf),
+        await adapter.signIn(off, signal, { openLink: (): void => undefined }).then(() => "signed in", messageOf),
+        String((await adapter.runTurn(host.createRequest("complete", off), new RecordingTurnListener(), signal)).error),
+        String((await adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", off), new RecordingTurnListener(), signal)).error),
+        await adapter.forkSession(new ForkRequest(off, host.directory.path, "resumable", "turn-7", new RequestedSettings("codex", null, null)))
+          .then(() => "forked", messageOf)
+      ];
+      await adapter.releaseProviderAsync(keyed);
+      const afterRelease = String((await adapter.runTurn(host.createRequest("complete", off), new RecordingTurnListener(), signal)).error);
+
+      Assert.areEqual(AuthStatus.LoggedIn, running.authStatus);
+      Assert.areEqual(JSON.stringify([...shown, afterRelease].map(() => Resources.codexProviderDisabled)), JSON.stringify([...shown, afterRelease]));
+      Assert.areEqual(1, host.programs.started.length);
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async keepsCodexsOwnTextOutOfAKeyedModelListingServerListingAndSignInAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const marker = "placeholder-marker-1019";
+    const keyed = host.createProvider().withApiKey("k1");
+    const shown: string[] = [];
+    const messageOf = (error: unknown): string => error instanceof ProviderRefusedException || error instanceof SignInException ? error.message
+      : `raw ${String(error)}`;
+    for (const method of ["model/list", "config/read", "account/read"]) {
+      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: marker };
+      const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
+      try {
+        shown.push(await adapter.listModels(keyed).then(() => "listed", messageOf));
+        shown.push(await adapter.listOwnMcpServers(keyed).then(() => "listed", messageOf));
+        shown.push(await adapter.signIn(keyed, new AbortController().signal, { openLink: (): void => undefined }).then(() => "signed in", messageOf));
+      }
+      finally {
+        await adapter.shutdown();
+      }
+    }
+    const cancelling = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const cancelled = new AbortController();
+    cancelled.abort();
+    const cancel = await cancelling.signIn(keyed, cancelled.signal, { openLink: (): void => undefined }).then(() => "signed in", messageOf);
+    await cancelling.shutdown();
+
+    Assert.isTrue(shown.some(t => t.startsWith("Codex reported the error ")), shown.join("|"));
+    Assert.isFalse(shown.some(t => t.startsWith("raw ") || t.includes(marker)), shown.join("|"));
+    Assert.areEqual(Resources.codexSignInCancelled, cancel);
+  }
+
+  @TestMethod
+  public async sendsNoKeyFromAStartWhoseProviderIsReleasedWhileItsRouteIsReadAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
+      host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      const checking = adapter.checkSignIn(keyed);
+      await Wait.untilOrSettled(() => existsSync(join(keyed.profileDir, "config-held")), checking);
+      const releasing = adapter.releaseProviderAsync(keyed);
+      writeFileSync(join(keyed.profileDir, "config-release"), "");
+      await releasing;
+      const check = await checking;
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexProviderReleased}`, `${check.authStatus} ${check.error}`);
+      Assert.isFalse(existsSync(join(keyed.profileDir, "api-key-login")));
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async startsNoAppServerForATurnWhoseKeyedProviderIsReleasedRightAfterItIsAskedAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      const turning = adapter.runTurn(host.createRequest("complete", keyed), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.releaseProviderAsync(keyed);
+      const turn = await turning;
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexProviderReleased}`, `${turn.outcome} ${turn.error}`);
+      Assert.areEqual(0, host.programs.started.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async keepsAKeyedAppServerWhoseIdleStopFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      await adapter.checkSignIn(keyed);
+      host.idleTimer.advance(Resources.idleLimit);
+      await Wait.until(() => log.lines.includes(Resources.formatCodexStopFailed("Error")), "The idle stop did not fail.");
+      const kept = adapter.clientCount;
+      await Assert.throwsAsync(() => adapter.releaseProviderAsync(keyed), Error);
+      await adapter.releaseProviderAsync(keyed);
+      await host.programs.endedAt(1);
+      await Wait.until(() => adapter.clientCount === 0, "The released app-server was not removed.");
+
+      Assert.areEqual(1, kept);
+      Assert.isTrue(starter.refusalsUsed);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async refusesAKeyedTurnCodexStartsOnAnotherProviderWithoutNamingItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const marker = "placeholder-marker-1019";
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: marker },
+      host.programs.wrap(host.starter));
+    try {
+      const turn = await adapter.runTurn(host.createRequest("complete", host.createProvider().withApiKey("k1")), new RecordingTurnListener(),
+        new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexKeyRouteOverridden}`, `${turn.outcome} ${turn.error}`);
     }
     finally {
       await adapter.shutdown();

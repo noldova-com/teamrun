@@ -2817,6 +2817,9 @@ export class Resources {
   public static readonly codexSignInCancelled: string = "The Codex sign-in was cancelled.";
   public static readonly codexShutDown: string = "Codex was stopped because TeamRun is closing.";
   public static readonly codexProviderReleased: string = "Codex was stopped because its provider changed. Try again.";
+  public static readonly codexProviderDisabled: string = "Codex wasn't started because its provider is turned off and runs on an API key.";
+  public static readonly codexKeyRouteOverridden: string =
+    "Codex chose another provider than OpenAI's for this API key, as a managed requirement can, so TeamRun didn't send the turn.";
   public static readonly codexSignInNotCompleted: string = "the sign-in did not complete";
   public static readonly codexSignInPageRefused: string = "Codex asked to open a sign-in page that isn't on auth.openai.com over HTTPS, so TeamRun didn't open it.";
   public static readonly codexSignInUnreadable: string = "Codex reported the end of the sign-in in a form TeamRun can't read.";
@@ -3410,6 +3413,10 @@ export class Resources {
 
   public static formatCodexFailedStartStopFailed(kind: string): string {
     return `A Codex app-server whose start failed did not stop: ${kind}.`;
+  }
+
+  public static formatCodexStopFailed(kind: string): string {
+    return `A Codex app-server TeamRun let go did not stop, so TeamRun keeps it until it exits or its provider is released again: ${kind}.`;
   }
 
   public static formatProcessEnvironmentPath(processId: number): string {

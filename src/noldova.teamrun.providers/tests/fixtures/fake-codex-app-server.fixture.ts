@@ -148,6 +148,17 @@ export class FakeCodexAppServer {
     }
     if (method === "model/list")
       this.heldAnswers.splice(0).forEach(t => t());
+    const configRelease = join(String(process.env["CODEX_HOME"]), "config-release");
+    if (method === "config/read" && process.env["TEAMRUN_FAKE_CODEX_CONFIG_HOLD"] === "1" && !existsSync(configRelease)) {
+      FakeCodexAppServer.mark("config-held", String(id));
+      const poll = setInterval(() => {
+        if (!existsSync(configRelease))
+          return;
+        clearInterval(poll);
+        this.handleRequest(id, method, params);
+      }, 10);
+      return;
+    }
     const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
     if (failing === method) {
       this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
