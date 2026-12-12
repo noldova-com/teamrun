@@ -376,7 +376,7 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isNull(refused))
       return CodexAdapter.noteOnlyAsync(listener, refused, asked.resumeNativeSessionId);
     if (!Object.isNull(command) && !command.isReview)
-      return this.runThreadCommand(asked, command, listener);
+      return this.runThreadCommand(asked, command, listener, signal);
     const ticket = this.delivery.ticketOf(asked.provider, signal);
     let request: TurnRequest;
     try {
@@ -408,7 +408,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
   }
 
-  private async runThreadCommand(request: TurnRequest, command: CodexCommand, listener: ITurnListener): Promise<TurnResult> {
+  private async runThreadCommand(request: TurnRequest, command: CodexCommand, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const threadId = request.resumeNativeSessionId;
     if (Object.isNull(threadId))
       return CodexAdapter.noteOnlyAsync(listener, Resources.formatCodexCommandNeedsSession(command.shown), null);
@@ -417,19 +417,21 @@ export class CodexAdapter implements IProviderAdapter {
     let nativeSessionId: string;
     try {
       nativeSessionId = await this.useClient(request.provider, async client => {
+        signal.throwIfAborted();
         if (command.name === Resources.codexArchiveCommand)
           await this.closeSessions([threadId]);
-        const release = await this.lockThread(threadId, true, null);
+        const release = await this.lockThread(threadId, true, signal);
         try {
+          signal.throwIfAborted();
           return await this.runOnThread(client, request, command, threadId);
         }
         finally {
           release();
         }
-      });
+      }, signal);
     }
     catch (error) {
-      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
     const note = command.name === Resources.codexForkCommand ? Resources.codexForked
       : command.name === Resources.codexRenameCommand ? Resources.formatCodexRenamed(command.argument) : Resources.codexArchived;
@@ -1175,13 +1177,15 @@ export class CodexAdapter implements IProviderAdapter {
         .catch(() => undefined);
   }
 
-  private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>): Promise<T> {
-    const ticket = this.delivery.ticketOf(provider);
+  private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>, signal: AbortSignal | null = null): Promise<T> {
+    const ticket = this.delivery.ticketOf(provider, signal);
     try {
       this.delivery.check(ticket);
       const check = this.checkCurrent(provider, ticket);
-      if (!Object.isNull(check))
+      if (!Object.isNull(check) && Object.isNull(signal))
         await check;
+      else if (!Object.isNull(check) && !Object.isNull(signal) && !await CodexAdapter.waitUnlessAborted(check, signal))
+        signal.throwIfAborted();
       const client = await this.connect(provider, ticket);
       return await this.useLeased(client, () => work(client));
     }
