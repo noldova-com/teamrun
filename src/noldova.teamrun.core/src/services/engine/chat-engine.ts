@@ -887,7 +887,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async planFirstAsync(chatId: string): Promise<void> {
     this.restrict(chatId);
-    await this.childRuns.planFirstAsync(chatId);
+    const helpers = this.childRuns.planFirstAsync(chatId);
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
       const reply = await this.messages.findAsync(id);
@@ -900,6 +900,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     for (const [kind, ids] of sessions)
       await this.registry.get(kind).plansFirst?.([...ids]);
+    await helpers;
   }
 
   public decideAsync(params: ApprovalDecideParams): Promise<Approval> {

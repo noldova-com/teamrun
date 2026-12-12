@@ -98,15 +98,19 @@ export class ChildRuns {
 
   public async planFirstAsync(chatId: string): Promise<void> {
     const helpers = [...this.subAgents.values()].filter(t => !t.explores && t.current.isRunning && t.owner.chatId === chatId);
-    await Promise.all(helpers.map(async helper => {
+    await Promise.allSettled(helpers.map(async helper => {
       const session = helper.nativeSessionId;
       if (Object.isNull(session) || !await this.plansFirstAsync(chatId, helper.kind, helper.owner.teammateId))
         return;
       const adapter = this.registry.get(helper.kind);
       if (!Object.isUndefined(adapter.plansFirst) && await adapter.plansFirst([session]).then(() => true, () => false))
         return;
-      await helper.refusePlanningAsync();
-      await this.stopSubAgentAsync(helper);
+      try {
+        await helper.refusePlanningAsync();
+      }
+      finally {
+        await this.stopSubAgentAsync(helper);
+      }
     }));
   }
 

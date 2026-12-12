@@ -1614,7 +1614,7 @@ export class ChildRunsTests {
 
     const helpers = await ChildRunsTests.planFirstAsAHelperStartsAsync(host, host.adapter.plansFirst);
 
-    Assert.areEqual(JSON.stringify([[["Work", SubAgentStatus.Completed]], [], ["reply", "helper"]]), helpers);
+    Assert.areEqual(JSON.stringify([[["Work", SubAgentStatus.Completed]], [], ["helper", "reply"]]), helpers);
   }
 
   @TestMethod
@@ -1834,7 +1834,7 @@ export class ChildRunsTests {
     const rows = stored.details.filter(t => t.kind === DetailKind.SubAgent).map(t => SubAgent.fromJson(t.payload));
     return JSON.stringify([rows.map(t => [t.description, t.status]),
       stored.details.filter(t => t.kind === DetailKind.Note).map(t => t.text),
-      host.adapter.plannedSessions.map(t => t.map(u => u === session ? "reply" : u === helper ? "helper" : u).join())]);
+      host.adapter.plannedSessions.map(t => t.map(u => u === session ? "reply" : u === helper ? "helper" : u).join()).toSorted()]);
   }
 
   private static sessionOf(host: CoreHost, prompt: string): string {
