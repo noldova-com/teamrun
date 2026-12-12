@@ -187,6 +187,7 @@ export class Resources {
   public static readonly wakeChatField: string = "wakeChatId";
   public static readonly wakeRepliesField: string = "wakeReplies";
   public static readonly wakeReplyField: string = "wakeReplyId";
+  public static readonly replyToField: string = "replyTo";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
   public static readonly wakeChatsField: string = "wakeChats";

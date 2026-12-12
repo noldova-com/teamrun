@@ -1512,7 +1512,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (!Object.isNull(item))
         await this.messages.insertAsync(item.message, transaction);
       await this.wakes.updateAsync(wake.settled(Object.isNull(item) ? ChatWakeState.Undeliverable : ChatWakeState.Delivered, body, hop, turns), transaction);
-      return new DeliveredWake(stored, item, await this.followWakeAsync(wake, item, turns, transaction));
+      const returned = !Object.isNull(item) && wake.kind === ChatWakeKind.Reply && wake.watchedChatId !== chat.id
+        ? await this.markReturnedAsync(wake, item.message, transaction) : [];
+      return new DeliveredWake(stored, item, await this.followWakeAsync(wake, item, turns, transaction), returned);
     }).catch((error: unknown) => {
       leave();
       throw error;
@@ -1523,6 +1525,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     const { stored, item, settled } = delivered;
     this.events.publish(new Event(EventName.MessageCreated, stored.toJson()));
+    for (const reply of delivered.returned)
+      this.events.publish(new Event(EventName.MessageUpdated, reply.toJson()));
     if (Object.isNull(item) || Object.isNull(lease)) {
       leave();
       for (const chatId of new Set(settled.map(t => t.chatId)))
@@ -1568,6 +1572,25 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new WakeStart(Object.isNull(received) ? work
       : new ReplyWork(work.message.withDetail(received), work.provider, work.instructions, work.trigger, work.hop, work.wake, work.chain, work.continued, work.turns),
         null, false);
+  }
+
+  private async markReturnedAsync(wake: ChatWake, recipient: Message, transaction: SqlTransaction): Promise<readonly Message[]> {
+    const sender = new MessageSender(recipient.chatId, recipient.teammateId, this.nameOf(recipient));
+    const returned: Message[] = [];
+    for (const id of wake.watchedIds) {
+      const reply = await this.messages.findAsync(id, transaction);
+      if (reply?.status !== MessageStatus.Completed || reply.chatId !== wake.watchedChatId)
+        continue;
+      const answer = ChatEngine.lastTextOf(reply);
+      if (Object.isNull(answer))
+        continue;
+      const payload = { ...JsonObjects.is(answer.payload) ? answer.payload : {}, [ProtocolResources.replyToField]: sender.toJson() };
+      const marked = new MessageDetail(answer.sequence, answer.kind, answer.text, payload, answer.createdAt, answer.parentSequence, answer.clips, answer.cuts);
+      const updated = reply.withDetails(reply.details.map(t => t === answer ? marked : t));
+      await this.messages.updateAsync(updated, transaction);
+      returned.push(updated);
+    }
+    return returned;
   }
 
   private async wakeViewOfAsync(wake: ChatWake, end: string | null, transaction?: SqlTransaction): Promise<JsonObject | null> {
@@ -1692,8 +1715,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private static quoteOf(reply: Message): string | null {
-    const text = reply.details.filter(t => t.kind === DetailKind.Text).at(-1)?.text ?? String.empty;
-    return String.isNullOrWhitespace(text) ? null : text;
+    return ChatEngine.lastTextOf(reply)?.text ?? null;
+  }
+
+  private static lastTextOf(reply: Message): MessageDetail | null {
+    const last = reply.details.findLast(t => t.kind === DetailKind.Text);
+    return Object.isUndefined(last) || String.isNullOrWhitespace(last.text) ? null : last;
   }
 
   private static isInside(folder: string, path: string): boolean {

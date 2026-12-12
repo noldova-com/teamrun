@@ -85,7 +85,18 @@ A message a teammate sends from another chat shows the same way, under the teamm
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
 A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
-**Settings › TeamRun › Messages from other chats** decides whether those sent messages and the **No reply from** rows show folded to their line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
+
+Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
+For an organization chat, you might see **Reply to Bob · Operations ›**.
+For another chat, you might see **Reply to Alice in First ›**.
+Choose **›** to read the answer here, or select **Operations** or **First** to go to the chat that asked.
+If the answer never reaches that chat, the text stays in full where it was written.
+
+![To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message](/screenshots/messages-reply-to.png)
+
+**Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to** and **No reply from** lines start folded or open.
+Click **›** or press Enter on it to open or fold a line.
+It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 

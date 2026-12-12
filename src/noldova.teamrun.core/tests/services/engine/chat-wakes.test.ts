@@ -31,6 +31,7 @@ import {
   Harness,
   Message,
   MessageAuthor,
+  MessageDetail,
   MessageIdParams,
   MessageListParams,
   MessageSendParams,
@@ -69,7 +70,7 @@ export class ChatWakesTests {
     const second = await host.createChatAsync(project, "Fixes");
     const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob", "Carol");
     const [alice, bob, carol] = [Listed.at(team, 0), Listed.at(team, 1), Listed.at(team, 2)];
-    host.adapter.turnTexts = [["Asked."], ["The login fix is in.\n@Carol please check it."], ["Checked."], ["Thanks."]];
+    host.adapter.turnTexts = [["Asked."], ["Working.", "The login fix is in.\n@Carol please check it."], ["Checked."], ["Thanks."]];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1)
@@ -101,6 +102,14 @@ export class ChatWakesTests {
     Assert.isTrue(wake.sequence > asked.sequence);
     const prompt = Listed.at(host.adapter.requests, 3).prompt;
     Assert.isTrue(prompt.includes(`From @Bob in chat "Fixes" (${second.id}): ${text}`), prompt);
+    const returned = await host.messages.findAsync(bobReply.id);
+    const updated = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload))
+      .findLast(t => t.id === bobReply.id);
+    const expected = [null, { replyTo: { chatId: first.id, teammateId: alice.id, name: "Alice" } }];
+    for (const saved of [returned, updated])
+      Assert.areEqual(JSON.stringify(expected), JSON.stringify(saved?.details.filter(t => t.kind === DetailKind.Text).map(t => t.payload)));
+    for (const ordinary of [asked, carolReply, woken])
+      Assert.isNull(ordinary.details.find(t => t.kind === DetailKind.Text)?.payload);
     Assert.areEqual(4, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
@@ -114,6 +123,7 @@ export class ChatWakesTests {
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
     const third = await host.createChatAsync(project);
+    host.adapter.detailTexts = ["Done."];
     const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob", "Carol");
     const [alice, bob, carol] = [Listed.at(team, 0), Listed.at(team, 1), Listed.at(team, 2)];
     const crossed: Promise<MessageSendResult>[] = [];
@@ -138,6 +148,10 @@ export class ChatWakesTests {
     Assert.isTrue(fresh.endsWith(note));
     Assert.isFalse(ChatWakesTests.turnOf(host, "@Carol what changed?").prompt.includes(Resources.awaitedReplyNote));
     Assert.isFalse(ChatWakesTests.turnOf(host, "@Alice ask them").prompt.includes(Resources.awaitedReplyNote));
+    const watched = Listed.at(await ChatWakesTests.chatAsync(host, second.id), 1);
+    const ordinary = Listed.at(await ChatWakesTests.chatAsync(host, third.id), 1);
+    Assert.areEqual(JSON.stringify([{ replyTo: { chatId: first.id, teammateId: alice.id, name: "Alice" } }, null]),
+      JSON.stringify([watched.details[0]?.payload, ordinary.details[0]?.payload]));
   }
 
   @TestMethod
@@ -190,6 +204,7 @@ export class ChatWakesTests {
       await host.until("the completed reply and ready wake", async () => (await host.messages.findAsync(reply.id))?.status === MessageStatus.Completed
         && (await ChatWakesTests.statesAsync(host)) === "Ready");
       seen.push((await ChatWakesTests.chatAsync(host, first.id)).map(t => t.author).join(","));
+      seen.push(JSON.stringify((await host.messages.findAsync(reply.id))?.details[0]?.payload));
     };
 
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
@@ -198,7 +213,8 @@ export class ChatWakesTests {
 
     const messages = await ChatWakesTests.chatAsync(host, first.id);
     const [asked, wake, woken] = [Listed.at(messages, 1), Listed.at(messages, 2), Listed.at(messages, 3)];
-    Assert.areEqual(`${MessageAuthor.User},${MessageAuthor.Provider}`, seen.join());
+    Assert.areEqual(`${MessageAuthor.User},${MessageAuthor.Provider},null`, seen.join());
+    Assert.isNotNull(Listed.at(await ChatWakesTests.chatAsync(host, second.id), 1).details[0]?.payload);
     Assert.isNotNull(asked.endedAt);
     Assert.isTrue(wake.createdAt >= asked.endedAt);
     Assert.isTrue(wake.sequence > asked.sequence);
@@ -590,12 +606,14 @@ export class ChatWakesTests {
     const project = await host.openProjectAsync();
     const woken = await host.createChatAsync(project, "Release plan");
     const notes = await host.createChatAsync(project, "Notes");
-    host.adapter.turnTexts = [["Asked."], [], ["Broke."], ["Stopped."], [], ["x".repeat(2001)], ["Again."], ["Thanks."]];
+    host.adapter.turnTexts = [["Asked."], ["Partial."], ["Broke."], ["Stopped."], [], ["x".repeat(2001)], ["Again."], ["Thanks."]];
     const asked = await ChatWakesTests.askDefault(host, woken.id);
     host.adapter.holdUntilAbort = true;
     const sent = await host.engine.sendAsync(new MessageSendParams(notes.id, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     const cancelled = Listed.at(sent.replies, 0);
     await host.adapter.requested(2);
+    await host.until("the partial answer before cancellation", async () =>
+      (await host.messages.findAsync(cancelled.id))?.details.some(t => t.text === "Partial.") === true);
     await host.engine.cancelAsync(new MessageIdParams(cancelled.id));
     await host.engine.waitForIdle();
     host.adapter.holdUntilAbort = false;
@@ -622,6 +640,12 @@ export class ChatWakesTests {
       JSON.stringify([wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text]));
     Assert.areEqual(JSON.stringify([wake.id, MessageStatus.Completed]), JSON.stringify([reply.inReplyTo, reply.status]));
     Assert.areEqual(8, host.adapter.requests.length);
+    const saved = await ChatWakesTests.chatAsync(host, notes.id);
+    for (const partial of [cancelled, failed, interrupted])
+      Assert.isNull(saved.find(t => t.id === partial.id)?.details.find(t => t.kind === DetailKind.Text)?.payload);
+    const answer = saved.find(t => t.id === long.id)?.details.find(t => t.kind === DetailKind.Text);
+    Assert.areEqual("x".repeat(2001), answer?.text);
+    Assert.areEqual(JSON.stringify({ replyTo: { chatId: woken.id, teammateId: null, name: "Fake provider" } }), JSON.stringify(answer?.payload));
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
 
@@ -1102,6 +1126,31 @@ export class ChatWakesTests {
       JSON.stringify(Listed.at(await ChatWakesTests.chatAsync(host, removed.id), -1).details[0]?.payload));
     Assert.areEqual(requests, host.adapter.requests.length);
     Assert.areEqual("Undeliverable,Undeliverable,Undeliverable,Undeliverable,Undeliverable,Undeliverable", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async leavesTheAnswerInlineWhenTheSenderCannotBeWokenAndMarksOnlyTheDeliveredAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const sender = await host.createChatAsync(project);
+    const target = await host.createChatAsync(project);
+    host.adapter.turnTexts = [["Asked."], ["First."], ["Second."], ["Thanks."]];
+    const asked = await ChatWakesTests.askDefault(host, sender.id);
+    const first = await ChatWakesTests.askDefault(host, target.id);
+    const second = await ChatWakesTests.askDefault(host, target.id);
+    const saved = Listed.at(await ChatWakesTests.chatAsync(host, target.id), -1);
+    const answer = Listed.at(saved.details, 0);
+    await host.messages.updateAsync(saved.withDetails([new MessageDetail(answer.sequence, answer.kind, answer.text, { phase: "answer" }, answer.createdAt)]));
+    await ChatWakesTests.insertAsync(host, "w1", "Reply", sender.id, "missing", target.id, [first.id], "Ready", "First.", 1);
+    await ChatWakesTests.insertAsync(host, "w2", "Reply", sender.id, asked.id, target.id, [second.id], "Ready", "Second.", 1);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Undeliverable,Delivered", await ChatWakesTests.statesAsync(host));
+    Assert.isNull((await host.messages.findAsync(first.id))?.details[0]?.payload);
+    Assert.areEqual(JSON.stringify({ phase: "answer", replyTo: { chatId: sender.id, teammateId: null, name: "Fake provider" } }),
+      JSON.stringify((await host.messages.findAsync(second.id))?.details[0]?.payload));
   }
 
   @TestMethod

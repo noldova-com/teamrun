@@ -811,6 +811,7 @@ export class Resources {
   public static readonly sentToggleChatGone: string = "to a deleted chat";
   public static readonly sentTeammateName: string = "a teammate";
   public static readonly sentToWord: string = "To";
+  public static readonly replyToWords: string = "Reply to";
   public static readonly sentSendTool: string = "teamrun_send_message";
   public static readonly sentReportTool: string = "teamrun_message_report";
   public static readonly sentChatIdField: string = "chat_id";
@@ -2394,8 +2395,8 @@ export class Resources {
     return `from ${title}`;
   }
 
-  public static formatSentNames(names: readonly string[]): string {
-    return `${Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  public static formatSentNames(names: readonly string[], reply: boolean = false): string {
+    return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
   }
 
   public static formatSentChat(title: string): string {

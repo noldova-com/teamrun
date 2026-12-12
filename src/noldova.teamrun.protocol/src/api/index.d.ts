@@ -2065,6 +2065,10 @@ export declare class Resources {
    */
   public static readonly wakeReplyField: string;
   /**
+   * Name of the field carrying the message sender a wake returned this answer to: `replyTo`.
+   */
+  public static readonly replyToField: string;
+  /**
    * Name of the field saying why a chat's wake brought no replies back, `lost` or `chatDeleted`, absent when they came back: `wakeEnd`.
    */
   public static readonly wakeEndField: string;
