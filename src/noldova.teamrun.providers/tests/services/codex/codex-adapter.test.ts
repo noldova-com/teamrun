@@ -1631,6 +1631,33 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async releasesAProviderWithoutWaitingForAnotherProvidersStopAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 0);
+    const held = Promise.withResolvers<void>();
+    starter.holding = held.promise;
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    try {
+      await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
+      host.idleTimer.advance(Resources.idleLimit);
+      await Wait.until(() => starter.stopsAsked === 1, "The idle stop did not begin.");
+      let released = false;
+      await adapter.releaseProviderAsync(host.createProvider("acc-2", "other")).then(() => {
+        released = true;
+      });
+
+      Assert.isTrue(released);
+      Assert.areEqual(1, starter.stopsAsked);
+    }
+    finally {
+      held.resolve();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async waitsAtShutdownForAnIdleStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();

@@ -129,6 +129,28 @@ export class CodexKeyDeliveryTests {
     Assert.isNull(start.key);
   }
 
+  @TestMethod
+  public async readsOneProvidersKeyOneStartAtATimeAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    const keyed = CodexKeyDeliveryTests.createProvider().withApiKey("k1");
+    const delivery = new CodexKeyDelivery(keys);
+    const held = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => held.promise;
+    const first = delivery.startOf(delivery.ticketOf(keyed), keyed);
+    const second = delivery.startOf(delivery.ticketOf(keyed), keyed);
+
+    const reading = Promise.all([delivery.readAsync(first), delivery.readAsync(second)]);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const readsWhileHeld = keys.currentReads;
+    keys.beforeRead = (): Promise<void> => Promise.resolve();
+    held.resolve();
+    await reading;
+
+    Assert.areEqual(1, readsWhileHeld);
+    Assert.areEqual(2, keys.currentReads);
+    Assert.areEqual(JSON.stringify([NamedApiKeys.valueOf("k1"), NamedApiKeys.valueOf("k1")]), JSON.stringify([first.key, second.key]));
+  }
+
   private static createProvider(id: string = "acc-1"): Provider {
     return new Provider(id, "codex", "Work", `/profiles/${id}`, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
   }
