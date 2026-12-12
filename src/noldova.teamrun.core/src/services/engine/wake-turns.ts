@@ -20,6 +20,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { Guid } from "../../models/guid.js";
 import type { ReplyStep } from "../../models/reply-step.js";
@@ -59,6 +60,7 @@ export class WakeTurns {
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
+  private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly holdWake: IEngineCallbacks["holdWake"];
@@ -93,6 +95,7 @@ export class WakeTurns {
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
+    this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.adoptSender = callbacks.adoptSender;
     this.holdWake = callbacks.holdWake;
@@ -132,8 +135,11 @@ export class WakeTurns {
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
-    const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId),
-      t => this.adoptSender(t, token), requested.mode);
+    const planFirst = await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
+    const refusal = await this.modeCeilingRefusalAsync(source, requested.withPlanFirst(planFirst), ModeGatePath.Wake);
+    if (!Object.isNull(refusal))
+      return null;
+    const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode);
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;

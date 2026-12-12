@@ -90,6 +90,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public subAgentUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
+  public planExitKind: string | null = null;
+  public beforePlanLeaving: (() => Promise<unknown>) | null = null;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -297,6 +299,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (!Object.isNull(this.approvalAsk)) {
       const optionId = await listener.onApprovalRequested(this.approvalAsk);
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `decided ${optionId}`, null, null));
+      if (this.approvalAsk.nativeKind === this.planExitKind && optionId === "yes") {
+        await this.beforePlanLeaving?.();
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `left plan ${String(await listener.onPlanLeavingAsync?.() ?? null)}`, null, null));
+      }
     }
     await Promise.all(this.approvalAsks.map(async t => {
       const optionId = await listener.onApprovalRequested(t);

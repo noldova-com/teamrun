@@ -3576,7 +3576,7 @@ export class ClaudeAdapterTests {
     await adapter.runTurn(request("plan", false, first.nativeSessionId), listener, new AbortController().signal);
 
     Assert.areEqual("plan:true,plan:false", host.factory.optionsList.map(t => `${String(t.permissionMode)}:${String(t.allowDangerouslySkipPermissions)}`).join(","));
-    Assert.areEqual("plan", adapter.planMode);
+    Assert.areEqual("plan ExitPlanMode", `${adapter.planMode} ${adapter.planExitKind}`);
     Assert.areEqual("bypassPermissions|", `${planning.permissionModes.join(",")}|${planned.permissionModes.join(",")}`);
     Assert.areEqual("deny:null,allow:null,allow:null,allow:null", [refused, approved, edit, chosen]
       .map(t => `${(t.result as { behavior: string }).behavior}:${updates(t)}`).join(","));

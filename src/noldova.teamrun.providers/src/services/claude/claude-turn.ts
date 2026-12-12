@@ -471,7 +471,7 @@ export class ClaudeTurn {
       const allowed = this.allowed.has(block.tool_use_id);
       const detail = plan.noteResult(block.tool_use_id, block.is_error ?? false, structured, this.denied.has(block.tool_use_id), allowed);
       await this.reportPlanAsync(detail, parent);
-      if (allowed && !Object.isNull(detail) && Object.isNull(parent))
+      if (allowed && !Object.isNull(detail) && Object.isNull(parent) && await this.listener.onPlanLeavingAsync?.() !== false)
         this.leavePlanMode();
       return;
     }

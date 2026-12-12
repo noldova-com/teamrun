@@ -16,6 +16,7 @@ import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAu
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -146,7 +147,7 @@ export class ReplyTurns {
     this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
-      const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested);
+      const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart);
       const readOnly = ReadOnlyLaunch.isReadOnly(requested, adapter) || !Object.isNull(ceilingRefusal);
       const { provider: launched, shared } = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
         provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));

@@ -146,6 +146,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
+  private leftPlan: boolean = false;
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
@@ -312,14 +313,34 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return null;
-    return await this.gate.passAsync(new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
+    return await this.gate.passAsync(this.itemOf(path, gated));
   }
 
   public async grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict> {
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return new ModeGateVerdict(null, false);
-    return await ReplyRun.settledAsync(this.gate, new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
+    return await ReplyRun.settledAsync(this.gate, this.itemOf(path, gated));
+  }
+
+  public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
+    const gated = this.gated;
+    return await this.grantVerdictAsync(Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision
+      : this.gate.decisionPathOf(gated.kind, approval.nativeKind));
+  }
+
+  public async onPlanLeavingAsync(): Promise<boolean> {
+    const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit);
+    if (!Object.isNull(verdict.refusal)) {
+      this.stopRefused(verdict.refusal);
+      return false;
+    }
+    this.leftPlan = true;
+    return true;
+  }
+
+  private itemOf(path: ModeGatePath, gated: ModeGateItem): ModeGateItem {
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !this.leftPlan, this.leftPlan);
   }
 
   public get modeGeneration(): string {
@@ -1121,7 +1142,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
     if (!ReplyRun.grants(approval, decided))
       return decided;
-    const verdict = await this.grantVerdictAsync(ModeGatePath.ApprovalDecision);
+    const verdict = await this.decisionVerdictAsync(approval);
     if (!Object.isNull(verdict.refusal))
       return await this.refuseDecisionAsync(approval, verdict.refusal, verdict.stops);
     if (this.run.isCancelled)

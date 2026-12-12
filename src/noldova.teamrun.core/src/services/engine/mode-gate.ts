@@ -39,6 +39,10 @@ export class ModeGate {
     return `${String(this.teammates.get(item.reply.teammateId ?? "") ?? 0)}:${String(this.chats.get(item.reply.chatId) ?? 0)}`;
   }
 
+  public decisionPathOf(kind: string, nativeKind: string): ModeGatePath {
+    return this.adapterOf(kind).planExitKind === nativeKind ? ModeGatePath.PlanExit : ModeGatePath.ApprovalDecision;
+  }
+
   public async passAsync(item: ModeGateItem): Promise<string | null> {
     return (await this.verdictAsync(item)).refusal;
   }
@@ -76,7 +80,7 @@ export class ModeGate {
 
   private static refusalOf(item: ModeGateItem, ceiling: ModeGateCeiling, adapter: IProviderAdapter): string | null {
     const kind = adapter.descriptor.displayName;
-    if (ceiling.plansFirst && !item.planning)
+    if (ceiling.plansFirst && !item.planning && !item.leftPlan)
       return Resources.formatPlanFirstTurnedOn(ceiling.teammate, kind);
     if (item.kind === ceiling.ownKind && item.mode === ceiling.ownMode)
       return null;

@@ -10,8 +10,8 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, ModeGate, ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources, TurnOutcome, TurnResult, TurnWake, UsageLimit }
-  from "@noldova/teamrun.core";
+import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources, TurnOutcome, TurnResult,
+  TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
   MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request, SenderEnvironment,
@@ -28,8 +28,8 @@ export class ModeGatePathsTests {
   private static readonly routes: Readonly<Record<ModeGatePath, string | null>> = {
     [ModeGatePath.TurnStart]: null,
     [ModeGatePath.PlanFirstToggle]: "waits for PR #1076, issue #1120",
-    [ModeGatePath.PlanExit]: "waits for PR #1076, issue #1118",
-    [ModeGatePath.Wake]: "waits for the wake policy PR, issues #1121, #1122, #1123",
+    [ModeGatePath.PlanExit]: null,
+    [ModeGatePath.Wake]: null,
     [ModeGatePath.WakeFollow]: null,
     [ModeGatePath.ApprovalDecision]: null,
     [ModeGatePath.MovedTurn]: null,
@@ -52,6 +52,7 @@ export class ModeGatePathsTests {
       await ModeGatePathsTests.pushAsync();
       await ModeGatePathsTests.askAndSendAsync();
       await ModeGatePathsTests.steerAsync();
+      await ModeGatePathsTests.leaveAPlanAsync();
     } finally {
       passing.mock.restore();
     }
@@ -164,6 +165,95 @@ export class ModeGatePathsTests {
 
     Assert.areEqual(MessageStatus.Running, running.join(","));
     Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
+  public async approvesAPlanCardWhileItPlansThenLeavesThePlanAndAllowsAnAskItsWorkingModeAllows(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    host.adapter.approvalAsks = [ModeGatePathsTests.ask(true)];
+
+    const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    const approved = await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    const ask = await ModeGatePathsTests.nextPendingAsync(host, chat, plan);
+    const allowed = await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "yes"));
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(`${ApprovalStatus.Approved} ${ApprovalStatus.Approved}`, `${approved.status} ${allowed.status}`);
+    Assert.areEqual("decided yes|left plan true|Run tests: yes", texts.filter(t => t.startsWith("decided") || t.startsWith("left") || t.startsWith("Run"))
+      .join("|"));
+    Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
+  }
+
+  @TestMethod
+  public async deniesACommandAskWhileItPlansAndKeepsTheReplyRunning(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    host.adapter.approvalAsk = ModeGatePathsTests.ask(true);
+
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes"));
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
+    Assert.isTrue(texts.includes("decided no"));
+    Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
+  }
+
+  @TestMethod
+  public async deniesAPlanCardAndStopsTheReplyWhenTheTeammatesModeIsLoweredBelowItsWorkingModeWhileTheCardWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+
+    const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+    Assert.isFalse(texts.some(t => t.startsWith("left plan")));
+  }
+
+  @TestMethod
+  public async keepsThePlanModeAndStopsTheReplyWhenTheModeIsLoweredAfterThePlanIsApprovedAndBeforeItLeavesThePlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    host.adapter.beforePlanLeaving = () => host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+
+    const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    const approved = await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(ApprovalStatus.Approved, approved.status);
+    Assert.isTrue(texts.includes("left plan false"));
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
+  public async startsNoWakeTheGateRefusesSoItsProviderGetsNoTurnToResume(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob run it in the background", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const gate = mock.method(ModeGate.prototype, "passAsync", (item: ModeGateItem): Promise<string | null> =>
+      Promise.resolve(item.path === ModeGatePath.Wake ? "No mode fits" : null));
+    let wake: WakeTurn | null | undefined;
+    try {
+      wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake("item-1", "npm run dev"));
+      await host.engine.waitForIdle();
+    } finally {
+      gate.mock.restore();
+    }
+    const replies = await ModeGatePathsTests.repliesAsync(host, chat);
+
+    Assert.isNull(wake);
+    Assert.areEqual(1, replies.length);
+    Assert.areEqual(1, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -563,6 +653,36 @@ export class ModeGatePathsTests {
       mode));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
     return { chat, bob, work };
+  }
+
+  private static async leaveAPlanAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    await host.engine.waitForIdle();
+  }
+
+  private static async arrangePlanAsync(host: CoreHost): Promise<{ chat: Chat; bob: Teammate }> {
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.modeIds = ["edit", "read", "plan"];
+    host.adapter.readOnlyModes = ["read", "plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.planExitKind = "ExitPlan";
+    host.adapter.approvalAsk = new ApprovalAsk("Plan", ApprovalKind.Tool, "ExitPlan", "Plan", null, [
+      new ApprovalOption("yes", "Approve", ApprovalOutcome.Approved, ApprovalScope.Once), new ApprovalOption("no", "Keep planning", ApprovalOutcome.Denied,
+        ApprovalScope.Once)]);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    return { chat, bob };
+  }
+
+  private static async nextPendingAsync(host: CoreHost, chat: Chat, decided: Approval): Promise<Approval> {
+    const next = async (): Promise<Approval | undefined> =>
+      (await host.approvals.listAsync(new ChatIdParams(chat.id))).find(t => t.id !== decided.id && t.status === ApprovalStatus.Pending);
+    await host.until("the next approval", async () => !Object.isUndefined(await next()), host.runs());
+    const pending = await next();
+    Assert.isDefined(pending);
+    return pending;
   }
 
   private static async pendingAsync(host: CoreHost, chat: Chat, bob: Teammate): Promise<Approval> {

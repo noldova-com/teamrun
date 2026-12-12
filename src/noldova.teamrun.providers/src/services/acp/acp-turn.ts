@@ -549,9 +549,10 @@ export class AcpTurn implements IAcpClientListener {
         return null;
       throw error;
     }).finally(() => this.asking.delete(id));
-    const approved = choice === Resources.acpApprovePlanOption ? true : choice === Resources.acpKeepPlanningOption ? false : null;
-    if (Object.isNull(approved) || cancel.signal.aborted || this.signal.aborted)
+    const chosen = choice === Resources.acpApprovePlanOption ? true : choice === Resources.acpKeepPlanningOption ? false : null;
+    if (Object.isNull(chosen) || cancel.signal.aborted || this.signal.aborted)
       return reader.reply(params, null);
+    const approved = chosen && await this.listener.onPlanLeavingAsync?.() !== false;
     const decided = PlanDetails.text(plan.text, !approved, approved);
     if (!Object.isNull(decided))
       await this.listener.onDetailAsync(decided);

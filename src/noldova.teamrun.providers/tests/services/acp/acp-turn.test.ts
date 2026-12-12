@@ -528,6 +528,26 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async keepsPlanningAndAnswersNotApprovedWhenTheListenerRefusesToLeaveThePlanTheOtherApproved(): Promise<void> {
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: false,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    listener.leavesPlan = false;
+    const left: string[] = [];
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
+      plans, t => {
+        left.push(t);
+        return Promise.resolve();
+      });
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const answer = await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+
+    Assert.areEqual(`{"approved":false} 1 `, `${JSON.stringify(answer)} ${String(listener.planLeavings)} ${left.join(",")}`);
+  }
+
+  @TestMethod
   public async leavesAnApprovedPlanTheAgentLeavesByItselfAtItsNextModeUpdateNotingAFailureButNotAClosedRun(): Promise<void> {
     const refused = new Error("Mode refused");
     const closed = new ClosedRunError("The message is not open.");

@@ -16,12 +16,14 @@ export class ModeGateItem {
   public readonly kind: string;
   public readonly mode: string | null;
   public readonly planning: boolean;
+  public readonly leftPlan: boolean;
 
-  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean) {
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan: boolean = false) {
     this.path = path;
     this.reply = reply;
     this.kind = kind;
     this.mode = mode;
     this.planning = planning;
+    this.leftPlan = leftPlan;
   }
 }

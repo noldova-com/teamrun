@@ -85,7 +85,7 @@ export class PermissionAsks {
       : [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId);
     const allows = pending?.kind !== ApprovalKind.Question
       && pending?.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved) === true;
-    const verdict = Object.isUndefined(reply) || !allows ? null : await reply.grantVerdictAsync(ModeGatePath.ApprovalDecision);
+    const verdict = Object.isUndefined(reply) || !allows || Object.isNull(pending) ? null : await reply.decisionVerdictAsync(pending);
     const refusal = verdict?.refusal ?? null;
     const denial = Object.isNull(refusal) ? undefined : pending?.options.find(t => t.outcome === ApprovalOutcome.Denied);
     const params = Object.isUndefined(denial) ? asked : new ApprovalDecideParams(asked.approvalId, denial.id);
@@ -117,7 +117,7 @@ export class PermissionAsks {
     const decided = late && saved.approval.status === ApprovalStatus.Approved ? PermissionAsks.refusedOf(saved.approval) : saved.approval;
     if (decided !== saved.approval)
       await this.approvals.updateAsync(decided);
-    const again = late && !Object.isUndefined(gated) ? await gated.grantVerdictAsync(ModeGatePath.ApprovalDecision) : verdict;
+    const again = late && !Object.isUndefined(gated) ? await gated.decisionVerdictAsync(saved.approval) : verdict;
     this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
     const run = this.state.runs.get(decided.messageId);
     const delivered = late ? PermissionAsks.denialOf(decided) : cancels ? null : params;

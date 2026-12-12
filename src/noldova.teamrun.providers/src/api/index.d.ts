@@ -8946,6 +8946,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * rest of the turn.
    */
   public readonly planMode: string;
+  /** The native kind of the card that approves a plan: `ExitPlanMode`. */
+  public readonly planExitKind: string;
 
   /**
    * Initializes the adapter.
@@ -15524,6 +15526,8 @@ export declare class AcpAdapter implements IProviderAdapter {
    * mode, the launch mode, the permission switch's mode or isn't listed.
    */
   public readonly planMode: string | null;
+  /** The native kind of the card that approves a plan, its `plans` reader's, or `null` when the agent has none. */
+  public readonly planExitKind: string | null;
   /**
    * The agent's own `backgroundSubAgentsNote`, what its teammates' instructions say of background sub-agents past the turn, or `null` when they
    * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.

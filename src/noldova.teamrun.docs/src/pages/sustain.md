@@ -74,7 +74,7 @@ An entry whose provider has no such mode is passed over, even with usage left, a
 An added ACP agent doesn't say what its modes allow, so TeamRun counts each of them as allowing everything, and takes that entry only for a teammate whose own mode allows everything.
 When it's the only entry left, the teammate counts as out of usage, so a [hand-off to another teammate](#handing-off-to-another-teammate) can take the turn.
 
-TeamRun checks the mode again right before the provider starts the turn, before TeamRun follows up a finished background task, before a message is steered into it, when you allow one of its asks, such as approving its plan, again as your answer reaches the provider, when a tool asks for permission, when it sends to another chat, and as soon as you lower the teammate's mode.
+TeamRun checks the mode again right before the provider starts the turn, before a finished background task wakes the provider and again before TeamRun follows it up, before a message is steered into it, when you allow one of its asks, again as your answer reaches the provider, when you approve its plan, by the mode it goes on in, and again right before it leaves its plan mode, when a tool asks for permission, when it sends to another chat, and as soon as you lower the teammate's mode.
 If the turn's mode no longer stays within the teammate's own, it doesn't go on in it:
 
 - before the provider starts, the reply stops with a line saying why, such as "This reply didn't run on Claude Code: Reviewer's own mode changed after the reply was prepared";

@@ -619,6 +619,12 @@ export interface IProviderAdapter {
   readonly planMode?: string | null;
 
   /**
+   * The native kind of the approval card that approves a plan and leaves `planMode`, such as Claude Code's `ExitPlanMode`; absent or `null` when
+   * no card does. Approving one is checked against the teammate's own mode by the turn's working mode, not refused as a grant while planning.
+   */
+  readonly planExitKind?: string | null;
+
+  /**
    * Checks whether the provider's profile is signed in and reports what the harness says about it.
    * @param provider The provider to check.
    * @returns The check's outcome.
@@ -1181,6 +1187,13 @@ export interface ITurnListener {
    * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
    */
   onRetrying?(retry: TurnRetry | null): void;
+
+  /**
+   * Asks, right before the provider leaves its plan mode for the turn's working mode after the person approved the plan, whether it still may.
+   * Absent on a listener that doesn't check.
+   * @returns `true` to leave plan mode; `false` when the teammate's own mode no longer allows the working mode, and the turn is stopped.
+   */
+  onPlanLeavingAsync?(): Promise<boolean>;
 }
 
 /**
@@ -11859,6 +11872,16 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict>;
 
   /**
+   * Checks a decision allowing an approval card against the gate: a plan's card by the turn's working mode, any other as a grant.
+   * @param approval The card.
+   * @returns The verdict, with no refusal when the run has no gate.
+   */
+  public decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict>;
+
+  /** @inheritdoc */
+  public onPlanLeavingAsync(): Promise<boolean>;
+
+  /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
    */
   public get modeGeneration(): string;
@@ -14977,6 +15000,14 @@ export declare class ModeGate {
   public passAsync(item: ModeGateItem): Promise<string | null>;
 
   /**
+   * Gives the path a decision on an approval card goes through: `PlanExit` for the kind's `planExitKind` card, `ApprovalDecision` for any other.
+   * @param kind The kind running the turn.
+   * @param nativeKind The card's native kind.
+   * @returns The path.
+   */
+  public decisionPathOf(kind: string, nativeKind: string): ModeGatePath;
+
+  /**
    * Checks an item like {@link ModeGate.passAsync}, and for an ask or a send also refuses, without stopping the run, when the teammate's mode only reads.
    * A check that read the settings while they changed runs again.
    * @param item The item.
@@ -15049,6 +15080,10 @@ export declare class ModeGateItem {
    * Whether the reply plans first.
    */
   public readonly planning: boolean;
+  /**
+   * Whether the reply planned first and has left its plan mode since the person approved the plan; Plan first then no longer refuses it.
+   */
+  public readonly leftPlan: boolean;
 
   /**
    * Creates the item.
@@ -15057,8 +15092,9 @@ export declare class ModeGateItem {
    * @param kind The kind that will run it.
    * @param mode The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
    * @param planning Whether the reply plans first.
+   * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
    */
-  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean);
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean);
 }
 
 /**

@@ -101,6 +101,36 @@ export class ModeGateTests {
   }
 
   @TestMethod
+  public async refusesAPlanExitAndStopsTheRunWhenTheWorkingModeIsAboveTheCeiling(): Promise<void> {
+    const gate = ModeGateTests.gate(ModeGateTests.asks, false);
+
+    const exit = await gate.verdictAsync(ModeGateTests.item("all", true, ModeGatePath.PlanExit));
+
+    Assert.areEqual(`${ModeGateTests.changed} true`, `${exit.refusal ?? ""} ${String(exit.stops)}`);
+  }
+
+  @TestMethod
+  public async passesATurnThatLeftItsPlanOnceThePlanFirstIsOnAndAnAskItAllows(): Promise<void> {
+    const gate = ModeGateTests.gate(ModeGateTests.unrestricted, true);
+
+    const turn = await gate.passAsync(ModeGateTests.item("all", false, ModeGatePath.TurnStart, true));
+    const ask = await gate.verdictAsync(ModeGateTests.item("all", false, ModeGatePath.ApprovalDecision, true));
+
+    Assert.isNull(turn);
+    Assert.isNull(ask.refusal);
+  }
+
+  @TestMethod
+  public async routesADecisionOnTheKindsPlanCardAsAPlanExitAndAnyOtherAsAnApprovalDecision(): Promise<void> {
+    const adapter = ModeGateTests.adapter();
+    adapter.planExitKind = "ExitPlan";
+    const gate = new ModeGate(() => adapter, () => Promise.resolve(null));
+
+    Assert.areEqual(ModeGatePath.PlanExit, gate.decisionPathOf("fake", "ExitPlan"));
+    Assert.areEqual(ModeGatePath.ApprovalDecision, gate.decisionPathOf("fake", "Bash"));
+  }
+
+  @TestMethod
   public async checksAgainWhenTheTeammatesModeChangesWhileTheCeilingIsRead(): Promise<void> {
     const item = ModeGateTests.item("edit", false);
     const levels = [ModeGateTests.unrestricted, ModeGateTests.readOnly];
@@ -142,11 +172,11 @@ export class ModeGateTests {
     return new ModeGate(() => adapter, () => Promise.resolve(new ModeGateCeiling("Bob", level, plansFirst, null, null)));
   }
 
-  private static item(mode: string | null, planning: boolean, path: ModeGatePath = ModeGatePath.TurnStart): ModeGateItem {
+  private static item(mode: string | null, planning: boolean, path: ModeGatePath = ModeGatePath.TurnStart, leftPlan: boolean = false): ModeGateItem {
     const requested = new RequestedSettings("fake", null, null);
     const provenance = new Provenance(null, requested, new ObservedSettings(null, null, null, null), null, false);
     const reply = new Message("gated", "chat", 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], provenance, "t", null, null, []);
-    return new ModeGateItem(path, reply, "fake", mode, planning);
+    return new ModeGateItem(path, reply, "fake", mode, planning, leftPlan);
   }
 
   private static adapter(): FakeProviderAdapter {

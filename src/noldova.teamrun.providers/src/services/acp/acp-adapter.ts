@@ -133,6 +133,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.planMode ?? null;
   }
 
+  public get planExitKind(): string | null {
+    return this.agent.plans?.nativeKind ?? null;
+  }
+
   public get backgroundSubAgentsNote(): string | null {
     return this.agent.backgroundSubAgentsNote;
   }
