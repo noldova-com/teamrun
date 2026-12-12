@@ -637,6 +637,10 @@ export class Resources {
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
+  public static readonly acpTerminalRunOption: string = "teamrun-terminal-run";
+  public static readonly acpTerminalSkipOption: string = "teamrun-terminal-skip";
+  public static readonly acpTerminalAllowName: string = "Run once";
+  public static readonly acpTerminalRejectName: string = "Don't run";
   public static readonly utf8ContinuationMask: number = 0xc0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly acpModeField: string = "mode";
@@ -3981,6 +3985,14 @@ export class Resources {
 
   public static formatAcpTerminalUnknown(terminalId: string): string {
     return `TeamRun has no terminal ${terminalId} for this session.`;
+  }
+
+  public static formatAcpTerminalRefused(providerName: string, command: string): string {
+    return `TeamRun didn't run ${providerName}'s command ${command}: no running turn of this chat approved it.`;
+  }
+
+  public static formatAcpTerminalAsk(command: string, directory: string): string {
+    return `${command} in ${directory}`;
   }
 
   public static formatAcpTerminalOutside(providerName: string, directory: string): string {

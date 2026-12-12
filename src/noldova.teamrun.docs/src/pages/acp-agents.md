@@ -73,7 +73,7 @@ It can:
 - ask your approval through permission cards, and ask you questions;
 - show a plan checklist, generated images, and the tokens and cost of a reply where the agent reports them;
 - use TeamRun's tools; TeamRun's read-only tools run without asking only for an agent that names them as Gemini CLI does, and ask on the others;
-- follow and stop a background command it runs in TeamRun's terminal;
+- run a command in TeamRun's terminal during a reply once you approve it, and follow and stop it in the background: a permission card you approved for that command in that folder covers one run, any other command gets its own card, and a read-only chat runs none;
 - run the `/` commands it lists, and sign in and out from TeamRun.
 
 It can't:
