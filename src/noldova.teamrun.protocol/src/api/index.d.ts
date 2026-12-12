@@ -2609,6 +2609,15 @@ export declare class Resources {
    */
   public static readonly protocolVersion: string;
   /**
+   * The first Claude Code version that reads its API key on file descriptor 3, for the provider adapter and the window's note that a key goes through
+   * the helper below it.
+   */
+  public static readonly claudeKeyDescriptorVersion: string;
+  /** `claudeKeyDescriptorVersion`'s major, minor and patch: 2, 1 and 300. */
+  public static readonly claudeKeyDescriptorParts: readonly number[];
+  /** The first `major.minor.patch` in a Claude Code version output, with its prerelease when it has one. */
+  public static readonly claudeVersionPattern: RegExp;
+  /**
    * Separator between the parts of a protocol version: `.`.
    */
   public static readonly versionSeparator: string;
@@ -15508,6 +15517,20 @@ export declare class ProfileFolderName {
    * @returns The folder's name, or `null` when the label leaves no character a folder name can use.
    */
   public static of(label: string): string | null;
+}
+
+/**
+ * Whether a Claude Code reads its API key on file descriptor 3, for the provider adapter's route and the window's note alike: from
+ * `Resources.claudeKeyDescriptorVersion` on, by the first `major.minor.patch` in its version output, where a prerelease of the gate itself counts
+ * as below it.
+ */
+export declare class ClaudeKeyGate {
+  /**
+   * Tells whether the version reads its key on file descriptor 3; the platform isn't weighed, so Windows callers take the helper themselves.
+   * @param version Claude Code's version output, such as `2.1.300 (Claude Code)`; `null` when unread.
+   * @returns Whether it does; `false` for `null` or output without a `major.minor.patch`.
+   */
+  public static readsDescriptor(version: string | null): boolean;
 }
 
 /** Whether two profile folder paths name the same folder, as a provider's folder and a kind's usual folder are compared. */

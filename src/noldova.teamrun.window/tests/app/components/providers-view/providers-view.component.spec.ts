@@ -361,20 +361,38 @@ describe("ProvidersViewComponent", () => {
   });
 
   it("reads the API keys once a provider runs on one and names the key in its row", async () => {
-    providers = [desk.withApiKey("k1")];
+    providers = [desk.withApiKey("k1").withCheck(AuthStatus.LoggedOut, null, `${ProtocolResources.claudeKeyDescriptorVersion} (Claude Code)`,
+      SampleData.timestamp, null)];
     const team = new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp);
     await create(t => t.answer(MethodName.ApiKeyList, () => [team.toJson()]));
 
-    await Wait.until(() => expect(texts(".nol-teamrun-api-key-in-use")).toEqual(["Runs on the API key Team"]));
+    await Wait.until(() => expect(texts(".nol-teamrun-api-key-in-use"))
+      .toEqual([Resources.formatProviderApiKeyInUse("Team", navigator.platform.startsWith(Resources.windowsPlatformPrefix))]));
     expect(context.count(MethodName.ApiKeyList)).toBe(1);
   });
 
+  it("wraps a long key line inside its row, clear of the row's menu", async () => {
+    providers = [desk.withApiKey("k1").withCheck(AuthStatus.LoggedIn, null, "2.1.200 (Claude Code)", SampleData.timestamp, null)];
+    const team = new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ApiKeyList, () => [team.toJson()]));
+    element().style.width = "18rem";
+    await Wait.until(() => expect(texts(".nol-teamrun-api-key-in-use")).toHaveLength(1));
+    const line = Listed.at(element().querySelectorAll<HTMLElement>(".nol-teamrun-api-key-in-use"), 0);
+    const menu = button(".nol-teamrun-row-menu", row("Desk")).getBoundingClientRect();
+
+    expect(line.getBoundingClientRect().right).toBeLessThanOrEqual(menu.left);
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+    expect(line.getBoundingClientRect().height).toBeGreaterThan(1.5 * Number.parseFloat(getComputedStyle(line).lineHeight));
+  });
+
   it("names no key in the row of a provider that runs on one when the keys can't be read", async () => {
-    providers = [desk.withApiKey("k1")];
+    providers = [desk.withApiKey("k1").withCheck(AuthStatus.LoggedOut, null, `${ProtocolResources.claudeKeyDescriptorVersion} (Claude Code)`,
+      SampleData.timestamp, null)];
     await create(t => t.disconnect(MethodName.ApiKeyList, "gone"));
 
     await Wait.until(() => expect(context.count(MethodName.ApiKeyList)).toBe(1));
-    expect(texts(".nol-teamrun-api-key-in-use")).toEqual(["Runs on an API key"]);
+    expect(texts(".nol-teamrun-api-key-in-use"))
+      .toEqual([Resources.formatProviderApiKeyInUse(null, navigator.platform.startsWith(Resources.windowsPlatformPrefix))]);
   });
 
   it("heads a kind TeamRun doesn't list with its id, after the kinds it lists, in their ids' order", async () => {

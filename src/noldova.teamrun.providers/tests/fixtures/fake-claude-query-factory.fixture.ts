@@ -8,7 +8,7 @@
 
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
-import type { IClaudeQuery, IClaudeQueryFactory, ProcessOrigin } from "@noldova/teamrun.providers";
+import type { IClaudeQuery, IClaudeQueryFactory, ProcessOrigin, ProcessSecret } from "@noldova/teamrun.providers";
 
 import { FakeClaudeQuery } from "./fake-claude-query.fixture.js";
 
@@ -17,6 +17,8 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
   public readonly prompts: (string | AsyncIterable<SDKUserMessage>)[] = [];
   public readonly optionsList: Options[] = [];
   public readonly origins: ProcessOrigin[] = [];
+  public readonly secrets: (ProcessSecret | null)[] = [];
+  public readonly delivered: (string | null)[] = [];
   public next: FakeClaudeQuery = new FakeClaudeQuery([]);
   public readonly queued: FakeClaudeQuery[] = [];
   public repeat: (() => FakeClaudeQuery) | null = null;
@@ -30,7 +32,7 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
     return this.queries.flatMap(query => query.inputs).map(input => typeof input.message.content === "string" ? input.message.content : "(blocks)");
   }
 
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery {
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery {
     const query = this.repeat?.() ?? this.next;
     query.options = options;
     query.prompt = prompt;
@@ -38,6 +40,8 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
     this.prompts.push(prompt);
     this.optionsList.push(options);
     this.origins.push(origin);
+    this.secrets.push(secret);
+    this.delivered.push(Object.isNull(secret) ? null : secret.take());
     if (!Object.isNull(this.startError))
       throw this.startError;
     this.next = this.queued.shift() ?? new FakeClaudeQuery([]);

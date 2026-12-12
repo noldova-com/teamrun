@@ -107,12 +107,33 @@ describe("ProviderRows", () => {
   it("says which API key a provider runs on, by its name once the keys are listed, and none for a provider without one", async () => {
     context.answer(MethodName.ApiKeyList, () => [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp).toJson()]);
     const keyed = lounge.withApiKey("k1");
-    const before = rows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey);
+    const onWindows = new ProviderRows(store, usage, "Win32");
+    const before = onWindows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey);
 
     await store.listApiKeys();
 
-    expect([before, rows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey)])
-      .toEqual([["Runs on an API key", null], ["Runs on the API key Team", null]]);
+    expect([before, onWindows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey)])
+      .toEqual([["Runs on an API key, through TeamRun's key helper.", null], ["Runs on the API key Team, through TeamRun's key helper.", null]]);
+  });
+
+  it("says a Claude Code key goes through the key helper on Windows, and with the update below the gate, a prerelease of it included, or unread", async () => {
+    context.answer(MethodName.ApiKeyList, () => [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp).toJson()]);
+    await store.listApiKeys();
+    const gate = ProtocolResources.claudeKeyDescriptorVersion;
+    const linux = new ProviderRows(store, usage, "Linux x86_64");
+    const helper = `Runs on the API key Team, through TeamRun's key helper. Update Claude Code to ${gate} or later so it reads the key once when it starts.`;
+
+    const lines = ["1.0 (Claude Code)", "2.1 (Claude Code)", null, "Claude Code", `${gate}-rc.1 (Claude Code)`, `${gate} (Claude Code)`, `${gate}.1`, "999.0.0"]
+      .map(t => lounge.withApiKey("k1").withCheck(AuthStatus.LoggedIn, null, t, SampleData.timestamp, null))
+      .flatMap(t => linux.groupOf("claude", [t]).rows.map(u => u.apiKey));
+    const servedProvider = RowProvider.served("s1", "claude", "Served", AuthStatus.LoggedIn, "http://127.0.0.1:9").withApiKey("k1");
+    const served = linux.groupOf("claude", [servedProvider]).rows.map(t => t.apiKey);
+    const other = linux.groupOf("copilot", [wing.withApiKey("k1")]).rows.map(t => t.apiKey);
+    const windows = new ProviderRows(store, usage, "Win32").groupOf("claude", [lounge.withApiKey("k1")]).rows.map(t => t.apiKey);
+
+    expect(lines).toEqual([helper, helper, helper, helper, helper, "Runs on the API key Team", "Runs on the API key Team", "Runs on the API key Team"]);
+    expect([...served, ...other]).toEqual(["Runs on the API key Team", "Runs on the API key Team"]);
+    expect(windows).toEqual(["Runs on the API key Team, through TeamRun's key helper."]);
   });
 
   it("matches accounts by email or user name, and never matches two providers that report neither", () => {

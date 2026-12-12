@@ -33,16 +33,19 @@ export class CommandRunner {
       ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeoutMilliseconds, Resources.timeoutParameterName);
 
     return new Promise((resolve, reject) => {
-      const child = this.starter.start(command, environment, directory);
+      const delivery = new AbortController();
+      const child = this.starter.start(command, environment, directory, delivery.signal);
       child.stdin.end();
       const stdout = new BoundedOutput(this.maximumOutputLength);
       const stderr = new BoundedOutput(this.maximumOutputLength);
       let timedOut = false;
       const timer = Object.isNull(timeoutMilliseconds) ? undefined : setTimeout(() => {
         timedOut = true;
+        delivery.abort();
         child.kill();
       }, timeoutMilliseconds);
       const stop = (): void => {
+        delivery.abort();
         child.kill();
       };
       const finish = (): void => {
@@ -58,7 +61,10 @@ export class CommandRunner {
       child.stderr.on(Resources.dataEvent, (chunk: string) => stderr.append(chunk));
       child.on(Resources.errorEvent, (error: Error) => {
         finish();
-        reject(error);
+        if (timedOut)
+          resolve(new CommandResult(null, null, stdout.toString(), stderr.toString(), true));
+        else
+          reject(error);
       });
       child.on(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
         finish();
