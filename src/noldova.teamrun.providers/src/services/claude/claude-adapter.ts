@@ -759,7 +759,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     }, new ClaudeTasks(this.timer, this.timings.taskOutputInterval), (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
       undefined, served?.token ?? null, this.diagnostics, this.timings.requestTimeout,
       withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named]) : null,
-      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
+      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, () => this.keys.keepStoredMasksAsync());
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),

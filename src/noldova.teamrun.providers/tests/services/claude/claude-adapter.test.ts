@@ -3301,6 +3301,51 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async hidesAKeyStoredWhileABackgroundTaskRanInTheWakeItsEndStartsOrFailsTheWakeWhenTheStoredKeysCantBeRead(unreadable: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const added = NamedApiKeys.valueOf("added-during-task-0123456789");
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+    const gate = new GateStep();
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-task", "none", null, []),
+      SdkMessages.taskStarted("s-task", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-task", "Started")),
+      gate,
+      SdkMessages.taskNotification("s-task", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text(`The .env holds ${added}`)], "claude-opus-5"),
+      SdkMessages.success("s-task", "Woke"),
+      new WaitForCloseStep()
+    ]);
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const listener = new RecordingTurnListener();
+    const woken = first.wakeTurn.follow(listener, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Start", host.createProvider("acc-1", "own")), first, new AbortController().signal);
+      keys.vendorKeys.push(added);
+      if (unreadable)
+        keys.vendorFailure = ClaudeAdapterTests.unreadableKey();
+      gate.open();
+      const wake = await woken;
+      const shown = JSON.stringify({ details: listener.details.map(t => [t.text, t.payload]), error: wake.error });
+
+      Assert.isFalse(shown.includes(added), shown);
+      if (unreadable)
+        Assert.areEqual(`${TurnOutcome.Failed} ${Resources.formatClaudeStoredKeyUnreadable(ClaudeAdapterTests.unreadableKey().info.message)}`,
+          `${wake.outcome} ${String(wake.error)}`);
+      else
+        Assert.isTrue(listener.details.some(t => t.text.includes(`The .env holds ${Resources.hiddenProcessSecret}`)), shown);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async hidesAStoredKeyInTheFirstTurnOfAFreshAdapterOnAModelServerAndRefusesTheTurnWhenTheStoredKeysCantBeRead(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
