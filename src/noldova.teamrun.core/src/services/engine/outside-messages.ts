@@ -107,13 +107,18 @@ export class OutsideMessages implements IOutsideMessages {
   }
 
   private async startAsync(teammate: Teammate, text: string, label: string, chatId: string | null, revoked: AbortSignal): Promise<MessageSendResult> {
+    OutsideMessages.throwIfRevoked(revoked);
     const target = chatId ?? await this.outside.prepareAsync(teammate);
     if (await this.capEndsTasksAsync(teammate, target))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatOutsideCapEndsTasks(target), [target]);
-    if (revoked.aborted)
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
+    OutsideMessages.throwIfRevoked(revoked);
     return this.sendMessageAsync(new MessageSendParams(target, text, null, null, [], [], teammate.id), null, null, undefined,
       new MessageSender(target, null, label, true));
+  }
+
+  private static throwIfRevoked(revoked: AbortSignal): void {
+    if (revoked.aborted)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
   }
 
   private async outsideTeammateInAsync(chat: Chat, teammateId: string | null): Promise<Teammate> {
