@@ -590,6 +590,39 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async stopsTheWakeForATaskThatEndedAfterItsReplysLastRequestWithANoteWhenItMovedToAnotherAccountAndSendsClaudeNothing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-533", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskStarted("s-533", "check", "tool-1", true, "Run the checks"),
+      SdkMessages.taskNotification("s-533", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-533", "Started")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const follower = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({}, false, undefined, null, false, host.createProvider());
+    const woken = first.wakeTurn.follow(follower, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      const ended = await woken;
+
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.areEqual(CoreResources.wakeExceedsLaunch, follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+      Assert.isTrue(log.lines.includes(Resources.formatClaudeWakeExceedsLaunch("s-533")), log.lines.join("\n"));
+      Assert.areEqual(1, query.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async endsUnsentTheWakeForATaskThatEndedAfterItsReplysLastRequestWhenATurnTakesTheChatFirst(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
