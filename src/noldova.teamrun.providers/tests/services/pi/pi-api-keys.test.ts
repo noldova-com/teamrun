@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyVendor, AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { PiApiKeys, type PiKeyHold, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
@@ -262,27 +263,56 @@ export class PiApiKeysTests {
   }
 
   @TestMethod
-  public async keepsTheEntryOfAHoldMadeAfterADropStartedItsSweepAndOnlyThatProfilesHoldsStopTheSweep(): Promise<void> {
+  public async keepsTheEntryOfAnotherProvidersHoldOnTheSameFolderThroughADrop(): Promise<void> {
     using directory = new TemporaryDirectory();
-    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
-    const other = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k2");
-    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
+    const dropped = PiApiKeysTests.provider(directory, "pi-1");
+    const sharing = new Provider("pi-2", "pi", "Home", dropped.profileDir, AuthStatus.Unknown, null, null, null, null, "2026-11-01T00:00:00.000Z")
+      .withApiKey("k2");
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
-    const elsewhere = await keys.holdAsync(other);
+    const hold = await keys.holdAsync(sharing);
 
-    const dropping = keys.dropAsync(provider);
-    const holding = keys.holdAsync(provider);
-    await dropping;
-    const hold = await holding;
-    const key = PiApiKeysTests.keyOf(provider, "anthropic");
-    const read = await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell);
+    await keys.dropAsync(dropped);
+    const read = await KeyCommandRun.runAsync(PiApiKeysTests.keyOf(dropped, "anthropic").slice(1), KeyCommandRun.posixShell);
     await keys.releaseAsync(hold);
-    await keys.releaseAsync(elsewhere);
 
-    Assert.isTrue(key.includes(PiApiKeysTests.markerOf(directory)) && key !== PiApiKeysTests.leftover(directory));
-    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
-    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
-    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k2")}`, read);
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(dropped)));
+  }
+
+  @TestMethod
+  public async removesTheLeftoverOfADroppedProviderWhileOnlyAnotherProfileIsHeld(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const dropped = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const other = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k2");
+    PiApiKeysTests.writeAuth(dropped, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    const hold = await keys.holdAsync(other);
+
+    await keys.dropAsync(dropped);
+    const left = JSON.stringify(PiApiKeysTests.readAuth(dropped));
+    const read = await KeyCommandRun.runAsync(PiApiKeysTests.keyOf(other, "anthropic").slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(hold);
+
+    Assert.areEqual("{}", left);
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k2")}`, read);
+  }
+
+  @TestMethod
+  public async checksAnAuthFileItCantParseWithoutTheLockAgainUnderItAndFailsOnOneItCantRead(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const partial = PiApiKeysTests.provider(directory, "pi-1");
+    const folder = PiApiKeysTests.provider(directory, "pi-2");
+    writeFileSync(join(partial.profileDir, "auth.json"), "{\"anthropic\": {");
+    mkdirSync(join(folder.profileDir, "auth.json"));
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+
+    const parsed = await Assert.throwsAsync(() => keys.holdAsync(partial), JsonException);
+    const unread = await Assert.throwsAsync(() => keys.dropAsync(folder), Error);
+
+    Assert.isTrue(parsed.message.length > 0);
+    Assert.isFalse(unread instanceof JsonException);
+    Assert.areEqual("{\"anthropic\": {", PiApiKeysTests.textOf(partial));
+    Assert.isFalse(existsSync(join(partial.profileDir, "auth.json.lock")));
   }
 
   private static provider(directory: TemporaryDirectory, id: string): Provider {

@@ -9,7 +9,7 @@
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
@@ -124,8 +124,19 @@ export class PiApiKeys {
 
   private async removeLeftoversAsync(folder: string, key: string | null): Promise<void> {
     const file = new PiAuthFile(folder);
-    if ([...(await file.readAsync()).values()].some(t => this.isOurs(t)))
+    if (await this.mayHoldOursAsync(file))
       await file.changeAsync(t => !this.isHeld(folder, key) && this.removeOurs(t));
+  }
+
+  private async mayHoldOursAsync(file: PiAuthFile): Promise<boolean> {
+    try {
+      return [...(await file.readAsync()).values()].some(t => this.isOurs(t));
+    }
+    catch (error) {
+      if (error instanceof JsonException)
+        return true;
+      throw error;
+    }
   }
 
   private isHeld(folder: string, key: string | null): boolean {

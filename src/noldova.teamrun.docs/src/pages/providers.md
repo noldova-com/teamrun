@@ -303,7 +303,7 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
   TeamRun removes that entry when Pi ends, and right away when you change the provider's key, profile folder or state, which also stops a sign-in check still running.
   TeamRun never replaces a sign-in of your own: when the profile already has one for the key's vendor, the check and every reply fail and say to sign out of that vendor first with `pi auth logout`, as the dialog says too.
 
-![Pi's Edit provider dialog with Signs in with set to the Anthropic API key Work, and the note about Pi's own sign-in](/screenshots/providers-pi-key.png)
+![Pi's Edit provider dialog: its type, name and profile folder, then Signs in with set to the Anthropic API key Work, with the note about Pi's own sign-in](/screenshots/providers-pi-key.png)
 
 - **Update:** updates are yours, with `pi update`.
 
