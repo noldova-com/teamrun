@@ -676,6 +676,7 @@ export class MessagesServiceTests {
     Assert.areEqual("5,4,1", found.hits.map(t => t.sequence).join(","));
     Assert.areEqual(after, await replies.listAsync());
   }
+
   @TestMethod
   public async readsAChatsSubAgentRepliesThroughTheirIndexInEitherOrder(): Promise<void> {
     await using host = await CoreHost.createAsync();
