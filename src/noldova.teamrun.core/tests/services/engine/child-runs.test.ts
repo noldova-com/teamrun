@@ -3196,7 +3196,8 @@ export class ChildRunsTests {
     other.planMode = "plan";
     const chat = await host.createChatAsync();
     await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
-    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     await host.chats.approvePlanAsync(chat.id, bob.id);
     ChildRunsTests.startsOn(host, host.adapter, "Dana");
