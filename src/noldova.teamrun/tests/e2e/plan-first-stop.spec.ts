@@ -14,9 +14,8 @@ import { test } from "./fixtures/teamrun-app.fixture.ts";
 const WORKING: string = "Renaming the parser's methods across the project.";
 const NOTE: string = "Plan first is on, and Codex didn't confirm it switched this reply to planning, so TeamRun stopped it. "
   + "Its next reply starts in a new session.";
-const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
 
-test("A running reply whose provider can't switch it to planning stops with a note under it once Plan first turns on", async ({ app }, testInfo) => {
+test("A running reply whose provider can't switch it to planning stops with a note under it once Plan first turns on", async ({ app }) => {
   const page = await app.openChatAsync();
   await expect(page.locator("nol-teamrun-conversation-members .nol-teamrun-member")).toHaveCount(1, { timeout: 60_000 });
 
@@ -34,9 +33,5 @@ test("A running reply whose provider can't switch it to planning stops with a no
   const step = reply.getByRole("button", { name: NOTE, exact: true });
   await step.click();
   await expect(step).toHaveAttribute("aria-expanded", "true");
-  for (const look of LOOKS) {
-    await page.emulateMedia({ colorScheme: look });
-    await testInfo.attach(`approving-plan-first-stop-${look}`, { body: await reply.screenshot(), contentType: "image/png" });
-  }
   expect(app.unexpectedFailures).toEqual([]);
 });
