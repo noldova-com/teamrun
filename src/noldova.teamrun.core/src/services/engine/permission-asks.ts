@@ -150,6 +150,8 @@ export class PermissionAsks {
       return PermissionAnswer.Denied;
     }
     const mode = await this.toolModeOfAsync(turn);
+    if (signal.aborted || !this.state.sessions.includes(turn))
+      return PermissionAnswer.Denied;
     if (turn.run.modeGeneration !== verdict.generation)
       return await this.askPermissionAsync(session, module, ask, signal);
     if (Object.isNull(mode) || !mode.unrestricted)

@@ -688,6 +688,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.stopRefused(verdict.refusal);
       return false;
     }
+    if (this.finished || this.run.signal.aborted || this.steerTo !== to)
+      return false;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer);
     try {
