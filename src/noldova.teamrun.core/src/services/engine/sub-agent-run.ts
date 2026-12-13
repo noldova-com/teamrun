@@ -26,6 +26,7 @@ import { DenyingTurn } from "../../enums/denying-turn.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deniable.exception.js";
 import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
+import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
@@ -68,6 +69,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private mode: string;
   private handed: HandedTeammate | null;
   private launched: string | null = null;
+  private launchGate: ILaunchGate | null = null;
   private row: SubAgent;
   private started: boolean = false;
   private begun: Promise<void> = Promise.resolve();
@@ -180,6 +182,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     let summary: string | null;
     try {
       const prepared = await request();
+      await this.restrictedAsync();
       if (this.controller.signal.aborted) {
         await this.endAsync(SubAgentStatus.Stopped, null);
         return;
@@ -205,6 +208,20 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     if (!this.started && this.row.isRunning)
       await this.endAsync(SubAgentStatus.Stopped, null);
     await this.ending.promise;
+  }
+
+  public guardLaunch(gate: ILaunchGate): void {
+    this.launchGate = gate;
+  }
+
+  public async restrictedAsync(): Promise<boolean> {
+    const gate = this.launchGate;
+    let restricted = false;
+    while (!restricted && !Object.isNull(gate) && !gate.isCurrent())
+      restricted = await gate.restrictsAsync();
+    if (restricted)
+      this.planFirst();
+    return restricted;
   }
 
   public async adoptAsync(handed: HandedTeammate): Promise<void> {

@@ -109,6 +109,39 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async raisesTheRestrictionEpochOfOneChatOrOfEveryChatAndRaisesItBeforePlanFirstReadsAnyReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    const start = host.engine.restrictionEpochOf(chat.id);
+    Assert.areEqual(start, host.engine.restrictionEpochOf(other.id));
+
+    host.engine.restrict(chat.id);
+    const own = host.engine.restrictionEpochOf(chat.id);
+    Assert.isTrue(own > start);
+    Assert.areEqual(start, host.engine.restrictionEpochOf(other.id));
+
+    host.engine.restrict(null);
+    const everywhere = host.engine.restrictionEpochOf(other.id);
+    Assert.isTrue(everywhere > start);
+    Assert.isTrue(host.engine.restrictionEpochOf(chat.id) > own);
+    Assert.areEqual(everywhere, host.engine.restrictionEpochOf(chat.id));
+
+    host.engine.restrict(other.id);
+    Assert.areEqual(everywhere, host.engine.restrictionEpochOf(chat.id));
+    Assert.isTrue(host.engine.restrictionEpochOf(other.id) > everywhere);
+
+    const planning = host.engine.planFirstAsync(chat.id);
+    const raised = host.engine.restrictionEpochOf(chat.id);
+    await planning;
+    Assert.isTrue(raised > everywhere);
+    Assert.areEqual(raised, host.engine.restrictionEpochOf(chat.id));
+
+    await host.engine.forgetAsync([chat.id]);
+    Assert.areEqual(everywhere, host.engine.restrictionEpochOf(chat.id));
+  }
+
+  @TestMethod
   public async discardsCopiesWhenTheMessageTransactionFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

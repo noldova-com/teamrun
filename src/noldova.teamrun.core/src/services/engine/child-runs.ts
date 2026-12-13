@@ -37,6 +37,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { CommandRun } from "./command-run.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
+import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { StoppedCommands } from "./stopped-commands.js";
@@ -76,6 +77,7 @@ export class ChildRuns {
   private readonly teammateSettingsOfAsync: IEngineCallbacks["teammateSettingsOfAsync"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
+  private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, tasks: IBackgroundTasksService | null,
     commandStarter: ICommandStarter | null, keptSessions: KeptSessions, wakes: ChatWakes, stoppedCommands: StoppedCommands) {
@@ -105,6 +107,7 @@ export class ChildRuns {
     this.teammateSettingsOfAsync = callbacks.teammateSettingsOfAsync;
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
+    this.restrictionEpochOf = callbacks.restrictionEpochOf;
   }
 
   public get subAgentRuns(): readonly SubAgentRun[] {
@@ -137,6 +140,7 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSubAgentUnavailable(params.agent), [params.agent]);
     if (isExplorer && !Object.isNull(params.teammate))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateExplorer, [params.teammate]);
+    const epoch = this.restrictionEpochOf(turn.message.chatId);
     const started = await this.currentRequestedAsync(turn.message, parent.requested);
     const handed = Object.isNull(params.teammate) ? null
       : await this.handedAsync(turn.message, await this.teammateNamedAsync(turn.message.chatId, params.teammate), parent.ceiling.level, parent.ceiling.name);
@@ -170,9 +174,12 @@ export class ChildRuns {
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
       const memory = await this.memories.ofAsync(teammateId, runs.kind);
-      if (!Object.isNull(now))
+      if (!reads)
+        child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+      const restricted = await child.restrictedAsync();
+      if (!restricted && !Object.isNull(now))
         ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling));
-      else if (!isExplorer)
+      else if (!restricted && !isExplorer)
         await this.requireHelperUnchangedAsync(turn, parent, type, requested);
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
         Resources.formatSubAgentInstructions(instructions, scratch, extras, await this.context.instructionEdits.readTextsAsync()),

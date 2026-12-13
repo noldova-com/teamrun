@@ -1455,6 +1455,21 @@ describe("FormatterService", () => {
         .toBe(true);
     });
 
+    it("ends a reply's background work at the latest of its background agents' runs and their own steps, leaving out a foreground agent's", () => {
+      const start = Date.parse(SampleData.timestamp);
+      const step = (sequence: number, parent: number | null, seconds: number): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: `t${sequence}` }, new Date(start + seconds * 1000).toISOString(), parent);
+      const runOf = (isBackground: boolean, durationMs: number | null): MessageDetail =>
+        detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed, { isBackground, durationMs }));
+
+      expect([
+        formatter().backgroundEndOf(reply([runOf(false, 900_000), step(1, 0, 500)])),
+        formatter().backgroundEndOf(reply([runOf(true, 40_000), step(1, 0, 70), step(2, null, 300)])),
+        formatter().backgroundEndOf(reply([runOf(true, 90_000), step(1, 0, 70)])),
+        formatter().backgroundEndOf(reply([runOf(true, null)]))
+      ]).toEqual([null, start + 70_000, start + 90_000, null]);
+    });
+
     it("shows no output when it has no model, usage or text, and reads as a plain step when its payload doesn't read", () => {
       const bare = new SubAgent(null, null, "Explore", null, SubAgentStatus.Running, false).toJson();
       const plain = callOf(reply([detail(0, DetailKind.SubAgent, "Explore", bare)], MessageStatus.Running));

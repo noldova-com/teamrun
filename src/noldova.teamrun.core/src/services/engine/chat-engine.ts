@@ -200,6 +200,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
   private readonly replyHops: Map<string, Map<string, ReplyStep>> = new Map();
+  private readonly restrictions: Map<string, number> = new Map();
+  private restrictionCount: number = 0;
+  private restrictedEverywhere: number = 0;
   private readonly wakes: ChatWakes;
   private readonly context: DatabaseContext;
   private readonly projects: IProjectsService;
@@ -353,7 +356,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       createRun: (item, folder, requested, message, handed) => this.createRun(item, folder, requested, message, handed),
       releaseWake: item => this.releaseWake(item),
       runningTasksAsync: chatId => this.runningWork.runningTasksAsync(chatId),
-      resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction)
+      resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction),
+      restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)
     };
     this.teammateReplies = new TeammateReplies(services, callbacks);
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions);
@@ -865,6 +869,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const chatId of chatIds) {
       this.chosenModes.delete(chatId);
       this.replyHops.delete(chatId);
+      this.restrictions.delete(chatId);
       this.keptSessions.forget(chatId);
       this.ownCompactions.forget(chatId);
     }
@@ -882,7 +887,21 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.stoppedCommands.forgetTeammate(teammateId, chatId);
   }
 
+  public restrict(chatId: string | null): void {
+    this.restrictionCount++;
+    if (Object.isNull(chatId))
+      this.restrictedEverywhere = this.restrictionCount;
+    else
+      this.restrictions.set(chatId, this.restrictionCount);
+  }
+
+  public restrictionEpochOf(chatId: string): number {
+    const own = this.restrictions.get(chatId);
+    return Object.isUndefined(own) ? this.restrictedEverywhere : Math.max(own, this.restrictedEverywhere);
+  }
+
   public async planFirstAsync(chatId: string): Promise<void> {
+    this.restrict(chatId);
     const chat = await this.chats.findAsync(chatId);
     if (!Object.isNull(chat)) {
       this.childRuns.planFirst(chat);
