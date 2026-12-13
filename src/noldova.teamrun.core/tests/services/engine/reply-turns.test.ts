@@ -280,6 +280,31 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
+  public async letsAWokenTeammatesProviderReadWhetherItPlansFirstNowAfterItsFirstReplyEndedAndPlanFirstWasTurnedOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const wake = await listener.onWakeAsync(new TurnWake("item-1", "npm run dev"));
+    Assert.isNotNull(wake);
+    const before = await wake.plansFirstNowAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const after = await wake.plansFirstNowAsync();
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("false false true", `${String(wake.planFirst)} ${String(before)} ${String(after)}`);
+  }
+
+  @TestMethod
   public async startsAQueuedOrWokenTeammateReplyInTheModeItsChatHasForItWhenTheReplyStarts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "bypass", "plan"];
