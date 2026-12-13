@@ -373,6 +373,7 @@ export class WrittenImageReaderTests {
   public showsTheImagesTheReplysOwnWriteToolsWrote(): void {
     const message = WrittenImageReaderTests.message([
       ["edit", { tool: "Write", input: { file_path: "D:/work/app/docs/chart.svg", content: "<svg/>" } }],
+      ["Wrote D:\\work\\app\\cloned.png too.", null],
       ["change", { changes: [{ path: "D:\\work\\app\\icon.svg", kind: "add" }, { path: "D:\\work\\app\\gone.png", kind: "delete" }] }],
       ["edit", { tool: "edit", files: ["D:\\work\\app\\shot.png", "D:\\work\\app\\unconfirmed.png", 3] }],
       ["changed", { source: "workingTree", changes: [{ path: "d:\\work\\app\\DOCS\\chart.svg", kind: "add" }, { path: "D:\\work\\app\\shot.png", kind: "add" },
