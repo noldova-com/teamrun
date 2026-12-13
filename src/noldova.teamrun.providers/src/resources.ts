@@ -3494,6 +3494,11 @@ export class Resources {
     return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
   }
 
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun ended it, and its background tasks with it, then restarted it in that mode and `
+      + `resumed the conversation for this reply: ${error}`;
+  }
+
   public static formatClaudeWakePlanModeRefused(error: string): string {
     return `TeamRun stopped this reply because Claude Code couldn't return to its plan mode while the chat plans first: ${error}`;
   }

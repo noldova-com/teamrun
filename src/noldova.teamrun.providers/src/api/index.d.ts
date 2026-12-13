@@ -8120,6 +8120,16 @@ export declare class Resources {
   public static formatClaudeChatEndedForMode(mode: string, error: string): string;
 
   /**
+   * Formats the note for a reply whose open chat, with background tasks still running, TeamRun ended because Claude Code didn't switch from a mode
+   * other than plan mode to the reply's mode, so the tasks ended with it and the reply starts a new Claude Code in its mode, resuming the same
+   * conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
+
+  /**
    * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
