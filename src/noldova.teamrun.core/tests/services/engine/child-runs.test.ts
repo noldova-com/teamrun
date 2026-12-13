@@ -1902,9 +1902,9 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "bypass");
     const chat = await host.createChatAsync();
-    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "bypass");
     const work = await host.providerOfAsync();
-    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null));
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null, null, "edits"));
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id,
       { sustain: true, fallbacks: [new TeammateFallback(dana.providerId, "other-small", null)] }));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
@@ -1924,11 +1924,11 @@ export class ChildRunsTests {
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix", null, null, [], [bob.id]));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([["Dana", "default", "auto", SubAgentStatus.Running], [null, null, null, SubAgentStatus.Running],
+    Assert.areEqual(JSON.stringify([["Dana", "auto", "bypass", SubAgentStatus.Running], [null, null, null, SubAgentStatus.Running],
       [null, null, null, SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
     Assert.areEqual(JSON.stringify([]), JSON.stringify(host.adapter.requests.filter(t => t.prompt.endsWith("it.")).map(t => t.prompt)));
-    Assert.areEqual(JSON.stringify([["Fix it.", "other", "Other", "default"], ["Read it.", "other", "Other", "plan"], ["Tidy it.", "other", "Other", null],
-      ["fix", "other", "Other", null]]),
+    Assert.areEqual(JSON.stringify([["Fix it.", "other", "Other", "auto"], ["Read it.", "other", "Other", "plan"], ["Tidy it.", "other", "Other", "auto"],
+      ["fix", "other", "Other", "auto"]]),
       JSON.stringify(other.requests.map(t => [t.prompt.endsWith("it.") ? t.prompt : "fix", t.requested.kind, t.provider?.label ?? null, t.requested.mode])
         .sort()));
   }

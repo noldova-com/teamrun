@@ -10,6 +10,7 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance, Provider,
   ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
+import type { ModeGatePath } from "../enums/mode-gate-path.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SendAllowance } from "../models/send-allowance.js";
@@ -48,6 +49,8 @@ export interface IEngineCallbacks {
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
+  unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>>;
+  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,

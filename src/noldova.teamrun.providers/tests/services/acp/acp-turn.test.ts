@@ -528,6 +528,63 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async keepsPlanningAndAnswersNotApprovedWhenTheListenerRefusesToLeaveThePlanTheOtherApproved(): Promise<void> {
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: false,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    listener.leavesPlan = false;
+    const left: string[] = [];
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
+      plans, t => {
+        left.push(t);
+        return Promise.resolve();
+      });
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const answer = await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+
+    Assert.areEqual(`{"approved":false} 1 `, `${JSON.stringify(answer)} ${String(listener.planLeavings)} ${left.join(",")}`);
+    Assert.areEqual("true,false 0", `${AcpTurnTests.approvals(listener)} ${String(listener.planLefts)}`);
+  }
+
+  @TestMethod
+  public async takesBackAnApprovedPlanAndAnswersNotApprovedWhenItsTurnIsCancelledWhileTheApprovalIsWrittenAndConfirmsALeftPlanOtherwise(): Promise<void> {
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: false,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const seen: string[] = [];
+    for (const cancels of [true, false]) {
+      const listener = new RecordingTurnListener();
+      listener.decisions.push(Resources.acpApprovePlanOption);
+      const stop = new AbortController();
+      const release = Promise.withResolvers<void>();
+      const asked = listener.onApprovalRequested.bind(listener);
+      listener.onApprovalRequested = async (ask, signal) => {
+        const choice = await asked(ask, signal);
+        listener.heldDetail = release.promise;
+        return choice;
+      };
+      const left: string[] = [];
+      const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, stop.signal, 1, undefined, null, undefined, undefined, undefined, null, plans, t => {
+        left.push(t);
+        return Promise.resolve();
+      });
+      await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+      const answering = turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+      await new Promise<void>(resolve => setImmediate(resolve));
+      if (cancels)
+        stop.abort();
+      release.resolve();
+      const answer = await answering;
+
+      seen.push(`${JSON.stringify(answer)} ${left.join(",")} ${AcpTurnTests.approvals(listener)} ${String(listener.planLefts)}`);
+    }
+
+    Assert.areEqual(['{"approved":false}  true,false 0', '{"approved":true} s true 1'].join("\n"), seen.join("\n"));
+  }
+
+  @TestMethod
   public async leavesAnApprovedPlanTheAgentLeavesByItselfAtItsNextModeUpdateNotingAFailureButNotAClosedRun(): Promise<void> {
     const refused = new Error("Mode refused");
     const closed = new ClosedRunError("The message is not open.");
@@ -555,10 +612,39 @@ export class AcpTurnTests {
       await leaving.promise.catch(() => undefined);
       await new Promise<void>(resolve => setImmediate(resolve));
 
-      seen.push([JSON.stringify(answer), beforeUpdate, left.join(","), listener.texts.filter(t => t.startsWith(Resources.formatChatModeKeptOut("Agent", ""))).join("|")].join(" "));
+      seen.push([JSON.stringify(answer), beforeUpdate, left.join(","), listener.planLefts,
+        listener.texts.filter(t => t.startsWith(Resources.formatChatModeKeptOut("Agent", ""))).join("|")].join(" "));
     }
 
-    Assert.areEqual([`{"approved":true} 0 s ${Resources.formatChatModeKeptOut("Agent", "Mode refused")}`, "{\"approved\":true} 0 s "].join("\n"), seen.join("\n"));
+    Assert.areEqual([`{"approved":true} 0 s 1 ${Resources.formatChatModeKeptOut("Agent", "Mode refused")}`, "{\"approved\":true} 0 s 1 "].join("\n"),
+      seen.join("\n"));
+  }
+
+  @TestMethod
+  public async confirmsAnApprovedPlansExitOnlyOnceTheAgentReportsAModeOtherThanItsPlanMode(): Promise<void> {
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: true,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const modeOf = (mode: string): JsonReader =>
+      JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "current_mode_update", currentModeId: mode } });
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const left: string[] = [];
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
+      plans, t => {
+        left.push(t);
+        return Promise.resolve();
+      }, [], undefined, undefined, false, true, null, false, null, null, "plan");
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    const seen: string[] = [];
+
+    const answer = await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+    for (const mode of ["plan", "plan", "default", "default"]) {
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, modeOf(mode));
+      seen.push(`${mode} ${String(listener.planLefts)} ${left.join(",")}`);
+    }
+
+    Assert.areEqual("{\"approved\":true}", JSON.stringify(answer));
+    Assert.areEqual(["plan 0 ", "plan 0 ", "default 1 s", "default 1 s"].join("|"), seen.join("|"));
   }
 
   @TestMethod
@@ -619,6 +705,10 @@ export class AcpTurnTests {
     const answer = await turn.onRequest("9", "x.ai/hooks/run", AcpTurnTests.hookOf("write", "write"));
 
     Assert.areEqual(JSON.stringify({ decision: "deny", reason: Resources.formatReadOnlyToolRefused("Grok", "Grok tool") }), JSON.stringify(answer));
+  }
+
+  private static approvals(listener: RecordingTurnListener): string {
+    return listener.details.filter(t => t.kind === DetailKind.Plan).slice(1).map(t => String(ReplyPlan.fromJson(t.payload).approved)).join(",");
   }
 
   private static askToEditAsync(turn: AcpTurn, id: string, kind: string, paths: readonly string[]): Promise<unknown> {

@@ -160,7 +160,7 @@ export class ChildRuns {
     const type = !Object.isNull(handed) ? handed.teammate.name : isExplorer ? Resources.explorerType : Resources.helperType;
     const level = isExplorer ? Resources.handOffReadOnlyLevel : ChildRuns.levelOf(requested, adapter);
     const child = new SubAgentRun(Guid.createVersion7().toString(), type, params.description, requested.model, turn.message.id, parent, isExplorer, level,
-      ChildRuns.modeNameOf(requested, adapter), handed, this.log);
+      ChildRuns.modeNameOf(requested, adapter), requested.planFirst, handed, this.log);
     const request = async (): Promise<TurnRequest> => {
       const now = Object.isNull(handed) ? null : await this.relaunchedAsync(turn.message, handed, parent.ceiling);
       if (!Object.isNull(now))

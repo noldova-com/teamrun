@@ -471,7 +471,7 @@ export class ClaudeTurn {
       const allowed = this.allowed.has(block.tool_use_id);
       const detail = plan.noteResult(block.tool_use_id, block.is_error ?? false, structured, this.denied.has(block.tool_use_id), allowed);
       await this.reportPlanAsync(detail, parent);
-      if (allowed && !Object.isNull(detail) && Object.isNull(parent))
+      if (allowed && !Object.isNull(detail) && Object.isNull(parent) && await this.listener.onPlanLeavingAsync?.() === true)
         this.leavePlanMode();
       return;
     }
@@ -503,13 +503,15 @@ export class ClaudeTurn {
   }
 
   private leavePlanMode(): void {
-    if (Object.isNull(this.leavePlan))
+    if (Object.isNull(this.leavePlan)) {
+      this.listener.onPlanLeft?.();
       return;
+    }
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new TimeoutException(Resources.formatClaudePlanModeTimedOut(this.requestTimeout))), this.requestTimeout);
     });
-    this.leaving = Promise.race([this.leavePlan(), timeout]).then(() => undefined, (error: unknown) => {
+    this.leaving = Promise.race([this.leavePlan(), timeout]).then(() => this.listener.onPlanLeft?.(), (error: unknown) => {
       this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
     }).finally(() => clearTimeout(timer));
   }

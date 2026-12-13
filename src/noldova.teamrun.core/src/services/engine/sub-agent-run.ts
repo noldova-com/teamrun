@@ -62,6 +62,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private readonly type: string;
   private readOnly: boolean;
   private lowered: boolean = false;
+  private planning: boolean;
   private releasing: PromiseWithResolvers<void> = Promise.withResolvers();
   private rewatching: PromiseWithResolvers<void> = Promise.withResolvers();
   private isReleased: boolean = false;
@@ -81,7 +82,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   public readonly messageId: string;
 
   public constructor(id: string, type: string, description: string, model: string | null, messageId: string, parent: ReplyRun, explorer: boolean,
-    level: number, mode: string, handed: HandedTeammate | null = null, log: ILog | null = null) {
+    level: number, mode: string, planning: boolean, handed: HandedTeammate | null = null, log: ILog | null = null) {
     this.row = Object.isNull(handed) ? new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true)
       : new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true, handed.teammate.name, handed.mode, handed.cappedFrom);
     this.id = id;
@@ -93,6 +94,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     this.level = Object.isNull(handed) ? level : handed.level;
     this.mode = Object.isNull(handed) ? mode : handed.mode;
     this.readOnly = explorer || this.level === Resources.handOffReadOnlyLevel;
+    this.planning = !explorer && planning;
     this.handed = handed;
     parent.ceiling.watch(this);
   }
@@ -230,6 +232,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     this.level = handed.level;
     this.mode = handed.mode;
     this.readOnly = this.lowered || handed.level === Resources.handOffReadOnlyLevel;
+    this.planning = handed.requested.planFirst;
     if (!changed)
       return;
     const row = this.row;
@@ -278,12 +281,20 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   public onCompacting(): void { }
 
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
-    const options = this.readOnly ? [] : this.allowedOf(ask);
-    if (this.readOnly || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
+    const options = this.asksThrough ? this.allowedOf(ask) : [];
+    if (!this.asksThrough || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
       return await this.denyAsync(ask);
     const answer = await this.parent.onApprovalRequested(
-      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), this.signalOf(signal));
-    return this.readOnly || this.controller.signal.aborted ? SubAgentRun.deniedOf(ask) : answer;
+      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), this.signalOf(signal), this.id);
+    return !this.asksThrough || this.controller.signal.aborted ? SubAgentRun.deniedOf(ask) : answer;
+  }
+
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.parent.onPlanLeavingAsync(this.id);
+  }
+
+  public onPlanLeft(): void {
+    this.parent.onPlanLeft(this.id);
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -407,6 +418,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   private signalOf(signal: AbortSignal | undefined): AbortSignal {
     return Object.isUndefined(signal) ? this.controller.signal : AbortSignal.any([signal, this.controller.signal]);
+  }
+
+  private get asksThrough(): boolean {
+    return !this.lowered && (!this.readOnly || this.planning);
   }
 
   private allowedOf(ask: ApprovalAsk): readonly ApprovalOption[] {

@@ -16,6 +16,7 @@ import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Me
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -78,6 +79,7 @@ export class ReplyTurns {
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
@@ -110,6 +112,7 @@ export class ReplyTurns {
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
     this.releaseAdopted = turns.releaseAdopted;
@@ -154,9 +157,7 @@ export class ReplyTurns {
     this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
-      let servers = await this.serversOfAsync(item, folder, run, requested);
-      const known = asked.get(requested);
-      let handOffRefusal = Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known;
+      let [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, asked.get(requested));
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const awaited = !compacts && await this.isAwaitedAsync(reply);
       const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
@@ -169,8 +170,7 @@ export class ReplyTurns {
         run = this.createRun(item, folder, requested, posted ?? item.message);
         this.state.replyRuns.set(item, run);
         tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
-        servers = await this.serversOfAsync(item, folder, run, requested);
-        handOffRefusal = await this.handOffRefusalAsync(item, run, requested);
+        [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, undefined);
       }
       const { provider: launched, shared } = servers;
       const descriptor = adapter.descriptor;
@@ -208,7 +208,7 @@ export class ReplyTurns {
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories), shared.notes, moved,
           Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
-        if (!run.isRefused && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
     }
@@ -293,10 +293,14 @@ export class ReplyTurns {
     }
   }
 
-  private serversOfAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings): Promise<LaunchServers> {
+  private async launchChecksAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings,
+    known: string | null | undefined): Promise<[LaunchServers, string | null]> {
     const reply = item.message;
-    return ReadOnlyLaunch.serversAsync(ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)), item.provider,
+    const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart);
+    const readOnly = ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)) || !Object.isNull(ceilingRefusal);
+    const servers = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
       provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
+    return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
