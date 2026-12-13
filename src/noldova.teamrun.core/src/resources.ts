@@ -144,6 +144,7 @@ export class Resources {
   public static readonly sendStartsNoOne: string = "No reply: the message only joins the chat";
   public static readonly sendStopsAtLimit: string = "No reply: the chain has reached its hand-off limit";
   public static readonly sendNotAllowed: string = "The person didn't allow this send, so nothing was sent.";
+  public static readonly planFirstBeforeLaunch: string = "Plan first was turned on as this reply started, so it started nothing. Send it again.";
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";

@@ -65,4 +65,5 @@ export interface IEngineCallbacks {
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
   resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
+  restrictionEpochOf(chatId: string): number;
 }

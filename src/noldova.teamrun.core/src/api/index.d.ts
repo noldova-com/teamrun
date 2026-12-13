@@ -1216,6 +1216,30 @@ export interface ILog {
 }
 
 /**
+ * What a reply's launch checks right before the provider is called, and once its native session is stored.
+ */
+export interface ILaunchGate {
+  /**
+   * Tells, without waiting, whether nothing that may restrict the launch changed since the gate last looked.
+   * @returns `true` when the launch may go ahead as it is.
+   */
+  isCurrent(): boolean;
+
+  /**
+   * Looks again at what changed and makes the gate current.
+   * @returns `true` when the launch is now restricted, so it must not start as it is.
+   */
+  restrictsAsync(): Promise<boolean>;
+
+  /**
+   * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
+   * @param session The session's id.
+   * @returns When the gate is done with the session.
+   */
+  startedAsync(session: string): Promise<void>;
+}
+
+/**
  * What asks the person on a reply and tells their decision apart from a failure; `ReplyRun` is one.
  */
 export interface IPermissionDecider {
@@ -2784,6 +2808,20 @@ export interface IChatEngine {
   forgetTeammate(teammateId: string, chatId: string | null): void;
 
   /**
+   * Raises the restriction epoch of one chat or of every chat, so a launch that read its settings before the raise reads them again before it starts.
+   * @param chatId The chat whose settings were restricted; `null` when a change, such as a teammate's mode, may restrict any chat.
+   */
+  restrict(chatId: string | null): void;
+
+  /**
+   * Reads a chat's restriction epoch, which only grows while the chat is kept: a launch that sees it unchanged since it read its settings starts
+   * with them, and one that sees it raised reads them again.
+   * @param chatId The chat.
+   * @returns The chat's restriction epoch.
+   */
+  restrictionEpochOf(chatId: string): number;
+
+  /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
    * @param chatId The chat whose Plan first was turned on.
@@ -3409,6 +3447,10 @@ export declare class Resources {
    * The refusal of a send the person didn't allow, or whose wait ended first.
    */
   public static readonly sendNotAllowed: string;
+  /**
+   * The note on a reply that started nothing because its member began to plan first after its last check.
+   */
+  public static readonly planFirstBeforeLaunch: string;
   /**
    * The refusal of a send whose Starts changed before the person allowed it.
    */
@@ -11855,6 +11897,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public noteAllOutAsync(entries: string): Promise<void>;
 
   /**
+   * Whether its launch gate refused the start, so no provider turn ran.
+   */
+  public get isRefused(): boolean;
+
+  /**
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;
@@ -11921,6 +11968,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @inheritdoc
    */
   public onStartedAsync(start: TurnStart): Promise<void>;
+
+  /**
+   * Guards the turn's launch: right before the provider is called, after every wait of the start, the run asks the gate again for as long as it isn't
+   * current, and starts nothing, ending with a note, when the gate restricts the launch; the first start that names a native session is then handed to
+   * the gate once the session is stored.
+   * @param gate The launch's gate.
+   */
+  public guardLaunch(gate: ILaunchGate): void;
 
   /**
    * @inheritdoc
@@ -12406,6 +12461,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public forgetTeammate(teammateId: string, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public restrict(chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public restrictionEpochOf(chatId: string): number;
 
   /**
    * @inheritdoc
