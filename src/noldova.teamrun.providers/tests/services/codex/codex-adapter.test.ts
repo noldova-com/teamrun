@@ -4231,6 +4231,31 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async logsAKeyedProvidersNextAppServerInWithTheKeyAfterItsAppServerStoppedWhetherOrNotItsExitWasSeenAsync(): Promise<void> {
+    for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
+      using host = new CodexTestHost();
+      const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
+      const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, starter, host.command,
+        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
+      const keyed = host.createProvider().withApiKey("k1");
+      const next = new RecordingTurnListener();
+      try {
+        const flooded = await adapter.runTurn(host.createRequest(prompt, keyed), new RecordingTurnListener(), new AbortController().signal);
+        const result = await adapter.runTurn(host.createRequest("echo", keyed, flooded.nativeSessionId), next, new AbortController().signal);
+        const echoed = JsonReader.parse(String(next.texts.find(t => t.startsWith("{"))));
+
+        Assert.areNotEqual(TurnOutcome.Completed, flooded.outcome, prompt);
+        Assert.areEqual(TurnOutcome.Completed, result.outcome, `${prompt}: ${String(result.error)}`);
+        Assert.areEqual(2, host.programs.started.length, prompt);
+        Assert.areEqual(NamedApiKeys.valueOf("k1"), echoed.readString("loginApiKey"), prompt);
+      }
+      finally {
+        await adapter.shutdown();
+      }
+    }
+  }
+
+  @TestMethod
   public async showsTheLastStreamedTextBeforeTheResultWhenTheAppServerExitsDuringTheTurn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
