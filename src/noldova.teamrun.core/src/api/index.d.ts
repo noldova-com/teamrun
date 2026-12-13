@@ -6563,6 +6563,21 @@ export declare class Resources {
   public static formatVacuumSpaceUnread(reason: string): string;
 
   /**
+   * Composes the log line for a `VACUUM` that renumbered the messages whose search index remake in the same turn failed, so the
+   * remake stays owed.
+   * @param reason Why it failed.
+   * @returns The line.
+   */
+  public static formatMessageTextNotRemade(reason: string): string;
+
+  /**
+   * Composes the message of a search refused while the search index a `VACUUM` left owed can't be made again.
+   * @param reason Why it couldn't.
+   * @returns The message.
+   */
+  public static formatSearchUnavailable(reason: string): string;
+
+  /**
    * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
    * @param reason Why it failed.
    * @returns The line.
@@ -8898,8 +8913,9 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Makes the `messageText` search index again when `Resources.indexWork` is owed, as after a `VACUUM` that renumbered the messages
    * whose remake a crash or a full disk stopped: in one transaction it runs `Resources.clearMessageText`, then
    * `Resources.indexMessageText`, then clears `Resources.indexWork` at the generation it read, and logs `Resources.messageTextRemade`.
-   * Nothing owed does nothing. `openAsync` calls it, and the runtime calls it right after it attaches to Noldova Desktop's module database,
-   * so search never runs on an index keyed by rowids the messages no longer have.
+   * Nothing owed does nothing. `openAsync` calls it, the runtime calls it right after it attaches to Noldova Desktop's module database,
+   * and `ChatsService.searchMessagesAsync` calls it before each search, so search never runs on an index keyed by rowids the messages
+   * no longer have.
    * @returns A promise that resolves once the index is made again, or nothing was owed.
    * @throws DataException when the remake fails; the work stays owed.
    */
@@ -8947,8 +8963,11 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
    * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
    * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
-   * the `VACUUM` renumbered the messages, and once the turn ends it makes the index again as `remakeOwedSearchIndexAsync` does, which a
-   * reclaim also does first whenever it finds `Resources.indexWork` owed. Else, when a
+   * the `VACUUM` renumbered the messages, and it makes the index again in that same transaction, as `remakeOwedSearchIndexAsync` does,
+   * so no search or write queued on the connection runs on the old rowids, and logs `Resources.messageTextRemade` once it committed. A
+   * remake that fails there rolls back, keeping `Resources.indexWork` owed, is logged with `Resources.formatMessageTextNotRemade` and
+   * counts the `VACUUM` as done; the next search or reclaim makes the index again first, as a reclaim does whenever it finds
+   * `Resources.indexWork` owed. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.vacuumStepMilliseconds`, yielding between them too and
    * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
@@ -9681,9 +9700,12 @@ export declare class ChatsService implements IChatsService {
    * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
-   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread.
+   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. It first makes the index again when
+   * a `VACUUM` left it owed, as `DatabaseContext.remakeOwedSearchIndexAsync` does.
    * @param params The text, trimmed, and the most messages.
    * @returns The messages and their total.
+   * @throws ServiceException with unavailable and `Resources.formatSearchUnavailable` when an owed index can't be made again, as on a
+   * full disk; the work stays owed and the next search tries again.
    */
   public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
 }

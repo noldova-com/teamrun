@@ -36,6 +36,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
   private isReclaimPending: boolean = false;
+  private isVacuumed: boolean = false;
+  private isMessageTextRemade: boolean = false;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null) {
     super(options, MigrationCatalog.all);
@@ -190,16 +192,19 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   private async vacuumWholeAsync(signal: AbortSignal): Promise<boolean> {
+    this.isVacuumed = false;
+    this.isMessageTextRemade = false;
     try {
-      if (!await this.database.connection.runInTransactionAsync(t => this.vacuumInTurnAsync(t, signal)))
-        return false;
+      const isDone = await this.database.connection.runInTransactionAsync(t => this.vacuumInTurnAsync(t, signal));
+      if (this.isMessageTextRemade)
+        this.log?.write(Resources.messageTextRemade);
+      return isDone;
     }
     catch (error) {
-      this.log?.write(Resources.formatVacuumFailed(Resources.formatFailureReason(error)));
-      return false;
+      const reason = Resources.formatFailureReason(error);
+      this.log?.write(this.isVacuumed ? Resources.formatMessageTextNotRemade(reason) : Resources.formatVacuumFailed(reason));
+      return this.isVacuumed;
     }
-    await this.remakeOwedSearchIndexAsync();
-    return true;
   }
 
   private async vacuumInTurnAsync(transaction: SqlTransaction, signal: AbortSignal): Promise<boolean> {
@@ -231,18 +236,25 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     finally {
       await transaction.executeAsync(new SqlQuery(Resources.beginStatement));
     }
+    this.isVacuumed = true;
     if (await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) === gaps)
       await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
+    else {
+      await this.remakeMessageTextInTurnAsync(transaction, index);
+      this.isMessageTextRemade = true;
+    }
     return true;
   }
 
   private async remakeMessageTextAsync(generation: number): Promise<void> {
-    await this.database.connection.runInTransactionAsync(async transaction => {
-      await transaction.executeAsync(new SqlQuery(Resources.clearMessageText));
-      await transaction.executeAsync(new SqlQuery(Resources.indexMessageText));
-      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, generation]));
-    });
+    await this.database.connection.runInTransactionAsync(t => this.remakeMessageTextInTurnAsync(t, generation));
     this.log?.write(Resources.messageTextRemade);
+  }
+
+  private async remakeMessageTextInTurnAsync(transaction: SqlTransaction, generation: number): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.clearMessageText));
+    await transaction.executeAsync(new SqlQuery(Resources.indexMessageText));
+    await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, generation]));
   }
 
   private async checkpointAsync(): Promise<boolean> {

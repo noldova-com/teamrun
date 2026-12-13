@@ -106,7 +106,7 @@ export class ModuleDatabaseConnectionTests {
     Assert.areEqual("", log.text);
   }
   @TestMethod
-  public async searchFindsTheRightMessagesAfterAVacuumOfADatabaseWhoseMessagesHaveGapsAndARewindRemovesTheirEntries(): Promise<void> {
+  public async searchFindsTheRightMessagesAfterAVacuumOfADatabaseWhoseMessagesHaveGapsEvenWhenQueuedDuringItsTurnAndARewindRemovesTheirEntries(): Promise<void> {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);
     await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(200);
@@ -130,7 +130,14 @@ export class ModuleDatabaseConnectionTests {
     });
     const before = statSync(file).size;
 
-    const execute = mock.method(SqlTransaction.prototype, "executeAsync");
+    const queued: Promise<readonly string[]>[] = [];
+    const run = SqlTransaction.prototype.executeAsync;
+    const execute = mock.method(SqlTransaction.prototype, "executeAsync", async function (this: SqlTransaction, statement: SqlQuery) {
+      if (statement.text === CoreResources.vacuumStatement && queued.length === 0)
+        queued.push(context.database.connection.queryAsync(new SqlQuery(CoreResources.selectMessagesMatching, [CoreResources.formatMatchPhrase("TURN-00017"), 50]))
+          .then(t => t.map(u => u.readString("json"))));
+      return run.call(this, statement);
+    });
     const query = mock.method(context.database.connection, "queryAsync");
 
     await chats.deleteAsync(new ChatIdParams(deleted.id));
@@ -140,6 +147,7 @@ export class ModuleDatabaseConnectionTests {
     const steps = query.mock.calls.filter(t => t.arguments[0].text.startsWith("PRAGMA incremental_vacuum(")).length;
     execute.mock.restore();
     query.mock.restore();
+    const [during] = await Promise.all(queued);
     const late = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00017", 50));
     const early = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00005", 50));
     await chats.removeFromAsync(chat.id, Math.min(...late.hits.map(t => t.sequence)));
@@ -159,6 +167,8 @@ export class ModuleDatabaseConnectionTests {
     Assert.isTrue(statSync(file).size * 2 < before, `${statSync(file).size} of ${before} bytes`);
     Assert.isTrue(late.hits.length > 0 && early.hits.length > 0, `${late.hits.length} and ${early.hits.length} hits`);
     Assert.isTrue([...late.hits, ...early.hits].every(t => t.chatId === chat.id));
+    Assert.areEqual(late.hits.length, during?.length);
+    Assert.isTrue((during ?? []).every(t => t.includes("TURN-00017")));
     Assert.isTrue(late.hits.every(t => t.snippet.includes("TURN-00017")) && early.hits.every(t => t.snippet.includes("TURN-00005")));
     Assert.areEqual(0, removed.hits.length);
     Assert.areEqual(early.hits.map(t => t.messageId).join(","), kept.hits.map(t => t.messageId).join(","));
@@ -168,50 +178,43 @@ export class ModuleDatabaseConnectionTests {
   }
 
   @TestMethod
-  public async searchFindsTheRightMessagesAtTheNextStartWhenTheSearchIndexRebuildAVacuumOwedFailed(): Promise<void> {
+  public async searchIsUnavailableWhileTheSearchIndexRebuildAVacuumOwedFailsAndFindsTheRightMessagesInTheSameSessionOnceItCanRemakeIt(): Promise<void> {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);
     await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(200);
     const moduleFolder = directory.locateModuleFolder("teamrun");
     const shifted = CoreResources.indexMessageText.replace("SELECT m.rowid,", "SELECT m.rowid + 1,");
-    const failure = new RecordingOutput();
-    const wrong: string[] = [];
-    {
-      using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
-      await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, failure);
-      const connection = context.database.connection;
-      await connection.runInTransactionAsync(async transaction => {
-        await transaction.queryAsync(new SqlQuery(CoreResources.oweIndex));
-        await transaction.executeAsync(new SqlQuery(CoreResources.clearMessageText));
-        await transaction.executeAsync(new SqlQuery(shifted));
-      });
-      const execute = SqlTransaction.prototype.executeAsync;
-      const failing = mock.method(SqlTransaction.prototype, "executeAsync", async function (this: SqlTransaction, statement: SqlQuery) {
-        if (statement.text === CoreResources.clearMessageText)
-          throw new DataException("The disk is full.");
-        return execute.call(this, statement);
-      });
-      await Assert.throwsAsync(async () => context.remakeOwedSearchIndexAsync(), DataException);
-      failing.mock.restore();
-      wrong.push(...await ModuleDatabaseConnectionTests.differencesAsync(context, ["TURN-00017", "TURN-00005"]));
-    }
     const log = new RecordingOutput();
     using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
     await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log);
-    const owed = await context.database.connection.queryAsync(new SqlQuery(CoreResources.selectOwedReclaims));
-
-    await context.remakeOwedSearchIndexAsync();
+    const connection = context.database.connection;
+    await connection.runInTransactionAsync(async transaction => {
+      await transaction.queryAsync(new SqlQuery(CoreResources.oweIndex));
+      await transaction.executeAsync(new SqlQuery(CoreResources.clearMessageText));
+      await transaction.executeAsync(new SqlQuery(shifted));
+    });
+    const wrong = await connection.queryAsync(new SqlQuery(`SELECT count(*) AS count FROM messageText t JOIN messages m ON m.rowid = t.rowid
+      WHERE t.text <> ${CoreResources.formatMessageText("m")}`));
+    const execute = SqlTransaction.prototype.executeAsync;
+    const failing = mock.method(SqlTransaction.prototype, "executeAsync", async function (this: SqlTransaction, statement: SqlQuery) {
+      if (statement.text === CoreResources.clearMessageText)
+        throw new DataException("The disk is full.");
+      return execute.call(this, statement);
+    });
     const chats = new ChatsService(context);
+
+    const refused = await Assert.throwsAsync(async () => chats.searchMessagesAsync(new ChatSearchParams("TURN-00017", 50)), Error);
+    failing.mock.restore();
+    const differences = await ModuleDatabaseConnectionTests.differencesAsync(context, ["TURN-00017", "TURN-00005"]);
     const late = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00017", 50));
     const early = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00005", 50));
 
-    Assert.isTrue(wrong.length > 0);
-    Assert.areEqual(CoreResources.indexWork, owed.map(t => t.readString(CoreResources.workColumn)).join(","));
-    Assert.areEqual("", (await ModuleDatabaseConnectionTests.differencesAsync(context, ["TURN-00017", "TURN-00005"])).join("|"));
+    Assert.isTrue((wrong[0]?.readInteger("count") ?? 0) > 0);
+    Assert.areEqual(CoreResources.formatSearchUnavailable("DataException"), refused.message);
+    Assert.areEqual("", differences.join("|"));
     Assert.isTrue(late.hits.length > 0 && early.hits.length > 0, `${late.hits.length} and ${early.hits.length} hits`);
     Assert.isFalse(late.hits.some(t => early.hits.some(e => e.messageId === t.messageId)));
-    Assert.areEqual(0, (await context.database.connection.queryAsync(new SqlQuery(CoreResources.selectOwedReclaims))).length);
-    Assert.areEqual("", failure.text);
+    Assert.areEqual(0, (await connection.queryAsync(new SqlQuery(CoreResources.selectOwedReclaims))).length);
     Assert.areEqual(CoreResources.messageTextRemade, log.text.trim());
   }
 

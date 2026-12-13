@@ -1630,6 +1630,14 @@ export class Resources {
     return `The free space for VACUUM's copy couldn't be read: ${reason}; the reclaim gives the free pages back in steps instead.`;
   }
 
+  public static formatMessageTextNotRemade(reason: string): string {
+    return `VACUUM renumbered the messages, but the search index couldn't be made again: ${reason}; a search makes it again first, or the next reclaim does.`;
+  }
+
+  public static formatSearchUnavailable(reason: string): string {
+    return `Search is unavailable until the search index is made again: ${reason}.`;
+  }
+
   public static formatVacuumFailed(reason: string): string {
     return `VACUUM failed: ${reason}; the reclaim gives the free pages back in steps instead.`;
   }

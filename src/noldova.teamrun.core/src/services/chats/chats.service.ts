@@ -669,6 +669,12 @@ export class ChatsService implements IChatsService {
   }
 
   public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
+    try {
+      await this.context.remakeOwedSearchIndexAsync();
+    }
+    catch (error) {
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatSearchUnavailable(Resources.formatFailureReason(error)), []);
+    }
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       const query = params.query.trim();
       const short = [...query].length < Resources.trigramLength;

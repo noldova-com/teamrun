@@ -689,7 +689,7 @@ export class DatabaseContextTests {
   }
 
   @TestMethod
-  public async keepsTheSearchIndexRebuildOwedWhenItFailsAndTheNextReclaimDoesIt(): Promise<void> {
+  public async keepsTheSearchIndexRebuildOwedWhenItFailsInTheVacuumsTurnAndTheNextReclaimDoesIt(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const log = new RecordingLog();
     await using context = await DatabaseContext.openAsync(directory.path, log);
@@ -713,10 +713,10 @@ export class DatabaseContextTests {
     await context.whenReclaimedAsync();
     const [indexed] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageText"));
 
-    Assert.areEqual(`${Resources.indexWork},${Resources.vacuumWork}`, owedAfterFailure);
+    Assert.areEqual(Resources.indexWork, owedAfterFailure);
     Assert.areEqual(1, kept?.readInteger("count"));
     Assert.areEqual(0, indexed?.readInteger("count"));
-    Assert.areEqual([Resources.formatSpaceNotReclaimed("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
+    Assert.areEqual([Resources.formatMessageTextNotRemade("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
   }
 

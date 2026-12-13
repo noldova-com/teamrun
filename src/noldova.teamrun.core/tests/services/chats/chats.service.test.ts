@@ -65,6 +65,7 @@ import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { HandoverSummaryRow } from "../../fixtures/handover-summary-row.fixture.js";
 import { HeldCopy } from "../../fixtures/held-copy.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
@@ -1345,6 +1346,34 @@ export class ChatsServiceTests {
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(JSON.stringify(["0:", "1:m1", "0:"]), JSON.stringify([...updated, await search("terminal")]));
+  }
+
+  @TestMethod
+  public async reportsSearchUnavailableWhileAnOwedSearchIndexCannotBeMadeAgainAndFindsTheRightMessagesOnceItCan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Tunnels");
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("m1", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Digging a tunnel", null, "t1")], provenance, "t1", "t1", "t1"));
+    const connection = host.context.database.connection;
+    await connection.runInTransactionAsync(async transaction => {
+      await transaction.queryAsync(new SqlQuery(Resources.oweIndex));
+      await transaction.executeAsync(new SqlQuery(Resources.clearMessageText));
+    });
+    const trap = new StatementTrap(connection, t => {
+      if (t.text === Resources.clearMessageText)
+        throw new DataException("The disk is full.");
+      return t;
+    });
+
+    const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
+    trap[Symbol.dispose]();
+    const found = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10));
+    const owed = await connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims));
+
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatSearchUnavailable("DataException")}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual("m1", found.hits.map(t => t.messageId).join(","));
+    Assert.areEqual(0, owed.length);
   }
 
   @TestMethod
