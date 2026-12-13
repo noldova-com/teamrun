@@ -3776,7 +3776,7 @@ export class ChildRunsTests {
     const seen: string[] = [];
     host.adapter.plansFirst = ids => {
       seen.push(`${ids.length} ${ChildRunsTests.launchesOf(host)}`);
-      return Promise.resolve();
+      return Promise.resolve([]);
     };
     host.adapter.holdTurn = async request => {
       await host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test"));
