@@ -1481,7 +1481,7 @@ describe("ProvidersViewComponent", () => {
       expect([...element().querySelectorAll(".nol-teamrun-kind-card")].map(t => t.getAttribute("aria-pressed")))
         .toEqual(["false", "true", "false", "false", "false"]);
       const [taken, next] = [card("codex").getBoundingClientRect(), card("claude").getBoundingClientRect()];
-      expect([Math.round(taken.top - next.top), Math.round(taken.height - next.height), Math.round(taken.width - next.width)]).toEqual([0, 0, 0]);
+      expect([taken.top - next.top, taken.height - next.height, taken.width - next.width].map(t => Math.abs(Math.round(t)))).toEqual([0, 0, 0]);
       expect([getComputedStyle(card("codex")).cursor, getComputedStyle(card("claude")).cursor]).toEqual(["default", "pointer"]);
       const colorOf = (kind: string, part: string): string => getComputedStyle(card(kind).getElementsByClassName(`nol-teamrun-kind-card-${part}`)[0] ?? card(kind)).color;
       expect([colorOf("codex", "name") === colorOf("codex", "note"), colorOf("codex", "name") === colorOf("claude", "name")]).toEqual([true, false]);

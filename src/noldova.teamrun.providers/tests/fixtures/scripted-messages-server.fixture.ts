@@ -7,8 +7,10 @@
  */
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+
+import { ServerReply } from "./server-reply.fixture.js";
 
 export class ScriptedMessagesServer implements AsyncDisposable {
   public readonly tools: (readonly string[])[] = [];
@@ -18,11 +20,7 @@ export class ScriptedMessagesServer implements AsyncDisposable {
 
   private constructor() {
     this.server = createServer((request, response) => {
-      void this.answerAsync(request).then(([status, type, body]) => {
-        response.statusCode = status;
-        response.setHeader("content-type", type);
-        response.end(body);
-      });
+      void this.answerAsync(request).then(reply => reply.send(response));
     });
   }
 
@@ -33,8 +31,7 @@ export class ScriptedMessagesServer implements AsyncDisposable {
   }
 
   public get address(): string {
-    const { port } = this.server.address() as AddressInfo;
-    return `http://127.0.0.1:${String(port)}`;
+    return `http://127.0.0.1:${String(ServerReply.portOf(this.server))}`;
   }
 
   public toolUse(name: string, input: Record<string, unknown>): Record<string, unknown> {
@@ -47,24 +44,22 @@ export class ScriptedMessagesServer implements AsyncDisposable {
     await new Promise<void>(resolve => this.server.close(() => resolve()));
   }
 
-  private async answerAsync(request: IncomingMessage): Promise<[number, string, string]> {
+  private async answerAsync(request: IncomingMessage): Promise<ServerReply> {
     const url = String(request.url);
-    const chunks: Buffer[] = [];
-    for await (const chunk of request)
-      chunks.push(chunk as Buffer);
+    const text = await ServerReply.bodyOfAsync(request);
     if (url.includes("count_tokens"))
-      return [200, "application/json", JSON.stringify({ input_tokens: 10 })];
+      return new ServerReply(200, "application/json", JSON.stringify({ input_tokens: 10 }));
     if (!url.startsWith("/v1/messages"))
-      return [404, "text/plain", "missing"];
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { stream?: boolean; tools?: { name: string }[]; messages: unknown[] };
-    const tools = (body.tools ?? []).map(t => t.name);
+      return new ServerReply(404, "text/plain", "missing");
+    const body = JsonReader.parse(text);
+    const tools = body.hasField("tools") ? body.readObjectArray("tools").map(t => t.readString("name")) : [];
     this.tools.push(tools);
-    const blocks = this.answer(tools, JSON.stringify(body.messages));
+    const blocks = this.answer(tools, JSON.stringify(body.readValue("messages")));
     const stop = blocks.some(t => t["type"] === "tool_use") ? "tool_use" : "end_turn";
-    if (body.stream !== true)
-      return [200, "application/json", JSON.stringify({ id: "msg_scripted", type: "message", role: "assistant", model: "fake-model", content: blocks,
-        stop_reason: stop, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } })];
-    return [200, "text/event-stream", ScriptedMessagesServer.stream(blocks, stop)];
+    if (!body.hasField("stream") || !body.readBoolean("stream"))
+      return new ServerReply(200, "application/json", JSON.stringify({ id: "msg_scripted", type: "message", role: "assistant", model: "fake-model",
+        content: blocks, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }));
+    return new ServerReply(200, "text/event-stream", ScriptedMessagesServer.stream(blocks, stop));
   }
 
   private static stream(blocks: readonly Record<string, unknown>[], stop: string): string {

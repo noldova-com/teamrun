@@ -79,11 +79,15 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 ### Messages to other chats
 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
-When it does, the asking chat shows each reply as a message under the teammate who wrote it, with *the other chat's title*, a **reply** tag and a **›** button.
+When it does, the asking chat shows each reply as one small muted line with no avatar, **From** *the teammate* *the other chat* **›**, and its time.
+For an organization chat, you might see **From Bob · Operations ›**; for another chat, **From Alice in First ›**.
+The line starts folded, like a **To** line; click **›** or press Enter on it to read the reply, and again to fold it.
+The opened reply takes the line's muted color and smaller size, as an opened **To** line's text does, and a reply that failed or was stopped says so there.
+Select *the other chat* to go there.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
-![A reply from Bob in Second, with the reply tag and the chevron, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+![A reply from Bob from Second, under his avatar with the reply tag, the chevron and its time, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
 
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
@@ -116,7 +120,7 @@ If the answer never reaches that chat, the text stays in full where it was writt
 
 ![To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message](/screenshots/messages-reply-to.png)
 
-**Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to** and **No reply from** lines, and messages from other chats, start folded or open.
+**Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to**, **From** and **No reply from** lines, and messages from other chats, start folded or open.
 Click **›** or press Enter on it to open or fold a line.
 It stays that way while the chat is open.
 
@@ -166,6 +170,14 @@ Waiting messages stay through a restart.
 **Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, in its footer.
+
+## A reply's footer
+
+A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+**Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
+Its **Show stats** takes Copy's place, as it does on a reply still being written.
+
+![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
 
 ## Attach files
 

@@ -5,6 +5,40 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.25
+
+*December 13, 2026*
+
+Settings › Instructions, colours for units, a calmer chat, replies from other chats folded under a From line, wakes that keep to what their chat may use, every stored Claude key hidden, and more.
+
+- **Settings › Instructions.**
+  See the texts TeamRun adds to what each teammate receives, and when each is sent.
+  Edit a text for every teammate, or reset it.
+  When a new version changes a text you edited, its row says **default changed** and shows both, so you can keep yours or take the new one.
+- **Colours for units.**
+  Each unit type has a colour, and a unit takes it unless you give the unit its own in the unit editor's **Color** row.
+  Messages moving in the organization take the colour of the unit they come from.
+- **A calmer chat.**
+  Messages use line height 1.5, with one even gap between a message's name, its text and its muted lines, and icons are drawn lighter.
+  A reply from another chat folds to one muted line, such as **From Bob · Operations ›**, that opens in place.
+  With Show only a reply's last text on, a finished reply keeps its **Worked for** line at its top.
+  Opening a reply's Plan card shows the plan in place.
+- **Background work after a reply.**
+  A reply counts its Claude Code agents still running in the background, such as `1 task, 2 agents running`, and once they end says how long the work went on.
+- **Tidier organization cards.**
+  A chat's name stays on one line, the last message shows as plain text, and the files line folds into a count and the first two names.
+- **A file's menu on its chip everywhere.**
+  Right-click a file's chip in the Activity panel, or in a wake line, for **Open** and the system's folder item.
+- **Wakes keep to what their chat may use.**
+  A reply that a finished background task starts runs in the chat's current mode, and stops before any tool runs if the chat may no longer use the servers or account its session had.
+- **Claude keys stay hidden.**
+  Claude Code's replies and compaction summaries hide every Anthropic API key TeamRun keeps, and a removed key stays hidden too.
+  On Linux and macOS, Claude Code gets its API key once when it starts, so the commands it runs can't ask for it again.
+- **A teammate's send goes only where you allowed it.**
+  If the chat, folder, provider, account, mode or message changes after you allow a teammate's message, a new card asks you again.
+- **Fixes.**
+  Codex starts again after a message-size failure and runs turns on a model server, Claude Code background tasks keep their output in the chat that started them, a stopped Claude Code reply keeps its last word, long messages from other chats can retry loading, a folder's checkpoint watcher stops with its last chat, and in the Git view a new or deleted file's diff shows its one side at once and a running check shows a spinner.
+
 ## 0.0.24
 
 *December 12, 2026*

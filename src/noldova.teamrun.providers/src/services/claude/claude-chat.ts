@@ -79,7 +79,7 @@ export class ClaudeChat {
   private refused: boolean = false;
   private deniesUnowned: boolean = false;
   private admitted: boolean = false;
-  private toolGate: PromiseWithResolvers<boolean> = Promise.withResolvers();
+  private toolGate: PromiseWithResolvers<void> = Promise.withResolvers();
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
   private leaveTo: PermissionMode | null = null;
@@ -321,16 +321,21 @@ export class ClaudeChat {
     }
   }
 
-  public async admitsToolAsync(subAgent: boolean): Promise<boolean> {
-    for (;;) {
-      if (this.closed)
-        return false;
-      if (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking))
-        return true;
-      if (this.deniesUnowned)
-        return false;
-      if (await this.toolGate.promise)
-        return false;
+  public async admitsToolAsync(subAgent: boolean, signal: AbortSignal): Promise<boolean> {
+    const waited = new AbortController();
+    const limit = this.timer.delayAsync(Resources.claudeToolGateLimit, AbortSignal.any([signal, waited.signal])).then(() => false, () => false);
+    try {
+      for (;;) {
+        if (this.closed || signal.aborted)
+          return false;
+        if (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking))
+          return true;
+        if (this.deniesUnowned || !await Promise.race([this.toolGate.promise.then(() => true), limit]))
+          return false;
+      }
+    }
+    finally {
+      waited.abort();
     }
   }
 
@@ -494,7 +499,7 @@ export class ClaudeChat {
     this.waking = false;
     this.deniesUnowned = false;
     this.admitted = false;
-    this.changeToolGate(true);
+    this.changeToolGate();
     this.rateLimit = null;
     const pending = this.pending;
     if (!Object.isNull(pending) && !Object.isNull(pending.held) && !Object.isNull(query)) {
@@ -589,10 +594,10 @@ export class ClaudeChat {
     this.changeToolGate();
   }
 
-  private changeToolGate(turnEnded: boolean = false): void {
+  private changeToolGate(): void {
     const gate = this.toolGate;
     this.toolGate = Promise.withResolvers();
-    gate.resolve(turnEnded);
+    gate.resolve();
   }
 
   private async openStartedWake(query: IClaudeQuery): Promise<void> {

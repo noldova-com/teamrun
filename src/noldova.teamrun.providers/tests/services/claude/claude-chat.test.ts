@@ -11,6 +11,7 @@ import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
@@ -1644,6 +1645,54 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async givesAMessageClaudeCodeSendsAfterItAnsweredASentTurnInsideItsOwnTurnToANewWakeNotTheEndedTurn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-19", "none", null, []),
+      SdkMessages.taskStarted("s-19", "tests", undefined, true, "npm test"),
+      new StampedStep(SdkMessages.success("s-19", "Started")),
+      SdkMessages.sessionState("s-19", "idle"),
+      SdkMessages.taskNotification("s-19", "tests", "completed", host.directory.resolve("missing.output")),
+      new WaitForInputStep(),
+      SdkMessages.sessionState("s-19", "running"),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The tests pass")], "claude-opus-5"),
+      SdkMessages.success("s-19", "Answered"),
+      SdkMessages.sessionState("s-19", "idle"),
+      SdkMessages.sessionState("s-19", "running"),
+      SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.text("One more thing")], "claude-opus-5"),
+      SdkMessages.success("s-19", "Late"),
+      SdkMessages.sessionState("s-19", "idle"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const late = new RecordingTurnListener();
+    second.wakeTurn = new WakeTurn({});
+    reply.wakeTurn = new WakeTurn({});
+    const woken = second.wakeTurn.follow(reply, new AbortController().signal);
+    const wokenLate = reply.wakeTurn.follow(late, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Test"), first, new AbortController().signal);
+      await Wait.until(() => first.taskEnds.length === 1, "The first listener did not see a task end.");
+      const next = await adapter.runTurn(host.createRequest("Check the logs", null, "s-19"), second, new AbortController().signal);
+      await woken;
+      const result = await wokenLate;
+
+      Assert.areEqual(TurnOutcome.Completed, next.outcome);
+      Assert.areEqual(JSON.stringify([Resources.claudeAnsweredInOwnTurn]), JSON.stringify(second.texts));
+      Assert.areEqual("The tests pass", reply.texts.join("|"));
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual("One more thing", late.texts.join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async endsATurnStoppedWhileClaudeCodeAnswersItInsideItsOwnTurnInterruptedOnceItGoesIdleAndLeavesTheWakeReplyRunning(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -2034,6 +2083,40 @@ export class ClaudeChatTests {
     const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
 
     Assert.isFalse(await chat.prepare({}, new RecordingTurnListener()));
+  }
+
+  @TestMethod
+  public async deniesAToolCallNoTurnOwnsOnceItHasWaitedTheToolGateLimitForTheWakeToBeDecided(): Promise<void> {
+    const timer = new ManualTimer();
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, null, undefined, null,
+      timer);
+    let settled = false;
+    const admitted = chat.admitsToolAsync(false, new AbortController().signal).finally(() => {
+      settled = true;
+    });
+
+    timer.advance(Resources.claudeToolGateLimit - 1);
+    await new Promise(resolve => setImmediate(resolve));
+    const early = settled;
+    timer.advance(1);
+
+    Assert.isFalse(early);
+    Assert.isFalse(await admitted);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async stopsWaitingForTheWakeDecisionAndDeniesTheCallWhenClaudeCodeCancelsTheToolHook(): Promise<void> {
+    const timer = new ManualTimer();
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, null, undefined, null,
+      timer);
+    const hook = new AbortController();
+    const admitted = chat.admitsToolAsync(false, hook.signal);
+
+    hook.abort();
+
+    Assert.isFalse(await admitted);
+    Assert.areEqual(0, timer.pending);
   }
 
   @TestMethod

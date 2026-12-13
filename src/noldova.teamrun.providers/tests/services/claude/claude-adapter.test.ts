@@ -22,8 +22,9 @@ import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
-import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type Provider,
-  ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
+import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
+  type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
+  SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
@@ -1647,6 +1648,7 @@ export class ClaudeAdapterTests {
   @TestData("a refused wake", "deny")
   @TestData("an unread wake", "deny")
   @TestData("a turn that ends first", "deny")
+  @TestData("a turn still finishing after its result", "pass")
   public async letsAToolCallThroughForATurnTeamRunRunsOrASubAgentAndHoldsOneClaudeStartsOnItsOwnUntilTheWakeIsDecided(owner: string,
     expected: string): Promise<void> {
     using host = new ClaudeTestHost();
@@ -1663,7 +1665,8 @@ export class ClaudeAdapterTests {
         new WaitForCloseStep()]);
     host.factory.next = query;
     const listener = new RecordingTurnListener();
-    if (owner === "an opened wake" || owner === "a refused wake")
+    const recorded = owner === "a turn still finishing after its result";
+    if (owner === "an opened wake" || owner === "a refused wake" || recorded)
       listener.wakeTurn = new WakeTurn({}, false, undefined, null,
         () => Promise.resolve(owner === "a refused wake" ? new WakeReach(true, null, []) : new WakeReach(false, null, [docs])));
     const woken = listener.wakeTurn?.follow(new RecordingTurnListener(), new AbortController().signal);
@@ -1682,16 +1685,36 @@ export class ClaudeAdapterTests {
       await running;
     }
     else {
+      if (recorded) {
+        const read = Promise.withResolvers<void>();
+        const plan = query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET.bind(query);
+        const context = query.getContextUsage.bind(query);
+        const planned = listener.onPlanUsageAsync.bind(listener);
+        query.planUsageResult = { rate_limits_available: true, rate_limits: { five_hour: { utilization: 20, resets_at: "2026-10-22T15:00:00Z" } } };
+        query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET = async () => {
+          await read.promise;
+          return await plan();
+        };
+        query.getContextUsage = async () => {
+          read.resolve();
+          await new Promise(setImmediate);
+          return await context();
+        };
+        listener.onPlanUsageAsync = async (windows: readonly PlanWindow[]): Promise<void> => {
+          decided ??= ask(undefined);
+          await planned(windows);
+        };
+      }
       await adapter.runTurn(start, listener, new AbortController().signal);
-      decided = ask(owner === "a sub-agent" ? "agent-1" : undefined);
+      decided ??= ask(owner === "a sub-agent" ? "agent-1" : undefined);
       gate.open();
       if (owner === "a turn that ends first")
         await adapter.runTurn(new TurnRequest(null, host.directory.path, "Again", new RequestedSettings("claude", null, null), "s-gate", [], null, null, {},
           false, null, [docs]), new RecordingTurnListener(), new AbortController().signal);
     }
-    const answer = await decided;
     await woken;
     await adapter.shutdown();
+    const answer = await decided;
 
     Assert.areEqual(expected, JSON.stringify(answer).includes(Resources.claudeUnownedToolDenied) ? "deny" : "pass", JSON.stringify(answer));
   }
@@ -4034,7 +4057,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async listsItsModesAtAcceptEditsAndRunsATurnInTheChosenOneButNoUnlistedOne(): Promise<void> {
+  public async listsItsModesAtAcceptEditsAndRunsATurnInTheChosenOneAndAnUnlistedOneInManual(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     host.factory.next = new FakeClaudeQuery([]);
@@ -4053,7 +4076,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(list.modes.map(t => t.id).join(","), adapter.modes.map(t => t.id).join(","));
     Assert.areEqual("acceptEdits", adapter.defaultMode);
     Assert.areEqual("plan", adapter.explorerMode);
-    Assert.areEqual("acceptEdits:false|plan:false|auto:false|default:false|bypassPermissions:true|acceptEdits:false|plan:false",
+    Assert.areEqual("acceptEdits:false|plan:false|auto:false|default:false|bypassPermissions:true|default:false|plan:false",
       [await run(null), await run("plan"), await run("auto"), await run("default"), await run("bypassPermissions"), await run("unknown"),
         await run("plan", "fast")].join("|"));
   }
@@ -4104,7 +4127,7 @@ export class ClaudeAdapterTests {
     await adapter.runTurn(request("plan", false, first.nativeSessionId), listener, new AbortController().signal);
 
     Assert.areEqual("plan:true,plan:false", host.factory.optionsList.map(t => `${String(t.permissionMode)}:${String(t.allowDangerouslySkipPermissions)}`).join(","));
-    Assert.areEqual("plan", adapter.planMode);
+    Assert.areEqual("plan ExitPlanMode", `${adapter.planMode} ${adapter.planExitKind}`);
     Assert.areEqual("bypassPermissions|", `${planning.permissionModes.join(",")}|${planned.permissionModes.join(",")}`);
     Assert.areEqual("deny:null,allow:null,allow:null,allow:null", [refused, approved, edit, chosen]
       .map(t => `${(t.result as { behavior: string }).behavior}:${updates(t)}`).join(","));

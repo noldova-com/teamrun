@@ -847,7 +847,7 @@ describe("ActivityBlockComponent", () => {
           AppearanceFixture.expectPixels(box(row).top - box(rows[index - 1]!).bottom, space(1));
       }
       AppearanceFixture.expectPixels(box(element.querySelector(".summary")!).top - box(element).top, space(2));
-      AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2) + space(1) / 2);
+      AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2));
       const command = rows[1]!.querySelector(".step-title")!;
       const summary = element.querySelector(".summary")!;
       AppearanceFixture.expectPixels(parseFloat(getComputedStyle(command).fontSize), AppearanceFixture.measureLook("text-code"));
@@ -1029,7 +1029,9 @@ describe("ActivityBlockComponent", () => {
       await click(fixture, row!.querySelector<HTMLButtonElement>("button.nol-tool-call-toggle"));
       const [header, title, body] = [part(".nol-tool-call-header"), part(".nol-tool-call-title"), part(".nol-tool-call-body")];
       expect(part(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("true");
-      expect(row!.textContent!.split(tools)).toHaveLength(2);
+      const shownText = [...row!.querySelectorAll<HTMLElement>("*")].filter(t => t.children.length === 0 && t.closest("[aria-hidden='true']") === null)
+        .map(t => t.textContent).join("");
+      expect(shownText.split(tools)).toHaveLength(2);
       expect(title.textContent).toBe(tools);
       expect(body.hidden).toBe(true);
       expect(row!.querySelector(".nol-tool-call-output")).toBeNull();
