@@ -1772,6 +1772,32 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async passesOverAnExtraFoldersImageWhoseFolderLeadsOutsideItForTheNextExtraFolderThatHasIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const outside = join(dirname(project.rootPath), "outside");
+    const first = join(dirname(project.rootPath), "first");
+    const second = join(dirname(project.rootPath), "second");
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
+    for (const folder of [outside, first, join(second, "captures")])
+      mkdirSync(folder, { recursive: true });
+    writeFileSync(join(outside, "search.png"), Buffer.concat([png, Buffer.alloc(8)]));
+    symlinkSync(outside, join(first, "captures"), "junction");
+    writeFileSync(join(second, "captures", "search.png"), png);
+    for (const folder of [first, second])
+      await RequestDispatcherTests.succeed(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, folder).toJson());
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "See ![search](captures/search.png).", null, "t")], null, "t", null, "t"));
+    const image = RequestDispatcherTests.found(new WrittenImageReader().markdownImagePathOf("captures/search.png", project.rootPath));
+
+    const read = await RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", image).toJson());
+
+    Assert.areEqual(JSON.stringify(new AttachmentContent("search.png", "image/png", png.length, png.toString("base64")).toJson()),
+      JSON.stringify(AttachmentContent.fromJson(read).toJson()));
+  }
+
+  @TestMethod
   public async namesEveryPathTriedForARelativeLinkNoneOfTheChatsFoldersHas(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

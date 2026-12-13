@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -493,9 +493,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       && !reader.markdownLinkImagePathsOf(message, folder.path).includes(params.path)
       && !message.details.some(t => reader.generatedPathOf(t, folder.path) === params.path))
       throw notFound;
-    const places = [new WrittenImageFolder(folder.path, false, params.path), ...(await this.workFolders.extraFoldersOfAsync(chat, folder.path))
-      .map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))];
-    const place = places.find(t => ChatEngine.isFile(t.target));
+    const extras = ChatEngine.isInside(folder.path, params.path) ? await this.workFolders.extraFoldersOfAsync(chat, folder.path) : [];
+    const places = [new WrittenImageFolder(folder.path, false, params.path),
+      ...extras.map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))];
+    const place = places.find(t => ChatEngine.isFileWithin(t.path, t.target));
     if (Object.isUndefined(place))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(places.map(t => t.target)), places.map(t => t.target));
     return place;
@@ -1826,9 +1827,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return ChatEngine.isInside(main, path) ? [path, ...extras.map(t => join(t, relative(main, path)))] : [path];
   }
 
-  private static isFile(path: string): boolean {
+  private static isFileWithin(root: string, path: string): boolean {
     try {
-      return statSync(path).isFile();
+      const target = realpathSync(path);
+      return ChatEngine.isInside(realpathSync(root), target) && statSync(target).isFile();
     }
     catch {
       return false;

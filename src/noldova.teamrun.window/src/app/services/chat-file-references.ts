@@ -46,11 +46,12 @@ export class ChatFileReferences implements ILinkReferenceSource {
     const path = ChatFileReferences.pathOf(url, this.rootPath);
     if (Object.isNull(path))
       return null;
-    const known = this.found.get(url);
+    const key = JSON.stringify([this.store.linkedFoldersKeyOf(this.chatId), url]);
+    const known = this.found.get(key);
     if (!Object.isUndefined(known))
       return known;
     const reference = signal<LinkReference | null>(null);
-    this.found.set(url, reference);
+    this.found.set(key, reference);
     void this.store.readLinkedFileAsync(this.chatId, path).then(t => reference.set(Object.isNull(t) ? null : ChatFileReferences.referenceOf(t, url)));
     return reference;
   }

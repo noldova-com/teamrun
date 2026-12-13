@@ -62,6 +62,24 @@ describe("ChatFileReferences", () => {
       .toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]);
   });
 
+  it("reads a file link again once the chat's folders change, so its reference names where the file is now", async () => {
+    let folder = "first/documents";
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["E:\\first"], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson())
+      .answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", folder, "# Architecture", "2026-12-09T15:30:00.000Z",
+        LinkedFileReadParams.fromJson(u).path).toJson());
+    await store.addFolder("c1", "E:\\first");
+    const before = files.find("documents/ARCHITECTURE.md");
+    await Wait.until(() => expect(before?.()?.reference).toBe("first/documents"));
+    folder = "repo/documents";
+    await store.removeFolder("c1", "E:\\first");
+
+    const after = files.find("documents/ARCHITECTURE.md");
+
+    await Wait.until(() => expect(after?.()?.reference).toBe("repo/documents"));
+    expect(context.requests.filter(t => t.method === "teamrun.linkedFileRead")).toHaveLength(2);
+  });
+
   it("names a file at a drive's top by its name alone, with no place, folder tooltip or lines for a file with no text, and reads a link once", async () => {
     context.answer(MethodName.LinkedFileRead, u => new LinkedFile("blank.txt", "", null, "2026-12-09T15:30:00.000Z",
       LinkedFileReadParams.fromJson(u).path).toJson());

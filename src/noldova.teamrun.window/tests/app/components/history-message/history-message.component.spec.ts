@@ -3998,8 +3998,8 @@ describe("HistoryMessageComponent", () => {
     const done = Required.of(rects[6]);
     const column = sun.width;
     const frame = (index: number): DOMRect => Required.of(Required.of(blocks[index]).querySelector(".nol-teamrun-image-frame")).getBoundingClientRect();
-    expect(names).toEqual(["Here is the sun.", "sun.png", "And the moon, saved in the project.", "moon.png",
-      Resources.formatImageLoadFailedAt("gone.png", ["D:\\repo\\out\\gone.png"]), Resources.imageGenerationFailed, "Done."]);
+    expect(names).toEqual(["Here is the sun.", "sun.png", "And the moon, saved in the project.", "moon.png", Resources.formatImageLoadFailed("gone.png"),
+      Resources.imageGenerationFailed, "Done."]);
     expect([frame(1).width, frame(1).height, frame(3).width, frame(3).height].map(t => t / rem))
       .toEqual([24, 24, column / rem, column / 4 / rem].map(t => expect.closeTo(t, 1)));
     expect(column / rem).toBeGreaterThan(30);
@@ -4355,7 +4355,7 @@ describe("HistoryMessageComponent", () => {
     new LinkedFileCase("opens a file a reply links to with the system's default app", null, null, [linkedFile], [], null),
     new LinkedFileCase("shows a file a reply links to that the system won't open in its folder", "The file's kind isn't opened.", null, [linkedFile], [linkedFile], null),
     new LinkedFileCase("reports a file a reply links to that the system won't open and its folder could not show", "The file's kind isn't opened.", "The file is gone.", [linkedFile],
-      [linkedFile], "notes.md could not be opened or shown in its folder; TeamRun looked for it at \"D:\\repo\\docs/notes.md\".")
+      [linkedFile], "notes.md could not be opened or shown in its folder; it may have been moved or deleted.")
   ])
     it(linked.name, async () => {
       context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
@@ -5523,6 +5523,20 @@ describe("HistoryMessageComponent", () => {
 
       expect(element().querySelector("nol-teamrun-plan-card .body")).toBeNull();
       expectBoxes(boxes(), closed);
+    });
+
+    it("says where Core looked in the chat's folders for a Markdown image none of them has, in place of its alt text, once its load fails", async () => {
+      context.refuse(MethodName.WrittenImageRead, ErrorCode.NotFound, "No image file.", "D:\\repo\\out\\chart.png", "C:\\data\\images\\chart.png");
+      context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      await store().selectConversation("c1");
+      const part = (selector: string): HTMLElement | null => element().querySelector<HTMLElement>(selector);
+
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Here is ![the chart](out/chart.png) inline.")]));
+
+      await Wait.until(() => expect(part(".nol-teamrun-image-failed")?.textContent?.trim())
+        .toBe(Resources.formatImageLoadFailedAt("chart.png", ["D:\\repo\\out\\chart.png"])), MarkdownWait.coldImport);
+      expect(part(".nol-teamrun-image-fallback")).toBeNull();
     });
 
     it("sets a reply's Markdown image inline in its line, 0.75rem above and below, at its own size in a frame of the border's width, with its alt text in its place while it loads", async () => {
