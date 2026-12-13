@@ -49,8 +49,12 @@ test("the window, MCP servers, outside sessions and ACP agents pages' shots: the
     await expect(connection.locator(".nol-teamrun-show-token")).toBeVisible({ timeout: 60_000 });
     await ChatDocks.collapseDockAsync(page, "Left");
     await ChatDocks.collapseDockAsync(page, "Right");
+    const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const hidden = await connection.evaluate(t => t.scrollHeight - t.clientHeight);
+    await page.setViewportSize({ width: size.width, height: size.height + hidden });
     await expect.poll(() => connection.evaluate(t => t.scrollHeight - t.clientHeight), { message: "the whole connection view in sight" }).toBe(0);
     await DocsShot.takeAsync(page, "outside-sessions-page", connection);
+    await page.setViewportSize(size);
     await ChatDocks.expandDockAsync(page, "Left");
     await ChatDocks.expandDockAsync(page, "Right");
 
