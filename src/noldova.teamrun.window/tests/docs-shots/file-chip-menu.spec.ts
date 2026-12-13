@@ -44,7 +44,8 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
       .answer(MethodName.MessageActivityPage, () => new ReplyPage([ReplySummary.fromMessage(thinking)], false, false, false).toJson())
       .answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(thinking).toJson())
       .answer(MethodName.MessageDetails, () => thinking.toJson())
-      .answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", at).toJson());
+      .answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", at,
+        "D:\\repo\\documents\\ARCHITECTURE.md").toJson());
     TestBed.configureTestingModule({
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: new FakeClock(Date.parse(at)) },
         ChatStoreService.provider]
