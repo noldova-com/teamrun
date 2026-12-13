@@ -1376,19 +1376,18 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await Wait.until(() => expect(feed.rowOf(5_000)?.querySelector("nol-teamrun-edited-files")).not.toBeNull());
     await feed.settleAsync();
-    const top = Math.round(Required.of(feed.offsetOf(5_000)));
-    const place = (): number => feed.offsetOf(5_000) ?? Number.NaN;
+    const replyRow = (): Element | null => feed.rowOf(5_000) ?? null;
 
     const [cardPlaces, cardHeights] = await feed.paintedAsync(async () => {
       PartReads.one(Required.of(feed.rowOf(5_000)), "nol-teamrun-edited-files button.header").click();
       await feed.settleAsync();
-    }, place);
+    }, replyRow);
     const [diffPlaces, diffHeights] = await feed.paintedAsync(async () => {
       Required.of(Required.of(feed.rowOf(5_000)).querySelector<HTMLButtonElement>("nol-teamrun-edited-files button[aria-label=\"Expand diff\"]")).click();
       await feed.settleAsync();
-    }, place);
+    }, replyRow);
 
-    expect([cardPlaces, diffPlaces]).toEqual([[top], [top]]);
+    expect([cardPlaces, diffPlaces]).toEqual([[cardPlaces[0]], [cardPlaces[0]]]);
     expect([cardHeights.length, diffHeights.length, Required.of(cardHeights[1]) > Required.of(cardHeights[0]), Required.of(diffHeights[1]) > Required.of(diffHeights[0])])
       .toEqual([2, 2, true, true]);
   });

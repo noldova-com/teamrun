@@ -115,27 +115,55 @@ export class HistoryView {
     return (this.viewport()?.scrollHeight ?? 0) - (this.viewport()?.scrollTop ?? 0) - (this.viewport()?.clientHeight ?? 0);
   }
 
-  public async paintedAsync(change: () => Promise<void>, place: () => number = () => this.fromEnd()): Promise<readonly [readonly number[], readonly number[]]> {
+  public async paintedAsync(change: () => Promise<void>, part: () => Element | null = () => null): Promise<readonly [readonly number[], readonly number[]]> {
     const places = new Set<number>();
     const heights: number[] = [];
-    const see = (): void => {
-      places.add(Math.round(place()) || 0);
-      const height = this.viewport()?.scrollHeight ?? 0;
-      if (heights.at(-1) !== height)
-        heights.push(height);
+    const add = (place: number, height: number): void => {
+      places.add(Math.round(place) || 0);
+      if (heights.at(-1) !== Math.round(height))
+        heights.push(Math.round(height));
+    };
+    const rowsOf = (): Element | null => this.viewport()?.querySelector(".nol-virtual-list-rows") ?? null;
+    const placeOf = (rows: DOMRectReadOnly, shown: DOMRectReadOnly, view: DOMRectReadOnly): number => Object.isNull(part()) ? rows.bottom - view.bottom : shown.top - view.top;
+    const now = (): void => {
+      const view = this.viewport();
+      const rows = rowsOf();
+      if (Object.isNull(view) || Object.isNull(rows))
+        return;
+      const bounds = new DOMRect(view.getBoundingClientRect().left + view.clientLeft, view.getBoundingClientRect().top + view.clientTop, view.clientWidth, view.clientHeight);
+      add(placeOf(rows.getBoundingClientRect(), (part() ?? rows).getBoundingClientRect(), bounds), rows.getBoundingClientRect().height);
+    };
+    const look = async (): Promise<void> => {
+      const view = this.viewport();
+      const rows = rowsOf();
+      if (Object.isNull(view) || Object.isNull(rows))
+        return;
+      const shown = part() ?? rows;
+      await new Promise<void>(resolve => {
+        const seen = new IntersectionObserver(entries => {
+          seen.disconnect();
+          const rowsEntry = entries.find(t => t.target === rows);
+          const shownEntry = entries.find(t => t.target === shown);
+          if (!Object.isUndefined(rowsEntry) && !Object.isUndefined(shownEntry) && !Object.isNull(rowsEntry.rootBounds))
+            add(placeOf(rowsEntry.boundingClientRect, shownEntry.boundingClientRect, rowsEntry.rootBounds), rowsEntry.boundingClientRect.height);
+          resolve();
+        }, { root: view });
+        seen.observe(rows);
+        seen.observe(shown);
+      });
     };
     const tick = document.body.appendChild(document.createElement("div"));
     tick.style.cssText = "position: absolute; height: 1px; width: 1px";
     const observers: ResizeObserver[] = [];
-    const observeLast = (): void => {
+    const observeFrame = (): void => {
       observers.pop()?.disconnect();
-      const observer = new ResizeObserver(() => see());
+      const observer = new ResizeObserver(() => void look());
       observer.observe(tick);
       observers.push(observer);
-      frame = requestAnimationFrame(observeLast);
+      frame = requestAnimationFrame(observeFrame);
     };
-    see();
-    let frame = requestAnimationFrame(observeLast);
+    now();
+    let frame = requestAnimationFrame(observeFrame);
     try {
       await change();
     } finally {
@@ -143,7 +171,7 @@ export class HistoryView {
       observers.pop()?.disconnect();
       tick.remove();
     }
-    see();
+    await look();
 
     return [[...places], heights];
   }
