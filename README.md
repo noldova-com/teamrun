@@ -557,10 +557,10 @@ A common word selects checks that read too: `names`, `files` or `values` runs Bu
 ### End-to-end test
 
 The shared workflow runs the end-to-end test in a job of its own on each target the targets' jobs run, named such as "End-to-end test (Windows x64)", beside them, so a pull request's checks take no longer: Linux x64, Windows x64 and macOS arm64 for a pull request, and Linux arm64, Windows arm64 and macOS x64 too for a push to `main`.
-`end-to-end-shards` splits each target's end-to-end test into parts, jobs of their own side by side, such as "End-to-end test (Windows x64, 1 of 4)", so that no job takes more than about 10 minutes: Linux in 2, Windows in 4, macOS arm64 in 3 and macOS x64, whose runner is the slowest, in 6.
+`end-to-end-shards` splits each target's end-to-end test into parts, jobs of their own side by side, such as "End-to-end test (Windows x64, 1 of 4)", so that no job takes more than about 10 minutes: Linux in 2, Windows in 4, macOS arm64 in 3 for a pull request and 4 on `main`, whose runs add the docs shots' specs, and macOS x64, whose runner is the slowest, in 6.
 A pull request runs only its own targets, so the expression names only those for it, since a target the end-to-end test doesn't run on would fail "Plan the parts".
 Each part runs `npm run test:e2e -- --shard=<part>/<parts>`, which hands each spec file, longest first, to the part with the least time so far, by the seconds in `src/noldova.teamrun/tests/e2e/spec-times.json`.
-Those are each file's time averaged over the six targets; a file with none counts as an average one, and the part's log names it, so give a new spec file its seconds from a run's log, and measure the longest ones again when the parts' times drift apart.
+Those are each file's average on Linux, macOS (`darwin`) and Windows (`win32`), since Windows takes far longer on some specs than the others do; a file with none counts as an average one, and the part's log names it, so give a new spec file its seconds from a run's log on each, and measure the longest ones again when the parts' times drift apart.
 Each part's job also builds the packages and the app, about 2 minutes on Linux, 2 to 3 on Windows, 3 on macOS arm64 and 5 on macOS x64.
 `end-to-end-targets` takes the same list as `targets` through the YAML anchor `targets`, so a target added there is tested end to end too.
 It builds the packages as a target's job does, then runs `npm run install:app && npm run build:app`, which the `end-to-end-prepare` input names; `build:app` downloads Electron's binary.

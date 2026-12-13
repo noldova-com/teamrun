@@ -57,7 +57,7 @@ export class EndToEndTest {
 
   private async environmentOfAsync(part: SpecPart): Promise<NodeJS.ProcessEnv> {
     const isPullRequest = this.environment[EndToEndTest.EVENT_VARIABLE] === EndToEndTest.PULL_REQUEST;
-    const specs = await new EndToEndSpecs(path.join(this.root, EndToEndTest.FOLDER), isPullRequest).selectAsync(part);
+    const specs = await new EndToEndSpecs(path.join(this.root, EndToEndTest.FOLDER), process.platform, isPullRequest).selectAsync(part);
     this.output.write(`Running part ${part.label} of the end-to-end test: ${specs.files.length} spec files, about ${Math.round(specs.seconds)} s by ${EndToEndSpecs.TIMES_FILE}.\n`);
     if (specs.untimed.length > 0)
       this.output.write(`${EndToEndSpecs.TIMES_FILE} has no time for ${specs.untimed.join(", ")}, so each counts as an average spec file.\n`);

@@ -21,7 +21,8 @@ import { EndToEndSpecs } from "../end-to-end-specs.ts";
 import { SpecPart } from "../spec-part.ts";
 
 const folders: string[] = [];
-const TIMES = { "a.spec.ts": 50, "b.spec.ts": 30, "c.spec.ts": 20, "docs-shots/d.spec.ts": 40, "gone.spec.ts": 900 };
+const SECONDS = { "a.spec.ts": 50, "b.spec.ts": 30, "c.spec.ts": 20, "docs-shots/d.spec.ts": 40, "gone.spec.ts": 900 };
+const TIMES = Object.fromEntries(Object.entries(SECONDS).map(([file, seconds]) => [file, { [process.platform]: seconds, other: 100 - seconds }]));
 
 class RecordingRunner extends ProcessRunner {
   public readonly runs: string[] = [];
@@ -112,8 +113,20 @@ describe("EndToEndTest", () => {
     assert.match(results[3]?.text ?? "", /--shard takes a part and the parts, such as 2\/4, with 2 to 8 parts\./);
   });
 
+  it("balances by the times of the system it runs on", async () => {
+    const folder = path.join(rootWith(all), "src", "noldova.teamrun", "tests", "e2e");
+    const part = SpecPart.parse("1/2");
+    assert.ok(!Object.isNull(part));
+
+    const own = await new EndToEndSpecs(folder, process.platform, false).selectAsync(part);
+    const other = await new EndToEndSpecs(folder, "other", false).selectAsync(part);
+
+    assert.deepEqual([own.files, own.seconds], [["a.spec.ts", "c.spec.ts"], 70]);
+    assert.deepEqual([other.files, other.seconds], [["a.spec.ts", "c.spec.ts"], 130]);
+  });
+
   it("gives every end-to-end spec of this repository to exactly one part", async () => {
-    const specs = new EndToEndSpecs(path.resolve(import.meta.dirname, "..", "..", "..", "src", "noldova.teamrun", "tests", "e2e"), false);
+    const specs = new EndToEndSpecs(path.resolve(import.meta.dirname, "..", "..", "..", "src", "noldova.teamrun", "tests", "e2e"), "win32", false);
     const selected: string[][] = [];
     for (const count of [1, 2, 3, 4, 6]) {
       const files: string[] = [];

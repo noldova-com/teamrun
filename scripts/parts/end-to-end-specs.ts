@@ -23,17 +23,19 @@ export class EndToEndSpecs {
   private static readonly DOCS_SHOTS: string = "docs-shots/";
 
   private readonly folder: string;
+  private readonly platform: string;
   private readonly leavesOutDocsShots: boolean;
 
-  public constructor(folder: string, leavesOutDocsShots: boolean) {
+  public constructor(folder: string, platform: string, leavesOutDocsShots: boolean) {
     this.folder = folder;
+    this.platform = platform;
     this.leavesOutDocsShots = leavesOutDocsShots;
   }
 
   public async selectAsync(part: SpecPart): Promise<PartSpecs> {
     const times = JsonFields.parse(await readFile(path.join(this.folder, EndToEndSpecs.TIMES_FILE), "utf8"), EndToEndSpecs.TIMES_FILE);
     const files = await this.listAsync();
-    const timed = files.filter(t => times.has(t)).map(t => new SizedSpec(t, times.number(t)));
+    const timed = files.filter(t => times.has(t)).map(t => new SizedSpec(t, times.object(t).number(this.platform)));
     const usual = timed.reduce((sum, t) => sum + t.size, 0) / Math.max(1, timed.length);
     const untimed = files.filter(t => !times.has(t));
     const specs = [...timed, ...untimed.map(t => new SizedSpec(t, usual))];
