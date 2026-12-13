@@ -297,11 +297,13 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     this.owned.set(start.taskId, start);
     if (this.isReleased)
       this.rewatch();
+    const reported = this.parent.onTaskStartedAsync(
+      new TaskStart(this.idOf(start.taskId), start.command, start.stop, this.itemOf(start.subAgentId), start.hasOwnStop));
     if (this.lowered)
       this.stopOwned(start);
     else if (!this.readOnly && this.parent.ceiling.isPlanning)
       this.planFirst();
-    await this.parent.onTaskStartedAsync(new TaskStart(this.idOf(start.taskId), start.command, start.stop, this.itemOf(start.subAgentId), start.hasOwnStop));
+    await reported;
   }
 
   public onTaskOutput(taskId: string, text: string): void {

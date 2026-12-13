@@ -2415,8 +2415,60 @@ export class ChildRunsTests {
     await host.until("the later command's stop", () => stops.length === 2, host.runs());
     held.resolve();
     await host.engine.waitForIdle();
+    const tasks = await host.tasks.listAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(JSON.stringify(["late", "later"]), JSON.stringify(stops));
+    Assert.areEqual(JSON.stringify([["npm run dev", BackgroundTaskStatus.Stopped], ["npm run lint", BackgroundTaskStatus.Stopped]]),
+      JSON.stringify(tasks.filter(t => t.command.startsWith("npm")).map(t => [t.command, t.status]).sort()));
+    Assert.isFalse(tasks.some(t => t.status === BackgroundTaskStatus.Running));
+  }
+
+  @TestMethod
+  public async stopsTheNextBackgroundCommandOfATeammateWhoseLastOneEndsAsTheNextStartsWhenPlanFirstIsTurnedOnUnderATurnThatCannotPlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "bypass");
+    other.planMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const late = Promise.withResolvers<ITurnListener>();
+    other.holdTurn = () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      late.resolve(listener);
+      return Promise.resolve();
+    };
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Serve", "Serve.", "Dana"));
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+    };
+    const stops: string[] = [];
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+    const listener = await late.promise;
+    const first = new TaskStart("first", "npm run build", async () => {
+      stops.push("first");
+      await listener.onTaskEndedAsync(new TaskEnd("first", BackgroundTaskStatus.Stopped));
+    });
+    const next = new TaskStart("next", "npm run dev", async () => {
+      stops.push("next");
+      await listener.onTaskEndedAsync(new TaskEnd("next", BackgroundTaskStatus.Stopped));
+    });
+    await listener.onTaskStartedAsync(first);
+    const ending = listener.onTaskEndedAsync(new TaskEnd("first", BackgroundTaskStatus.Completed));
+    await listener.onTaskStartedAsync(next);
+    await ending;
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    await host.until("the next command's stop", () => stops.length === 1, host.runs());
+    await host.engine.waitForIdle();
+    const tasks = await host.tasks.listAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual(JSON.stringify(["next"]), JSON.stringify(stops));
+    Assert.areEqual(JSON.stringify([["npm run build", BackgroundTaskStatus.Completed], ["npm run dev", BackgroundTaskStatus.Stopped]]),
+      JSON.stringify(tasks.filter(t => t.command.startsWith("npm")).map(t => [t.command, t.status]).sort()));
   }
 
   @TestMethod

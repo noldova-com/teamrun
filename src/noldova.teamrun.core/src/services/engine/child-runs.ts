@@ -436,9 +436,10 @@ export class ChildRuns {
 
   private watchUntilReleased(child: SubAgentRun, turn: ReplyWork): void {
     this.watched.set(child, turn);
+    const rewatched = child.rewatched;
     void child.released.then(() => {
       this.watched.delete(child);
-      void child.rewatched.then(() => this.watchAgainAsync(child, turn))
+      void rewatched.then(() => this.watchAgainAsync(child, turn))
         .catch((error: unknown) => this.writeLog(Resources.formatSubAgentNotStopped(child.id, Resources.formatFailureKind(error))));
     });
   }
