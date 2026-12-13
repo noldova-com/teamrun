@@ -5891,6 +5891,11 @@ export declare class Resources {
    */
   public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
   /**
+   * The log line when a step putting a running helper into planning as its chat plans first again fails, with the helper's id and the failure's
+   * kind: reading whether it plans first, after which it's stopped, writing its stop note, or stopping it.
+   */
+  public static formatHelperPlanFirstFailed(helperId: string, failureKind: string): string;
+  /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
   public static formatPlanFirstNotConfirmed(provider: string): string;

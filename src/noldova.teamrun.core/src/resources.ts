@@ -2609,6 +2609,10 @@ export class Resources {
       + `failed: ${failureKind}.`;
   }
 
+  public static formatHelperPlanFirstFailed(helperId: string, failureKind: string): string {
+    return `A step putting helper ${helperId} into planning when the chat planned first again, or stopping it when it couldn't plan, failed: ${failureKind}.`;
+  }
+
   public static formatPlanFirstNotConfirmed(provider: string): string {
     return `Plan first is on, and ${provider} didn't confirm it switched this reply to planning, so TeamRun stopped it. `
       + "Its next reply starts in a new session.";

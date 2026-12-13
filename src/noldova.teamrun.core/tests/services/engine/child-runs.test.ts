@@ -1657,11 +1657,52 @@ export class ChildRunsTests {
       };
 
       const helpers = starting ? await ChildRunsTests.planFirstAsAHelperStartsAsync(host, undefined) : await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
+      const logged = host.log.lines.filter(t => t.startsWith("A step putting helper ")
+        && t.endsWith(`failed: ${Resources.formatFailureKind(new Error("The disk is full."))}.`)).length;
 
-      seen.push(`${aborted} ${helpers.includes(JSON.stringify(["Work", SubAgentStatus.Stopped]))}`);
+      seen.push(`${aborted} ${helpers.includes(JSON.stringify(["Work", SubAgentStatus.Stopped]))} ${logged}`);
     }
 
-    Assert.areEqual(JSON.stringify(["true true", "true true"]), JSON.stringify(seen));
+    Assert.areEqual(JSON.stringify(["true true 1", "true true 0"]), JSON.stringify(seen));
+  }
+
+  @TestMethod
+  public async stopsARunningHelperWithItsNoteAndLogsWhyWhenReadingWhetherItPlansFirstFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked: string[][] = [];
+    host.adapter.plansFirst = ids => {
+      asked.push([...ids]);
+      return Promise.resolve([]);
+    };
+    const planFirst = host.engine.planFirstAsync.bind(host.engine);
+    let failing = false;
+    host.engine.planFirstAsync = chatId => {
+      failing = true;
+      return planFirst(chatId);
+    };
+    const find = host.chats.findAsync.bind(host.chats);
+    host.chats.findAsync = (chatId, transaction) => {
+      if (!failing)
+        return find(chatId, transaction);
+      failing = false;
+      return Promise.reject(new Error("The database is locked."));
+    };
+    const update = host.messages.updateAsync.bind(host.messages);
+    let noted = 0;
+    host.messages.updateAsync = async (message, transaction) => {
+      if (message.details.some(t => t.text === Resources.helperStoppedForPlanFirst))
+        noted += 1;
+      await update(message, transaction);
+    };
+
+    const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
+    const logged = host.log.lines.filter(t => t.startsWith("A step putting helper ")
+      && t.endsWith(`failed: ${Resources.formatFailureKind(new Error("The database is locked."))}.`));
+
+    Assert.isTrue(helpers.includes(JSON.stringify(["Work", SubAgentStatus.Stopped])), helpers);
+    Assert.isTrue(noted > 0);
+    Assert.areEqual(1, logged.length, host.log.lines.join("\n"));
+    Assert.isFalse(asked.some(t => t.includes(ChildRunsTests.sessionOf(host, "Work."))));
   }
 
   @TestMethod

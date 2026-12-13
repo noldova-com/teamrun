@@ -98,20 +98,31 @@ export class ChildRuns {
 
   public async planFirstAsync(chatId: string): Promise<void> {
     const helpers = [...this.subAgents.values()].filter(t => !t.explores && t.current.isRunning && t.owner.chatId === chatId);
-    await Promise.allSettled(helpers.map(async helper => {
-      const session = helper.nativeSessionId;
-      if (Object.isNull(session) || !await this.plansFirstAsync(chatId, helper.kind, helper.owner.teammateId))
+    await Promise.all(helpers.map(t => this.planHelperFirstAsync(chatId, t)));
+  }
+
+  private async planHelperFirstAsync(chatId: string, helper: SubAgentRun): Promise<void> {
+    const session = helper.nativeSessionId;
+    if (Object.isNull(session))
+      return;
+    let read = true;
+    try {
+      if (!await this.plansFirstAsync(chatId, helper.kind, helper.owner.teammateId))
         return;
-      if (await PlanFirstGate.confirmsAsync(this.registry.get(helper.kind), session, this.log))
-        return;
-      const stopping = this.stopSubAgentAsync(helper);
-      try {
-        await helper.refusePlanningAsync();
-      }
-      finally {
-        await stopping;
-      }
-    }));
+    }
+    catch (error) {
+      read = false;
+      this.logHelperPlanFirstFailure(helper, error);
+    }
+    if (read && await PlanFirstGate.confirmsAsync(this.registry.get(helper.kind), session, this.log))
+      return;
+    const stopping = this.stopSubAgentAsync(helper);
+    await helper.refusePlanningAsync().catch((error: unknown) => this.logHelperPlanFirstFailure(helper, error));
+    await stopping.catch((error: unknown) => this.logHelperPlanFirstFailure(helper, error));
+  }
+
+  private logHelperPlanFirstFailure(helper: SubAgentRun, error: unknown): void {
+    this.log?.write(Resources.formatHelperPlanFirstFailed(helper.id, Resources.formatFailureKind(error)));
   }
 
   public async stopAllAsync(): Promise<void> {
