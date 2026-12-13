@@ -61,6 +61,7 @@
     "@noldova/computer-use.runtime": "0.0.3",
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
+    "@openai/codex": "0.177.4",
     "@types/node": "26.6.6",
     "typescript": "6.0.3"
   },
