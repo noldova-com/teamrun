@@ -698,11 +698,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const to = this.steerTo;
     if (Object.isNull(to))
       return false;
-    const refusal = await this.modeRefusalAsync(ModeGatePath.Steer);
-    if (!Object.isNull(refusal)) {
-      this.stopRefused(refusal);
+    const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
+    if (!Object.isNull(verdict.refusal)) {
+      this.stopRefused(verdict.refusal);
       return false;
     }
+    if (this.finished || this.run.signal.aborted || this.steerTo !== to)
+      return false;
+    if (this.modeGeneration !== verdict.generation)
+      return await this.steer(steer);
     try {
       return await to(steer);
     }
