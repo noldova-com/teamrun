@@ -32,8 +32,12 @@ export class WrittenImageReader {
 
   public shownPathsOf(message: Message, rootPath: string): readonly string[] {
     const failed = new Set(message.details.filter(t => WrittenImageReader.isFailed(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
-    const own = message.details.filter(t => !WrittenImageReader.isWorkingTree(t) && !WrittenImageReader.isFailed(t)
-      && !failed.has(WrittenImageReader.toolUseIdOf(t) ?? String.empty));
+    const answered = new Set(message.details.filter(t => WrittenImageReader.isSucceeded(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
+    const own = message.details.filter(t => {
+      const id = WrittenImageReader.toolUseIdOf(t);
+      return !WrittenImageReader.isWorkingTree(t) && !WrittenImageReader.isFailed(t)
+        && (Object.isNull(id) || (!failed.has(id) && (!Object.isNull(WrittenImageReader.statusOf(t)) || answered.has(id))));
+    });
     const keys = new Set([...new FileChangeReader().editsIn(own).map(t => t.path), ...own.flatMap(t => WrittenImageReader.filesOf(t))]
       .map(t => WrittenImageReader.normalize(t, rootPath)));
     return this.pathsOf(message, rootPath).filter(t => keys.has(WrittenImageReader.normalize(t, rootPath)));
@@ -118,10 +122,19 @@ export class WrittenImageReader {
 
   private static isFailed(detail: MessageDetail): boolean {
     const payload = detail.payload;
+    const status = WrittenImageReader.statusOf(detail);
     if (!WrittenImageReader.isJsonObject(payload))
       return false;
-    const status = payload[Resources.statusField];
-    return payload[Resources.deniedField] === true || payload[Resources.isErrorField] === true || (Object.isString(status) && status !== Resources.completedStatus);
+    return payload[Resources.deniedField] === true || payload[Resources.isErrorField] === true || (!Object.isNull(status) && status !== Resources.completedStatus);
+  }
+
+  private static statusOf(detail: MessageDetail): string | null {
+    const status = WrittenImageReader.isJsonObject(detail.payload) ? detail.payload[Resources.statusField] : null;
+    return Object.isString(status) ? status : null;
+  }
+
+  private static isSucceeded(detail: MessageDetail): boolean {
+    return WrittenImageReader.isJsonObject(detail.payload) && detail.payload[Resources.isErrorField] === false;
   }
 
   private static filesOf(detail: MessageDetail): string[] {
