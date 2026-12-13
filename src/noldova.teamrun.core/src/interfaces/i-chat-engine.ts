@@ -93,6 +93,7 @@ export interface IChatEngine {
   rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(chatId: string): Promise<void>;
   releaseProjectAsync(project: Project): Promise<void>;
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
   countProjectCheckpointsAsync(project: Project): Promise<number | null>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;

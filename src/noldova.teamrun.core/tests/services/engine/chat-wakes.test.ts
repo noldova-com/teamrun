@@ -274,6 +274,51 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async keepsASenderWaitingForAnOwedTurnWhenTheProviderDropsTheTurnOfAnotherTaskThatOwedNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    host.adapter.turnTexts = [["Asked."], ["I started two agents."], ["Thanks."]];
+    const crossed: Promise<MessageSendResult>[] = [];
+    let bobs: ITurnListener | null = null;
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        crossed.push(host.engine.sendAsync(ChatWakesTests.from(Listed.at(host.adapter.requests, 0), second.id, "@Bob check the parser", [bob])));
+      else if (host.adapter.requests.length === 2) {
+        bobs = host.adapter.lastListener;
+        await bobs?.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Running, "agent-1"));
+        await bobs?.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Running, "agent-2"));
+      }
+      await Promise.allSettled(crossed);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    Assert.isNotNull(bobs);
+    const listener: ITurnListener = bobs;
+    listener.onWakeOwed?.("agent-2");
+    await listener.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Completed, "agent-1"));
+    await listener.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Completed, "agent-2"));
+    await host.engine.waitForIdle();
+    listener.onWakeDropped?.("agent-1");
+    await host.engine.waitForIdle();
+    const afterOther = `${host.adapter.requests.length},${await ChatWakesTests.statesAsync(host)}`;
+    listener.onWakeDropped?.("agent-2");
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("2,Waiting", afterOther);
+    Assert.areEqual(1, (await ChatWakesTests.chatAsync(host, first.id)).filter(t => ChatWakesTests.isWake(t)).length);
+    Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async wakesASenderWithTheReplysOwnTextWhenItsProviderDropsTheTurnTheReplyOwed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];

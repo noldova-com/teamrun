@@ -1,0 +1,136 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<ng-template #highlighted let-value>
+  @let found = matchOf(value);
+  {{ found.before }}@if (found.match) {<mark class="nol-teamrun-instruction-match">{{ found.match }}</mark>}{{ found.after }}
+</ng-template>
+
+@if (error(); as message) {
+  <div class="nol-teamrun-error" role="alert">
+    <span class="nol-teamrun-error-text">{{ message }}</span>
+    <button type="button" nol-button class="nol-teamrun-dismiss" [variant]="text" (click)="error.set(null)">{{ resources.dismissLabel }}</button>
+  </div>
+}
+<nol-configuration-table class="nol-teamrun-instructions" [label]="resources.instructionsTitle" [explanation]="resources.instructionsExplanation">
+  <input nol-text-field type="search" class="nol-teamrun-instructions-search" nolConfigurationTableAction [attr.aria-label]="resources.instructionsSearchLabel"
+    [placeholder]="resources.instructionsSearchLabel" [value]="query()" (input)="search($event)" />
+  <button type="button" class="nol-teamrun-instructions-reset-all" nolConfigurationTableAction nol-button [variant]="secondary"
+    [disabled]="!isEdited() || store.isBusy()" (click)="resetAll()">{{ resources.resetAllInstructionsLabel }}</button>
+  @if (readError(); as message) {
+    <div class="nol-teamrun-error nol-teamrun-read-failed" role="alert">
+      <span class="nol-teamrun-error-text">{{ message }}</span>
+      <button type="button" nol-button class="nol-teamrun-dismiss nol-teamrun-retry-read" [variant]="text" [attr.aria-disabled]="reading()"
+        (click)="retry()">{{ resources.retryLabel }}</button>
+    </div>
+  } @else {
+    <table class="nol-teamrun-instructions-table" nolConfigurationTable [attr.aria-label]="resources.instructionsTitle">
+      <thead>
+        <tr>
+          <th scope="col">{{ resources.instructionColumn }}</th>
+          <th scope="col" nolConfigurationTableFill>{{ resources.instructionWhenColumn }}</th>
+          <th scope="col">{{ resources.instructionStatusColumn }}</th>
+          <th scope="col" [attr.aria-label]="resources.instructionActionsColumn"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.key) {
+          @let isOpen = open() === row.key;
+          <tr class="nol-teamrun-instruction" [class.nol-teamrun-instruction-open]="isOpen" [attr.data-instruction]="row.key">
+            <td>
+              <span class="nol-teamrun-instruction-title">
+                @if (row.text !== null) {
+                  <span class="nol-teamrun-instruction-marker material-symbols-rounded" role="img" [attr.aria-label]="resources.instructionEdited"
+                    [nolTooltip]="resources.instructionEdited">{{ resources.instructionEditedGlyph }}</span>
+                }
+                <span class="nol-teamrun-instruction-name" role="button" tabindex="0" [attr.aria-expanded]="isOpen" (click)="toggle(row)"
+                  (keydown.enter)="toggle(row)" (keydown.space)="$event.preventDefault(); toggle(row)"><ng-container
+                  [ngTemplateOutlet]="highlighted" [ngTemplateOutletContext]="{ $implicit: row.name }" /></span>
+              </span>
+              @if (matchesOnlyText(row)) {
+                <span class="nol-teamrun-instruction-in-text">{{ resources.instructionMatchesInText }}</span>
+              }
+            </td>
+            <td nolConfigurationTableFill><ng-container [ngTemplateOutlet]="highlighted" [ngTemplateOutletContext]="{ $implicit: row.when }" /></td>
+            <td>
+              <span class="nol-teamrun-instruction-status">
+                @if (row.locked) {
+                  <span class="material-symbols-rounded nol-teamrun-instruction-lock" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
+                  {{ resources.instructionLocked }}
+                } @else if (row.text !== null) {
+                  {{ resources.instructionEdited }}
+                } @else {
+                  {{ resources.instructionDefault }}
+                }
+              </span>
+              @if (row.defaultChanged) {
+                <button type="button" nol-button class="nol-teamrun-instruction-changed" [variant]="text"
+                  [attr.aria-label]="resources.formatInstructionDefaultChanged(row.name)" (click)="compare(row)">
+                  <span class="material-symbols-rounded nol-teamrun-instruction-changed-dot" aria-hidden="true">{{ resources.instructionEditedGlyph }}</span>
+                  {{ resources.instructionDefaultChangedLabel }}
+                </button>
+              }
+            </td>
+            <td>
+              <div class="nol-teamrun-instruction-actions">
+                @if (!row.locked) {
+                  @if (row.text !== null) {
+                    <button type="button" nol-button [variant]="secondary" [disabled]="store.isBusy()"
+                      [attr.aria-label]="resources.formatRowAction(resources.instructionResetLabel, row.name)"
+                      (click)="reset(row)">{{ resources.instructionResetLabel }}</button>
+                  }
+                  @if (!(isOpen && mode() === modes.Edit)) {
+                    <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatRowAction(resources.editLabel, row.name)"
+                      (click)="edit(row)">{{ resources.editLabel }}</button>
+                  }
+                }
+              </div>
+            </td>
+          </tr>
+          @if (isOpen) {
+            <tr class="nol-teamrun-instruction-detail">
+              <td colspan="4">
+                <div class="nol-teamrun-instruction-body">
+                  @switch (mode()) {
+                    @case (modes.Edit) {
+                      <nol-markdown-editor [label]="resources.formatInstructionMarkdownLabel(row.name)" [(text)]="draft" [variables]="row.variables"
+                        [required]="row.variables" [error]="saveError()" (save)="save(row, $event)" (cancel)="cancel(row)" />
+                    }
+                    @case (modes.Compare) {
+                      <nol-markdown-compare [beforeTitle]="resources.instructionMineTitle" [afterTitle]="resources.instructionNewDefaultTitle"
+                        [before]="textOf(row)" [after]="row.defaultText" [markFrom]="row.baseText" [variables]="row.variables" />
+                      <div class="nol-teamrun-instruction-buttons">
+                        <button type="button" nol-button [disabled]="store.isBusy()" (click)="keep(row)">{{ resources.instructionKeepMineLabel }}</button>
+                        <button type="button" nol-button [variant]="secondary" [disabled]="store.isBusy()"
+                          (click)="reset(row)">{{ resources.instructionUseDefaultLabel }}</button>
+                        <button type="button" nol-button [variant]="secondary" (click)="edit(row)">{{ resources.editLabel }}</button>
+                      </div>
+                    }
+                    @default {
+                      @if (row.locked) {
+                        <p class="nol-teamrun-instruction-locked-note">
+                          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
+                          {{ resources.instructionLockedNote }}
+                        </p>
+                      }
+                      <nol-markdown-document [label]="row.name" [text]="textOf(row)" [variables]="row.variables" />
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        } @empty {
+          <tr>
+            <td class="nol-teamrun-instructions-empty" colspan="4">{{ resources.instructionsEmpty }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</nol-configuration-table>

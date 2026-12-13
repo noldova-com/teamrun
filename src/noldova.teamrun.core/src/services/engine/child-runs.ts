@@ -154,7 +154,7 @@ export class ChildRuns {
       if (!isExplorer)
         child.guardLaunch(new PlanFirstGate(owner, launched, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
       return new TurnRequest(provider, folder.path, params.brief, launched, null, [],
-        Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
+        Resources.formatSubAgentInstructions(turn.instructions, scratch, extras, await this.context.instructionEdits.readTextsAsync()),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memories, false);
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,

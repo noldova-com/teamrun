@@ -20,7 +20,7 @@ export class ClaudeHiddenWake extends WakeTurn {
   readonly #diagnostics: ClaudeDiagnostics;
 
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics) {
-    super(turn.environment, turn.planFirst, t => turn.adoptSender(t), turn.mode);
+    super(turn.environment, turn.planFirst, t => turn.adoptSender(t), turn.mode, () => turn.reachAsync());
     this.#turn = turn;
     this.#hidden = hidden;
     this.#diagnostics = diagnostics;

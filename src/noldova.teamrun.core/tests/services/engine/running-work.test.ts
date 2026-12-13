@@ -21,6 +21,7 @@ import {
   ChatMoveParams,
   ErrorCode,
   MessageSendParams,
+  MessageStatus,
   MethodName,
   Request,
   RequestedSettings,
@@ -29,6 +30,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class RunningWorkTests {
@@ -93,6 +95,11 @@ export class RunningWorkTests {
 
     const refused = await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
     release();
+    await host.until("the reply the helper's end woke", async () => {
+      const outlines = await host.messages.listOutlinesAsync(chat.id, null);
+      const last = outlines.length < 4 ? null : await host.messages.findAsync(Listed.at(outlines, 3).id);
+      return last?.status === MessageStatus.Completed;
+    });
     await host.engine.waitForIdle();
     const detached = await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
 

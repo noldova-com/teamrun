@@ -70,6 +70,37 @@ export class OwedWakesTests {
   }
 
   @TestMethod
+  @TestData("t9", "true,true,true", "")
+  @TestData("t2", "true,false,true", "c1")
+  @TestData(null, "false,false,true", "c1")
+  public dropsOnlyTheMarkOfTheTaskWhoseTurnWontStartOrEveryMarkOfTheChatForNoTaskAndLeavesTheOthersHoldingTheirReplies(dropped: string | null,
+    owes: string, settled: string): void {
+    const settles: string[] = [];
+    const wakes = new OwedWakes(t => settles.push(t));
+    wakes.owe(OwedWakesTests.reply("r1", "c1"), "t1");
+    wakes.owe(OwedWakesTests.reply("r2", "c1"), "t2");
+    wakes.owe(OwedWakesTests.reply("r3", "c2"), "t9");
+
+    wakes.drop("c1", dropped);
+
+    Assert.areEqual(owes, [wakes.owes("r1"), wakes.owes("r2"), wakes.owes("r3")].join());
+    Assert.areEqual(settled, settles.join());
+  }
+
+  @TestMethod
+  @TestData("t1", "true,")
+  @TestData(null, "false,c1")
+  public keepsAMarkWithNoTaskWhenANamedTasksTurnWontStartAndDropsItWhenEveryTurnTheSessionOwedWont(dropped: string | null, expected: string): void {
+    const settles: string[] = [];
+    const wakes = new OwedWakes(t => settles.push(t));
+    wakes.owe(OwedWakesTests.reply("r1", "c1"), null);
+
+    wakes.drop("c1", dropped);
+
+    Assert.areEqual(expected, [wakes.owes("r1"), settles.join()].join());
+  }
+
+  @TestMethod
   public clearsEveryMarkWithoutSettling(): void {
     const settled: string[] = [];
     const wakes = new OwedWakes(t => settled.push(t));

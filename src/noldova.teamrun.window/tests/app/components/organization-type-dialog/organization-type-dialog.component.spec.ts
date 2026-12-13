@@ -105,6 +105,18 @@ describe("OrganizationTypeDialogComponent", () => {
       { organizationId: "my-organization", name: "Squad", icon: "apartment", color: "#1a2b3c" }, ["squad"]]);
   });
 
+  it("starts a new type on the palette's least used color, after the colors the organization's types have, and sends it", async () => {
+    await create(null, t => t.answer(MethodName.NodeTypeCreate, () => squad.toJson()));
+    const checked = [...element().querySelectorAll(".nol-teamrun-type-color [role=radio][aria-checked=true]")].map(t => t.getAttribute("aria-label"));
+
+    await rename("Squad");
+    save().click();
+    await Wait.until(() => expect(closes).toBe(1));
+
+    expect([checked, context.parametersOf(MethodName.NodeTypeCreate)]).toEqual([["Blue"],
+      { organizationId: "my-organization", name: "Squad", icon: null, color: "blue" }]);
+  });
+
   it("starts from the type it edits and sends only the fields that changed", async () => {
     await create(team, t => t.answer(MethodName.NodeTypeUpdate, () => null));
     const shown = [one(".nol-dialog-title").textContent?.trim(), nameField().value, swatch("Teal").getAttribute("aria-checked")];
