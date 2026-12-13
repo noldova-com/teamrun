@@ -9,6 +9,7 @@
 import type { Message } from "@noldova/teamrun.protocol";
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
+import type { HelperPlanner } from "./helper-planner.js";
 
 export class ModeGateItem {
   public readonly path: ModeGatePath;
@@ -17,13 +18,16 @@ export class ModeGateItem {
   public readonly mode: string | null;
   public readonly planning: boolean;
   public readonly leftPlan: boolean;
+  public readonly planner: HelperPlanner | null;
 
-  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan: boolean = false) {
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan: boolean = false,
+    planner: HelperPlanner | null = null) {
     this.path = path;
     this.reply = reply;
     this.kind = kind;
     this.mode = mode;
     this.planning = planning;
     this.leftPlan = leftPlan;
+    this.planner = planner;
   }
 }

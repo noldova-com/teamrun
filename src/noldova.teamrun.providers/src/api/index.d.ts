@@ -9338,11 +9338,11 @@ export declare class ClaudeAdapter implements IProviderAdapter {
 
   /**
    * Returns each open chat of these sessions that isn't in plan mode to it now, so a turn one starts on its own, when a background task ends, runs in
-   * plan mode from its start; a chat that doesn't switch is logged and returned there by that turn instead.
+   * plan mode from its start; a chat whose switch is refused or times out is logged and its session returned, for the engine to stop its reply.
    * @param nativeSessionIds The sessions whose member plans first again.
-   * @returns When every such chat has switched or failed to.
+   * @returns The sessions whose chat didn't switch.
    */
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void>;
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Closes each open chat of these sessions once it runs no turn, background task or wake: an idle one now, a busy one when that work ends
