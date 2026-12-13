@@ -33,6 +33,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ClaudeRun } from "../../models/claude-run.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LaunchReach } from "../../models/launch-reach.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -766,7 +767,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
       undefined, served?.token ?? null, this.diagnostics, this.timings.requestTimeout,
       withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named]) : null,
-      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
+      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, LaunchReach.of(request, ClaudeAdapter.startsOwnServers(request)));
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),

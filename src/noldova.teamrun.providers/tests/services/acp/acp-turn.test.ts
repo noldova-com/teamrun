@@ -562,6 +562,36 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async refusesEveryToolHookAndPermissionAskOnceItsModeSwitchStoppedItEvenWhenItAllowsAll(): Promise<void> {
+    const answers = await AcpTurnTests.stoppedAnswersAsync();
+
+    const denied = JSON.stringify({ decision: "deny", reason: "Stopped." });
+    Assert.areEqual(`${denied} ${JSON.stringify({ outcome: { outcome: Resources.acpCancelled } })} 0`, answers);
+  }
+
+  @TestMethod
+  public async showsNoPlanAndAsksNoApprovalWhileItsModeSwitchIsPendingAndAnswersNoneOnceTheSwitchStoppedIt(): Promise<void> {
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: false,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
+      plans);
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    const switching = Promise.withResolvers<string | null>();
+    turn.switchingMode(switching.promise);
+
+    const answering = turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const whilePending = listener.asks.length + listener.details.length;
+    switching.resolve("Stopped.");
+    const answer = await answering;
+
+    Assert.areEqual(`0 {"approved":null} 0 0`,
+      `${String(whilePending)} ${JSON.stringify(answer)} ${String(listener.asks.length)} ${String(listener.details.length)}`);
+  }
+
+  @TestMethod
   public async letsAToolHookCallGoOnOnlyWhenItsChatIsntReadOnlyItPlansItIsMarkedReadOnlyOrItIsAListedReadOnlyTeamRunTool(): Promise<void> {
     const readOnly = await AcpTurnTests.gateAnswersAsync(true, false);
     const other = await AcpTurnTests.gateAnswersAsync(false, false);
@@ -780,6 +810,18 @@ export class AcpTurnTests {
       answers.push(JSON.stringify(await turn.onRequest("9", "x.ai/hooks/run", params)));
     const notes = ["Tool write", "Tool plain", "Grok tool", "Tool use", "fetch"].map(t => Resources.formatReadOnlyToolRefused("Grok", t));
     return [...answers, String(listener.texts.filter(t => notes.includes(t)).length)].join(" ");
+  }
+
+  private static async stoppedAnswersAsync(): Promise<string> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined,
+      null, null, undefined, [], undefined, () => Promise.resolve([]), true, false, null, false, new GrokToolGate());
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    turn.switchingMode(Promise.resolve("Stopped."));
+    const hook = await turn.onRequest("9", "x.ai/hooks/run", AcpTurnTests.hookOf("use", "write"));
+    const permission = await turn.onRequest("10", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s",
+      toolCall: { toolCallId: "t2", kind: "execute", title: "Run" }, options: [{ optionId: "yes", name: "Allow once", kind: "allow_once" }] }));
+    return `${JSON.stringify(hook)} ${JSON.stringify(permission)} ${String(listener.asks.length)}`;
   }
 
   private static hookOf(id: string, name: string, event: string = "pre_tool_use"): JsonReader {

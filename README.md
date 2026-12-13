@@ -565,6 +565,18 @@ On Linux the tray host owns `org.kde.StatusNotifierWatcher` and `org.freedesktop
 `npm run test:e2e` first type-checks the specs and fixtures in `src/noldova.teamrun/tests/e2e/` with its own `tsconfig.json`, as strict as the app's code, then runs the specs with Playwright's test runner, from the Angular project's `playwright`, and writes its report to `_build/e2e/`, which a failed job keeps as the artifact `end-to-end-report-<target>-<attempt>`, such as `end-to-end-report-windows-x64-1`, for the days `versions.yml` keeps a run's artifacts.
 Each spec starts the built app from `app/` with Electron, with a data folder, a device folder and a home folder of its own, and quits it through the app's command line.
 A test may run five minutes, and the whole run 35, so a run that hangs ends well before the job's stop, which only kills the processes and names nothing.
+On Linux the fixture starts the app with `--password-store=gnome-libsecret`, so a spec that keeps a secret, such as `github-sign-in.spec.ts`, needs an unlocked keyring on its session bus.
+A Linux machine with no desktop session of its own, such as a test machine, has none, and under `xvfb-run` alone such a spec fails with "This computer couldn't keep the sign-in" (#1108).
+Run the specs there as the end-to-end job does, on a session bus of their own with `gnome-keyring` unlocked on a new empty keyring in a temporary folder, which needs Xvfb, `xauth`, `dbus-daemon`, `gdbus` and `gnome-keyring-daemon`:
+
+```bash
+K=$(mktemp -d) && mkdir -p "$K/data/keyrings" && mkdir -m 700 "$K/control" && printf login > "$K/data/keyrings/default" && export K
+npm run build && npm run install:app && npm run build:app
+xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- sh -c 'echo | XDG_DATA_HOME="$K/data" gnome-keyring-daemon --foreground --unlock \
+  --components=secrets --control-directory="$K/control" >/dev/null & keyring=$!; gdbus wait --session --timeout 30 org.freedesktop.secrets \
+  || { kill $keyring; exit 1; }; status=0; npm run test:e2e -- <filter> || status=$?; kill $keyring; wait; exit $status'
+```
+
 Each test writes its file, title and line to `_build/e2e/started-test.txt` as it starts and removes it once it ends, and once the run ends, a reporter of the run's own, `fixtures/leftovers-reporter.ts`, names the test it finds there, "The run ended while a test was still running", since a worker blocked in a test can't tell Playwright which test it runs, so Playwright names none.
 Each command a fixture runs and waits for, such as git, `ps` or the app's command line, has a limit, 60 seconds unless it names its own, after which it is killed and the test fails naming the command and its limit, since a fixture that waits on a command blocks its worker, where the test's own timeout can't end it.
 Playwright starts Electron as the leader of a process group of its own on Linux and macOS, which a worker killed in a test outlives, so the fixture records each app it starts in `_build/e2e/launched-apps/` until the app exits, and that reporter kills the group of each app still running that it recorded, and names it; on Windows the worker's process tree holds the app, and Playwright and the job kill the tree.

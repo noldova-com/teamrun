@@ -31,13 +31,14 @@ Each step a teammate takes, such as reading a file, running a command or editing
 Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
 Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 
-While the reply works, the step running now shows under its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+While the reply works, the step running now shows just above its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
 By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
-With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
+With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, the line stays there as **Worked for**, with the rest folded under it and only the last text shown below it.
+The reply's footer then keeps only its actions.
 
 A command step shows the command as its input and the result as its output.
 When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.
@@ -143,14 +144,32 @@ A provider's own sub-agents that run in the background:
 - **GitHub Copilot**: holds the reply open until they end, so no one can send it a message until then.
 - **OpenCode**, **Cursor** and **Antigravity**: end with the reply.
 
+A reply such a wake starts runs in the chat's mode at that moment, and plans first when Plan first is on.
+If **Grok** was started to approve its own tools and the chat's mode or Plan first now asks for less, or Grok can't switch to the chat's mode, TeamRun stops that reply before it runs a tool and says so on it.
+TeamRun also stops it in two more cases, and the note on the reply gives the reason:
+
+- **A mode that only reads without Grok's tool hook:** the chat's mode only reads, such as **Ask**, and that Grok session offers TeamRun no hook to check each tool, so nothing could keep its tools to reading.
+- **Plan first can't be read:** once Grok has switched the reply to the chat's mode, TeamRun checks Plan first again, and that check fails.
+
+Your next message starts Grok again in the chat's current mode.
+A screenshot of such a stopped reply follows with #1142.
+
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
-A reply's header counts its tasks still running, such as `2 tasks running`.
-A Claude or Codex task can outlive its reply.
+A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
+TeamRun's own sub-agents still running after the reply count there too.
+
+![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
+
+A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
+Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 25s after this reply."
+
+![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
+
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
 When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the chat's mode and goes on with the same conversation.
@@ -166,9 +185,9 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, a command that holds up a reply shows **Move to background** under its step while it runs and Claude Code offers to move it.
+On Claude Code, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and Claude Code offers to move it.
 
-![A running npm run dev step with Move to background under it](/screenshots/approving-move.png)
+![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
 It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
@@ -268,6 +287,11 @@ The new reply then starts with a row that says what came back; open it to see mo
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+
+A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
+When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
+If TeamRun can't read what the teammate may still reach, the new reply stops the same way, with a note that says it couldn't check.
+The teammate's session ends with it, and your next message starts the teammate again with only what it may use now.
 
 ## When a reply fails
 
