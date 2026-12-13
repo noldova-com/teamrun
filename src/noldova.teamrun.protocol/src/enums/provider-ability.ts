@@ -34,6 +34,7 @@ export enum ProviderAbility {
   BackgroundSubAgents = "BackgroundSubAgents",
   StopSubAgent = "StopSubAgent",
   BackgroundCommands = "BackgroundCommands",
+  MoveCommand = "MoveCommand",
   Explorer = "Explorer",
   GeneratedImages = "GeneratedImages",
   TeamRunTools = "TeamRunTools",

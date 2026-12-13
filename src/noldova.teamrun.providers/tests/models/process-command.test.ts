@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProcessCommand, ProcessOrigin } from "@noldova/teamrun.providers";
+import { ProcessCommand, ProcessOrigin, ProcessSecret } from "@noldova/teamrun.providers";
 
 @TestClass
 export class ProcessCommandTests {
@@ -62,5 +62,20 @@ export class ProcessCommandTests {
     Assert.isTrue(command.isVerbatim);
     Assert.isTrue(changed.ownsGroup);
     Assert.areEqual("/d,/s", changed.arguments.join(","));
+  }
+
+  @TestMethod
+  public keepsItsSecretWhenArgumentsTheOriginOrTheGroupChangeAndHasNoneUnlessGiven(): void {
+    const secret = new ProcessSecret("sk-kept");
+    const command = new ProcessCommand("claude", ["-p"], null, true).withSecret(secret);
+
+    const changed = command.withArguments("--json").withOrigin(new ProcessOrigin("claude", "a1")).inOwnGroup();
+
+    Assert.isNull(new ProcessCommand("claude", []).secret);
+    Assert.areEqual(secret, changed.secret);
+    Assert.isTrue(changed.isVerbatim && changed.ownsGroup);
+    Assert.areEqual("-p,--json", changed.arguments.join(","));
+    Assert.isNull(changed.withSecret(null).secret);
+    Assert.areEqual(secret, new ProcessCommand("claude", [], null, false, false, secret).secret);
   }
 }

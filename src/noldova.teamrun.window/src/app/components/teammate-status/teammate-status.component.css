@@ -24,6 +24,7 @@
 
 .dot {
   flex: none;
+  margin-inline: var(--nol-teamrun-status-dot-inset, 0);
   border: 0.1875rem solid currentColor;
   border-radius: 50%;
   color: var(--nol-badge);

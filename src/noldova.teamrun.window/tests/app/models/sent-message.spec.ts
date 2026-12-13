@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { MessageSendResult } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageSender, MessageSendResult, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { SentMessage } from "../../../src/app/models/sent-message";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
 
 describe("SentMessage", () => {
@@ -64,6 +65,20 @@ describe("SentMessage", () => {
       SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message", servedInput: "text" }), null)),
       SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message", servedInput: { chat_id: "c1" } }), null))])
       .toEqual([null, null, null]);
+  });
+
+  it("reads the sender only from a completed reply's last text and passes on unexpected errors", () => {
+    const sender = new MessageSender("c2", "bob", "Bob");
+    const answer = new MessageDetail(0, DetailKind.Text, "Done.", { replyTo: sender.toJson() }, SampleData.timestamp);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
+    expect(SentMessage.returnedBy(reply)).toEqual(new SentMessage(0, "c2", "bob", ["Bob"], [], "Done.", true));
+    for (const status of [MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])
+      expect(SentMessage.returnedBy(SampleData.withStatus(reply, status))).toBeNull();
+    expect(SentMessage.returnedBy(reply.withDetail(SampleData.detail(1, DetailKind.Text, "More.")))).toBeNull();
+    vi.spyOn(MessageSender, "fromJson").mockImplementation(() => {
+      throw new RangeError("The store failed.");
+    });
+    expect(() => SentMessage.returnedBy(reply)).toThrow(RangeError);
   });
 
   it("passes on an error that isn't about the result's JSON", () => {

@@ -11,8 +11,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessTerminator } from "@noldova/teamrun.providers";
+import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources,
+  type StartedProcess } from "@noldova/teamrun.providers";
 
+import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -83,6 +85,83 @@ export class NodeProcessStarterTests {
   }
 
   @TestMethod
+  public async writesTheCommandsSecretOnDescriptorThreeBeforeTheStartAndOutsideTheProgramsArgumentsAndEnvironment(): Promise<void> {
+    const script = "const fs = require('node:fs'); const read = fs.readFileSync(3, 'utf8'); process.stdout.write([read === 'sk-fd-three\\n', "
+      + "process.argv.join(' ').includes('sk-fd-three'), Object.values(process.env).some(t => String(t).includes('sk-fd-three'))].join('|'));";
+    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+    const secret = new ProcessSecret("sk-fd-three");
+
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(secret), NodeProcessStarterTests.minimalEnvironment(), null);
+    let read = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => read += chunk);
+    child.stderr.resume();
+    await once(child, "spawn");
+    const spentAtStart = secret.isSpent;
+    const [code] = await once(child, "close");
+
+    Assert.areEqual(0, code);
+    Assert.isTrue(spentAtStart);
+    Assert.areEqual("true|false|false", read);
+  }
+
+  @TestMethod
+  public async stopsAProgramThatClosesItsSecretUnreadAndSaysSoWithoutTheSecret(): Promise<void> {
+    const script = "require('node:fs').closeSync(3); setTimeout(() => undefined, 30000);";
+    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(new ProcessSecret("k".repeat(8_000_000))),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    child.stdout.resume();
+    child.stderr.resume();
+    const ended = await NodeProcessStarterTests.endOfAsync(child);
+
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, ended);
+    Assert.isUndefined(child.pid);
+  }
+
+  @TestMethod
+  public async stopsAProgramWhoseStartIsAbortedWhileItsSecretIsStillBeingWrittenAndReportsTheFailureBeforeTheClose(): Promise<void> {
+    const script = "setTimeout(() => undefined, 30000);";
+    const terminator = new ControlledProcessTerminator(process.platform, 200);
+    terminator.ignores = true;
+    const starter = new NodeProcessStarter(terminator);
+    const launch = new AbortController();
+    const secret = new ProcessSecret("k".repeat(8_000_000));
+
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(secret), NodeProcessStarterTests.minimalEnvironment(), null,
+      launch.signal);
+    const ended = NodeProcessStarterTests.endOfAsync(child);
+    await Wait.until(() => secret.isSpent, "The starter did not take the secret.");
+    launch.abort();
+
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, await ended);
+    Assert.areEqual(1, terminator.calls);
+    Assert.isUndefined(child.pid);
+  }
+
+  @TestMethod
+  public async refusesASpentSecretAndAStartWhoseLaunchWasAbortedAndStopsTheProgram(): Promise<void> {
+    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+    const spent = new ProcessSecret("sk-spent");
+    spent.take();
+    const aborted = new AbortController();
+    aborted.abort();
+    const unread = new ProcessSecret("sk-aborted");
+    const script = "setTimeout(() => undefined, 30000);";
+
+    const first = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(spent), NodeProcessStarterTests.minimalEnvironment(), null);
+    const spentEnd = await NodeProcessStarterTests.endOfAsync(first);
+    const second = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(unread), NodeProcessStarterTests.minimalEnvironment(), null,
+      aborted.signal);
+    const abortedEnd = await NodeProcessStarterTests.endOfAsync(second);
+
+    Assert.areEqual(`${Resources.processSecretSpent}|close`, spentEnd);
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, abortedEnd);
+    Assert.isFalse(unread.isSpent);
+  }
+
+  @TestMethod
   public async reportsAProgramThatCannotStart(): Promise<void> {
     using directory = new TemporaryDirectory();
     const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
@@ -92,5 +171,16 @@ export class NodeProcessStarterTests {
 
     Assert.isInstanceOf(error, Error);
     Assert.isUndefined(child.pid);
+  }
+
+  private static async endOfAsync(child: StartedProcess): Promise<string> {
+    const seen: string[] = [];
+    child.on("error", (error: Error) => seen.push(error.message));
+    await new Promise(resolve => child.once("close", resolve));
+    return [...seen, "close"].join("|");
+  }
+
+  private static minimalEnvironment(): NodeJS.ProcessEnv {
+    return { PATH: process.env["PATH"], SystemRoot: process.env["SystemRoot"] };
   }
 }

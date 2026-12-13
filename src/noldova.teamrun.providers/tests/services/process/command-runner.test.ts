@@ -9,7 +9,7 @@
 import { realpathSync } from "node:fs";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, NodeProcessStarter, ProcessCommand, ProcessTerminator } from "@noldova/teamrun.providers";
+import { CommandRunner, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -60,6 +60,18 @@ export class CommandRunnerTests {
 
     Assert.areEqual(JSON.stringify([realpathSync(directory.path), realpathSync(process.cwd())]),
       JSON.stringify([realpathSync(given.stdout), realpathSync(own.stdout)]));
+  }
+
+  @TestMethod
+  public async endsACommandWhoseSecretIsStillBeingWrittenAtItsTimeoutAsATimedOutRunWithoutACancel(): Promise<void> {
+    const secret = new ProcessSecret("k".repeat(8_000_000));
+    const command = new ProcessCommand(process.execPath, ["-e", "setTimeout(() => undefined, 30000);"]).withSecret(secret);
+
+    const result = await CommandRunnerTests.runner.run(command, process.env, 200);
+
+    Assert.isTrue(secret.isSpent);
+    Assert.isTrue(result.timedOut);
+    Assert.isFalse(result.succeeded);
   }
 
   @TestMethod

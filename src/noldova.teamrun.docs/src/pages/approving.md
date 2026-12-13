@@ -8,6 +8,9 @@ This page covers what a reply shows and how you answer it.
 
 ## What a reply shows
 
+The header names the teammate who answered.
+Hover over its name or avatar to see the provider, model and effort.
+
 ### Its activity line
 
 One line says where the reply is, with a timer.
@@ -36,6 +39,21 @@ By default, text a teammate writes stays in its place, in the order it wrote it,
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
 With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
 
+A command step shows the command as its input and the result as its output.
+When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.
+A provider's file read uses the same colours.
+
+### Long replies and outputs
+
+TeamRun loads a very large reply in parts, starting with the latest steps so you can read the answer straight away.
+**Reading this reply's earlier steps…** appears above the answer while the rest loads.
+If those steps fail to load, choose **Retry**.
+
+Open a step to load any list entries or fields left out of its preview.
+For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plain ASCII text).
+A line below the output tells you how much of the total you can see.
+If the output has a `clips` entry in the [command line's JSON listing](command-line.md#long-outputs), you can read the stored text in parts.
+
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
@@ -43,6 +61,16 @@ The reply then lists the files its own tools changed, in a card titled like `Add
 Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
+
+### Links to files
+
+A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.
+Choose it to open the file.
+Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
+The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
+In that row, a link in a reply from another chat names the file in that chat's folder.
+
+![A file's chip in a reply's thought in the Activity panel, its menu open with Open and the folder item](/screenshots/file-chip-menu.png)
 
 ### When a reply ends
 
@@ -154,8 +182,28 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 A reply's header counts its tasks still running, such as `2 tasks running`.
 A Claude or Codex task can outlive its reply.
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
+That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
+When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the chat's mode and goes on with the same conversation.
+
+![A stopped reply with its step open, saying TeamRun stopped it because Claude Code couldn't switch to its Accept edits mode](/screenshots/approving-wake-mode-stopped.png)
+
+When a message of yours finds Claude Code in a mode it won't switch out of, TeamRun ends that Claude Code and restarts it in the chat's mode for your message, going on with the same conversation.
+Background tasks it still ran, such as a dev server, end with it, and the reply's steps say so; ask the teammate to start them again if you still need them.
+
+![A reply whose step says Claude Code couldn't switch to its Accept edits mode, so TeamRun ended it, and its background tasks with it, then restarted it](/screenshots/approving-mode-restart-tasks-ended.png)
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
+
+### Move a command to the background
+
+On Claude Code, a command that holds up a reply shows **Move to background** under its step while it runs and Claude Code offers to move it.
+
+![A running npm run dev step with Move to background under it](/screenshots/approving-move.png)
+
+It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
+The reply notes "You moved the command to the background."
+A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
+If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
 
 ## Permission requests
 
@@ -172,6 +220,8 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
+**Show all N lines** expands that preview.
 A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
@@ -181,6 +231,13 @@ Most cards offer **Allow once** and **Deny**, and some offer more:
   You can revoke it on the **Computer use** page; see [Computer use](computer-use.md).
 - The Browser's requests can offer **Allow for this chat** or **Allow this site for the workspace**, and **I'll type it myself**, which puts you in the field to type it yourself.
 
+A teammate's message to another chat asks on a **Send a message to the chat** card, which names the chat, who the message starts, the provider and mode each of them runs on, with **Plan first** when they plan first, the folder and the message.
+The provider reads as on the **Providers** page, such as **Personal · Claude Code**; for a teammate with Sustain on whose own account is out, it is the fallback the reply would start on.
+The folder is where its links lead.
+If any of that changes before the message is sent, such as the chat's folder or a teammate's provider, nothing is sent and a new card asks you again with what changed.
+
+![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
+
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.
@@ -188,6 +245,17 @@ Computer use's access to the screen or an app also always comes from you.
 
 Only you answer a request, in the window.
 No command answers one.
+
+### An added ACP agent's command
+
+An added ACP agent that runs a command in TeamRun's terminal asks on its own **Run a command** card, with **Run once** and **Don't run**.
+The card shows the command, the folder it runs in and every environment variable the agent sets for it, such as `FORK_PIDS=/tmp/fork.pid`.
+
+![A Run a command card for an added ACP agent's command, with its folder, the variable it sets, Run once and Don't run](/screenshots/approving-terminal-card.png)
+
+A permission card you approved for that same command in that same folder covers one run without asking again.
+A command that sets variables of its own always asks, even then.
+An argument that holds a space or a quote shows in quotes on the card, such as `echo "a b"`, and a command with such an argument always asks too.
 
 ### What a Browser step says
 
@@ -201,6 +269,12 @@ A teammate can stop to ask you questions.
 The reply shows a card, "*name* asks you", with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
 **Answer** waits until every question has an answer; **Skip** answers none.
 While only questions wait, the reply says **Waiting for your answer**.
+
+Other teammates in the same chat can start their queued replies while you decide.
+If they do, the waiting reply says “Later replies went ahead while this one waited for your answer.”
+The teammate that asked still waits before starting its own next reply.
+For a question in an Organization chat, TeamRun also tells the teammate's manager which chat is waiting.
+This notice goes to the manager's Organization chat only if it already exists and the question is in a different chat.
 
 Once answered, the card folds to each question with its answer.
 A secret answer shows as hidden and is never stored.
@@ -224,6 +298,11 @@ The new reply then starts with a row that says what came back; open it to see mo
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+
+A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
+When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
+If TeamRun can't read what the teammate may still reach, the new reply stops the same way, with a note that says it couldn't check.
+The teammate's session ends with it, and your next message starts the teammate again with only what it may use now.
 
 ## When a reply fails
 

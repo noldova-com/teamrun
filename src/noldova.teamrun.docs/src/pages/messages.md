@@ -53,6 +53,9 @@ In a teammate's dialog, **Context window** chooses when a long chat is summarise
 - **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
 - **Default** uses the model's own window.
 
+For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
+If the reply still gets a smaller window, a note at the end of the reply tells you what limited it.
+
 ## Write to several teammates
 
 Mention them all in one message, such as:
@@ -76,16 +79,46 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 ### Messages to other chats
 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
-When it does, the asking chat shows each reply as a message under the teammate who wrote it, with *the other chat's title*, a **reply** tag and a **›** button that opens that chat.
+When it does, the asking chat shows each reply as a message under the teammate who wrote it, with *the other chat's title*, a **reply** tag and a **›** button.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
+When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
+
+![A reply from Bob in Second, with the reply tag and the chevron, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
 
 A message a teammate sends from another chat shows the same way, under the teammate's name with *its chat* and the **›** button.
+Such a message or reply shows folded to that line, so a long report doesn't fill the chat.
+Click **›** or press Enter on it to read the message, and again to fold it.
+Select *its chat* to go there.
+The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
+For an organization chat, you might see **Bob · Operations ›**.
+The person's own messages, and the replies written in this chat, always show in full.
+
+![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
+
+For a long message, you may see a preview and **Loading the rest…** underneath it.
+If loading fails, TeamRun shows how many characters you can read.
+Choose **Retry** beside that count to load the rest of that part.
+
+![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
+
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
 A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
-**Settings › TeamRun › Messages from other chats** decides whether those sent messages and the **No reply from** rows show folded to their line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
+
+Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
+For an organization chat, you might see **Reply to Bob · Operations ›**.
+For another chat, you might see **Reply to Alice in First ›**.
+Choose **›** to read the answer here, or select **Operations** or **First** to go to the chat that asked.
+If the answer never reaches that chat, the text stays in full where it was written.
+
+![To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message](/screenshots/messages-reply-to.png)
+
+**Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to** and **No reply from** lines, and messages from other chats, start folded or open.
+Click **›** or press Enter on it to open or fold a line.
+It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
@@ -121,6 +154,9 @@ Each one's menu has:
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.
 
+If TeamRun shows only a preview of a long waiting message, you can send the whole message or remove it.
+**Edit** is unavailable so the preview can't replace the full text.
+
 Waiting messages stay through a restart.
 
 ![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
@@ -140,9 +176,16 @@ Pasting more than 262,144 characters of text attaches it as a text file, `pasted
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
 
+TeamRun checks links on its attachments folder and on the folders and files inside it.
+It won't write or clean up through a link it can't read or one that points to a Windows network path such as `\\server\share` or a device path.
+A mapped drive letter or a network volume mounted under a local path counts as a local path for this check.
+If this blocks an attachment, the message box or draft notice explains how to fix it.
+
 ## Images in a chat
 
 An image you attach, or one a teammate's reply writes or links, shows in the message.
+A command that lists older screenshots in a folder doesn't add them to the reply.
+If TeamRun can't compare the folder after a reply, it shows only the images the reply names that changed after the turn began and adds a note about the others.
 Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 

@@ -19,6 +19,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ISharedMcpSecrets } from "../../interfaces/i-shared-mcp-secrets.js";
+import { RemovedApiKeyDigest } from "../../models/removed-api-key-digest.js";
 import { StoredApiKey } from "../../models/stored-api-key.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -79,11 +80,15 @@ export class ApiKeysService implements IApiKeysService {
 
   public async removeAsync(params: ApiKeyIdParams): Promise<void> {
     const stored = await this.store.requireAsync(params.apiKeyId);
+    const digest = await this.digestOfAsync(stored);
     for (const provider of (await this.providers.listAsync()).filter(t => t.apiKeyId === stored.id))
       await this.providers.setApiKeyAsync(provider.id, null);
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(Resources.deleteApiKey, [stored.id]));
       await this.context.recordDeletionAsync(ChangeEntity.ApiKey, stored.id, transaction);
+      if (!Object.isNull(digest))
+        await transaction.executeAsync(new SqlQuery(Resources.insertRemovedApiKeyDigest,
+          [digest.id, digest.vendor, JSON.stringify(digest.toJson()), digest.removedAt]));
     });
     void this.secrets.removeAsync(stored.reference)
       .catch((error: unknown) => this.log?.write(Resources.formatApiKeySecretKept(stored.key.label, ApiKeysService.describe(error))));
@@ -102,6 +107,21 @@ export class ApiKeysService implements IApiKeysService {
           : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendor, stored.key.label), [stored.id]);
     }
     return this.providers.setApiKeyAsync(provider.id, params.apiKeyId);
+  }
+
+  private async digestOfAsync(stored: StoredApiKey): Promise<RemovedApiKeyDigest | null> {
+    let value: string | null;
+    try {
+      value = await this.secrets.readAsync(stored.reference);
+    }
+    catch {
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyNotRemoved(stored.key.label), [stored.id]);
+    }
+    if (Object.isNull(value) || value.length < Resources.minimumKeptDigestLength) {
+      this.log?.write(Resources.formatApiKeyDigestNotKept(stored.key.label));
+      return null;
+    }
+    return RemovedApiKeyDigest.of(stored.key.vendor, value, new Date().toISOString());
   }
 
   private publishChanged(): void {

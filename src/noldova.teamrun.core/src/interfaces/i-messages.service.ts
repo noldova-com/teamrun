@@ -38,6 +38,7 @@ export interface IMessagesService {
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+  updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }

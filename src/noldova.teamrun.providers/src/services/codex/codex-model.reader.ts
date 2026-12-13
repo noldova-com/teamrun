@@ -20,6 +20,7 @@ export class CodexModelReader {
     const fallback = reader.hasField(Resources.codexDefaultReasoningEffortField) ? reader.readNullableString(Resources.codexDefaultReasoningEffortField) : null;
     const levels = listed?.length === 0 && !Object.isNull(fallback) ? [fallback] : listed;
     const names = Object.fromEntries(Object.entries(Resources.codexEffortNames).filter(([t]) => (levels ?? []).includes(t)));
+    const notes = Object.fromEntries(Object.entries(Resources.codexEffortNotes).filter(([t]) => (levels ?? []).includes(t)));
     const tiers = CodexModelReader.speedsOf(reader);
     const speeds = tiers.length === 0 || tiers.some(t => t.id === Resources.codexStandardTier) ? tiers
       : [new ProviderSpeed(Resources.codexStandardTier, Resources.codexStandardTierName), ...tiers];
@@ -29,7 +30,7 @@ export class CodexModelReader {
       reader.readOptionalString(Resources.modelDescriptionField) ?? String.empty, levels,
       reader.hasField(Resources.modelIsDefaultField) && reader.readBoolean(Resources.modelIsDefaultField), null,
       reader.hasField(Resources.inputModalitiesField) ? reader.readStringArray(Resources.inputModalitiesField).includes(Resources.imageInputType) : null,
-      !Object.isNull(fallback) && (levels ?? []).includes(fallback) ? fallback : null, names, speeds, defaultSpeed);
+      !Object.isNull(fallback) && (levels ?? []).includes(fallback) ? fallback : null, names, speeds, defaultSpeed, null, null, null, notes);
   }
 
   private static speedsOf(reader: JsonReader): ProviderSpeed[] {

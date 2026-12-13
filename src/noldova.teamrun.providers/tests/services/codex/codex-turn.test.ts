@@ -396,7 +396,7 @@ export class CodexTurnTests {
     Assert.areEqual("t-1:call-1:1,t-1:docs:2", listener.asks.map(t => t.providerRequestId).join(","));
     Assert.areEqual("accept:Approved:Once,decline:Denied:Once", listener.asks[0]?.options.map(t => [t.id, t.outcome, t.scope].join(":")).join(","));
     const ended = listener.details.filter(t => t.providerItemId === "call-1" || t.providerItemId === "call-2").slice(-2);
-    Assert.areEqual(JSON.stringify([{ server: "search", tool: "lookup", status: "failed", denied: true }, { server: "docs", tool: "lookup", status: "failed" }]),
+    Assert.areEqual(JSON.stringify([{ server: "search", tool: "lookup", status: "failed", title: "Used lookup", denied: true }, { server: "docs", tool: "lookup", status: "failed", title: "Used lookup" }]),
       JSON.stringify(ended.map(t => t.payload)));
   }
 
@@ -445,7 +445,7 @@ export class CodexTurnTests {
 
     Assert.areEqual("{\"action\":\"decline\"}", JSON.stringify(declined));
     Assert.areEqual("t-1:docs:1", listener.asks.map(t => t.providerRequestId).join(","));
-    Assert.areEqual(JSON.stringify({ server: "docs", tool: "lookup", status: "failed", denied: true }),
+    Assert.areEqual(JSON.stringify({ server: "docs", tool: "lookup", status: "failed", title: "Used lookup", denied: true }),
       JSON.stringify(listener.details.filter(t => t.providerItemId === "call-2").at(-1)?.payload));
   }
 

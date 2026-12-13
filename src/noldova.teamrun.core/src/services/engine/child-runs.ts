@@ -174,7 +174,8 @@ export class ChildRuns {
         ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling));
       else if (!isExplorer)
         await this.requireHelperUnchangedAsync(turn, parent, type, requested);
-      return new TurnRequest(provider, folder.path, params.brief, runs, null, [], Resources.formatSubAgentInstructions(instructions, scratch, extras),
+      return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
+        Resources.formatSubAgentInstructions(instructions, scratch, extras, await this.context.instructionEdits.readTextsAsync()),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false);
     };
     this.subAgents.set(child.id, child);
