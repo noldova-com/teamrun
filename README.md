@@ -59,6 +59,7 @@ TeamRun's packages come from the checkout's build, never from a release, so the 
 `npm run package:app` packages the built app with `npm run package` in `app/`, and `npm run package:smoke` installs, starts and quits that package with `npm run package:smoke` there, so the Flake proof can repeat the smoke: on Linux it needs a display, as the proof's `display` input gives it.
 CI's package job runs the same two scripts of `app/` there through Noldova Desktop's package workflow, which also removes libfuse2 on Linux and runs the smoke a second time with the AppImage's extract-and-run; these scripts do neither.
 `npm run seed:stress` installs the app the same way and writes a synthetic chat of 10,000 messages into its development data folder, as the app's [README](app/README.md#a-chat-at-size) says.
+`npm run seed:large -- --gigabytes <size>` installs the app the same way and writes a synthetic database of that size there, as the app's [README](app/README.md#a-large-database) says.
 `app/` is the TeamRun app on Noldova Desktop, with this repository's module, and its [README](app/README.md) says what it holds.
 
 ## Profiling

@@ -133,6 +133,7 @@
     "package": "noldova-desktop-build package",
     "package:smoke": "noldova-desktop-build package-smoke",
     "release:assets": "noldova-desktop-build release-assets",
+    "seed:large": "node seed-large.ts",
     "seed:stress": "node seed-stress.ts",
     "start": "noldova-desktop-build start"
   },
