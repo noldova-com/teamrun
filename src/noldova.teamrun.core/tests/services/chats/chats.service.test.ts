@@ -1266,6 +1266,7 @@ export class ChatsServiceTests {
     Assert.isTrue(deep[0]?.snippet.includes(" needle ") ?? false);
     Assert.isTrue((deep[0]?.snippet.length ?? 0) <= 122);
 
+    Assert.areEqual("m5", (await search("NE"))[0]?.messageId);
     Assert.areEqual(1, (await search("100%")).length);
     Assert.areEqual(notes.id, (await search("100%"))[0]?.chatId);
     Assert.areEqual(0, (await search("100_")).length);
@@ -1361,13 +1362,14 @@ export class ChatsServiceTests {
 
     const first = Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
     const second = Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tu", 10)), ServiceException);
-    const refused = await Promise.all([first, second]);
+    const third = Assert.throwsAsync(() => host.chats.searchAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
+    const refused = await Promise.all([first, second, third]);
     await host.context.whenReclaimedAsync();
     trap[Symbol.dispose]();
     const found = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10));
 
     const expected = `${ErrorCode.Unavailable} ${Resources.searchNotReady}`;
-    Assert.areEqual([expected, expected].join("|"), refused.map(t => `${t.info.name} ${t.message}`).join("|"));
+    Assert.areEqual([expected, expected, expected].join("|"), refused.map(t => `${t.info.name} ${t.message}`).join("|"));
     Assert.areEqual(1, trap.count(Resources.clearMessageTextRange));
     Assert.areEqual("m1", found.hits.map(t => t.messageId).join(","));
   }

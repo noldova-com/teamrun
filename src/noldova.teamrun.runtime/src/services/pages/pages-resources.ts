@@ -15,6 +15,11 @@ export class PagesResources {
     + "createdAt TEXT NOT NULL, PRIMARY KEY (pageId, version), FOREIGN KEY (pageId) REFERENCES pages (id)) STRICT",
     "CREATE INDEX IX_pageVersions_chatId ON pageVersions (chatId)"
   ];
+  public static readonly teammateIndexesMigrationId: string = "20261213130000-pageteammates";
+  public static readonly createTeammateIndexes: readonly string[] = [
+    "CREATE INDEX IX_pages_madeBy ON pages (json_extract(json, '$.madeBy.teammateId'))",
+    "CREATE INDEX IX_pages_editedBy ON pages (json_extract(json, '$.editedBy.teammateId'))"
+  ];
   public static readonly insertPage: string = "INSERT INTO pages (id, chatId, json, updatedAt) VALUES (?, ?, ?, ?)";
   public static readonly updatePage: string = "UPDATE pages SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectPage: string = "SELECT json FROM pages WHERE id = ? AND chatId = ?";

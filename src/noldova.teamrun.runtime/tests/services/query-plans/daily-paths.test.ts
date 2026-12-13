@@ -54,18 +54,14 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 export class DailyPathsTests {
   private static readonly PAIRS: number = 100;
   private static readonly PAGE: number = 50;
-  private static readonly BOUNDED: readonly string[] = [CoreResources.selectMessagesContaining, CoreResources.countMessagesContaining, CoreResources.countLatestIndexed];
-  private static readonly KNOWN: readonly string[] = [
-    CoreResources.selectAttachmentPaths,
-    CoreResources.selectOpenReplies,
-    CoreResources.selectRepliesWithRunningSubAgents,
-    CoreResources.selectUnsentAnswers,
-    CoreResources.selectTeammateUsage,
-    CoreResources.selectMessagesByText,
-    CoreResources.deleteChatWakes,
-    "SELECT DISTINCT chatId FROM pages",
-    "SELECT json FROM pages WHERE json_extract(json, '$.madeBy.teammateId') = ? OR json_extract(json, '$.editedBy.teammateId') = ? "
-    + "ORDER BY (SELECT MAX(rowid) FROM pageVersions WHERE pageId = pages.id) DESC"
+  private static readonly BOUNDED: readonly string[] = [CoreResources.selectMessagesContaining, CoreResources.countMessagesContaining, CoreResources.countLatestIndexed,
+    CoreResources.selectChatsContaining];
+  private static readonly SMALL: readonly string[] = [
+    "SCAN m USING INDEX IX_messages_chatId_sequence_attachments",
+    "SCAN messages USING INDEX IX_messages_chatId_sequence_open",
+    "SCAN m USING INDEX IX_messages_chatId_sequence_runningSubAgents",
+    "SCAN approvals USING INDEX IX_approvals_id_unsent",
+    "SCAN pages USING COVERING INDEX IX_pages_chatId"
   ];
 
   @TestMethod
@@ -118,9 +114,9 @@ export class DailyPathsTests {
 
     const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
 
-    const listed = [...DailyPathsTests.BOUNDED, ...DailyPathsTests.KNOWN];
-    Assert.areEqual("", scans.filter(t => !listed.includes(t.statement.text)).map(t => t.toString()).join("\n"));
-    Assert.areEqual("", listed.filter(t => !scans.some(u => u.statement.text === t)).join("\n"));
+    Assert.areEqual("", scans.filter(t => !DailyPathsTests.BOUNDED.includes(t.statement.text) && !DailyPathsTests.SMALL.includes(t.step)).map(t => t.toString()).join("\n"));
+    Assert.areEqual("", DailyPathsTests.BOUNDED.filter(t => !scans.some(u => u.statement.text === t)).join("\n"));
+    Assert.areEqual("", DailyPathsTests.SMALL.filter(t => !scans.some(u => u.step === t)).join("\n"));
   }
 
   private static async readCatalogAsync(context: RecordingPartContext, project: string): Promise<void> {

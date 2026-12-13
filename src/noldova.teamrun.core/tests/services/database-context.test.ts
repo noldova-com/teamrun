@@ -340,7 +340,7 @@ export class DatabaseContextTests {
     {
       await using legacy = await LegacyDatabaseContext.openAsync(directory.path,
         MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof CoalescedChangesMigration)));
-      for (const payload of ["a".repeat(4 * 4096), "b"])
+      for (const payload of ["a".repeat(100 * 4096), "b"])
         await legacy.database.connection.executeAsync(new SqlQuery(
           "INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Message', 'm1', 'Update', ?, 't')", [payload]));
     }

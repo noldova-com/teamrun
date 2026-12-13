@@ -4065,6 +4065,18 @@ export declare class Resources {
   public static readonly restartLog: string;
   /** Records `vacuumWork` as owed from a migration, at generation 1, in the migration's own transaction, when the statement before it changed rows. */
   public static readonly oweVacuum: string;
+  /** The history indexes migration's fixed id: `20261213120000_HistoryIndexes`. */
+  public static readonly historyIndexesMigrationId: string;
+  /** Whether a message is a reply still pending, running or awaiting an approval. */
+  public static readonly isOpenReply: string;
+  /** Whether an approval is an approved question whose answer hasn't reached its provider. */
+  public static readonly isUnsentAnswer: string;
+  /**
+   * Creates the indexes that keep a start, a profile, and a chat's delete from reading a whole table: the open replies, the messages with
+   * attachments, the replies that may have a sub-agent running, the replies that report usage by chat and teammate, the pending approvals,
+   * the unsent answers, and the wakes by chat.
+   */
+  public static readonly createHistoryIndexes: readonly string[];
   /** The coalesced changes migration's fixed id: `20261213110000_CoalescedChanges`. */
   public static readonly coalescedChangesMigrationId: string;
   /**
@@ -5182,9 +5194,15 @@ export declare class Resources {
    */
   public static readonly selectChatsByTitle: string;
   /**
-   * Selects the messages with a text detail matching a LIKE pattern, the latest first, each once.
+   * Selects the last saved message matching a quoted phrase in each chat, with the chat as `chatColumn`, the chats updated last first, through
+   * the `messageText` index: the phrase, and the number of chats.
    */
-  public static readonly selectMessagesByText: string;
+  public static readonly selectChatsMatching: string;
+  /**
+   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, from the text of the last index rows: how many rows, the
+   * GLOB pattern, and the number of chats.
+   */
+  public static readonly selectChatsContaining: string;
   /**
    * The characters a LIKE pattern escapes: the backslash, the percent sign, the underscore.
    */
@@ -7664,6 +7682,37 @@ export declare class Resources {
    * @returns The condition.
    */
   public static formatHasSubAgent(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON may hold a `SubAgent` detail still running, the condition
+   * `IX_messages_chatId_sequence_runningSubAgents` indexes; it also holds while the reply itself runs, so the details decide.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatMayRunSubAgent(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexes.
+   * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasAttachments(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexes; never a
+   * row whose JSON isn't valid.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasUsage(row: string | null): string;
+
+  /**
+   * Renders the statement that selects the last saved message of each chat among the rows a search of `messageText` finds, with its chat.
+   * @param rows The statement that selects the found rowids.
+   * @returns The statement.
+   */
+  public static formatChatsFound(rows: string): string;
 
   /**
    * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexes.
@@ -10608,11 +10657,13 @@ export declare class ChatsService implements IChatsService {
   public setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Finds the conversations whose title or message texts contain a text through SQLite's `LIKE` over the stored JSON
-   * (`json_extract`, `json_each`): one hit per conversation, the title when it matches and else the latest matching
-   * message with a snippet, the latest conversation first, at most the limit, read in one transaction.
+   * Finds the conversations whose title contains a text, with SQLite's `LIKE`, or whose messages do, through the `messageText` index as
+   * `searchMessagesAsync` reads it, a text of fewer than 3 characters in the last 2,000 index rows only: one hit per conversation, the title
+   * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
+   * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
    * @returns The hits.
+   * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
@@ -15409,6 +15460,21 @@ export declare class CoalescedChangesMigration extends SqlMigration {
   /**
    * Deletes the superseded rows with `secure_delete` at `FAST`, owes `Resources.vacuumWork` when it deleted any, turns `secure_delete` back
    * on and creates the trigger, all in the migration's transaction.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds the indexes of `Resources.createHistoryIndexes`, so a start and a chat's delete read only the rows they need, however long the history.
+ */
+export declare class HistoryIndexesMigration extends SqlMigration {
+  /**
+   * Uses the fixed history indexes migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the indexes.
    */
   public override apply(builder: MigrationBuilder): void;
 }

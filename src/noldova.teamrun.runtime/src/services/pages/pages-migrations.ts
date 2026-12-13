@@ -11,5 +11,8 @@ import { Migration } from "@noldova/desktop.runtime";
 import { PagesResources } from "./pages-resources.js";
 
 export class PagesMigrations {
-  public static readonly all: readonly Migration[] = [new Migration(PagesResources.migrationId, PagesResources.migrationStatements)];
+  public static readonly all: readonly Migration[] = [
+    new Migration(PagesResources.migrationId, PagesResources.migrationStatements),
+    new Migration(PagesResources.teammateIndexesMigrationId, PagesResources.createTeammateIndexes)
+  ];
 }
