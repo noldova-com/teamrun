@@ -1778,7 +1778,10 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
-    const [outside, first, looping, second] = ["outside", "first", "looping", "second"].map(t => join(dirname(project.rootPath), t));
+    const outside = join(dirname(project.rootPath), "outside");
+    const first = join(dirname(project.rootPath), "first");
+    const looping = join(dirname(project.rootPath), "looping");
+    const second = join(dirname(project.rootPath), "second");
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     for (const folder of [outside, first, looping, join(second, "real")])
       mkdirSync(folder, { recursive: true });
