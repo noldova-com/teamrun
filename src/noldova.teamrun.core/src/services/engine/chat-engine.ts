@@ -493,9 +493,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       && !reader.markdownLinkImagePathsOf(message, folder.path).includes(params.path)
       && !message.details.some(t => reader.generatedPathOf(t, folder.path) === params.path))
       throw notFound;
-    const extras = ChatEngine.isInside(folder.path, params.path) ? await this.workFolders.extraFoldersOfAsync(chat, folder.path) : [];
-    const places = [new WrittenImageFolder(folder.path, false, params.path),
-      ...extras.map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))];
+    const places = [new WrittenImageFolder(folder.path, false, params.path), ...(await this.workFolders.extraFoldersOfAsync(chat, folder.path))
+      .map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))];
     const place = places.find(t => ChatEngine.isFileWithin(t.path, t.target));
     if (Object.isUndefined(place))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(places.map(t => t.target)), places.map(t => t.target));
