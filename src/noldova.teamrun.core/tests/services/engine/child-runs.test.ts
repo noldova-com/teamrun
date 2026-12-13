@@ -1977,11 +1977,11 @@ export class ChildRunsTests {
         undefined, undefined).toJson());
       seen.push(ChildRunsTests.launchesOf(host));
       await ChildRunsTests.succeedAsync(host, MethodName.TeammateUpdate, new TeammateUpdateParams(bob.id, undefined, undefined, undefined, undefined,
-        undefined, undefined, undefined, "plan").toJson());
+        undefined, undefined, undefined, "plan", providerId).toJson());
       await ChildRunsTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(bob.id).toJson());
       seen.push(ChildRunsTests.launchesOf(host));
       await ChildRunsTests.succeedAsync(host, MethodName.TeammateUpdate, new TeammateUpdateParams(ada.id, undefined, undefined, undefined, undefined,
-        undefined, undefined, undefined, "plan").toJson());
+        undefined, undefined, undefined, "plan", providerId).toJson());
       seen.push(ChildRunsTests.launchesOf(host));
     };
 
@@ -1992,23 +1992,19 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async cancelsTheSpawnOfAStartedCommandWhenItsTeammateIsDeleted(): Promise<void> {
+  public async cancelsTheStillOpenSpawnOfACommandWhoseTurnEndedWhenItsTeammateIsDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", "Ada's role", providerId, Harness.Provider, null, null));
-    const seen: string[] = [];
-    host.adapter.holdTurn = async request => {
-      await host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test"));
-      seen.push(ChildRunsTests.launchesOf(host));
-      await ChildRunsTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(ada.id).toJson());
-      seen.push(ChildRunsTests.launchesOf(host));
-    };
+    ChildRunsTests.startOnce(host, "npm test", "Test");
 
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada test it", null, null, [], [ada.id]));
     await host.engine.waitForIdle();
+    const afterEnd = ChildRunsTests.launchesOf(host);
+    await ChildRunsTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(ada.id).toJson());
 
-    Assert.areEqual(JSON.stringify(["open", "cancelled"]), JSON.stringify(seen));
+    Assert.areEqual(JSON.stringify(["open", "cancelled"]), JSON.stringify([afterEnd, ChildRunsTests.launchesOf(host)]));
   }
 
   @TestMethod
