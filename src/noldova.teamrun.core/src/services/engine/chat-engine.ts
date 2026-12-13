@@ -110,6 +110,7 @@ import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callba
 import type { ISendPlannerCallbacks } from "../../interfaces/i-send-planner-callbacks.js";
 import type { IOutsideMessages } from "../../interfaces/i-outside-messages.js";
 import type { IPermissionAsker } from "../../interfaces/i-permission-asker.js";
+import type { ISenderCommands } from "../../interfaces/i-sender-commands.js";
 import type { ISenderSends } from "../../interfaces/i-sender-sends.js";
 import type { ISenderTokens } from "../../interfaces/i-sender-tokens.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
@@ -117,6 +118,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
+import type { CommandAsk } from "../../models/command-ask.js";
 import { Guid } from "../../models/guid.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
@@ -196,7 +198,7 @@ import { TurnState } from "./turn-state.js";
 import { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { StoppedCommands } from "./stopped-commands.js";
 
-export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends, ISenderTokens {
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
@@ -908,6 +910,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.stoppedCommands.forgetTeammate(teammateId, chatId);
   }
 
+  public cancelCommandLaunches(chatId: string | null): void {
+    this.childRuns.cancelLaunches(chatId);
+  }
+
+  public cancelTeammateLaunches(teammateId: string): void {
+    this.childRuns.cancelTeammateLaunches(teammateId);
+  }
+
   public modeChanged(teammateId: string | null, chatId: string | null): void {
     this.modeGate.changed(teammateId, chatId);
   }
@@ -1005,8 +1015,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.childRuns.stopSubAgent(params);
   }
 
-  public startCommandAsync(params: CommandStartParams): Promise<BackgroundTask> {
-    return this.childRuns.startCommandAsync(params);
+  public startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask> {
+    return this.childRuns.startCommandAsync(params, signal);
+  }
+
+  public startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal, askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask> {
+    return this.childRuns.startCommandAsync(params, signal, askAsync);
   }
 
   public async shutdown(): Promise<void> {
