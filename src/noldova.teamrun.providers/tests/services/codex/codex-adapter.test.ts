@@ -1221,6 +1221,96 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async endsAForkStoppedWhileItReadsTheFoldersConfigurationAsStoppedWithoutForkingAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1", TEAMRUN_FAKE_CODEX_FORK: "hold" });
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "config-held")), forking);
+      stop.abort();
+      writeFileSync(join(provider.profileDir, "config-release"), "");
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} resumable`, `${forked.outcome} ${String(forked.nativeSessionId)}`);
+      Assert.isFalse(existsSync(join(provider.profileDir, "fork")));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAForkStoppedWhileItsThreadIsUnarchivedAsStoppedWithoutForkingItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" });
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "archived", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "unarchive")), forking);
+      stop.abort();
+      writeFileSync(join(provider.profileDir, "unarchive-release"), "");
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} archived`, `${forked.outcome} ${String(forked.nativeSessionId)}`);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAForkStoppedWhileItWaitsToRetryABusyThreadAsStoppedWithoutTryingAgainAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "busy", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "fork-tries")), forking);
+      stop.abort();
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} busy 1`,
+        `${forked.outcome} ${String(forked.nativeSessionId)} ${readFileSync(join(provider.profileDir, "fork-tries"), "utf8")}`);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsARenameStoppedWhileItsThreadIsUnarchivedAsStoppedWithoutNamingItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" });
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const first = await adapter.runTurn(host.createRequest("role-payload", provider), new RecordingTurnListener(), new AbortController().signal);
+      const thread = String(first.nativeSessionId);
+      await adapter.runTurn(CodexAdapterTests.commandRequest(host, "/archive", thread, provider), new RecordingTurnListener(), new AbortController().signal);
+      const renaming = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/rename Parser fixes", thread, provider), new RecordingTurnListener(),
+        stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "unarchive")), renaming);
+      stop.abort();
+      writeFileSync(join(provider.profileDir, "unarchive-release"), "");
+      const renamed = await renaming;
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("role-payload", provider, thread), listener, new AbortController().signal);
+      const echo = JSON.parse(String(listener.details.find(t => t.kind === DetailKind.Text)?.text)) as
+        { readonly names: readonly string[][]; readonly nameTries: readonly string[] };
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} ${thread}`, `${renamed.outcome} ${String(renamed.nativeSessionId)}`);
+      Assert.areEqual(JSON.stringify([[], [thread]]), JSON.stringify([echo.names, echo.nameTries]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async endsAThreadCommandStoppedWhileQueuedBehindAnotherAsStoppedWithoutSendingItAsync(): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
