@@ -31,8 +31,7 @@ LICENSE file in the root directory of this source tree.
   }
   <time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time>
   @if (hasEmptyReply()) {
-    <button type="button" nol-icon-button class="empty-reply" data-nol-resizes-row [icon]="resources.emptyReplyGlyph" [label]="emptyReplyLabel()" [nolTooltip]="emptyReplyDetails()"
-      [attr.aria-expanded]="isEmptyReplyOpen()" (click)="toggleEmptyReplies()"></button>
+    <nol-teamrun-empty-reply-check [message]="message()" [rows]="rows()" />
   }
 </p>
 @if (isOpen()) {

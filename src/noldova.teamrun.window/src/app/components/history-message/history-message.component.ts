@@ -1132,7 +1132,7 @@ export class HistoryMessageComponent implements OnInit {
     if (!this.fold().isLastTextOnly)
       blocks.push(...working);
     const received = this.wakeReceived();
-    const wake = [...Object.isNull(received) || received.isChatReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
+    const wake = [...Object.isNull(received) || received.isChatReply() || this.isEmptyReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];

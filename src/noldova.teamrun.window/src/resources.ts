@@ -249,6 +249,10 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
+  public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
+  public static readonly sentTextSelector: string = ".sent-text";
+  public static readonly lineField: string = "line";
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly workingLineSelector: string = ".activity-line";

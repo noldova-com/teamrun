@@ -41,19 +41,26 @@ LICENSE file in the root directory of this source tree.
         @for (reply of received.replies; track $index) {
           @if (rows.showsLine(item, $index)) {
             <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
-              [labelId]="$index === 0 && !isGroupShown ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
+              [labelId]="!isGroupShown && rows.isFirstShown(item, $index) ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
               [class.after-folded]="$first && run === null && previousEnd === resources.foldedRowEnd"
               [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
               (flashReady)="startFlash()" />
           }
         }
       } @else {
-        <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [rows]="rows" [labelId]="labelId" [class.after-line]="previousEnd !== null"
-          [flashStart]="item.id === flashRowId() ? flashStart() : null"
-          [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
-          [revealsText]="item.id === flashRowId() ? flashText() : null"
-          [flashedSteerId]="item.id === flashRowId() && item.id !== flashId() ? flashId() : null"
-          [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
+        @let emptyWake = rows.emptyWakeOf(item);
+        @if (emptyWake !== null) {
+          <nol-teamrun-wake-line [message]="item" [received]="emptyWake" [alone]="true" [checkRows]="rows" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
+        }
+        @if (emptyWake === null || rows.areRepliesOpen(item)) {
+          <nol-teamrun-history-message [message]="shownOf(item)" [groups]="emptyWake === null ? groups() : null" [rows]="rows"
+            [labelId]="emptyWake === null ? labelId : null" [class.after-line]="previousEnd !== null"
+            [flashStart]="item.id === flashRowId() ? flashStart() : null"
+            [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
+            [revealsText]="item.id === flashRowId() ? flashText() : null"
+            [flashedSteerId]="item.id === flashRowId() && item.id !== flashId() ? flashId() : null"
+            [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
+        }
       }
     </ng-template>
   </nol-virtual-list>

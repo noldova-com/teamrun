@@ -5,7 +5,8 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import type { Message } from "@noldova/teamrun.protocol";
+
+import { DetailKind, type Message } from "@noldova/teamrun.protocol";
 
 import type { WakeReceived } from "./wake-received";
 
@@ -15,5 +16,9 @@ export class SourceMember {
 
   public get lineCount(): number {
     return this.received.replies.length;
+  }
+
+  public get hasNote(): boolean {
+    return this.message.details.some(t => t.kind === DetailKind.Note);
   }
 }

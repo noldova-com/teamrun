@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { ChatSearchHit } from "@noldova/teamrun.protocol";
+import {
+  Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
+} from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -266,6 +269,95 @@ describe("HistoryComponent with messages from other chats", () => {
 
     expect(feed.outline()).toEqual(["From Bob | 12:01 PM", "From Alice | 12:01 PM", "From Bob | 12:02 PM"]);
     expect(feed.all("nol-teamrun-reply-line")[1]?.textContent).toContain("Alice's message was cut.");
+  });
+
+  it("never folds a message that brings two replies back with a note, so why no reply started always shows", async () => {
+    feed = new OtherChatsFeed().woken(["Bob", "Alice"], 1, ["The chain stopped after 10 hand-offs."]);
+    await feed.openAsync();
+
+    expect(feed.outline()).toEqual(["From Bob | 12:01 PM", "From Alice | 12:01 PM"]);
+    expect(feed.all(".reply-note").map(t => t.textContent)).toEqual(["The chain stopped after 10 hand-offs."]);
+  });
+
+  it.each([["", "no name | no time"], ["ok", "no name | no time | ok"]])("shows a check on a task's wake line for the empty reply \"%s\", which opens it, and the next reply's name", async (text, opened) => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).own("Go.", 0).replyWithStep("Started.", 0)
+      .taskWake(text, 1, "m1").from("Bob", "First?", 2).reply("Yes.", 2);
+    await feed.openAsync();
+    const folded = [feed.all("nol-teamrun-wake-line .empty-reply").length, feed.all(".nol-teamrun-wake-line-alone").length];
+    const listed = feed.outline();
+    const steps = feed.all("[data-message-id=m1] .activity-label").length;
+    await feed.clickAsync(".empty-reply");
+    await Wait.until(() => expect(feed.outline()[2]).toBe(opened), MarkdownWait.coldImport);
+    const wakes = feed.all("nol-teamrun-wake-line").length;
+    await feed.clickAsync(".empty-reply");
+
+    expect(folded).toEqual([1, 1]);
+    expect(listed.slice(1)).toEqual(["Lead | 12:00 PM | Started.", "From Bob | 12:02 PM", "Lead | 12:02 PM | Yes."]);
+    expect([steps, wakes]).toEqual([1, 1]);
+    expect([feed.outline(), feed.unlabelled()]).toEqual([listed, []]);
+  });
+
+  it("shows an empty reply to a task a search hit names, and a task's reply with words as before", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).own("Go.", 0).taskWake("ok", 1).taskWake("Passed.", 2);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.messageIds()).toEqual(["m0", "m4"]));
+    await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m2", "ok", feed.messageAt(2).createdAt, 2), "ok");
+
+    await Wait.until(() => expect(feed.messageIds()).toEqual(["m0", "m2", "m4"]));
+    expect(feed.all("[data-message-id=m4] nol-teamrun-wake-line")).toHaveLength(1);
+    expect(feed.all(".empty-reply")).toHaveLength(1);
+  });
+
+  it("names each row of the feed by its first line shown, with a group closed and open", async () => {
+    feed = new OtherChatsFeed().from("Bob", "First.", 1).woken(["Alice", "Carol"], 2).reply("Yes.", 2);
+    await feed.openAsync();
+    const closed = [feed.all("nol-teamrun-reply-line").length, feed.unlabelled()];
+    await feed.clickAsync(".group-line");
+
+    expect(closed).toEqual([1, []]);
+    expect([feed.all("nol-teamrun-reply-line").length, feed.unlabelled()]).toEqual([3, []]);
+  });
+
+  it("opens the empty reply a search hit names under a single message, and in a group already open", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1).own("Next.", 2)
+      .from("Bob", "Second.", 3).reply("ok", 3).from("Alice", "Third.", 4);
+    await feed.openAsync();
+    await feed.clickAsync(".group-line");
+    for (const id of [1, 4]) {
+      await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", `m${id}`, "ok", feed.messageAt(id).createdAt, id), "ok");
+      await Wait.until(() => expect(feed.messageIds()).toContain(`m${id}`));
+    }
+
+    expect(feed.messageIds()).toEqual(["m1", "m2", "m4"]);
+    expect(feed.all(".group-line").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
+  });
+
+  it.each([
+    ["an error", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Error, "The provider stopped.")], MessageStatus.Completed,
+      "The provider stopped."],
+    ["a note", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Note, "The session was reset.")], MessageStatus.Completed,
+      "1 step"],
+    ["a file change", [SampleData.detail(0, DetailKind.Text, "ok"), new MessageDetail(1, DetailKind.FileChange, "Edit: a.ts",
+      { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)],
+    MessageStatus.Completed, "Edited 1 file+1-1"],
+    ["a failure", [SampleData.detail(0, DetailKind.Text, "ok")], MessageStatus.Failed, "Failed"]
+  ])("shows a reply whose only words are an empty text when it also has %s", async (_, details, status, shown) => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1, status);
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.all("[data-message-id=m1]")[0]?.textContent).toContain(shown), MarkdownWait.coldImport);
+    expect(feed.all(".empty-reply")).toHaveLength(0);
+  });
+
+  it("shows a reply whose only words are an empty text when it asked for an approval", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1);
+    const asked = new Approval("ap1", "m1", ApprovalKind.Command, "exec", "run tests", null, SampleData.approval.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null);
+    feed.context.answer(MethodName.ApprovalList, () => [asked.toJson()]);
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.all("[data-message-id=m1]")[0]?.textContent).toContain("Approve"), MarkdownWait.coldImport);
+    expect(feed.all(".empty-reply")).toHaveLength(0);
   });
 
   it("starts a group open when it forms while one of its messages is open, or its empty reply is", async () => {

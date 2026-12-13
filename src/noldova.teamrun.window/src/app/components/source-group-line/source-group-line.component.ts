@@ -30,7 +30,7 @@ export class SourceGroupLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.rows().isOpen(this.run()));
   protected readonly label: Signal<string> = computed(() => Resources.formatGroupedMessages(this.run().count, this.run().names));
   protected readonly time: Signal<string> = computed(() =>
-    Resources.formatGroupedTimes(this.times.time(this.run().first.message.createdAt), this.times.time(this.run().last.message.createdAt)));
+    Resources.formatGroupedTimes(this.times.time(this.run().first.createdAt), this.times.time(this.run().last.createdAt)));
 
   protected toggle(): void {
     this.rows().toggleRun(this.run());

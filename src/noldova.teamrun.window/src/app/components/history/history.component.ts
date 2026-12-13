@@ -27,6 +27,7 @@ import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
+import { SourceLabels } from "../../models/source-labels";
 import { SourceRows } from "../../models/source-rows";
 import { WakeReceived } from "../../models/wake-received";
 import { WakeReply } from "../../models/wake-reply";
@@ -40,6 +41,7 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { MemberSettingsLineComponent } from "../member-settings-line/member-settings-line.component";
 import { ReplyLineComponent } from "../reply-line/reply-line.component";
@@ -145,10 +147,13 @@ export class HistoryComponent implements IRowReveal {
         untracked(() => this.reveal(list, focus));
     });
     effect(() => {
+      const rows = this.rows();
+      if (Object.isNull(rows))
+        return;
       ChatDetails.groupsOtherChats();
       ChatDetails.otherChatsOpen();
-      ChatDetails.emptyReplies();
-      untracked(() => this.holdReader());
+      rows.shape();
+      untracked(() => this.holdReader(rows));
     });
     effect(() => {
       const id = this.flashRowId();
@@ -241,33 +246,48 @@ export class HistoryComponent implements IRowReveal {
     this.flashStart.set(null);
   }
 
-  private holdReader(): void {
+  private holdReader(rows: SourceRows): void {
     const view = this.host.querySelector(Resources.listViewportSelector);
-    if (Object.isNull(view))
+    if (Object.isNull(view) || !Object.isNull(this.flashId()))
       return;
-    const { top } = view.getBoundingClientRect();
-    for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isShownBelow(t, top)))
-      for (const part of [...row.querySelectorAll(Resources.innermostElementSelector)].filter(t => HistoryComponent.isShownBelow(t, top))) {
-        this.holdPart(Number(row.getAttribute(Resources.listRowAttribute)), part);
+    const shown = view.getBoundingClientRect();
+    for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
+      const index = Number(row.getAttribute(Resources.listRowAttribute));
+      const message = rows.source.heldAt(index);
+      const part = Object.isNull(message) || this.isHidden(message) ? undefined
+        : [...row.querySelectorAll(Resources.innermostElementSelector)].find(t => HistoryComponent.isInView(t, shown)
+          && HistoryComponent.staysShown(rows, message, t));
+      if (!Object.isUndefined(part)) {
+        this.holdPart(index, part);
         return;
       }
+    }
   }
 
   private start(source: ConversationHistorySource): void {
-    this.rows.set(new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter, t => HistoryComponent.isTurnHidden(t),
-      t => this.chatReplyOf(t)));
+    const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
+      new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t));
+    this.rows.set(rows);
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
-    this.groups.set(new ReplyGroups(t => source.heldAt(t), source.revision, t => HistoryComponent.isTurnHidden(t),
+    this.groups.set(new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || !Object.isNull(rows.emptyWakeOf(t)),
       t => Object.isNull(Resources.messageStatusLabels[t.status])));
     this.source.set(source);
   }
 
-  private static isShownBelow(element: Element, top: number): boolean {
+  private static staysShown(rows: SourceRows, message: Message, part: Element): boolean {
+    const line = part.closest<HTMLElement>(Resources.replyLineSelector);
+    if (Object.isNull(line))
+      return Object.isNull(part.closest(Resources.groupLineSelector)) || rows.runOf(message)?.id === message.id;
+    const index = Number(line.dataset[Resources.lineField]);
+    return rows.showsLine(message, index) && (Object.isNull(part.closest(Resources.sentTextSelector)) || rows.isLineOpen(message, index));
+  }
+
+  private static isInView(element: Element, view: DOMRect): boolean {
     const box = element.getBoundingClientRect();
-    return box.height > 0 && box.bottom >= top + 1;
+    return box.height > 0 && box.bottom >= view.top + 1 && box.top < view.bottom;
   }
 
   private static isTurnHidden(item: Message): boolean {
