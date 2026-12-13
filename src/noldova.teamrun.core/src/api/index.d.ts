@@ -12434,7 +12434,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
    * @param helper The helper.
    */
-  public trackHelper(helper: IPlanningHelper): void;
+  public trackHelper(helper: ITrackedSubAgent): void;
 
   /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
@@ -14058,7 +14058,7 @@ export declare class SharedMcpFailure {
 /**
  * A helper of a reply, as {@link ReplyRun} checks its asks.
  */
-export interface IPlanningHelper {
+export interface ITrackedSubAgent {
   /**
    * The helper's id.
    */

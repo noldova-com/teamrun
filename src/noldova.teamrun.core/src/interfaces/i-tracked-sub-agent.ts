@@ -8,7 +8,7 @@
 
 import type { HelperPlanner } from "../models/helper-planner.js";
 
-export interface IPlanningHelper {
+export interface ITrackedSubAgent {
   readonly id: string;
   readonly planner: HelperPlanner | null;
 }

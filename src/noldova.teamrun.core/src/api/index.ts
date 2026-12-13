@@ -24,7 +24,7 @@ export type { IBackgroundTasksService } from "../interfaces/i-background-tasks.s
 export type { IWindowsService } from "../interfaces/i-windows.service.js";
 export type { IPlanUsageService } from "../interfaces/i-plan-usage.service.js";
 export type { ICeilingWatcher } from "../interfaces/i-ceiling-watcher.js";
-export type { IPlanningHelper } from "../interfaces/i-planning-helper.js";
+export type { ITrackedSubAgent } from "../interfaces/i-tracked-sub-agent.js";
 export type { IChatEngine } from "../interfaces/i-chat-engine.js";
 export type { ILastingWorkSource } from "../interfaces/i-lasting-work-source.js";
 export type { IChatsService } from "../interfaces/i-chats.service.js";

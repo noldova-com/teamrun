@@ -28,7 +28,7 @@ import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deni
 import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
 import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import type { IPlanningHelper } from "../../interfaces/i-planning-helper.js";
+import type { ITrackedSubAgent } from "../../interfaces/i-tracked-sub-agent.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
 import type { HandedTeammate } from "../../models/handed-teammate.js";
@@ -47,7 +47,7 @@ import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { ReplyRun } from "./reply-run.js";
 
-export class SubAgentRun implements ITurnListener, ICeilingWatcher, IPlanningHelper {
+export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubAgent {
   private static readonly toolKinds: ReadonlySet<DetailKind> = new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent]);
   private static readonly reserved: ReadonlySet<string> = new Set([Resources.subAgentField, Resources.subAgentTeammateField, Resources.subAgentModeField,
     Resources.subAgentCappedFromField, Resources.subAgentNativeField, Resources.subAgentPayloadField]);
