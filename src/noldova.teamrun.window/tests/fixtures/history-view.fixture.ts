@@ -19,6 +19,7 @@ import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { Resources } from "../../src/resources";
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { ListTrace } from "./list-trace.fixture";
+import { PaintedFrames } from "./painted-frames.fixture";
 import { PartReads } from "./part-reads.fixture";
 
 export class HistoryView {
@@ -115,7 +116,7 @@ export class HistoryView {
     return (this.viewport()?.scrollHeight ?? 0) - (this.viewport()?.scrollTop ?? 0) - (this.viewport()?.clientHeight ?? 0);
   }
 
-  public async paintedAsync(change: () => Promise<void>, part: () => Element | null = () => null): Promise<readonly [readonly number[], readonly number[]]> {
+  public async paintedAsync(change: () => Promise<void>, part: () => Element | null = () => null): Promise<PaintedFrames> {
     const places = new Set<number>();
     const heights: number[] = [];
     const add = (place: number, height: number): void => {
@@ -173,7 +174,7 @@ export class HistoryView {
     }
     await look();
 
-    return [[...places], heights];
+    return new PaintedFrames([...places], heights);
   }
 
   public shape(): string {

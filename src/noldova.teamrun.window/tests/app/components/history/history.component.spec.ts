@@ -1379,17 +1379,17 @@ describe("HistoryComponent", () => {
     await feed.settleAsync();
     const replyRow = (): Element | null => feed.rowOf(5_000) ?? null;
 
-    const [cardPlaces, cardHeights] = await feed.paintedAsync(async () => {
+    const card = await feed.paintedAsync(async () => {
       PartReads.one(Required.of(feed.rowOf(5_000)), "nol-teamrun-edited-files button.header").click();
       await feed.settleAsync();
     }, replyRow);
-    const [diffPlaces, diffHeights] = await feed.paintedAsync(async () => {
+    const diff = await feed.paintedAsync(async () => {
       Required.of(Required.of(feed.rowOf(5_000)).querySelector<HTMLButtonElement>("nol-teamrun-edited-files button[aria-label=\"Expand diff\"]")).click();
       await feed.settleAsync();
     }, replyRow);
 
-    expect([cardPlaces, diffPlaces]).toEqual([[cardPlaces[0]], [cardPlaces[0]]]);
-    expect([cardHeights.length, diffHeights.length, Required.of(cardHeights[1]) > Required.of(cardHeights[0]), Required.of(diffHeights[1]) > Required.of(diffHeights[0])])
+    expect([card.places, diff.places]).toEqual([[card.places[0]], [card.places[0]]]);
+    expect([card.heights.length, diff.heights.length, Required.of(card.heights[1]) > Required.of(card.heights[0]), Required.of(diff.heights[1]) > Required.of(diff.heights[0])])
       .toEqual([2, 2, true, true]);
   });
 
@@ -1948,14 +1948,14 @@ describe("HistoryComponent", () => {
         .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 16).toJson() : listed.pageOf(t));
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
 
-      const [ends, heights] = await feed.paintedAsync(async () => {
+      const opened = await feed.paintedAsync(async () => {
         fixture.componentRef.setInput("chatId", "c3");
         await feed.openAsync("c3");
         await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view").length).toBeGreaterThan(1), MarkdownWait.coldImport);
         await feed.settleAsync();
       });
 
-      expect([ends, new Set(heights).size === heights.length]).toEqual([[0], true]);
+      expect([opened.places, new Set(opened.heights).size === opened.heights.length]).toEqual([[0], true]);
     });
 
     it("keeps a chat at its end in every painted frame as its messages from other chats open, and as they fold again", async () => {
@@ -1973,18 +1973,20 @@ describe("HistoryComponent", () => {
       expect(feed.fromEnd()).toBeLessThanOrEqual(1);
       const opened = (): number => feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view").length;
 
-      const [opening, grown] = await feed.paintedAsync(async () => {
+      const opening = await feed.paintedAsync(async () => {
         context.changeSetting(Resources.otherChatMessagesSetting, "Open");
         await Wait.until(() => expect(opened()).toBeGreaterThan(1), MarkdownWait.coldImport);
         await feed.settleAsync();
       });
-      const [folding, shrunk] = await feed.paintedAsync(async () => {
+      const folding = await feed.paintedAsync(async () => {
         context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
         await Wait.until(() => expect(opened()).toBe(0));
         await feed.settleAsync();
       });
 
-      expect([opening, folding]).toEqual([[0], [0]]);
+      expect([opening.places, folding.places]).toEqual([[0], [0]]);
+      const grown = opening.heights;
+      const shrunk = folding.heights;
       expect([grown.every((t, index) => index === 0 || t > Required.of(grown[index - 1])), shrunk.every((t, index) => index === 0 || t < Required.of(shrunk[index - 1]))])
         .toEqual([true, true]);
       expect([Required.of(grown.at(-1)) > Required.of(grown[0]), shrunk.at(-1)]).toEqual([true, grown[0]]);
