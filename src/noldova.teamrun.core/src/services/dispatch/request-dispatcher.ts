@@ -636,7 +636,7 @@ export class RequestDispatcher {
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:
-        return (await this.messages.listAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.messages.listFirstAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.MessageListOpen:
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
