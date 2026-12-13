@@ -201,6 +201,22 @@ describe("HistoryComponent with messages from other chats", () => {
     await Wait.until(() => expect(feed.outline()[1]).toBe("From Bob | 12:01 PM | First word. | check"), MarkdownWait.coldImport);
   });
 
+  it("keeps a group folded when a search hit is the answered message it shows", async () => {
+    feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2);
+    await feed.openAsync();
+    await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "Second?", feed.messageAt(1).createdAt, 1), "second");
+
+    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob, Alice · 12:01 PM–12:02 PM", "From Alice | 12:02 PM | Second?",
+      "Lead | 12:02 PM | Yes."]), MarkdownWait.coldImport);
+  });
+
+  it("shows a reply with no text that answers no message, with no check on the line above it", async () => {
+    feed = new OtherChatsFeed().from("Bob", "First.", 1).unasked("", 2);
+    await feed.openAsync();
+
+    expect([feed.messageIds(), feed.all(".empty-reply").length]).toEqual([["m1"], 0]);
+  });
+
   it("keeps the row a reader is on where it was as each setting changes how the messages above it show", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]);
     for (let minute = 0; minute < 6; minute++)

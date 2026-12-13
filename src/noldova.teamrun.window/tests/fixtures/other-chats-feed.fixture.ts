@@ -85,6 +85,14 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.Provider, [SampleData.detail(0, DetailKind.Text, text)], minute, name, null);
   }
 
+  public unasked(text: string, minute: number): this {
+    const at = OtherChatsFeed.at(minute);
+    const sequence = this.messages.length;
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
+      [SampleData.detail(0, DetailKind.Text, text)], SampleData.provenance, at, at, at, [], "lead", "Lead", [], null));
+    return this;
+  }
+
   public replyWithStep(text: string, minute: number): this {
     return this.add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(minute)),
       SampleData.detail(1, DetailKind.Text, text)], minute, "Lead", null);

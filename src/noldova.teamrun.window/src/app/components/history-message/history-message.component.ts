@@ -483,7 +483,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly runBefore: Signal<Message | null> = computed(() => {
     const place = this.place();
     if (Object.isNull(place))
-      return this.groups()?.shownBeforeOf(this.message()) ?? null;
+      return null;
     return place.lineCount === 0 || place.lineCount === 1 && !this.isPerson() ? place.before : null;
   });
   private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || !Object.isNull(this.runningTasksLabel()) || this.isOutside());
