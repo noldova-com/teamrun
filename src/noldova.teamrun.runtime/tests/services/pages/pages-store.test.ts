@@ -388,7 +388,7 @@ export class PagesStoreTests {
     pages.file("my shot.svg", spaced);
     pages.file("report.html", "<img src=\"before.png\" alt=\"b\"><img alt='a' src='shots/after.JPG?v=2'><img src=100%.gif>"
       + "<img src=\"my%20shot.svg\"><div style=\"background: url('before.png')\"></div><style>.x { background: url( shots/after.JPG#top ) }</style>"
-      + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g) }</style>");
+      + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g); filter: url('#h') }</style>");
     const data = (type: string, content: Buffer): string => `data:${type};base64,${content.toString("base64")}`;
 
     const page = await pages.callAsync(PagesHarness.show, { path: "report.html", title: "Report" });
@@ -396,7 +396,7 @@ export class PagesStoreTests {
     const html = `<img src="${data("image/png", before)}" alt="b"><img alt='a' src="${data("image/jpeg", after)}"><img src="${data("image/gif", percent)}">`
       + `<img src="${data("image/svg+xml", spaced)}"><div style="background: url('${data("image/png", before)}')"></div>`
       + `<style>.x { background: url(${data("image/jpeg", after)}#top) }</style>`
-      + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g) }</style>";
+      + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g); filter: url('#h') }</style>";
     Assert.areEqual(html, readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
     Assert.areEqual(Buffer.byteLength(html), page.readInteger("bytes"));
   }
