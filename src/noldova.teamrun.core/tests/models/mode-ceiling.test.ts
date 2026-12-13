@@ -95,22 +95,25 @@ export class ModeCeilingTests {
   @TestMethod
   public keepsAPlanningCeilingWhenPlanFirstIsTurnedOnAgainWhileAGrantedLeaveIsPending(): void {
     const ceiling = ModeCeiling.of([ModeCeilingTests.adapter()], new RequestedSettings("fake", null, null, null, "edits", true));
-    const read = (): readonly (number | string | boolean)[] => [ceiling.level, ceiling.name, ceiling.isPlanning];
     const steps: (readonly (number | string | boolean)[])[] = [];
 
     const pending = ceiling.grantLeave();
     ceiling.planFirst();
     ceiling.leavePlan("edits", pending);
-    steps.push(read());
+    steps.push(ModeCeilingTests.read(ceiling));
     const regranted = ceiling.grantLeave();
     ceiling.leavePlan("edits", regranted);
-    steps.push(read());
+    steps.push(ModeCeilingTests.read(ceiling));
     const late = ceiling.grantLeave();
     ceiling.planFirst();
     ceiling.leavePlan("bypass", late);
-    steps.push(read());
+    steps.push(ModeCeilingTests.read(ceiling));
 
     Assert.areEqual(JSON.stringify([[0, "plan", true], [2, "edits", false], [0, "plan", true]]), JSON.stringify(steps));
+  }
+
+  private static read(ceiling: ModeCeiling): readonly (number | string | boolean)[] {
+    return [ceiling.level, ceiling.name, ceiling.isPlanning];
   }
 
   private static adapter(): FakeProviderAdapter {

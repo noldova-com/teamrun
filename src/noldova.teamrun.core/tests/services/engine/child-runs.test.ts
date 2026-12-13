@@ -3008,22 +3008,29 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  @TestData("edits", "auto", null)
-  @TestData("ask", "default", "auto")
-  @TestData(null, "plan", "auto")
-  public async liftsATurnsCeilingAfterItsPlanIsApprovedOnlyOnceItsSessionReportsTheModeItLeftPlanFor(left: string | null, mode: string,
-    cappedFrom: string | null): Promise<void> {
+  @TestData(true, "edits", "auto", null)
+  @TestData(true, "ask", "default", "auto")
+  @TestData(true, null, "plan", "auto")
+  @TestData(false, "edits", "auto", null)
+  @TestData(false, null, "plan", "auto")
+  public async liftsATurnsCeilingAfterItsPlanIsApprovedOnlyOnceItsSessionReportsTheModeItLeftPlanFor(startsPlanning: boolean, left: string | null,
+    mode: string, cappedFrom: string | null): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "edits");
     host.adapter.planMode = "plan";
     other.explorerMode = "plan";
     const chat = await host.createChatAsync();
     await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
-    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, startsPlanning));
     const rows: SubAgent[] = [];
     host.adapter.holdTurn = async request => {
       const listener = host.adapter.lastListener;
       Assert.isNotNull(listener);
+      if (!startsPlanning) {
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        await host.engine.planFirstAsync(chat.id);
+        Assert.isTrue(await listener.onPlanLeavingAsync?.() === true);
+      }
       await listener.onDetailAsync(new TurnDetail(DetailKind.Plan, "Plan", new ReplyPlan([], null, "Clean up", false, true).toJson(), "plan-1"));
       if (!Object.isNull(left))
         await listener.onPlanLeftAsync(left);
@@ -3235,6 +3242,38 @@ export class ChildRunsTests {
     const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
     Assert.isTrue(stored.plansFirst(null));
+  }
+
+  @TestMethod
+  public async deniesAnAskOfAHandedTeammateStillOwingItsPlanThoughTheReplysOwnPlanIsApproved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    other.planMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const answers: string[] = [];
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      answers.push(await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test", "npm test",
+        [ChildRunsTests.allow, ChildRunsTests.deny])));
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
+    await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+    const [approval] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(approval);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
+    Assert.areEqual(`${ChildRunsTests.deny.id} ${ChildRunsTests.deny.id}`, `${decided.decision ?? "none"} ${answers.join(",")}`);
   }
 
   @TestMethod
@@ -3809,7 +3848,7 @@ export class ChildRunsTests {
     const seen: string[] = [];
     host.adapter.plansFirst = ids => {
       seen.push(`${ids.length} ${ChildRunsTests.launchesOf(host)}`);
-      return Promise.resolve();
+      return Promise.resolve([]);
     };
     host.adapter.holdTurn = async request => {
       await host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test"));

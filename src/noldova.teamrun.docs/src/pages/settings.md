@@ -55,6 +55,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
 
+![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
+
 ## Composer
 
 **Send a message with**, **Enter** by default, or **Ctrl+Enter (Cmd+Enter on macOS)**.

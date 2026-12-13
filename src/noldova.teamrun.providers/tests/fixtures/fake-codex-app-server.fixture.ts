@@ -57,6 +57,7 @@ export class FakeCodexAppServer {
   private streamsDuringFlush: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
+  private forkTries: number = 0;
   private signedIn: boolean = false;
   private signedOut: boolean = false;
   private loginApiKey: string | null = null;
@@ -240,6 +241,11 @@ export class FakeCodexAppServer {
           FakeCodexAppServer.holdUntilReleased("fork", id, () => this.respond(id, { thread: { id: "fork-held" }, model: "gpt-5.6-sol", reasoningEffort: null }));
         else if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
+        else if (params["threadId"] === "busy") {
+          this.forkTries += 1;
+          FakeCodexAppServer.mark("fork-tries", String(this.forkTries));
+          this.fail(id, -32600, "thread busy already has an active writer");
+        }
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived"))) {
           this.lastForkParams = params;
           this.respond(id, {
@@ -271,7 +277,9 @@ export class FakeCodexAppServer {
         this.handleReviewStart(id, params);
         break;
       case "thread/unarchive":
-        if (this.archivedThreads.has(String(params["threadId"])))
+        if (process.env["TEAMRUN_FAKE_CODEX_UNARCHIVE"] === "hold" && !existsSync(join(String(process.env["CODEX_HOME"]), "unarchive-release")))
+          FakeCodexAppServer.holdUntilReleased("unarchive", id, () => this.handleRequest(id, method, params));
+        else if (this.archivedThreads.has(String(params["threadId"])))
           this.handleUnarchive(id, params);
         else if (params["threadId"] === "archived") {
           this.unarchived.add("archived");
