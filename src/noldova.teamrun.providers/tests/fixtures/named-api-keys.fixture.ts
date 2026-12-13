@@ -22,6 +22,7 @@ export class NamedApiKeys implements IProviderApiKeys {
   public plainReads: number = 0;
   public readonly changed: Set<string> = new Set();
   public beforeRead: (provider: Provider) => Promise<void> = () => Promise.resolve();
+  public beforeVendor: (provider: Provider) => Promise<void> = () => Promise.resolve();
   public readonly vendorKeys: string[] = [];
   public readonly vendorsRead: ApiKeyVendor[] = [];
   public readonly removedDigests: RemovedApiKeyDigest[] = [];
@@ -78,7 +79,8 @@ export class NamedApiKeys implements IProviderApiKeys {
     return Promise.resolve(this.removedDigests.filter(t => t.vendor === vendor));
   }
 
-  public readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null> {
-    return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : this.vendors.get(provider.apiKeyId) ?? ApiKeyVendor.Anthropic);
+  public async readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null> {
+    await this.beforeVendor(provider);
+    return Object.isNull(provider.apiKeyId) ? null : this.vendors.get(provider.apiKeyId) ?? ApiKeyVendor.Anthropic;
   }
 }

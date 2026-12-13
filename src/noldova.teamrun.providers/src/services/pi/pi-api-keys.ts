@@ -48,7 +48,7 @@ export class PiApiKeys {
       await held.ready;
       return held;
     }
-    const hold = new PiKeyHold(key, provider, this.setUpAsync(provider, apiKeys));
+    const hold = new PiKeyHold(key, provider, this.setUpAsync(provider, apiKeys, key));
     this.holds.set(key, hold);
     try {
       await hold.ready;
@@ -79,15 +79,14 @@ export class PiApiKeys {
       this.holds.delete(hold.key);
     for (const hold of dropped)
       await this.endAsync(hold);
-    if (![...this.holds.values()].some(t => t.provider.id === provider.id))
-      await this.removeLeftoversAsync(new PiAuthFile(provider.profileDir));
+    await this.removeLeftoversAsync(provider.profileDir, null);
   }
 
-  private async setUpAsync(provider: Provider, apiKeys: IProviderApiKeys): Promise<PiKeyEntry | null> {
+  private async setUpAsync(provider: Provider, apiKeys: IProviderApiKeys, key: string): Promise<PiKeyEntry | null> {
     const file = new PiAuthFile(provider.profileDir);
     const vendor = await apiKeys.readVendorAsync(provider);
     if (Object.isNull(vendor)) {
-      await this.removeLeftoversAsync(file);
+      await this.removeLeftoversAsync(provider.profileDir, key);
       return null;
     }
     if (Object.isNull(await apiKeys.readCurrentAsync(provider)))
@@ -123,9 +122,14 @@ export class PiApiKeys {
     }
   }
 
-  private async removeLeftoversAsync(file: PiAuthFile): Promise<void> {
+  private async removeLeftoversAsync(folder: string, key: string | null): Promise<void> {
+    const file = new PiAuthFile(folder);
     if ([...(await file.readAsync()).values()].some(t => this.isOurs(t)))
-      await file.changeAsync(t => this.removeOurs(t));
+      await file.changeAsync(t => !this.isHeld(folder, key) && this.removeOurs(t));
+  }
+
+  private isHeld(folder: string, key: string | null): boolean {
+    return [...this.holds.values()].some(t => t.key !== key && t.provider.profileDir === folder);
   }
 
   private write(entries: Map<string, JsonValue>, entry: PiKeyEntry): boolean {

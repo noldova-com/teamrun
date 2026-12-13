@@ -12,6 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyVendor, AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { PiApiKeys, type PiKeyHold, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
 
+import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -234,6 +235,54 @@ export class PiApiKeysTests {
 
     Assert.areEqual(Resources.formatPiOwnSignIn("anthropic"), refused.message);
     Assert.areEqual(PiApiKeysTests.OWN, JSON.stringify(PiApiKeysTests.readAuth(provider)["anthropic"]));
+  }
+
+  @TestMethod
+  public async keepsTheEntryOfAKeyedHoldThatAnUnkeyedHoldOfTheSameProfileHeldBackBeforeItsSweepWroteMeanwhile(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const apiKeys = new NamedApiKeys();
+    const gate = new GateStep();
+    apiKeys.beforeVendor = t => Object.isNull(t.apiKeyId) ? gate.opened : Promise.resolve();
+    const provider = PiApiKeysTests.provider(directory, "pi-1");
+    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
+    const keys = new PiApiKeys(apiKeys, directory.resolve("keys"));
+
+    const unkeyed = keys.holdAsync(provider);
+    const keyed = await keys.holdAsync(provider.withApiKey("k1"));
+    gate.open();
+    const plain = await unkeyed;
+    const read = await KeyCommandRun.runAsync(PiApiKeysTests.keyOf(provider, "anthropic").slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(plain);
+    await keys.releaseAsync(keyed);
+
+    Assert.isFalse(plain === keyed);
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+  }
+
+  @TestMethod
+  public async keepsTheEntryOfAHoldMadeAfterADropStartedItsSweepAndOnlyThatProfilesHoldsStopTheSweep(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const other = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k2");
+    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    const elsewhere = await keys.holdAsync(other);
+
+    const dropping = keys.dropAsync(provider);
+    const holding = keys.holdAsync(provider);
+    await dropping;
+    const hold = await holding;
+    const key = PiApiKeysTests.keyOf(provider, "anthropic");
+    const read = await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(hold);
+    await keys.releaseAsync(elsewhere);
+
+    Assert.isTrue(key.includes(PiApiKeysTests.markerOf(directory)) && key !== PiApiKeysTests.leftover(directory));
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }
 
   private static provider(directory: TemporaryDirectory, id: string): Provider {
