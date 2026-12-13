@@ -11298,11 +11298,14 @@ export declare class ReplyCheckpoints {
    * @param checkpoint The checkpoint's id.
    * @param isReported Whether the provider reported the change at an absolute path, which the evidence then leaves out.
    * @param signal Stops the compare and the reads, as the reply's Stop and quitting do; none by default.
+   * @param turnStarted When the turn started in milliseconds since the epoch. If given, additions under a nested repository whose `.git`
+   * was created during the turn are left out before counting files or reading diffs.
    * @returns The changes, at their absolute paths, and whether any were left out; or the module's outcome when it couldn't compare.
    * @throws {Error} The signal's reason, when it stops them.
    * @throws {TimeoutException} When the compare, the Git check and the reads together take longer than the deadline, with `Resources.compareTimedOut`.
    */
-  public changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal?: AbortSignal): Promise<ReplyEvidence>;
+  public changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
+    signal?: AbortSignal, turnStarted?: number): Promise<ReplyEvidence>;
 
   /**
    * Restores the paths the removed replies changed to a checkpoint through the module's preview, leaving every other path as it is now,

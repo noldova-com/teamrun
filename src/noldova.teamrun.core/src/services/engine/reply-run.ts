@@ -717,7 +717,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t)));
     let evidence: ReplyEvidence;
     try {
-      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal);
+      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal, this.turnStarted);
     }
     catch (error) {
       if (signal.aborted) {

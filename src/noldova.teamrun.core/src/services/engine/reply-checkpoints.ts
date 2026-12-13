@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { lstatSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import {
@@ -54,8 +55,10 @@ export class ReplyCheckpoints {
     return await this.withinAsync(within => this.service.captureAsync(request, within), Resources.checkpointDeadline, Resources.captureTimedOut, signal);
   }
 
-  public async changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal?: AbortSignal): Promise<ReplyEvidence> {
-    return await this.withinAsync(within => this.compareAsync(workFolder, checkpoint, isReported, within), Resources.checkpointDeadline, Resources.compareTimedOut, signal);
+  public async changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
+    signal?: AbortSignal, turnStarted: number = Number.POSITIVE_INFINITY): Promise<ReplyEvidence> {
+    return await this.withinAsync(within => this.compareAsync(workFolder, checkpoint, isReported, within, turnStarted),
+      Resources.checkpointDeadline, Resources.compareTimedOut, signal);
   }
 
   public async restoreAsync(workFolder: WorkFolder, checkpoint: string, files: readonly string[] | null): Promise<CheckpointRestore> {
@@ -101,12 +104,15 @@ export class ReplyCheckpoints {
     await this.service.releaseFolderAsync(new ReleaseFolderRequest(ReplyCheckpoints.referenceOf(folder)), signal);
   }
 
-  private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal: AbortSignal): Promise<ReplyEvidence> {
+  private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
+    signal: AbortSignal, turnStarted: number): Promise<ReplyEvidence> {
     const folder = ReplyCheckpoints.referenceOf(workFolder);
     const compared = await this.service.compareAsync(new CompareRequest(folder, checkpoint, null), signal);
     if (!compared.outcome.isCompared)
       return ReplyEvidence.refused(compared.outcome.value);
-    const unreported = compared.changes.filter(t => !isReported(ReplyCheckpoints.pathOf(workFolder, t)));
+    const markers = new Map<string, boolean>();
+    const unreported = compared.changes.filter(t => !isReported(ReplyCheckpoints.pathOf(workFolder, t))
+      && !(t.status === ChangeStatus.Added && ReplyCheckpoints.inNewRepository(workFolder.path, t.path, turnStarted, markers)));
     const ignored = await this.ignores.ignoredAsync(workFolder.path, unreported.map(t => t.path), signal);
     const shown = unreported.filter(t => !ignored.paths.has(t.path));
     const kept = shown.slice(0, Resources.maximumEvidenceFiles);
@@ -159,6 +165,22 @@ export class ReplyCheckpoints {
       waiting.abort();
       within.removeEventListener("abort", stop);
     }
+  }
+
+  private static inNewRepository(root: string, path: string, since: number, markers: Map<string, boolean>): boolean {
+    let folder = root;
+    for (const part of path.split(Resources.checkpointPathSeparator).slice(0, -1)) {
+      folder = join(folder, part);
+      let isNew = markers.get(folder);
+      if (Object.isUndefined(isNew)) {
+        const marker = lstatSync(join(folder, Resources.gitDirectoryName), { throwIfNoEntry: false });
+        isNew = !Object.isUndefined(marker) && (marker.isDirectory() || marker.isFile()) && marker.birthtimeMs >= since;
+        markers.set(folder, isNew);
+      }
+      if (isNew)
+        return true;
+    }
+    return false;
   }
 
   private static pathOf(workFolder: WorkFolder, change: Change): string {
