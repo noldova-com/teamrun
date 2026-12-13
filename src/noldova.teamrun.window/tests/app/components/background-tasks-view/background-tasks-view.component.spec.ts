@@ -891,13 +891,13 @@ describe("BackgroundTasksViewComponent", () => {
 
     context.fail(MethodName.MessageCommandMove, "The command ended.");
     expect(await store.moveCommand(reply, 1)).toBe(false);
-    await startAsync("n1", "lint", 0);
+    await startAsync("n1", "lint", 1);
     expect(host.scrollTop).toBe(0);
 
     context.answer(MethodName.MessageCommandMove, () => null);
     expect([await store.moveCommand(reply, 1), await store.moveCommand(reply, 2)]).toEqual([true, true]);
-    context.emit(EventName.BackgroundTaskUpdated, task("n2", "serve", BackgroundTaskStatus.Running, null, 1, null).toJson());
-    context.emit(EventName.BackgroundTaskUpdated, task("n3", "tail -f log", BackgroundTaskStatus.Running, null, 2, null).toJson());
+    context.emit(EventName.BackgroundTaskUpdated, task("n2", "serve", BackgroundTaskStatus.Running, null, 2, null).toJson());
+    context.emit(EventName.BackgroundTaskUpdated, task("n3", "tail -f log", BackgroundTaskStatus.Running, null, 3, null).toJson());
     await Wait.until(() => expect(titles(running()).at(-1)).toBe("tail -f log"));
     await settle();
 
