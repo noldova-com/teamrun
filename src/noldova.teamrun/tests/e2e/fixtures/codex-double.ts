@@ -87,6 +87,7 @@ export class CodexDouble {
   public static readonly RUN_PREFIX: string = "run: ";
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
+  public static readonly HOLD_PREFIX: string = "hold: ";
   public static readonly TOOLS_PROMPT: string = "tools";
   public static readonly TOOLS_PREFIX: string = "tools: ";
   public static readonly BROWSER_PREFIX: string = "browser: ";
@@ -130,6 +131,7 @@ export class CodexDouble {
   private static readonly HELP: string = "Usage: codex app-server [OPTIONS]\n\nOptions:\n      --session-source <SOURCE>  Session source recorded for threads this server creates\n";
   private readonly threads: Map<string, JsonReader> = new Map();
   private readonly listed: Map<string, readonly string[]> = new Map();
+  private readonly held: Map<string, string> = new Map();
   private readonly asks: Map<string, (answer: JsonReader) => void> = new Map();
   private threadCounter: number = 0;
   private turnCounter: number = 0;
@@ -217,8 +219,11 @@ export class CodexDouble {
         this.respond(id, {});
         break;
       case "thread/unarchive":
+        this.respond(id, {});
+        break;
       case "turn/interrupt":
         this.respond(id, {});
+        this.endHeld(params.readString("threadId"));
         break;
       case "turn/start":
         this.handleTurnStart(id, params);
@@ -321,6 +326,12 @@ export class CodexDouble {
     }
     if (prompt.startsWith(CodexDouble.REPLY_PREFIX)) {
       this.answer(turn, prompt.slice(CodexDouble.REPLY_PREFIX.length));
+      return;
+    }
+    if (prompt.startsWith(CodexDouble.HOLD_PREFIX)) {
+      const text = prompt.slice(CodexDouble.HOLD_PREFIX.length);
+      this.notify("item/completed", { ...turn, item: { id: "progress", type: "agentMessage", text, phase: "commentary" } });
+      this.held.set(threadId, turnId);
       return;
     }
     if (prompt.startsWith(CodexDouble.CODE_PREFIX)) {
@@ -648,6 +659,14 @@ export class CodexDouble {
     CodexDouble.log(`transport: ${client.transport}`);
 
     return client;
+  }
+
+  private endHeld(threadId: string): void {
+    const turnId = this.held.get(threadId);
+    if (turnId === undefined)
+      return;
+    this.held.delete(threadId);
+    this.notify("turn/completed", { threadId, turn: { id: turnId, status: "interrupted" } });
   }
 
   private answer(turn: { threadId: string; turnId: string }, text: string): void {

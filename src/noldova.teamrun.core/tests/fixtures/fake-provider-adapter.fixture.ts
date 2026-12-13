@@ -140,6 +140,13 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public refusedPlans: readonly string[] = [];
+  public planFailure: Error | null = null;
+  public plansFirst?: (nativeSessionIds: readonly string[]) => Promise<readonly string[]> = nativeSessionIds => {
+    this.plannedSessions.push(nativeSessionIds);
+    ChangeSignal.notify();
+    return Object.isNull(this.planFailure) ? Promise.resolve(nativeSessionIds.filter(t => this.refusedPlans.includes(t))) : Promise.reject(this.planFailure);
+  };
   public formatQuestionReply?: (replyTo: string, question: string, answer: string) => string;
 
   public constructor(id: string = "fake", supportsFork: boolean = false, supportsSignIn: boolean = false, usualFolder: string | null = null,
@@ -179,11 +186,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
     this.askIsolated = (request, listener, signal) => this.runTurn(request, listener, signal);
   }
 
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
-    this.plannedSessions.push(nativeSessionIds);
-    ChangeSignal.notify();
-    return Promise.resolve();
-  }
 
   public forkSession(request: ForkRequest): Promise<ForkedSession> {
     this.forkRequests.push(request);
