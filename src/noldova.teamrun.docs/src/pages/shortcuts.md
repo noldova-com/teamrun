@@ -79,3 +79,13 @@ Middle-click or Ctrl+click a link (Cmd+click on macOS) to [open it in a backgrou
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / zoom out / actual size |
 | Ctrl+P | Print or save as PDF |
 | Ctrl+W | Close the page |
+
+## In a canvas tab
+
+| Key | What it does |
+|---|---|
+| Ctrl+= / Ctrl+- | Zoom in / zoom out |
+| Ctrl+0 | Back to 100% |
+| Ctrl+Shift+1 | Fit the canvas |
+| Ctrl+Shift+2 | Focus the next artboard |
+| Space, held | Drag over an artboard to pan |

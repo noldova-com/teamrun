@@ -34,6 +34,10 @@ A secret never goes in the command, the arguments or the address: TeamRun refuse
 
 While you're signed in to GitHub, **Add GitHub's server** adds GitHub's MCP server in one step, signed in with your GitHub account.
 
+With several GitHub accounts, a turn signs in to the server with the account that reaches the repository in the chat's working folder, as its `origin` remote names it.
+The first time a chat would use an account other than the first, TeamRun asks on a card naming the account and the repository; **Allow in this chat** keeps that answer for the chat and that account.
+When TeamRun can't read the folder's `origin`, it asks for the first account.
+
 ### Sign in to a server
 
 For a server with **Sign in with OAuth**, choose **Sign in** in its details: your browser opens, and the row says **Waiting for the browser.** until you finish.

@@ -68,6 +68,9 @@ More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.
 Choose it to open the file.
 Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
+Rest the pointer on a chip for the file's card, with when the file last changed and its first lines; TeamRun reads at most the first 4 KB, and never follows a symbolic link.
+A reply that is only such a link shows the card under it.
+On the card, the file's name opens the file, and the folder's name shows it in the file manager; right-click either for the same menu.
 The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
 In that row, a link in a reply from another chat names the file in that chat's folder.
 
@@ -212,6 +215,13 @@ A card shows up to 12 lines of details, and **Show all N lines** for a longer on
 For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
 **Show all N lines** expands that preview.
 A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
+A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
+A secret keeps its label and shows as hidden.
+
+A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
+A tool's input shows as up to 4 `key: value` lines, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
+A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -226,6 +236,14 @@ The folder is where its links lead.
 If any of that changes before the message is sent, such as the chat's folder or a teammate's provider, nothing is sent and a new card asks you again with what changed.
 
 ![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
+
+### A start in a mode that allows more
+
+A hand-off, or a message a teammate sends to another chat, can start a teammate in a mode that allows more than the sender's own.
+TeamRun then asks you first, on a High risk card such as "Start Bob in Allow all, a mode that allows more than the hand-off's sender", whose **From** and **To** name each teammate and its mode.
+Only **Allow once** lets the reply start.
+If you deny, the reply says the teammate didn't start, and why.
+A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
