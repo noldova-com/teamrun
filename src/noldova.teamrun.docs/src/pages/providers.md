@@ -219,6 +219,10 @@ When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and n
   TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
   If your Codex profile already has a provider named `teamrun-server` with other settings, or Codex would choose another provider, such as one a managed requirement sets, TeamRun doesn't send the turn and the reply says why.
 
+![The Model and effort menu for a Codex model, with Persistent last among the efforts and its note, Can run for hours and uses much more of your plan](/screenshots/providers-codex-persistent.png)
+
+![A Codex reply with an update it posted mid-turn and a Waiting up to 1h 0m line under it](/screenshots/providers-codex-waiting.png)
+
 On Windows:
 
 - Codex before 0.163.0 can fail every command while the Codex app is open.

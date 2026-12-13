@@ -396,15 +396,30 @@ export class WrittenImageReaderTests {
       ["edit", { tool: "edit", status: "in_progress", files: ["/work/app/acp.png"] }],
       ["write_file", { tool: "write_file", toolUseId: "l1", input: { path: "/work/app/local.svg" }, isError: true }],
       ["changed", { source: "workingTree", changes: ["logo.svg", "flag.svg", "acp.png", "local.svg", "pi.svg"].map(t => ({ path: `/work/app/${t}`, kind: "add" })) }],
-      ["write", { tool: "write", toolUseId: "p1", input: { path: "/work/app/pi.svg", content: "<svg/>" } }]
+      ["write", { tool: "write", toolUseId: "p1", input: { path: "/work/app/pi.svg", content: "<svg/>" }, isError: false }]
     ]);
     const later = denied.withDetails([...denied.details, new MessageDetail(denied.details.length, DetailKind.FileChange, "edit",
       { tool: "Edit", toolUseId: "e3", input: { file_path: "/work/app/logo.svg", old_string: "a", new_string: "c" } }, "t"),
+      new MessageDetail(denied.details.length + 2, DetailKind.Note, "Updated", { toolUseId: "e3", isError: false }, "t"),
       new MessageDetail(denied.details.length + 1, DetailKind.Command, "ls", { files: ["/work/app/local.svg"], input: { path: "/work/app/local.svg" } }, "t")]);
     const reader = new WrittenImageReader();
 
     Assert.areEqual("7|/work/app/pi.svg|/work/app/logo.svg,/work/app/pi.svg", [reader.pathsOf(denied, "/work/app").length,
       reader.shownPathsOf(denied, "/work/app").join(","), reader.shownPathsOf(later, "/work/app").join(",")].join("|"));
+  }
+
+  @TestMethod
+  public showsNoImageOfAToolCallWithNoAnswerButOneWhoseCallSucceededBeforeAnotherFailed(): void {
+    const message = WrittenImageReaderTests.message([
+      ["edit", { tool: "Edit", toolUseId: "u1", input: { file_path: "/work/app/waiting.svg", old_string: "a", new_string: "b" } }],
+      ["edit", { tool: "Edit", toolUseId: "d1", input: { file_path: "/work/app/done.svg", old_string: "a", new_string: "b" } }],
+      ["Updated", { toolUseId: "d1", isError: false }],
+      ["change", { toolUseId: "c1", status: "completed", changes: [{ path: "/work/app/changed.svg", kind: "add" }] }],
+      ["$ npm test", { tool: "Bash", toolUseId: "b1", input: { command: "npm test" } }],
+      ["1 failed", { toolUseId: "b1", isError: true }]
+    ]);
+
+    Assert.areEqual("/work/app/done.svg,/work/app/changed.svg", new WrittenImageReader().shownPathsOf(message, "/work/app").join(","));
   }
 
   private static drawn(text: string): string {
