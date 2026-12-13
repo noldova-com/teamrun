@@ -115,6 +115,37 @@ export class HistoryView {
     return (this.viewport()?.scrollHeight ?? 0) - (this.viewport()?.scrollTop ?? 0) - (this.viewport()?.clientHeight ?? 0);
   }
 
+  public async paintedAsync(change: () => Promise<void>, place: () => number = () => this.fromEnd()): Promise<readonly [readonly number[], readonly number[]]> {
+    const places = new Set<number>();
+    const heights: number[] = [];
+    const see = (): void => {
+      places.add(Math.round(place()) || 0);
+      const height = this.viewport()?.scrollHeight ?? 0;
+      if (heights.at(-1) !== height)
+        heights.push(height);
+    };
+    const painted = new ResizeObserver(() => see());
+    const tick = document.body.appendChild(document.createElement("div"));
+    tick.style.cssText = "position: absolute; height: 1px; width: 1px";
+    const flip = (): void => {
+      tick.style.width = tick.style.width === "1px" ? "2px" : "1px";
+      frame = requestAnimationFrame(flip);
+    };
+    see();
+    let frame = requestAnimationFrame(flip);
+    try {
+      painted.observe(tick);
+      await change();
+    } finally {
+      cancelAnimationFrame(frame);
+      painted.disconnect();
+      tick.remove();
+    }
+    see();
+
+    return [[...places], heights];
+  }
+
   public shape(): string {
     return `${this.element().querySelectorAll("[data-nol-row]").length} ${this.viewport()?.scrollHeight} ${this.viewport()?.scrollTop}`;
   }

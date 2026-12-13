@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="footerAlways()" [footer]="!footerless()" [copyable]="!isGroupActive()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
-  [nolVirtualRowEnd]="endsFolded() ? resources.foldedRowEnd : null"
+  [nolVirtualRowEnd]="rowEnd()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
   [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)"

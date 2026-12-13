@@ -1365,6 +1365,34 @@ describe("HistoryComponent", () => {
     expect(Math.abs(Required.of(feed.offsetOf(5_000)) - top)).toBeLessThan(1);
   });
 
+  it("keeps the top of the feed's last reply in place in every painted frame as the reader opens its edited files card and a file's diff, the feed only growing", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(clock.now());
+    await feed.openAsync("c1");
+    await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
+    const edit = { tool: "Edit", input: { file_path: "/srv/repo/a.ts", old_string: "one\ntwo", new_string: "three\nfour" } };
+    const reply = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.FileChange, "Edit: /srv/repo/a.ts", edit, SampleData.timestamp), SampleData.detail(1, DetailKind.Text, "Message 5000")],
+      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp);
+    context.emit(EventName.MessageCreated, reply.toJson());
+    await Wait.until(() => expect(feed.rowOf(5_000)?.querySelector("nol-teamrun-edited-files")).not.toBeNull());
+    await feed.settleAsync();
+    const top = Math.round(Required.of(feed.offsetOf(5_000)));
+    const place = (): number => feed.offsetOf(5_000) ?? Number.NaN;
+
+    const [cardPlaces, cardHeights] = await feed.paintedAsync(async () => {
+      PartReads.one(Required.of(feed.rowOf(5_000)), "nol-teamrun-edited-files button.header").click();
+      await feed.settleAsync();
+    }, place);
+    const [diffPlaces, diffHeights] = await feed.paintedAsync(async () => {
+      Required.of(Required.of(feed.rowOf(5_000)).querySelector<HTMLButtonElement>("nol-teamrun-edited-files button[aria-label=\"Expand diff\"]")).click();
+      await feed.settleAsync();
+    }, place);
+
+    expect([cardPlaces, diffPlaces]).toEqual([[top], [top]]);
+    expect([cardHeights.length, diffHeights.length, Required.of(cardHeights[1]) > Required.of(cardHeights[0]), Required.of(diffHeights[1]) > Required.of(diffHeights[0])])
+      .toEqual([2, 2, true, true]);
+  });
+
   it("reveals the message the store focuses, such as a search hit, flashes it on its own shape for 1.6 s from the time it was found, and clears the focus", { timeout: 2 * HistoryView.revealLimit }, async () => {
     await feed.openAsync("c1");
     await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
@@ -1908,6 +1936,58 @@ describe("HistoryComponent", () => {
         .toEqual([[["From Bob"], ["in Second"], ["Done."], 0], [["From Bob"], ["in Second"], ["Done."], 0]]);
       expect(rows.replyOf("Thanks, Bob.")?.querySelector("nol-teamrun-wake-line, .wake-line")).toBeNull();
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
+    });
+
+    it("opens a chat at its end and keeps it there in every painted frame when its messages from other chats show open", async () => {
+      const at = SampleData.timestamp;
+      const done = Array.from({ length: 6 }, (_, i) => `Paragraph ${i} of what Bob did.`).join("\n\n");
+      const messages = Array.from({ length: 8 }, (_, i) => [
+        new Message(`q${i}`, "c3", 2 * i, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Ask Bob ${i}.`)], null, at, null, at),
+        HistorySamples.chatWakeOf(`w${i}`, 2 * i + 1, [{ name: "Bob", status: MessageStatus.Completed, text: done }])]).flat();
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 16).toJson() : listed.pageOf(t));
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+
+      const [ends, heights] = await feed.paintedAsync(async () => {
+        fixture.componentRef.setInput("chatId", "c3");
+        await feed.openAsync("c3");
+        await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view").length).toBeGreaterThan(1), MarkdownWait.coldImport);
+        await feed.settleAsync();
+      });
+
+      expect([ends, new Set(heights).size === heights.length]).toEqual([[0], true]);
+    });
+
+    it("keeps a chat at its end in every painted frame as its messages from other chats open, and as they fold again", async () => {
+      const at = SampleData.timestamp;
+      const done = Array.from({ length: 6 }, (_, i) => `Paragraph ${i} of what Bob did.`).join("\n\n");
+      const messages = Array.from({ length: 8 }, (_, i) => [
+        new Message(`q${i}`, "c3", 2 * i, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Ask Bob ${i}.`)], null, at, null, at),
+        HistorySamples.chatWakeOf(`w${i}`, 2 * i + 1, [{ name: "Bob", status: MessageStatus.Completed, text: done }])]).flat();
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 16).toJson() : listed.pageOf(t));
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line").length).toBeGreaterThan(1));
+      await feed.settleAsync();
+      expect(feed.fromEnd()).toBeLessThanOrEqual(1);
+      const opened = (): number => feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view").length;
+
+      const [opening, grown] = await feed.paintedAsync(async () => {
+        context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+        await Wait.until(() => expect(opened()).toBeGreaterThan(1), MarkdownWait.coldImport);
+        await feed.settleAsync();
+      });
+      const [folding, shrunk] = await feed.paintedAsync(async () => {
+        context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+        await Wait.until(() => expect(opened()).toBe(0));
+        await feed.settleAsync();
+      });
+
+      expect([opening, folding]).toEqual([[0], [0]]);
+      expect([grown.every((t, index) => index === 0 || t > Required.of(grown[index - 1])), shrunk.every((t, index) => index === 0 || t < Required.of(shrunk[index - 1]))])
+        .toEqual([true, true]);
+      expect([Required.of(grown.at(-1)) > Required.of(grown[0]), shrunk.at(-1)]).toEqual([true, grown[0]]);
     });
 
     it("draws a chat's wake as a From line above the reply it started when the message the wake answers isn't in the chat, and reads every row", async () => {

@@ -660,6 +660,7 @@ export class HistoryMessageComponent implements OnInit {
     return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
   protected readonly footerless: Signal<boolean> = computed(() => this.endsFolded());
+  protected readonly rowEnd: Signal<string | null> = computed(() => Object.isNull(this.replyRow()) && this.endsFolded() ? Resources.foldedRowEnd : null);
   private readonly afterOpenSent: Signal<ReadonlySet<string>> = computed(() => {
     const lines = this.lineOpens();
     const sent = new Set(this.sentMessages().map(t => Resources.formatSentSlot(t.sequence)));
