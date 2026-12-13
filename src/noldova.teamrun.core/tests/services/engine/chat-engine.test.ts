@@ -1337,7 +1337,7 @@ export class ChatEngineTests {
     const source = new GitRepository(join(host.directory.path, "source"));
     source.write("README.md", "cloned\n");
     source.write("assets/icon.png", Buffer.from([0, 1, 2]));
-    source.commit();
+    ChatEngineTests.commitBeforeTurn(source);
     const repo = new GitRepository(join(host.directory.path, "repo"));
     const base = repo.write("base.txt", "one\n");
     repo.commit();
@@ -1361,11 +1361,33 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async keepsFilesWrittenDuringGitInitAndUnderInvalidGitMarkersInEditedFiles(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("plain");
+    const chat = await host.createChatAsync(project);
+    const files = ["app/main.ts", "empty/source.txt", "invalid/source.txt", "root.txt", "scaffold/index.js"];
+    host.adapter.writeFiles = Object.fromEntries(files.map(t => [t, "new\n"]));
+    host.adapter.steps = [(): void => {
+      execFileSync("git", ["init", "-q", "app"], { cwd: project.rootPath, windowsHide: true });
+      mkdirSync(join(project.rootPath, "empty", ".git"));
+      writeFileSync(join(project.rootPath, "invalid", ".git"), "not a gitfile\n");
+      new GitRepository(join(project.rootPath, "scaffold")).commit();
+    }];
+
+    const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Create projects"));
+    await host.engine.waitForIdle();
+    const details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
+    const payload = TreeChanges.of(details.find(t => t.text.startsWith("Shared working-tree changes")));
+
+    Assert.areEqual(files.map(t => join(project.rootPath, t)).join(), payload.files.filter(t => !t.endsWith(".git")).sort().join());
+  }
+
+  @TestMethod
   public async readsNoDiffsForACloneWithASeparateGitDirectoryInAPlainFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const source = new GitRepository(join(host.directory.path, "source"));
     source.write("file.txt", "cloned\n");
-    source.commit();
+    ChatEngineTests.commitBeforeTurn(source);
     const chat = await host.createChatAsync(await host.openProjectAsync("plain"));
     const clone = join(host.directory.path, "plain", "copy");
     host.adapter.steps = [
@@ -2803,6 +2825,15 @@ export class ChatEngineTests {
 
   private static checkpointNote(reason: string, repeated: boolean): string {
     return JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: reason, ...repeated ? { repeated: true } : {} });
+  }
+
+  private static commitBeforeTurn(source: GitRepository): void {
+    source.git("add", "-A");
+    execFileSync("git", ["commit", "-qm", "original"], {
+      cwd: source.path,
+      env: { ...process.env, GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z" },
+      windowsHide: true
+    });
   }
 
   private static folder(path: string, files: Readonly<Record<string, string>>): string {

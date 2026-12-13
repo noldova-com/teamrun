@@ -111,8 +111,14 @@ export class ReplyCheckpoints {
     if (!compared.outcome.isCompared)
       return ReplyEvidence.refused(compared.outcome.value);
     const markers = new Map<string, boolean>();
-    const unreported = compared.changes.filter(t => !isReported(ReplyCheckpoints.pathOf(workFolder, t))
-      && !(t.status === ChangeStatus.Added && ReplyCheckpoints.inNewRepository(workFolder.path, t.path, turnStarted, markers)));
+    const unreported: Change[] = [];
+    for (const change of compared.changes) {
+      if (isReported(ReplyCheckpoints.pathOf(workFolder, change)))
+        continue;
+      if (change.status === ChangeStatus.Added && await this.inCloneAsync(workFolder.path, change.path, turnStarted, markers, signal))
+        continue;
+      unreported.push(change);
+    }
     const ignored = await this.ignores.ignoredAsync(workFolder.path, unreported.map(t => t.path), signal);
     const shown = unreported.filter(t => !ignored.paths.has(t.path));
     const kept = shown.slice(0, Resources.maximumEvidenceFiles);
@@ -167,17 +173,18 @@ export class ReplyCheckpoints {
     }
   }
 
-  private static inNewRepository(root: string, path: string, since: number, markers: Map<string, boolean>): boolean {
+  private async inCloneAsync(root: string, path: string, since: number, markers: Map<string, boolean>, signal: AbortSignal): Promise<boolean> {
     let folder = root;
     for (const part of path.split(Resources.checkpointPathSeparator).slice(0, -1)) {
       folder = join(folder, part);
-      let isNew = markers.get(folder);
-      if (Object.isUndefined(isNew)) {
+      let isClone = markers.get(folder);
+      if (Object.isUndefined(isClone)) {
         const marker = lstatSync(join(folder, Resources.gitDirectoryName), { throwIfNoEntry: false });
-        isNew = !Object.isUndefined(marker) && (marker.isDirectory() || marker.isFile()) && marker.birthtimeMs >= since;
-        markers.set(folder, isNew);
+        isClone = !Object.isUndefined(marker) && (marker.isDirectory() || marker.isFile()) && marker.birthtimeMs >= since
+          && await this.ignores.hasHistoryBeforeAsync(folder, since, signal);
+        markers.set(folder, isClone);
       }
-      if (isNew)
+      if (isClone)
         return true;
     }
     return false;

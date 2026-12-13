@@ -281,6 +281,19 @@ export class GitIgnoresTests {
   }
 
   @TestMethod
+  public async neverUsesAParentCommitOrAssumesHistoryWhenGitIsMissing(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folder = GitIgnoresTests.repository(directory.path);
+    const nested = join(folder, "nested");
+    mkdirSync(join(nested, ".git"), { recursive: true });
+    const check = (path: string): Promise<boolean> => new GitIgnores().hasHistoryBeforeAsync(path, Date.UTC(2100, 0), new AbortController().signal);
+
+    Assert.isTrue(await check(folder));
+    Assert.isFalse(await check(nested));
+    Assert.isFalse(await GitIgnoresTests.withVariableAsync("PATH", join(directory.path, "missing"), () => check(folder)));
+  }
+
+  @TestMethod
   public async checksNothingWhenNoPathIsGiven(): Promise<void> {
     using directory = new TemporaryDataDirectory();
 
