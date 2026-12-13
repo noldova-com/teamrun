@@ -7,8 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { JsonReader } from "@noldova/context.json";
+import { createServer, type Server } from "node:http";
+
+import { ServerReply } from "./server-reply.fixture.js";
 
 export class CountingMcpServer implements AsyncDisposable {
   public static readonly TOOL: string = "write";
@@ -18,13 +20,8 @@ export class CountingMcpServer implements AsyncDisposable {
 
   private constructor() {
     this.server = createServer((request, response) => {
-      void CountingMcpServer.bodyOfAsync(request).then(body => {
-        const [status, text] = request.method === "POST" ? this.answer(body) : [405, String.empty];
-        response.statusCode = status;
-        if (text !== String.empty)
-          response.setHeader("content-type", "application/json");
-        response.end(text);
-      });
+      void ServerReply.bodyOfAsync(request).then(body => (request.method === "POST" ? this.answer(body) : new ServerReply(405, null, String.empty))
+        .send(response));
     });
   }
 
@@ -35,8 +32,7 @@ export class CountingMcpServer implements AsyncDisposable {
   }
 
   public get url(): string {
-    const { port } = this.server.address() as AddressInfo;
-    return `http://127.0.0.1:${String(port)}/mcp`;
+    return `http://127.0.0.1:${String(ServerReply.portOf(this.server))}/mcp`;
   }
 
   public count(method: string): number {
@@ -48,23 +44,19 @@ export class CountingMcpServer implements AsyncDisposable {
     await new Promise<void>(resolve => this.server.close(() => resolve()));
   }
 
-  private answer(body: string): [number, string] {
-    const message = JSON.parse(body) as { id?: number | string; method: string; params?: { protocolVersion?: string } };
-    this.methods.push(message.method);
-    if (Object.isUndefined(message.id))
-      return [202, String.empty];
-    const result = message.method === "initialize"
-      ? { protocolVersion: message.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "counting", version: "1.0.0" } }
-      : message.method === "tools/list"
-        ? { tools: [{ name: CountingMcpServer.TOOL, description: "Writes a note.", inputSchema: { type: "object", properties: { text: { type: "string" } } } }] }
-        : message.method === "tools/call" ? { content: [{ type: "text", text: "Written." }] } : {};
-    return [200, JSON.stringify({ jsonrpc: "2.0", id: message.id, result })];
-  }
-
-  private static async bodyOfAsync(request: IncomingMessage): Promise<string> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request)
-      chunks.push(chunk as Buffer);
-    return Buffer.concat(chunks).toString("utf8");
+  private answer(body: string): ServerReply {
+    const message = JsonReader.parse(body);
+    const method = message.readString("method");
+    this.methods.push(method);
+    if (!message.hasField("id"))
+      return new ServerReply(202, null, String.empty);
+    const version = message.hasField("params") ? message.readObject("params").readOptionalString("protocolVersion") : undefined;
+    const result = method === "initialize"
+      ? { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "counting", version: "1.0.0" } }
+      : method === "tools/list"
+        ? { tools: [{ name: CountingMcpServer.TOOL, description: "Writes a note.",
+          inputSchema: { type: "object", properties: { text: { type: "string" } } } }] }
+        : method === "tools/call" ? { content: [{ type: "text", text: "Written." }] } : {};
+    return new ServerReply(200, "application/json", JSON.stringify({ jsonrpc: "2.0", id: message.readValue("id"), result }));
   }
 }

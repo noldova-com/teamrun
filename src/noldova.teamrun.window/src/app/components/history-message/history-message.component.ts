@@ -314,7 +314,11 @@ export class HistoryMessageComponent implements OnInit {
     const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
   });
-  protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
+  protected readonly edits: Signal<readonly FileEdit[]> = computed(() => {
+    const reader = new FileChangeReader();
+    const message = this.message();
+    return [...reader.editedFilesOf(message), ...reader.commandOutputsOf(message).filter(t => ProtocolResources.writtenImagePathPattern.test(t.path))];
+  });
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
     if (t.kind === DetailKind.Plan && t.clips.length > 0)
       return [new ClippedNote(t.sequence, Resources.clippedPlanNote)];
@@ -348,12 +352,7 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
-      : new WrittenImageReader().pathsOf(message, rootPath).map(t => ViewedImage.written(message.chatId, message.id, t));
-  });
-  protected readonly unconfirmedImageCount: Signal<number> = computed(() => {
-    const message = this.message();
-    const rootPath = this.rootPath();
-    return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? 0 : new WrittenImageReader().unconfirmedPathsOf(message, rootPath).length;
+      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
   });
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
     const message = this.message();
@@ -664,6 +663,10 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const sequences = this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
     return sequences.length === 0 || this.isGroupActive() ? null : () => this.wholeCopyTextAsync(message, sequences);
+  });
+  protected readonly copyable: Signal<boolean> = computed(() => {
+    const text = this.copyText();
+    return !this.isGroupActive() && (Object.isNull(text) || !String.isNullOrWhitespace(text) || !Object.isNull(this.copySource()));
   });
 
   public constructor() {
@@ -1082,7 +1085,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.filesSlot));
     if (this.edits().length > 0 && this.clippedChanges().length > 0)
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
-    if (this.writtenImages().length > 0 || this.unconfirmedImageCount() > 0)
+    if (this.writtenImages().length > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
       blocks.push(new MessageSlot(this.approvalsSlotOf(latest)));

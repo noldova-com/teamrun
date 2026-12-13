@@ -96,6 +96,14 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public namesWhatEachModeLetsTheModelDoSoAskRanksAsAskingBeforeEdits(): void {
+    const modes = new LocalAdapter({}, new TrackedProcessStarter()).modes;
+
+    Assert.areEqual(JSON.stringify([["ask", false, false, false, true], ["read-only", false, true, false, false], ["allow-all", true, false, false, false]]),
+      JSON.stringify(modes.map(t => [t.id, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));
+  }
+
+  @TestMethod
   public async writesTheToolsIntoThePromptAndReadsCallsFromTheTextWhenTheServerCannotParseThemAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" },
       { text: "Reading.<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"seen.txt\"}}\n</tool_call>" }, { text: "It says seen." });
@@ -261,6 +269,7 @@ export class LocalAdapterTests {
       ["this-pc/Qwen3-4B-Q4_K_M", "Qwen3 4B Q4 K M", "On this PC · 0.2 GB · started by TeamRun", true, false]]),
       JSON.stringify(list.models.map(t => [t.id, t.displayName, t.description, t.supportsImages, t.isDefault])));
     Assert.areEqual("ask", list.defaultMode);
+    Assert.areEqual("ask", list.modes.filter(t => t.asksBeforeEdits).map(t => t.id).join(","));
     Assert.areEqual(JSON.stringify(list.models.map(t => t.id)), JSON.stringify((await turn.adapter.listModels(null)).models.map(t => t.id)));
   }
 

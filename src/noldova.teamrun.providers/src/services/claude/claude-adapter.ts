@@ -82,6 +82,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   public readonly defaultMode: string = Resources.acceptEditsPermissionMode;
   public readonly explorerMode: string = Resources.planPermissionMode;
   public readonly planMode: string = Resources.planPermissionMode;
+  public readonly planExitKind: string = Resources.claudeExitPlanModeTool;
   private readonly commands: CommandSource;
   private readonly baseEnvironment: NodeJS.ProcessEnv;
   private kind: ProviderKind;
@@ -1060,6 +1061,10 @@ export class ClaudeAdapter implements IProviderAdapter {
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
             ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
       },
+      hooks: { [Resources.preToolUseHookEvent]: [{ timeout: Resources.claudeToolGateHookSeconds,
+        hooks: [async (input, _toolUseId, options) => await chat.admitsToolAsync(!Object.isUndefined(input.agent_id), options.signal) ? {}
+          : { hookSpecificOutput: { hookEventName: Resources.preToolUseHookEvent, permissionDecision: Resources.denyBehavior,
+            permissionDecisionReason: Resources.claudeUnownedToolDenied } }] }] },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
       perTaskStopAffordance: true,

@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="footerAlways()" [footer]="!footerless()" [copyable]="!isGroupActive()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
+<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="footerAlways()" [footer]="!footerless()" [copyable]="copyable()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
   [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)"
@@ -305,18 +305,11 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
-      @if (writtenImages().length > 0) {
-        <div class="written-images">
-          @for (image of writtenImages(); track image.key) {
-            <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
-          }
-        </div>
-      }
-      @if (unconfirmedImageCount() > 0) {
-        <p class="unconfirmed-images-note nol-teamrun-note-line" role="status">
-          <span class="nol-teamrun-note-line-text">{{ resources.formatUnconfirmedImages(unconfirmedImageCount()) }}</span>
-        </p>
-      }
+      <div class="written-images">
+        @for (image of writtenImages(); track image.key) {
+          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
+        }
+      </div>
     }
   </ng-template>
   @for (group of approvalGroups(); track group.key) {

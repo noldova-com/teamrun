@@ -350,6 +350,30 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async asksForABackgroundCommandOnTheSessionsOwnResourceInAModeThatAsksForNothingAndSaysWhy(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.allowsCommands = false;
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
+    const command = new PermissionAsk(Resources.commandStartAction, "Run a command in the background",
+      { module: "teamrun", subject: chat.id, risk: "High", details: [] }, false, null, null, undefined, true, true);
+
+    const asking = host.engine.askPermissionAsync("session-1", "teamrun", command, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    const allowed = await asking;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify({ module: "teamrun", subject: chat.id, risk: "High", details: [{ label: "Why you're asked", kind: "Text",
+      value: "The teammate's mode asks for nothing, but a command that keeps running in the background after the turn always needs you." }] }),
+    JSON.stringify(asked.payload));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
+  }
+
+  @TestMethod
   public async asksBeforeASendInAModeThatAsks(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.allowsSends = false;
@@ -484,7 +508,7 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async asksTheNextRequestOnceTheChatSwitchesItsTeammateToAModeThatAsksMidTurn(): Promise<void> {
+  public async deniesTheNextRequestWithoutACardAndStopsTheReplyOnceTheChatLowersItsTeammatesModeMidTurn(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -499,17 +523,17 @@ export class PermissionAsksTests {
 
     const before = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "ask"));
-    const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
-    const after = await asking;
+    const after = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
     const reply = sent.replies[0];
     Assert.isDefined(reply);
-    await host.engine.cancelAsync(new MessageIdParams(reply.id));
     await host.engine.waitForIdle();
+    const stopped = (await host.messages.findAsync(reply.id))?.status;
 
     Assert.areEqual("bypass", host.adapter.requests[0]?.requested.mode);
     Assert.areEqual(PermissionAnswer.AllowedOnce, before);
     Assert.areEqual(PermissionAnswer.Denied, after);
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
+    Assert.areEqual(MessageStatus.Cancelled, stopped);
   }
 
   @TestMethod

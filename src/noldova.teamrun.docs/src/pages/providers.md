@@ -167,6 +167,11 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   On Linux and macOS, with Claude Code 2.1.300 or later, TeamRun hands the key to each Claude Code it starts once, as it starts, so a command or hook Claude Code runs later can't read it.
   On Windows, and with an older Claude Code, Claude Code asks TeamRun's key helper for the key instead, and the row says so; outside Windows it also says to update Claude Code.
   Where a note, a log line or an error would show the key, TeamRun shows `[secret]` in its place.
+- **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
+  Leave it empty to use your Claude sign-in.
+  TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
+  When the server refuses Claude Code's request, the reply says so and asks for a server that needs no key.
+  Under a 100,000-token context, Claude Code never compacts, so [TeamRun compacts it](#sessions-teamrun-compacts).
 
 ![Two Claude Code rows that run on API keys: one hands Claude Code its key as it starts, the other goes through TeamRun's key helper and says to update Claude Code](/screenshots/providers-claude-key.png)
 
@@ -189,8 +194,30 @@ When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check sa
   Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
 - **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
+- **API key:** a provider whose **Signs in with** names an OpenAI key from **Settings › API keys** runs on that key instead of its ChatGPT sign-in, and its row says "Runs on the API key" and the key's name.
+  Codex gets the key over its own input and keeps it in memory, never in its environment, on its command line or in a file, so the commands, hooks and MCP servers it starts never see it, and it sends its requests to OpenAI's API.
+  A key has no plan, so the row shows no plan usage, and **Sign out** signs out the provider's own ChatGPT sign-in and leaves the key.
+  Turning the provider off, removing its key or deleting it stops its Codex at once.
+
+![A Codex row that runs on an API key, with no plan usage](/screenshots/providers-codex-key.png)
+
+When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and never shows Codex's own text, which could hold the key:
+
+- **TeamRun couldn't read this provider's API key from the system's secret store:** TeamRun starts nothing rather than fall back to the ChatGPT sign-in.
+  Check the key in **Settings › API keys**.
+- **Codex's managed requirements set where its requests go or where it keeps its sign-in:** an administrator's requirements would send the key elsewhere or keep it on disk, so TeamRun keeps it back.
+- **TeamRun couldn't read Codex's settings:** TeamRun keeps the key back until it can read them.
+- **Codex refused the API key sign-in:** check the key in **Settings › API keys**.
+- **Codex chose another provider than OpenAI's for this API key:** a managed requirement can do that, so TeamRun didn't send the turn.
+- **Codex wasn't started because its provider is turned off:** turn the provider on in **Your providers**.
+- **Codex was stopped because its provider changed:** try again.
+- A turn whose key OpenAI refuses fails at once and names the key, instead of after Codex's retries.
 - **Persistent effort:** on a model that offers it, the **Persistent** level in the effort menus shows a note under its name: "Can run for hours and uses much more of your plan."
   While such a turn waits, the reply shows a "Waiting up to …" line with the longest it may wait.
+- **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio.
+  Leave it empty to use your Codex sign-in.
+  TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
+  If your Codex profile already has a provider named `teamrun-server` with other settings, or Codex would choose another provider, such as one a managed requirement sets, TeamRun doesn't send the turn and the reply says why.
 
 On Windows:
 
@@ -300,6 +327,62 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 - **Sign in:** **Sign in** runs `muse login` in a terminal; this hasn't been checked with Muse Code yet.
 - **Update:** updates are yours; Muse Code updates itself.
 - **Features:** most of what TeamRun offers hasn't been checked with Muse Code yet, as [What each provider can do](provider-features.md) shows.
+
+## Local models
+
+A Local models provider chats with models that run on a model server of yours, such as Ollama or LM Studio, on this computer or your network.
+With no server, it runs model files on this computer with llama-server.
+
+- **Add it:** in **Add provider**, choose **Local models**, then give its **Server address**, such as `http://127.0.0.1:11434`.
+  TeamRun takes an `http://` or `https://` address with no user name, password or query, and drops a trailing `/v1`.
+- **No sign-in:** a model server needs none.
+  TeamRun checks that the server answers, and the provider's row shows **Server:** and its address.
+  When the server doesn't answer, a turn says so, and asks you to start it or check the provider's server address in **Providers**.
+- **Models:** TeamRun lists the server's models, up to 200, each described as **On** and the server's address.
+  It asks LM Studio, Ollama and llama.cpp's server what context each model runs with and whether it can see images, and a model the server doesn't say can see images gets no image.
+- **Context:** a server's model runs with the context the server set for it.
+  When the server names none, you can give any size from 2,048 to 10,000,000 tokens in the teammate's **Context window**.
+- **Thinking:** each model offers **Thinking off**, the default, and **Thinking on** as its effort.
+- **Unencrypted addresses:** for an `http://` address that isn't on this computer, such as one on your network, the dialog and the provider's row warn: "This address isn't on this computer and isn't https://, so chats go over the network unencrypted."
+  An address on this computer is `localhost`, one starting `127.` or `[::1]`.
+
+
+### Model files on this computer
+
+Leave **Server address** empty to run GGUF model files with llama-server, which you install yourself:
+
+- Put the `.gguf` files in `.noldova/models/models` in your home folder.
+  A model split into parts shows once, and a `mmproj-` file beside a model lets it see images.
+- Put llama-server in `.noldova/models/llama-server`, as `llama-server`, or `llama-server.exe` on Windows.
+- `NOLDOVA_MODELS_DIR` moves the `.noldova/models` folder, and `NOLDOVA_LLAMA_SERVER_DIR` moves llama-server's.
+
+TeamRun starts llama-server itself, reachable from this computer only, and each model shows as **On this PC**, with its size and "started by TeamRun".
+A model file runs with the context you choose in the teammate's **Context window**, from 2,048 tokens to the file's own length, and 65,536 or the file's length if smaller by default.
+With no file in the folder, a turn says no local model was found, and asks for a GGUF file in the models folder or a server's address on the provider.
+
+### What a Local models teammate does
+
+- **Modes:** **Ask**, the default, asks before it changes a file or runs a command; **Read only** reads files only; **Allow all** changes files and runs commands without asking.
+- **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools, but no shared MCP servers.
+- **Limits:** a reply stops after 24 tool steps, and a command after 120 seconds.
+- **Not offered:** plan mode, sub-agents, background commands, its own commands, and chat titles.
+- **Compaction:** TeamRun compacts its session: see [Sessions TeamRun compacts](#sessions-teamrun-compacts).
+
+### Sessions TeamRun compacts
+
+A Local models session has no compaction of its own, and Claude Code with a context under 100,000 tokens never compacts, so TeamRun compacts them itself:
+
+- **When:** after a turn, once the session holds most of its context: 75% of a 32,000 or 64,000-token context, and 85% of 128,000 tokens and more.
+  The next message waits for it.
+- **How:** TeamRun asks the same model, in a turn of its own with no tools, for a summary of the chat so far, which costs one request.
+  The summary then stands in for the earlier messages, and the latest turns, up to 20,000 tokens, stay whole.
+  Claude Code can't rewrite a session, so its next turn starts a new session from the summary.
+- **`/compact`:** compacts a Local models session at once.
+  For Claude Code, `/compact` stays Claude Code's own.
+- **In the chat:** a line marks where it happened, such as "Builder's session compacted by TeamRun · the summary covers the chat up to 10:42 · 10:43", with **TeamRun's summary** folded under it.
+  When the summary turn fails, the line says TeamRun couldn't compact the session and why, and the session stays as it was.
+
+The summary's instructions are **Summary of a chat** and **Summary of a chat: no tools**, which you can edit like TeamRun's other instructions.
 
 ## When a model isn't offered
 

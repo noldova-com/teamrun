@@ -85,6 +85,10 @@ export interface IChatEngine {
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
+  cancelCommandLaunches(chatId: string | null): void;
+  cancelTeammateLaunches(teammateId: string): void;
+  modeChanged(teammateId: string | null, chatId: string | null): void;
+  regateAsync(teammateId: string, chatId: string | null): Promise<void>;
   restrict(chatId: string | null): void;
   restrictionEpochOf(chatId: string): number;
   planFirstAsync(chatId: string): Promise<void>;
@@ -109,5 +113,5 @@ export interface IChatEngine {
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
   waitSubAgents(params: SubAgentWaitParams): Promise<SubAgentWaitResult>;
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
-  startCommandAsync(params: CommandStartParams): Promise<BackgroundTask>;
+  startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
 }

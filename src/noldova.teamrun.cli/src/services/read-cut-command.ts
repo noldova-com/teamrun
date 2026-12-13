@@ -16,9 +16,11 @@ import { TeamRunCommand } from "./teamrun-command.js";
 
 export class ReadCutCommand extends TeamRunCommand {
   public readonly name: string = Resources.readCutCommand;
+  private readonly powerShell: boolean;
 
-  public constructor(client: RuntimeClient) {
+  public constructor(client: RuntimeClient, powerShell: boolean) {
     super(client);
+    this.powerShell = powerShell;
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
@@ -26,6 +28,6 @@ export class ReadCutCommand extends TeamRunCommand {
     const params = new MessageContentReadParams(values.readText(Resources.messageIdValue), values.readInteger(Resources.detailValue),
       values.readText(Resources.pathValue), offset);
     const range = CutRange.fromJson(await this.client.requestAsync(MethodName.MessageCutRead, params.toJson(), signal));
-    return new CliCommandResult(range.toJson(), Resources.formatCutRange(range, offset, params.messageId, params.sequence));
+    return new CliCommandResult(range.toJson(), Resources.formatCutRange(range, offset, params.messageId, params.sequence, this.powerShell));
   }
 }

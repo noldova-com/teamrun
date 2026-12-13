@@ -171,6 +171,18 @@ Waiting messages stay through a restart.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, in its footer.
 
+## A reply's footer
+
+A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+**Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
+Its **Show stats** takes Copy's place, as it does on a reply still being written.
+
+![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
+
+When the teammate's next reply joins the same message, such as the note that its reply went to the message that was waiting, it starts below the footer's line with the same gap as between a reply's parts, so the footer's buttons never touch it.
+
+![A question, then Builder's reply with its footer, and Builder's next reply joined below it: the note that its reply went to the message that was waiting, a gap below the footer's Copy and Show stats](/screenshots/messages-footer-joined.png)
+
 ## Attach files
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
@@ -187,9 +199,9 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 ## Images in a chat
 
-An image you attach, or one a teammate's reply writes or links, shows in the message.
-A command that lists older screenshots in a folder doesn't add them to the reply.
-If TeamRun can't compare the folder after a reply, it shows only the images the reply names that changed after the turn began and adds a note about the others.
+An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
+Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
+A screenshot of a reply with its 4 pictures and the rest in its list of changed files follows with #1142.
 Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 
