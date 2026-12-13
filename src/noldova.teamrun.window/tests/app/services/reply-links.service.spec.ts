@@ -197,6 +197,19 @@ describe("ReplyLinksService", () => {
     expect([before?.path, after?.path]).toEqual([removed, copy]);
   });
 
+  it("opens a relative link where Core finds it as it opens, though an earlier read found it in an extra folder before the main folder had it", async () => {
+    const extra = "E:\\first\\docs\\notes.md";
+    let copy = extra;
+    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, copy).toJson());
+    const before = await store.readLinkedFileAsync("c1", "D:\\repo\\docs/notes.md");
+    copy = "D:\\repo\\docs/notes.md";
+
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+
+    await Wait.until(() => expect(context.openedFiles).toEqual([copy]));
+    expect(before?.path).toBe(extra);
+  });
+
   it("shows a file a reply links to in the folder of the extra folder Core found it in, as Open does", async () => {
     const found = "E:\\first\\docs\\notes.md";
     context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, found).toJson());
