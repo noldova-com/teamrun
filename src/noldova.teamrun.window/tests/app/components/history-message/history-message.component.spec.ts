@@ -2916,27 +2916,28 @@ describe("HistoryMessageComponent", () => {
     expect(shown()).not.toContain("c-gone");
   });
 
-  it("leaves Copy out of a chat's wake reply that has no text, as Carol's failed one, keeping the footer's height and its other items in place", async () => {
+  it("leaves Copy out of a chat's wake reply with no text, as Carol's failed one, its footer's height and start and its other parts in place", async () => {
     const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." },
       { name: "Carol", status: MessageStatus.Failed, text: null }]);
+    const items = [".nol-message-author", ".sender-place", ".reply-tag", ".sender-fold"];
     await Wait.until(() => expect(store().loaded()).toBe(true));
-    const rows: (string | null | boolean | number | (string | number)[][])[][] = [];
+    const rows: (string | null | boolean | number[] | number[][])[][] = [];
     for (const index of [0, 1]) {
       render(wake);
       fixture.componentRef.setInput("replyIndex", index);
       await fixture.whenStable();
       fixture.detectChanges();
-      const footer = one(".nol-message-footer");
-      const start = element().getBoundingClientRect().left;
-      const items = [...footer.querySelectorAll<HTMLElement>("button, time, .nol-message-footer-end > *")]
-        .filter(t => !t.classList.contains("nol-message-copy"));
-      rows.push([textOf(".nol-message-author"), footer.querySelector(".nol-message-copy") !== null, footer.getBoundingClientRect().height,
-        items.map(t => [t.className, Math.round(t.getBoundingClientRect().left - start), Math.round(t.getBoundingClientRect().width)])]);
+      const row = one("nol-message").getBoundingClientRect();
+      const footer = one(".nol-message-footer").getBoundingClientRect();
+      rows.push([textOf(".nol-message-author"), element().querySelector(".nol-message-footer .nol-message-copy") !== null,
+        [footer.height, footer.left - row.left, one(".nol-message-time").getBoundingClientRect().top - row.top],
+        items.map(t => one(t).getBoundingClientRect())
+          .map((t, i, all) => [i === 0 ? t.left - row.left : t.left - Number(all[i - 1]?.right), t.top - row.top])]);
     }
 
     expect(rows.map(t => t.slice(0, 2))).toEqual([["Bob", true], ["Carol", false]]);
     expect(rows[1]?.slice(2)).toEqual(rows[0]?.slice(2));
-    expect(rows[0]?.[2]).toBeGreaterThan(0);
+    expect((rows[0]?.[2] as number[])[0]).toBeGreaterThan(0);
   });
 
   it("shows a chat's wake reply that carries no sender in full, with no fold", async () => {
