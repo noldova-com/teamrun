@@ -92,7 +92,7 @@ describe("the approving page's docs shots of a reply that left agents working in
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Release notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -121,7 +121,7 @@ describe("the approving page's docs shots of a reply that left agents working in
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 agent running"), MarkdownWait.coldImport);
     framed.scrollIntoView({ block: "end" });
-    await DocsShot.takeAsync("approving-background-running", framed);
+    await DocsShot.takeAsync("approving-background-running", DocsShot.rowOf(framed));
   });
 
   it("shows a finished reply with the line that its background work went on for 8m 25s after it, above its footer, in light and dark", async () => {
@@ -129,6 +129,6 @@ describe("the approving page's docs shots of a reply that left agents working in
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".background-ended-note")).toBe("The background work went on for 8m 25s after this reply."), MarkdownWait.coldImport);
     framed.scrollIntoView({ block: "end" });
-    await DocsShot.takeAsync("approving-background-ended", framed);
+    await DocsShot.takeAsync("approving-background-ended", DocsShot.rowOf(framed));
   });
 });

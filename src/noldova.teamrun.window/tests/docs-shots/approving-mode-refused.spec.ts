@@ -84,7 +84,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -104,7 +104,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
   const framed = (): HTMLElement => {
     const shown = Required.of(reply());
     shown.scrollIntoView({ block: "end" });
-    return shown;
+    return DocsShot.rowOf(shown);
   };
 
   afterEach(() => {

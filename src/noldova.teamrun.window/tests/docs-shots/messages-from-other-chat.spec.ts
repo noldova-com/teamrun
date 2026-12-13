@@ -70,7 +70,7 @@ describe("the messages page's docs shot of a message from another chat folded to
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -98,6 +98,6 @@ describe("the messages page's docs shot of a message from another chat folded to
     await Wait.until(() => expect(shownIn(".sent-chat")?.textContent?.trim()).toBe("· Operations"), MarkdownWait.coldImport);
     expect(shownIn(".reply-time")).not.toBeNull();
     expect(shownIn(".sent-text")).toBeNull();
-    await DocsShot.takeAsync("messages-from-other-chat", Required.of(message()));
+    await DocsShot.takeAsync("messages-from-other-chat", DocsShot.rowOf(Required.of(message())));
   });
 });

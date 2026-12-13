@@ -72,7 +72,7 @@ describe("the messages page's docs shot of a long message from another chat whos
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -102,6 +102,6 @@ describe("the messages page's docs shot of a long message from another chat whos
     await Wait.until(() => expect(shownIn(".sent-text strong")).toBe("Linux"), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".clipped-retry")).toBe("Retry"), MarkdownWait.coldImport);
     expect(shownIn(".clipped-note") ?? "").toContain("4,096 of 300,000");
-    await DocsShot.takeAsync("messages-retry", Required.of(message()));
+    await DocsShot.takeAsync("messages-retry", DocsShot.rowOf(Required.of(message())));
   });
 });

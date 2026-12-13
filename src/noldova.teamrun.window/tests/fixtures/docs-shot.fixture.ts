@@ -25,13 +25,27 @@ export class DocsShot {
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly DocsLook[] = [new DocsLook(ThemeMode.Light, "light", String.empty),
     new DocsLook(ThemeMode.Dark, "dark", DocsShot.DARK_SUFFIX)];
+  private static readonly COLUMN_STYLE: string = "nol-teamrun-docs-shot-column";
+  private static readonly COLUMN_RULE: string = ".nol-teamrun-column { margin-inline-end: 0 !important; }";
+  private static readonly ROW: string = ".nol-virtual-list-row";
 
   public static showColumn(): void {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
+    const style = document.createElement("style");
+    style.id = DocsShot.COLUMN_STYLE;
+    style.textContent = DocsShot.COLUMN_RULE;
+    document.head.append(style);
   }
 
   public static hideColumn(): void {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+    document.getElementById(DocsShot.COLUMN_STYLE)?.remove();
+  }
+
+  public static rowOf(element: HTMLElement): HTMLElement {
+    const row = element.closest<HTMLElement>(DocsShot.ROW);
+    expect(row, "the list row a docs shot frames with its avatar").not.toBeNull();
+    return row ?? element;
   }
 
   public static async takeAsync(name: string, element: HTMLElement): Promise<void> {

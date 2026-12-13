@@ -69,7 +69,7 @@ describe("the approving page's docs shot", () => {
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -102,6 +102,6 @@ describe("the approving page's docs shot", () => {
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("approving-move", framed);
+      await DocsShot.takeAsync("approving-move", DocsShot.rowOf(framed));
   });
 });

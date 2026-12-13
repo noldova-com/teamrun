@@ -43,7 +43,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
   const bob = new MessageSender("org-bob", "bob", "Bob");
   const chat = new Chat("c1", "p1", "Trail notes", at, at);
   const asked = new Message("q0", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
-    [SampleData.detail(0, DetailKind.Text, "Is the Ridge loop open again? I need it for Saturday's group.")], null, at, null, at, [], null, null, [], bob);
+    [SampleData.detail(0, DetailKind.Text, "Is the Ridge loop open again? I need it for Saturday's group.")], null, at, null, at);
   const sent = "@Bob the Ridge loop is closed until Friday; I put the detour in the trail notes.";
   const replied = new Message("r1", "c1", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [
     SampleData.detail(0, DetailKind.Text, "I'll check the closures and tell Bob."),
@@ -79,7 +79,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -104,7 +104,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     await Wait.until(() => expect(store.kinds().map(t => t.id)).toEqual(["codex", "claude"]));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(1), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-toggle")).toEqual(["To Bob", "Reply to Bob"]), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations", "· Operations"]), MarkdownWait.coldImport);
     expect(reply()?.querySelector(".sent-text")).toBeNull();
@@ -112,6 +112,6 @@ describe("the messages page's docs shot of a message sent to another chat and th
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("messages-reply-to", framed);
+      await DocsShot.takeAsync("messages-reply-to", DocsShot.rowOf(framed));
   });
 });
