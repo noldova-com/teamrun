@@ -11,7 +11,8 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
-import { ChatIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, DetailKind, EventName, LinkedFile, LinkedFileReadParams, LinkedPaths, Message, MessageStatus,
+  MethodName } from "@noldova/teamrun.protocol";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
@@ -147,6 +148,31 @@ describe("ReplyLinksService", () => {
 
     await Wait.until(() => expect([context.openedFiles.toSorted(), context.shownInFolder]).toEqual([["D:\\repo\\docs/notes.md", "D:\\repo\\out/z.png"], [folder]]));
     expect([context.openedDocuments, document.querySelector("nol-teamrun-image-viewer"), context.shownNotices()]).toEqual([[], null, []]);
+  });
+
+  it("opens a relative link from the extra folder Core found it in, and names every path it looked at when no folder has it", async () => {
+    const found = "E:\\first\\docs\\notes.md";
+    const other = new Message("m9", "c9", 0, linked.author, null, MessageStatus.Completed, linked.details, null, SampleData.timestamp, null,
+      SampleData.timestamp);
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["E:\\first\\", "/srv/second"], SampleData.timestamp).toJson())
+      .answer(MethodName.LinkedFileRead, t => {
+        if (LinkedFileReadParams.fromJson(t).path !== "D:\\repo\\docs/notes.md")
+          throw new Error("No file in the chat's folders.");
+        return new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, found).toJson();
+      });
+    await store.addFolder("c1", "E:\\first\\");
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+    await Wait.until(() => expect(context.openedFiles).toEqual([found]));
+    context.openFileFailure = "Not opened";
+    context.showInFolderFailure = "Not shown";
+
+    links.openFile("docs/gone.md", linked, "D:\\repo");
+    links.openFile("docs/lost.md", other, "D:\\repo");
+
+    await Wait.until(() => expect(context.shownNotices().map(t => t.text).toSorted()).toEqual([
+      Resources.formatLinkedFileFailedAt("gone.md", ["D:\\repo\\docs/gone.md", "E:\\first\\docs/gone.md", "/srv/second/docs/gone.md"]),
+      Resources.formatLinkedFileFailedAt("lost.md", ["D:\\repo\\docs/lost.md"])].toSorted()));
+    expect(context.shownInFolder).toEqual(["D:\\repo\\docs/gone.md", "D:\\repo\\docs/lost.md"]);
   });
 
   it("shows a file in its folder, and reports one it can't show unless its chat was deleted", async () => {

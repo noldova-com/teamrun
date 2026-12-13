@@ -1863,8 +1863,17 @@ export class Resources {
     return `The attachment is ${size} bytes, and at most ${maximum} bytes can be read back.`;
   }
 
-  public static formatLinkedFileNotFound(path: string): string {
-    return `No file in the chat's folders can be read at "${path}".`;
+  public static formatLinkedFileNotFound(paths: readonly string[]): string {
+    return `No file in the chat's folders can be read at ${Resources.pathListOf(paths)}.`;
+  }
+
+  public static formatWrittenImageMissing(paths: readonly string[]): string {
+    return `No image file is at ${Resources.pathListOf(paths)}.`;
+  }
+
+  private static pathListOf(paths: readonly string[]): string {
+    const quoted = paths.map(t => `"${t}"`);
+    return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} or ${quoted.slice(-1).join(String.empty)}`;
   }
 
   public static formatWrittenImageNotFound(path: string): string {

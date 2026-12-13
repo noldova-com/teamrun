@@ -689,6 +689,17 @@ export class ChatStoreService {
     return this.findConversation(conversationId);
   }
 
+  public triedPathsOf(conversationId: string, path: string): readonly string[] {
+    const conversation = this.conversation(conversationId);
+    const rootPath = this.folderOf(conversationId);
+    if (Object.isNull(conversation) || Object.isNull(rootPath))
+      return [path];
+    const away = path.slice(rootPath.replace(Resources.linkedPathTrailingSeparatorsPattern, String.empty).length)
+      .replace(Resources.linkedPathLeadingSeparatorsPattern, String.empty);
+    return [path, ...conversation.extraFolders.map(t => [t.replace(Resources.linkedPathTrailingSeparatorsPattern, String.empty), away]
+      .join(t.includes(Resources.backslash) ? Resources.backslash : Resources.slash))];
+  }
+
   public folderOf(conversationId: string): string | null {
     const conversation = this.findConversation(conversationId);
     return conversation?.folder ?? this.projects().find(t => t.id === conversation?.projectId)?.rootPath ?? null;

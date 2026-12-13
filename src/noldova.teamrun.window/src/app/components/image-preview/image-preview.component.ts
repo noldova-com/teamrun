@@ -47,6 +47,11 @@ export class ImagePreviewComponent {
   protected readonly source: WritableSignal<string | null> = signal(null);
   protected readonly size: WritableSignal<ImageDimensions | null> = signal(null);
   protected readonly failed: WritableSignal<boolean> = signal(false);
+  protected readonly failure: Signal<string> = computed(() => {
+    const image = this.image();
+    return Object.isNull(image.messageId) || Object.isNull(image.conversationId) || Object.isNull(image.path) ? Resources.formatImageLoadFailed(image.name)
+      : Resources.formatImageLoadFailedAt(image.name, this.store.triedPathsOf(image.conversationId, image.path));
+  });
   protected readonly canCopy: boolean = this.viewer.canCopy;
   protected readonly copying: Signal<boolean> = this.viewer.copying;
   protected readonly alternative: Signal<ImageOpenMode> =

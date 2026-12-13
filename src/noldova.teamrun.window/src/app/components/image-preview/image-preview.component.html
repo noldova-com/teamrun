@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
 } @else if (fallback() !== null) {
   <span class="nol-teamrun-image-fallback">{{ fallback() }}</span>
 } @else if (failed()) {
-  <p class="nol-teamrun-image-failed" role="status">{{ resources.formatImageLoadFailed(image().name) }}</p>
+  <p class="nol-teamrun-image-failed" role="status">{{ failure() }}</p>
 }
 
 <ng-template #menu>

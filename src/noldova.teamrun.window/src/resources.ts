@@ -1046,6 +1046,8 @@ export class Resources {
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
+  public static readonly linkedPathTrailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly linkedPathLeadingSeparatorsPattern: RegExp = /^[\\/]+/u;
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffContextPrefix: string = " ";
@@ -2653,6 +2655,10 @@ export class Resources {
     return `${name} could not be loaded.`;
   }
 
+  public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be loaded; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
   public static formatProfileFolderNotShown(reason: string): string {
     return `TeamRun couldn't show the profile folder. ${reason}`;
   }
@@ -2663,6 +2669,15 @@ export class Resources {
 
   public static formatLinkedFileFailed(name: string): string {
     return `${name} could not be opened or shown in its folder; it may have been moved or deleted.`;
+  }
+
+  public static formatLinkedFileFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be opened or shown in its folder; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
+  private static pathListOf(paths: readonly string[]): string {
+    const quoted = paths.map(t => `"${t}"`);
+    return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} and ${quoted.slice(-1).join(String.empty)}`;
   }
 
   public static formatLinkedFileRefused(name: string): string {

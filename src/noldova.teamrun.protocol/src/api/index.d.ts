@@ -8391,11 +8391,13 @@ export declare class LinkedFile {
   public readonly lines: string | null;
   /** When the file last changed, as an ISO 8601 time. */
   public readonly changedAt: string;
+  /** The file's absolute path, in the chat's main folder or, for a relative link the main folder doesn't have, in the extra folder that has it. */
+  public readonly path: string;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when the name, the time or given lines are blank.
+   * @throws ArgumentException when the name, the time, the path or given lines are blank.
    */
-  public constructor(name: string, folder: string, lines: string | null, changedAt: string);
+  public constructor(name: string, folder: string, lines: string | null, changedAt: string, path: string);
 
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): LinkedFile;

@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FileSaveOutcome, WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
-import { AttachmentContent, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
+import { AttachmentContent, ChatListParams, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -133,6 +133,17 @@ describe("ImagePreviewComponent", () => {
     expect(part('[role="status"]')?.textContent?.trim()).toBe("plan.png could not be loaded.");
     expect(part(".nol-teamrun-image-frame")).toBeNull();
     expect(settles).toBe(1);
+  });
+
+  it("names every path it looked at for an image a reply links to when none of the chat's folders has it", async () => {
+    const chat = SampleData.conversation.withExtraFolders(["E:\\first"], SampleData.timestamp);
+    await create(ViewedImage.written("c1", "m4", "D:\\repo\\captures/search.png"), null,
+      () => context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()] : []));
+
+    await Wait.until(() => expect(part('[role="status"]')?.textContent?.trim())
+      .toBe(Resources.formatImageLoadFailedAt("search.png", ["D:\\repo\\captures/search.png", "E:\\first\\captures/search.png"])));
+    expect(Resources.formatImageLoadFailedAt("search.png", ["D:\\repo\\captures/search.png", "E:\\first\\captures/search.png"]))
+      .toBe('search.png could not be loaded; TeamRun looked for it at "D:\\repo\\captures/search.png" and "E:\\first\\captures/search.png".');
   });
 
   it("shows the text it falls back to in place of saying the image couldn't be read, and nothing for an empty one", async () => {
