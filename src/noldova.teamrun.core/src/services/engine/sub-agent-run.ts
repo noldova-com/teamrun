@@ -28,9 +28,11 @@ import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deni
 import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
 import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import type { IPlanningHelper } from "../../interfaces/i-planning-helper.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
 import type { HandedTeammate } from "../../models/handed-teammate.js";
+import { HelperPlanner } from "../../models/helper-planner.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import type { ModeCeiling } from "../../models/mode-ceiling.js";
 import { QuestionAsk } from "../../models/question-ask.js";
@@ -45,7 +47,7 @@ import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { ReplyRun } from "./reply-run.js";
 
-export class SubAgentRun implements ITurnListener, ICeilingWatcher {
+export class SubAgentRun implements ITurnListener, ICeilingWatcher, IPlanningHelper {
   private static readonly toolKinds: ReadonlySet<DetailKind> = new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent]);
   private static readonly reserved: ReadonlySet<string> = new Set([Resources.subAgentField, Resources.subAgentTeammateField, Resources.subAgentModeField,
     Resources.subAgentCappedFromField, Resources.subAgentNativeField, Resources.subAgentPayloadField]);
@@ -97,6 +99,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     this.planning = !explorer && planning;
     this.handed = handed;
     parent.ceiling.watch(this);
+    parent.trackHelper(this);
   }
 
   public get released(): Promise<void> {
@@ -145,6 +148,11 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   public get teammate(): HandedTeammate | null {
     return this.handed;
+  }
+
+  public get planner(): HelperPlanner | null {
+    const handed = this.handed;
+    return Object.isNull(handed) ? null : new HelperPlanner(handed.teammate.id, handed.requested.kind, this.planning);
   }
 
   public get isLowered(): boolean {

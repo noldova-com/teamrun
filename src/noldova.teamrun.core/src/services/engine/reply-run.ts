@@ -57,6 +57,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
+import type { IPlanningHelper } from "../../interfaces/i-planning-helper.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
@@ -154,6 +155,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private leftPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly helpers: Map<string, IPlanningHelper> = new Map();
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
@@ -373,9 +375,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.helpersLeftPlan.add(helper);
   }
 
+  public trackHelper(helper: IPlanningHelper): void {
+    this.helpers.set(helper.id, helper);
+  }
+
   private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
     const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
-    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !left, left);
+    const tracked = Object.isNull(helper) ? undefined : this.helpers.get(helper);
+    const planner = Object.isUndefined(tracked) ? null : tracked.planner;
+    const planning = Object.isNull(planner) ? gated.planning : planner.planning;
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, planning && !left, left, planner);
   }
 
   public get modeGeneration(): string {

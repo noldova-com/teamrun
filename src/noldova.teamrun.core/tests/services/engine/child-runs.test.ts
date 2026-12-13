@@ -3190,6 +3190,36 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async deniesAnAskOfAHandedTeammateStillOwingItsPlanThoughTheReplysOwnPlanIsApproved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, null);
+    const rows = ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const answers: string[] = [];
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      answers.push(await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test", "npm test",
+        [ChildRunsTests.allow, ChildRunsTests.deny])));
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+    const [approval] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(approval);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Dana", "plan", "auto"]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t).slice(0, 3))));
+    Assert.areEqual(`${ChildRunsTests.deny.id} ${ChildRunsTests.deny.id}`, `${decided.decision ?? "none"} ${answers.join(",")}`);
+  }
+
+  @TestMethod
   public async refusesATeammateWhoseProviderIsntInstalledOrWhoseSignInExpired(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "ask");

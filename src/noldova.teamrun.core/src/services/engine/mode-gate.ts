@@ -36,7 +36,12 @@ export class ModeGate {
   }
 
   public generationOf(item: ModeGateItem): string {
-    return `${String(this.teammates.get(item.reply.teammateId ?? "") ?? 0)}:${String(this.chats.get(item.reply.chatId) ?? 0)}`;
+    const own = `${String(this.teammates.get(item.reply.teammateId ?? "") ?? 0)}:${String(this.chats.get(item.reply.chatId) ?? 0)}`;
+    const planner = item.planner;
+    if (Object.isNull(planner))
+      return own;
+    const changes = this.teammates.get(planner.teammateId);
+    return `${own}:${String(Object.isUndefined(changes) ? 0 : changes)}`;
   }
 
   public decisionPathOf(kind: string, nativeKind: string): ModeGatePath {

@@ -24,6 +24,7 @@ export type { IBackgroundTasksService } from "../interfaces/i-background-tasks.s
 export type { IWindowsService } from "../interfaces/i-windows.service.js";
 export type { IPlanUsageService } from "../interfaces/i-plan-usage.service.js";
 export type { ICeilingWatcher } from "../interfaces/i-ceiling-watcher.js";
+export type { IPlanningHelper } from "../interfaces/i-planning-helper.js";
 export type { IChatEngine } from "../interfaces/i-chat-engine.js";
 export type { ILastingWorkSource } from "../interfaces/i-lasting-work-source.js";
 export type { IChatsService } from "../interfaces/i-chats.service.js";
@@ -217,6 +218,7 @@ export { ChatEngine } from "../services/engine/chat-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
 export { ModeGateCeiling } from "../models/mode-gate-ceiling.js";
 export { ModeGateItem } from "../models/mode-gate-item.js";
+export { HelperPlanner } from "../models/helper-planner.js";
 export { ModeGateVerdict } from "../models/mode-gate-verdict.js";
 export { ModeLevels } from "../models/mode-levels.js";
 export { ReadOnlyLaunch } from "../services/engine/read-only-launch.js";
