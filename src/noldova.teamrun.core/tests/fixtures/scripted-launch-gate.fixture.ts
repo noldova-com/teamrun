@@ -31,8 +31,8 @@ export class ScriptedLaunchGate implements ILaunchGate {
     return Promise.resolve(restricts);
   }
 
-  public startedAsync(session: string): Promise<boolean> {
+  public startedAsync(session: string): Promise<void> {
     this.started.push(session);
-    return Promise.resolve(true);
+    return Promise.resolve();
   }
 }

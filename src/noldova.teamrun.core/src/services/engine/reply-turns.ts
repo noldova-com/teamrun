@@ -16,6 +16,7 @@ import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Me
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -27,6 +28,7 @@ import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callba
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { HandOffSender } from "../../models/hand-off-sender.js";
 import type { LaunchServers } from "../../models/launch-servers.js";
+import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
@@ -77,6 +79,7 @@ export class ReplyTurns {
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
@@ -109,6 +112,7 @@ export class ReplyTurns {
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
     this.releaseAdopted = turns.releaseAdopted;
@@ -153,9 +157,7 @@ export class ReplyTurns {
     this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
-      let servers = await this.serversOfAsync(item, folder, run, requested);
-      const known = asked.get(requested);
-      let handOffRefusal = Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known;
+      let [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, asked.get(requested));
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const awaited = !compacts && await this.isAwaitedAsync(reply);
       const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
@@ -168,8 +170,7 @@ export class ReplyTurns {
         run = this.createRun(item, folder, requested, posted ?? item.message);
         this.state.replyRuns.set(item, run);
         tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
-        servers = await this.serversOfAsync(item, folder, run, requested);
-        handOffRefusal = await this.handOffRefusalAsync(item, run, requested);
+        [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, undefined);
       }
       const { provider: launched, shared } = servers;
       const descriptor = adapter.descriptor;
@@ -201,13 +202,13 @@ export class ReplyTurns {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
         };
-        run.guardLaunch(new PlanFirstGate(reply, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
+        run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
         await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories), shared.notes, moved,
           Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
-        if (!run.isRefused && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
     }
@@ -292,10 +293,14 @@ export class ReplyTurns {
     }
   }
 
-  private serversOfAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings): Promise<LaunchServers> {
+  private async launchChecksAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings,
+    known: string | null | undefined): Promise<[LaunchServers, string | null]> {
     const reply = item.message;
-    return ReadOnlyLaunch.serversAsync(ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)), item.provider,
+    const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart);
+    const readOnly = ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)) || !Object.isNull(ceilingRefusal);
+    const servers = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
       provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
+    return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
@@ -303,7 +308,7 @@ export class ReplyTurns {
     const commandLine = !Object.isUndefined(sender) && sender.commandLine;
     const name = ReplyTurns.handOffNameOf(item.message.teammateName, requested.kind);
     const to = this.modeOf(requested);
-    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ReplyTurns.levelOf(to, Resources.handOffUnrestrictedLevel);
+    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(to, Resources.handOffUnrestrictedLevel);
     if (Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
       return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
@@ -334,7 +339,7 @@ export class ReplyTurns {
     if (requested.planFirst && !ReplyTurns.approvesPlan(message))
       return new HandOffSender(name, Resources.handOffPlanningFirst, Resources.handOffReadOnlyLevel);
     const mode = this.modeOf(requested);
-    return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ReplyTurns.levelOf(mode, Resources.handOffReadOnlyLevel));
+    return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ModeLevels.of(mode, Resources.handOffReadOnlyLevel));
   }
 
   private static handOffNameOf(name: string | null, kind: string): string {
@@ -354,7 +359,7 @@ export class ReplyTurns {
 
   private ranLevelOf(item: ReplyWork): number {
     const provenance = Object.isNull(item.continued) ? null : item.continued.provenance;
-    return Object.isNull(provenance) ? Resources.handOffNoLevel : ReplyTurns.levelOf(this.modeOf(provenance.requested), Resources.handOffUnrestrictedLevel);
+    return Object.isNull(provenance) ? Resources.handOffNoLevel : ModeLevels.of(this.modeOf(provenance.requested), Resources.handOffUnrestrictedLevel);
   }
 
   private modeOf(requested: RequestedSettings): ProviderMode | null {
@@ -363,16 +368,6 @@ export class ReplyTurns {
     const adapter = this.registry.get(requested.kind);
     const id = requested.mode ?? adapter.defaultMode;
     return adapter.modes.find(t => t.id === id) ?? null;
-  }
-
-  private static levelOf(mode: ProviderMode | null, unknown: number): number {
-    if (Object.isNull(mode))
-      return unknown;
-    if (mode.unrestricted)
-      return Resources.handOffUnrestrictedLevel;
-    if (mode.editsUnasked)
-      return Resources.handOffEditsUnaskedLevel;
-    return mode.asksBeforeEdits ? Resources.handOffAsksLevel : mode.readOnly ? Resources.handOffReadOnlyLevel : unknown;
   }
 
   private static writtenOf(message: Message): string {

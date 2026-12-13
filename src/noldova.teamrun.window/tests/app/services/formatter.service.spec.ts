@@ -1455,6 +1455,21 @@ describe("FormatterService", () => {
         .toBe(true);
     });
 
+    it("ends a reply's background work at the latest of its background agents' runs and their own steps, leaving out a foreground agent's", () => {
+      const start = Date.parse(SampleData.timestamp);
+      const step = (sequence: number, parent: number | null, seconds: number): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: `t${sequence}` }, new Date(start + seconds * 1000).toISOString(), parent);
+      const runOf = (isBackground: boolean, durationMs: number | null): MessageDetail =>
+        detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed, { isBackground, durationMs }));
+
+      expect([
+        formatter().backgroundEndOf(reply([runOf(false, 900_000), step(1, 0, 500)])),
+        formatter().backgroundEndOf(reply([runOf(true, 40_000), step(1, 0, 70), step(2, null, 300)])),
+        formatter().backgroundEndOf(reply([runOf(true, 90_000), step(1, 0, 70)])),
+        formatter().backgroundEndOf(reply([runOf(true, null)]))
+      ]).toEqual([null, start + 70_000, start + 90_000, null]);
+    });
+
     it("shows no output when it has no model, usage or text, and reads as a plain step when its payload doesn't read", () => {
       const bare = new SubAgent(null, null, "Explore", null, SubAgentStatus.Running, false).toJson();
       const plain = callOf(reply([detail(0, DetailKind.SubAgent, "Explore", bare)], MessageStatus.Running));
@@ -1517,6 +1532,19 @@ describe("FormatterService", () => {
         [new PermissionPayload("browser", "p1", PermissionRisk.Medium, [], { tool: "browser_click", input: { ref: "e5" } })]);
 
       expect([call?.note, ...call?.children.map(t => t.note) ?? []]).toEqual([null, "waiting for your answer", null]);
+    });
+
+    it("titles a teammate sub-agent with the teammate's name and notes its mode, saying when TeamRun capped it below its own", () => {
+      const shown = reply([
+        detail(0, DetailKind.SubAgent, "Check the tests", new SubAgent("t0", "Dana", "Check the tests", null, SubAgentStatus.Running, true, null, null, null, null, true,
+          "Dana", "Ask before edits").toJson()),
+        detail(1, DetailKind.SubAgent, "Fix the parser", new SubAgent("t1", "Eve", "Fix the parser", null, SubAgentStatus.Running, true, null, null, null, null, true,
+          "Eve", "Ask before edits", "Bypass permissions").toJson())], MessageStatus.Running);
+
+      expect(formatter().callsOf(shown, formatter().activity(shown), null, false, false, null).map(t => [t.title, t.note])).toEqual([
+        ["Dana · Check the tests", "Ask before edits"],
+        ["Eve · Fix the parser", "Capped at Ask before edits, below its own Bypass permissions"]
+      ]);
     });
 
     it("waits in the sub-agent that asks, or the reply's open step, also once the reply has ended, but only while something still asks", () => {

@@ -33,6 +33,7 @@ export interface IProviderAdapter {
   readonly backgroundSubAgentsNote?: string | null;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
+  readonly planExitKind?: string | null;
 
   checkSignIn(provider: Provider): Promise<SignInCheck>;
   checkFoundSignIn?(provider: Provider): Promise<SignInCheck>;
@@ -57,5 +58,6 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   compactsOwnSessionAt?(windowTokens: number): boolean;
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
+  releaseProviderAsync?(provider: Provider): Promise<void>;
   shutdown(): Promise<void>;
 }

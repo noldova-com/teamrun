@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+:host {
+  --nol-teamrun-chevron-gap: var(--nol-space-2);
+  --nol-teamrun-chevron-inset: calc((var(--nol-icon-button-target) - var(--nol-icon)) / 2 + var(--nol-icon) / 4);
+}
+
 .sent-chat {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  min-height: var(--nol-pointer-target);
   padding: 0;
   border: 0;
   background: none;
@@ -29,7 +33,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--nol-space-2);
-  padding-block-end: var(--nol-space-2);
+  padding-inline-start: var(--nol-space-3);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
@@ -51,4 +56,19 @@
   :is(.sent-chat, .wake-chat):hover {
     color: CanvasText;
   }
+}
+
+:is(.sent-toggle, .sent-chat, .wake-toggle, .wake-chat, .wake-label) {
+  position: relative;
+}
+
+:is(.sent-toggle, .sent-chat, .wake-toggle, .wake-chat)::before {
+  position: absolute;
+  inset-block: calc((100% - var(--nol-pointer-target)) / 2);
+  inset-inline: 0;
+  content: "";
+}
+
+:is(.sent-chevron, .wake-chevron, .cancel-on-line, .step-move-live) {
+  margin-block: calc((var(--nol-line-label) - var(--nol-icon-button-target)) / 2);
 }

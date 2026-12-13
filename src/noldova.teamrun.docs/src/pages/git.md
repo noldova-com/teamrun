@@ -8,6 +8,7 @@ The Git view also shows a repository's pull request and checks from GitHub or Az
 The **Git** view, a tab beside **Explorer** on the left, shows the repositories that the chat on screen works in.
 Its picker lists the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside it.
 The repository you pick stays for each chat, after a restart too.
+**Add repositories** doesn't look inside protected folders such as Desktop, Documents and Downloads on macOS, and Git never watches a worktree that is your home folder or holds it.
 
 ## Sign in to GitHub
 

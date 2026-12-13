@@ -44,8 +44,12 @@ export class RecordingTurnListener implements ITurnListener {
   public wakeTurn: WakeTurn | null = null;
   public readonly wakeTurns: WakeTurn[] = [];
   public heldWake: Promise<WakeTurn | null> | null = null;
+  public readonly wakeFailures: Error[] = [];
   public thinking: number = 0;
   public defaultDecision: string = "accept";
+  public leavesPlan: boolean = true;
+  public planLeavings: number = 0;
+  public planLefts: number = 0;
   public decisionFailure: Error | null = null;
   public heldDecision: Promise<string> | null = null;
   public readonly heldDecisions: Promise<string>[] = [];
@@ -105,6 +109,15 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onRetrying(retry: TurnRetry | null): void {
     this.retries.push(retry);
+  }
+
+  public onPlanLeavingAsync(): Promise<boolean> {
+    this.planLeavings++;
+    return Promise.resolve(this.leavesPlan);
+  }
+
+  public onPlanLeft(): void {
+    this.planLefts++;
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
@@ -182,6 +195,9 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     this.wakes.push(wake);
+    const failure = this.wakeTurns.length === 0 ? this.wakeFailures.shift() : undefined;
+    if (!Object.isUndefined(failure))
+      return Promise.reject(failure);
     return this.heldWake ?? Promise.resolve(this.wakeTurns.shift() ?? this.wakeTurn);
   }
 
