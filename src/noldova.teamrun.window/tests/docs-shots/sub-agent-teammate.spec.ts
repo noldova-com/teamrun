@@ -61,8 +61,8 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     ], ApprovalStatus.Pending, null, at, null);
   const stopped = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [
     sol(SubAgentStatus.Cancelled, 2700),
-    new MessageDetail(1, DetailKind.Note, `Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on ${task}, which could change files.`,
-      null, at, 0),
+    new MessageDetail(1, DetailKind.Note,
+      `Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on ${task}, which could change files.`, null, at, 0),
     SampleData.detail(2, DetailKind.Text, "Sol stopped before it changed anything. Here is the plan instead: remove the build folder, then rebuild once.")
   ], codex, at, at, at);
   const clock = new FakeClock(Date.parse(at) + 12_000);
@@ -114,7 +114,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     AppearanceFixture.reset();
   });
 
-  it("shows Sol's Run a command card, which says it was capped at Default below its own mode, Full Access, with Allow and Deny, in light and dark", async () => {
+  it("shows Sol's Run a command card, capped at Default below its own mode, Full Access, with Allow and Deny, in light and dark", async () => {
     await showAsync(waiting, [card]);
     const shownCard = (): HTMLElement | null => {
       fixture.detectChanges();
@@ -136,7 +136,8 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     const toggle = Required.of(reply()?.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
     if (toggle.getAttribute("aria-expanded") !== "true")
       toggle.click();
-    await Wait.until(() => expect(texts(".nol-tool-call-title").join(" ")).toContain("Plan first was turned on for this reply"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(texts(".nol-tool-call-title").join(" ")).toContain("Plan first was turned on for this reply"),
+      MarkdownWait.coldImport);
     const framed = Required.of(reply());
     framed.scrollIntoView({ block: "end" });
     await DocsShot.takeAsync("sub-agent-plan-first-stopped", DocsShot.rowOf(framed));
