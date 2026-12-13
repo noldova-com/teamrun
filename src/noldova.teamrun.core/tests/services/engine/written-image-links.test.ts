@@ -6,15 +6,28 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { mock } from "node:test";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Resources } from "@noldova/teamrun.core";
 import { AttachmentContent, ChatFolderAttachParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, Request, type Response,
   WrittenImageReader, WrittenImageReadParams } from "@noldova/teamrun.protocol";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+
+class FollowedRead {
+  public readonly result: unknown;
+  public readonly paths: readonly string[];
+  public readonly links: readonly string[];
+
+  public constructor(result: unknown, paths: readonly string[], links: readonly string[]) {
+    this.result = result;
+    this.paths = paths;
+    this.links = links;
+  }
+}
 
 @TestClass
 export class WrittenImageLinkTests {
@@ -41,28 +54,66 @@ export class WrittenImageLinkTests {
     await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "See ![search](captures/search.png).", null, "t")], null, "t", null, "t"));
     const image = WrittenImageLinkTests.found(new WrittenImageReader().markdownImagePathOf("captures/search.png", project.rootPath));
+    const refused = [outside, ...[join(first, "captures"), join(looping, "captures"), join(looping, "round")].map(t => `${t}${sep}`)]
+      .flatMap(t => [t, t.replace(dirname(project.rootPath), realpathSync(dirname(project.rootPath)))]);
+    const kept = [join(second, "captures"), join(realpathSync(second), "captures")];
+
+    const followed = await WrittenImageLinkTests.followedAsync(() => WrittenImageLinkTests.succeed(host, MethodName.WrittenImageRead,
+      new WrittenImageReadParams(chat.id, "reply", image).toJson()));
+
+    Assert.areEqual(JSON.stringify(new AttachmentContent("search.png", "image/png", png.length, png.toString("base64")).toJson()),
+      JSON.stringify(AttachmentContent.fromJson(followed.result).toJson()));
+    Assert.areEqual("", followed.paths.filter(t => refused.some(u => t.startsWith(u))).join(", "));
+    Assert.isTrue(followed.paths.some(t => kept.some(u => t.startsWith(u))));
+  }
+
+  @TestMethod
+  public async countsEveryLinkAPathPassesThroughAcrossItsPartsAndPassesOverAFolderWhosePathTakesMoreThanTheLimit(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const over = join(dirname(project.rootPath), "over");
+    const under = join(dirname(project.rootPath), "under");
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
+    await WrittenImageLinkTests.addChainAsync(host, chat.id, over, Resources.maximumLinkHops, Buffer.concat([png, Buffer.alloc(8)]));
+    await WrittenImageLinkTests.addChainAsync(host, chat.id, under, Resources.maximumLinkHops - 1, png);
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "See ![search](captures/search.png).", null, "t")], null, "t", null, "t"));
+    const image = WrittenImageLinkTests.found(new WrittenImageReader().markdownImagePathOf("captures/search.png", project.rootPath));
+
+    const followed = await WrittenImageLinkTests.followedAsync(() => WrittenImageLinkTests.succeed(host, MethodName.WrittenImageRead,
+      new WrittenImageReadParams(chat.id, "reply", image).toJson()));
+
+    Assert.areEqual(JSON.stringify(new AttachmentContent("search.png", "image/png", png.length, png.toString("base64")).toJson()),
+      JSON.stringify(AttachmentContent.fromJson(followed.result).toJson()));
+    Assert.areEqual(Resources.maximumLinkHops, followed.links.filter(t => [over, realpathSync(over)].some(u => t.startsWith(`${u}${sep}`))).length);
+  }
+
+  private static async addChainAsync(host: CoreHost, chatId: string, folder: string, links: number, image: Buffer): Promise<void> {
+    mkdirSync(join(folder, "real"), { recursive: true });
+    writeFileSync(join(folder, "real", "search.png"), image);
+    symlinkSync(folder, join(folder, "self"), "junction");
+    symlinkSync(join(folder, ...Array.from({ length: links }, () => "self"), "real"), join(folder, "captures"), "junction");
+    await WrittenImageLinkTests.succeed(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chatId, folder).toJson());
+  }
+
+  private static async followedAsync(read: () => Promise<unknown>): Promise<FollowedRead> {
     const native = fs.realpathSync.native;
-    const stat = mock.method(fs, "statSync");
-    const real = mock.method(fs, "realpathSync");
-    const open = mock.method(fs, "openSync");
-    const exists = mock.method(fs, "existsSync");
+    const names: readonly ("statSync" | "lstatSync" | "readlinkSync" | "realpathSync" | "openSync" | "existsSync")[] =
+      ["statSync", "lstatSync", "readlinkSync", "realpathSync", "openSync", "existsSync"];
+    const spies = names.map(t => mock.method(fs, t));
     Object.defineProperty(fs.realpathSync, "native", { value: native });
     syncBuiltinESMExports();
-
-    const read = await WrittenImageLinkTests.succeed(host, MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", image).toJson())
-      .finally(() => {
-        for (const spy of [stat, real, open, exists])
-          spy.mock.restore();
-        syncBuiltinESMExports();
-      });
-
-    const pathsOf = (calls: readonly { arguments: readonly unknown[] }[]): readonly string[] => calls.map(t => String(t.arguments[0]));
-    const followed = [...pathsOf(stat.mock.calls), ...pathsOf(real.mock.calls), ...pathsOf(open.mock.calls), ...pathsOf(exists.mock.calls)];
-    Assert.areEqual(JSON.stringify(new AttachmentContent("search.png", "image/png", png.length, png.toString("base64")).toJson()),
-      JSON.stringify(AttachmentContent.fromJson(read).toJson()));
-    Assert.areEqual("", followed.filter(t => [outside, join(first, "captures"), join(looping, "captures"), join(looping, "round")]
-      .some(u => t.startsWith(u))).join(", "));
-    Assert.isTrue(followed.some(t => t.startsWith(join(second, "captures"))));
+    try {
+      const result = await read();
+      const pathsOf = (index: number): string[] => (spies[index]?.mock.calls ?? []).map(t => String(t.arguments[0]));
+      return new FollowedRead(result, spies.flatMap((_, index) => pathsOf(index)), pathsOf(2));
+    }
+    finally {
+      for (const spy of spies)
+        spy.mock.restore();
+      syncBuiltinESMExports();
+    }
   }
 
   private static found(path: string | null): string {

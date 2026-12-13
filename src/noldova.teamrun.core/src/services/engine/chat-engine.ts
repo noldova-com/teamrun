@@ -1828,7 +1828,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static isFileWithin(root: string, path: string): boolean {
     try {
-      const target = ChatEngine.resolvedWithin(realpathSync(root), root, path, 0);
+      const target = ChatEngine.resolvedWithin(realpathSync(root), root, path);
       return !Object.isNull(target) && lstatSync(target).isFile();
     }
     catch {
@@ -1836,19 +1836,35 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
   }
 
-  private static resolvedWithin(real: string, root: string, path: string, hops: number): string | null {
-    const base = [real, root].find(t => ChatEngine.isInside(t, path));
-    if (Object.isUndefined(base) || hops > Resources.maximumLinkHops)
-      return null;
+  private static resolvedWithin(real: string, root: string, path: string): string | null {
+    const parts = [path];
     let current = real;
-    for (const part of relative(base, path).split(sep).filter(t => t.length > 0)) {
+    let links = 0;
+    for (let part = parts.shift(); !Object.isUndefined(part); part = parts.shift()) {
+      if (isAbsolute(part)) {
+        const within = ChatEngine.partsWithin(real, root, part);
+        if (Object.isNull(within))
+          return null;
+        parts.unshift(...within);
+        current = real;
+        continue;
+      }
       const next = join(current, part);
-      const followed = lstatSync(next).isSymbolicLink() ? ChatEngine.resolvedWithin(real, root, resolve(current, readlinkSync(next)), hops + 1) : next;
-      if (Object.isNull(followed))
+      if (!lstatSync(next).isSymbolicLink()) {
+        current = next;
+        continue;
+      }
+      links += 1;
+      if (links > Resources.maximumLinkHops)
         return null;
-      current = followed;
+      parts.unshift(resolve(current, readlinkSync(next)));
     }
     return current;
+  }
+
+  private static partsWithin(real: string, root: string, path: string): string[] | null {
+    const base = [real, root].find(t => ChatEngine.isInside(t, path));
+    return Object.isUndefined(base) ? null : relative(base, path).split(sep).filter(t => t.length > 0);
   }
 
   private static isInside(folder: string, path: string): boolean {
