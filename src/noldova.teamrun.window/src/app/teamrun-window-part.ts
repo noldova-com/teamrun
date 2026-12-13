@@ -72,6 +72,7 @@ export class TeamRunWindowPart implements IWindowPart {
 
   public activateAsync(context: IWindowPartContext): Promise<void> {
     this.activeContext = context;
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     const store = ChatStoreService.watch(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
@@ -178,6 +179,7 @@ export class TeamRunWindowPart implements IWindowPart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
     this.releaseStartFolder?.();
     this.releaseStartFolder = null;
     this.releaseTitleModels?.();

@@ -15,7 +15,7 @@ LICENSE file in the root directory of this source tree.
       <li>
         <button type="button" class="step" data-nol-resizes-row [attr.aria-expanded]="isOpen(step)" (click)="toggle(step)">
           <span class="step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-          <span class="step-title" [class.open]="isOpen(step)" [class.command]="step.isCommand">{{ step.title }}</span>
+          <span class="step-title" [class.open]="isOpen(step)" [class.command]="step.isCommand && commandFont()">{{ step.title }}</span>
           @if (step.isDenied) {
             <span class="step-status">{{ resources.deniedStepLabel }}</span>
           }
@@ -62,11 +62,11 @@ LICENSE file in the root directory of this source tree.
                 <nol-teamrun-image-preview class="step-screenshot" [image]="shot" [showCaption]="false" />
               }
             </ng-template>
+            @if (movableSteps().has(row.key)) {
+              <button type="button" nol-button nolToolCallAction class="step-move" [variant]="text" [size]="smallButton" [attr.aria-disabled]="movingSteps().has(sequenceOf(row.key)) ? 'true' : null"
+                (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
+            }
           </nol-tool-call>
-          @if (movableSteps().has(row.key)) {
-            <button type="button" nol-button class="step-move" [variant]="text" [attr.aria-disabled]="movingSteps().has(sequenceOf(row.key)) ? 'true' : null"
-              (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
-          }
         } @else {
           <nol-markdown-view class="step-text" [text]="row.text" [mentions]="mentions()" [fileLinks]="true" [shellRuns]="shellRuns()"
             [shellRunOutputs]="runOutputsOf(row.key)" [shellRunStates]="runStatesOf(row.key)" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)"

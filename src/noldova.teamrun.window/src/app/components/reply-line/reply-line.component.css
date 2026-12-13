@@ -1,0 +1,37 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  padding-block-start: var(--nol-message-block-gap);
+}
+
+.reply-time {
+  margin-inline-start: var(--nol-space-1);
+  color: var(--nol-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reply-outcome {
+  margin: 0;
+}
+
+.reply-note {
+  margin: 0;
+  padding-inline-start: var(--nol-space-3);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-border);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.clipped-note {
+  align-items: center;
+}

@@ -34,8 +34,8 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line.
-  Off, a reply's **Working for** line and live step sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
+- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line at the reply's top.
+  Off, a reply's live step and then its **Working for** line sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
   On, the line sits at the reply's top, under its name.
 - **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
@@ -45,7 +45,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
-- **Messages from other chats** sets how the **To**, **Reply to** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
+- **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.

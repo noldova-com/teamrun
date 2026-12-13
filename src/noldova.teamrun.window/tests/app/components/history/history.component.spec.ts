@@ -31,6 +31,7 @@ import {
   MessagePageParams,
   MessageDelivery,
   MessageSendParams,
+  MessageSender,
   MessageStatus,
   MethodName,
   PlanStep,
@@ -1875,7 +1876,7 @@ describe("HistoryComponent", () => {
       expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);
     });
 
-    it("draws a chat's wake that brought a reply as a message under its teammate's name, chat, reply tag and fold chevron, with no wake row", async () => {
+    it("draws a chat's wake that brought a reply as a From line with its chat and no avatar, open to its text, and no wake row", async () => {
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
@@ -1889,19 +1890,21 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       await Wait.until(() => expect(rows.replyOf("Thanks, Bob.")).toBeDefined());
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view").length).toBe(2),
+        MarkdownWait.coldImport);
       await feed.settleAsync();
-      const shown = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
-      const received = shown.filter(t => t.querySelector(".nol-markdown-view")?.textContent?.trim() === "Done.");
+      const lines = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line")];
 
-      expect([rows.wakeLines().length, shown.map(t => t.getAttribute("data-message-id"))]).toEqual([0, ["q0", "w1", "r2", "w3"]]);
-      expect(received.map(t => [ReplyRows.textOf(t, ".nol-message-author"), ReplyRows.textOf(t, ".sender-place"), ReplyRows.textOf(t, ".reply-tag"),
-        t.querySelectorAll(".sender-fold").length, t.querySelectorAll(".wake-toggle, .nol-teamrun-rewind").length]))
-        .toEqual([[["Bob"], ["from Second"], [Resources.replyTag], 1, 0], [["Bob"], ["from Second"], [Resources.replyTag], 1, 0]]);
+      expect([rows.wakeLines().length, [...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id"))])
+        .toEqual([0, ["q0", "r2"]]);
+      expect(lines.map(t => [ReplyRows.textOf(t, ".sent-toggle"), ReplyRows.textOf(t, ".sent-chat"), ReplyRows.textOf(t, ".sent-text .nol-markdown-view"),
+        t.querySelectorAll(".nol-avatar, .nol-message-author").length]))
+        .toEqual([[["From Bob"], ["in Second"], ["Done."], 0], [["From Bob"], ["in Second"], ["Done."], 0]]);
       expect(rows.replyOf("Thanks, Bob.")?.querySelector("nol-teamrun-wake-line, .wake-line")).toBeNull();
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
     });
 
-    it("draws each reply of a mixed chat's wake under its own teammate with its own outcome, a failed or interrupted one with its state chip and line, and one reply by its own teammate rather than the wake's sender", async () => {
+    it("draws each reply of a mixed chat's wake as its own From line, a failed or interrupted one saying so when opened", async () => {
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
@@ -1913,17 +1916,80 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-history-message[data-message-id=w2]").length).toBe(1));
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line").length).toBe(4));
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view").length).toBe(3),
+        MarkdownWait.coldImport);
       await feed.settleAsync();
-      const row = (t: HTMLElement): readonly (readonly string[])[] => [ReplyRows.textOf(t, ".nol-message-author"), ReplyRows.textOf(t, ".nol-chip:not(.sender-outside-chip)"),
-        ReplyRows.textOf(t, ".nol-markdown-view"), ReplyRows.textOf(t, ".end-notes .hand-off-note")];
-      const shown = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message[data-message-id=w1], nol-teamrun-history-message[data-message-id=w2]")].map(row);
+      const shown = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line")]
+        .map(t => [ReplyRows.textOf(t, ".sent-toggle"), ReplyRows.textOf(t, ".reply-outcome"), ReplyRows.textOf(t, ".sent-text .nol-markdown-view")]);
 
       expect([rows.wakeLines().length, shown]).toEqual([0, [
-        [["Bob"], [], ["The login fix is in."], []],
-        [["Carol"], ["Failed"], [], ["Carol's reply failed."]],
-        [["Dave"], ["Interrupted"], ["Half of the tests ran."], ["Dave's reply was interrupted."]],
-        [["Alice"], [], ["Reviewed."], []]]]);
+        [["From Bob"], [], ["The login fix is in."]],
+        [["From Carol"], ["Carol's reply failed."], []],
+        [["From Dave"], ["Dave's reply was interrupted."], ["Half of the tests ran."]],
+        [["From Alice"], [], ["Reviewed."]]]]);
+    });
+
+    it("sets a wake's consecutive folded From lines a space-1 apart, and the line after an opened one a block gap below", async () => {
+      const at = SampleData.timestamp;
+      const messages = [
+        new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null,
+          at),
+        HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." },
+          { name: "Carol", status: MessageStatus.Completed, text: "Tests pass." }, { name: "Dave", status: MessageStatus.Completed, text: "Docs updated." }])];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+          ? new MessagePage(messages, false, false, 2).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line")).toHaveLength(3));
+      await feed.settleAsync();
+      const lines = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line .sent-line")];
+      const gaps = (): number[] => lines().slice(1)
+        .map((t, index) => t.getBoundingClientRect().top - Required.of(lines()[index]).getBoundingClientRect().bottom);
+      const folded = gaps();
+      Required.of(lines()[0]?.querySelector<HTMLElement>(".sent-toggle")).click();
+      await Wait.until(() => expect(feed.element().querySelector("nol-teamrun-reply-line .sent-text")).not.toBeNull(), MarkdownWait.coldImport);
+      await feed.settleAsync();
+      const opened = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-reply-line")).getBoundingClientRect().bottom;
+
+      for (const gap of folded)
+        AppearanceFixture.expectPixels(gap, AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(Required.of(lines()[1]).getBoundingClientRect().top - opened, AppearanceFixture.measureLook("message-block-gap"));
+      AppearanceFixture.expectPixels(Number(gaps()[1]), AppearanceFixture.measureLook("space-1"));
+    });
+
+    it("draws a From line on a reply's To line's left edge, font, colour and height, with no avatar, at a width where the avatar hangs", async () => {
+      const at = SampleData.timestamp;
+      const messages = [
+        new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
+        new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Asking."),
+          new MessageDetail(1, DetailKind.Text, "Please check the login.", { replyTo: new MessageSender("c2", "bob", "Bob").toJson() }, at)],
+          SampleData.provenance, at, at, at),
+        HistorySamples.chatWake("w2", 2, null)];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+          ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+      feed.element().style.width = "1200px";
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll(".sent-line").length).toBe(2), MarkdownWait.coldImport);
+      await feed.settleAsync();
+      const sent = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-history-message .sent-line"));
+      const from = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-reply-line .sent-line"));
+      const look = (line: HTMLElement): readonly string[] => {
+        const style = getComputedStyle(Required.of(line.querySelector<HTMLElement>(".sent-toggle")));
+        return [style.color, style.fontSize, style.fontFamily, style.lineHeight];
+      };
+      const left = (line: HTMLElement): number => Required.of(line.querySelector<HTMLElement>(".sent-toggle")).getBoundingClientRect().left;
+
+      AppearanceFixture.expectPixels(left(from), left(sent));
+      AppearanceFixture.expectPixels(from.getBoundingClientRect().height, sent.getBoundingClientRect().height);
+      expect(look(from)).toEqual(look(sent));
+      expect([ReplyRows.textOf(from, ".sent-toggle"), Required.of(from.closest("nol-teamrun-reply-line")).querySelectorAll(".nol-avatar").length])
+        .toEqual([["From Bob"], 0]);
     });
 
     it("opens a reply's Worked for and shows the folded text that holds a search hit's words when search shows the reply, with only a reply's last text shown", async () => {
@@ -2219,7 +2285,7 @@ describe("HistoryComponent", () => {
           Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5))).toEqual([[true, true], [true, true]]);
       });
 
-    it("draws a wake that started no turn as its row, a lost or deleted chat's wake as no reply coming back, old or new, the replies a chat sent back, even a deleted one, as their teammate's messages with the wake's notes, and an old wake from its sender's chat or as its own chat's task, never with an ID", async () => {
+    it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
@@ -2256,16 +2322,19 @@ describe("HistoryComponent", () => {
       expect(opened.map(t => t?.querySelector(".wake-replies")?.getAttribute("aria-label") ?? null)).toEqual([noReply, noReply, noReply, noReply]);
       expect([2, 3].flatMap(t => [rows.wakeLines()[t]?.querySelector(".wake-toggle"), rows.wakeLines()[t]?.querySelector(".wake-chevron")]))
         .toEqual([null, null, null, null]);
-      const received = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
-      expect(received.map(t => t.getAttribute("data-message-id"))).toEqual(["q0", "w1", "w2", "w9"]);
+      const received = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line")];
+      expect([[...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")),
+        received().map(t => [...ReplyRows.textOf(t, ".sent-toggle"), ...ReplyRows.textOf(t, ".sent-chat, .sent-chat-gone")])]).toEqual([["q0"],
+        [["From Bob", "in Second"], ["From Bob", "in Second"], ["From Bob", Resources.sentChatGone]]]);
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       await feed.settleAsync();
-      expect(received.slice(1).map(t => ReplyRows.textOf(t, ".nol-markdown-view"))).toEqual([["Done."], ["Done."], ["Done."]]);
+      await Wait.until(() => expect(received().map(t => ReplyRows.textOf(t, ".nol-markdown-view"))).toEqual([["Done."], ["Done."], ["Done."]]),
+        MarkdownWait.coldImport);
       expect(feed.element().textContent)
         .not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);
     });
 
-    it("keeps a chat's wake's notes on the replies it brought back, and a reply from a deleted chat's own name line after a wake row from the same teammate", async () => {
+    it("keeps a chat's wake's notes under the From lines it brought back, and a reply from a deleted chat as a From line naming no chat", async () => {
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
@@ -2280,12 +2349,12 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       await feed.settleAsync();
-      const received = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
+      const received = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line")];
 
-      expect(received.map(t => t.getAttribute("data-message-id"))).toEqual(["q0", "w1", "w2", "w4"]);
-      expect([KitMessage.isContinuation(received[3]), ReplyRows.textOf(received[3], ".nol-message-author"), ReplyRows.textOf(received[3], ".sender-place")])
-        .toEqual([false, ["Bob"], [Resources.senderChatGone]]);
-      expect([received[1]?.textContent?.includes(notWoken), received[2]?.textContent?.includes(stopped)]).toEqual([true, true]);
+      expect(received.map(t => [
+        ...ReplyRows.textOf(t, ".sent-toggle"), ...ReplyRows.textOf(t, ".sent-chat, .sent-chat-gone"), ...ReplyRows.textOf(t, ".reply-note")])).toEqual([
+        ["From Bob", "in Second", notWoken], ["From Bob", "in Second", stopped], ["From Bob", Resources.sentChatGone]]);
+      expect([...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id"))).toEqual(["q0"]);
     });
 
     it("draws a sub-agent's or command's wake as a closed row naming it and how it ended, opening to its result or why none came, an old lost one by its text's opening, never with an ID", async () => {

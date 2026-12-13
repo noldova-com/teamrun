@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
+  ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
   type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
   TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
@@ -73,6 +73,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly changedFiles: InputSignal<readonly FileChangeSummary[] | null> = input<readonly FileChangeSummary[] | null>(null);
   public readonly compact: InputSignal<boolean> = input(false);
   public readonly hasSummary: InputSignal<boolean> = input(true);
+  public readonly commandFont: InputSignal<boolean> = input(true);
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);
@@ -102,6 +103,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly smallButton: ButtonSize = ButtonSize.Compact;
   protected readonly subAgentSteps: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.SubAgent).map(t => String(t.detail.sequence))));
   protected readonly summary: Signal<string> = computed(() => this.formatter.activitySummary(this.entries(), this.changedFiles()));

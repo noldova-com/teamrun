@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Message, MessageAuthor, type MessageDetail } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonVariant, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition, VirtualRowDirective
 } from "@noldova/ui.components.angular";
@@ -26,7 +26,8 @@ import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
-import type { WakeReceived } from "../../models/wake-received";
+import { WakeReceived } from "../../models/wake-received";
+import { WakeReply } from "../../models/wake-reply";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -38,6 +39,7 @@ import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { MemberSettingsLineComponent } from "../member-settings-line/member-settings-line.component";
+import { ReplyLineComponent } from "../reply-line/reply-line.component";
 import { SessionCompactedLineComponent } from "../session-compacted-line/session-compacted-line.component";
 import { SessionResetLineComponent } from "../session-reset-line/session-reset-line.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
@@ -45,11 +47,11 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
-  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, SessionCompactedLineComponent, SessionResetLineComponent,
-    UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, WakeLineComponent],
+  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
+    SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, WakeLineComponent],
   providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
-  styleUrl: "./history.component.css"
+  styleUrls: ["../column.css", "./history.component.css"]
 })
 export class HistoryComponent implements IRowReveal {
   private readonly store: ChatStoreService = inject(ChatStoreService);
@@ -70,7 +72,6 @@ export class HistoryComponent implements IRowReveal {
   protected readonly feed: VirtualListKind = VirtualListKind.Feed;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   protected readonly source: WritableSignal<ConversationHistorySource | null> = signal(null);
-  protected readonly hangs: WritableSignal<boolean> = signal(false);
   protected readonly position: WritableSignal<VirtualListPosition | null> = signal(null);
   protected readonly flashId: WritableSignal<string | null> = signal(null);
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
@@ -84,9 +85,9 @@ export class HistoryComponent implements IRowReveal {
   });
   protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => !Object.isNull(FormatterService.steeredIntoOf(item))
     || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
-  protected readonly replyIndexesOf: (item: Message) => readonly (number | null)[] = (item: Message): readonly (number | null)[] => {
+  protected readonly chatReplyOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
-    return Object.isNull(received) || !received.isChatReply() ? HistoryComponent.wholeRow : received.replies.map((_, i) => i);
+    return !Object.isNull(received) && received.isChatReply() ? received : HistoryComponent.startedElsewhereOf(item);
   };
   protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
@@ -112,9 +113,6 @@ export class HistoryComponent implements IRowReveal {
     });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.endFlash());
-    const sizes = new ResizeObserver(() => this.fit());
-    sizes.observe(this.host);
-    destroyRef.onDestroy(() => sizes.disconnect());
     inject(HistoryWarmUpService).schedule(inject(EnvironmentInjector), inject(Injector), destroyRef);
     effect(() => {
       const id = this.chatId();
@@ -224,14 +222,15 @@ export class HistoryComponent implements IRowReveal {
     this.source.set(source);
   }
 
-  private static readonly wholeRow: readonly (number | null)[] = [null];
+  private static startedElsewhereOf(item: Message): WakeReceived | null {
+    const sender = item.sender;
+    if (item.author !== MessageAuthor.User || Object.isNull(sender) || sender.outside || sender.chatId === item.chatId)
+      return null;
+    const text = item.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(String.fromCharCode(10, 10));
+    return new WakeReceived(sender.chatId, [new WakeReply(sender.name, MessageStatus.Completed, text)], null, null);
+  }
 
   private static isChatReply(item: Message): boolean {
     return FormatterService.wakeReceivedOf(item)?.isChatReply() === true;
-  }
-
-  private fit(): void {
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    this.hangs.set(this.host.clientWidth >= Resources.hangingHistoryWidth * rem);
   }
 }
