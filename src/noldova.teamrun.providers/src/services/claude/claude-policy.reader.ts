@@ -11,14 +11,14 @@ import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 import "@noldova/context.core";
 
 import type { IClaudeKeyPrinterHost } from "../../interfaces/i-claude-key-printer-host.js";
-import { Resources } from "../../resources.js";
-import { ClaudeKeyHandoffs } from "./claude-key-handoffs.js";
+import { ClaudeKeyResources } from "./claude-key-resources.js";
+import { ClaudeManagedPolicy } from "./claude-managed-policy.js";
 
 export class ClaudePolicyReader {
   private readonly host: IClaudeKeyPrinterHost;
   private readonly readManaged: () => Promise<readonly Settings[]>;
 
-  public constructor(host: IClaudeKeyPrinterHost = process, readManaged: () => Promise<readonly Settings[]> = ClaudeKeyHandoffs.readManagedAsync) {
+  public constructor(host: IClaudeKeyPrinterHost = process, readManaged: () => Promise<readonly Settings[]> = ClaudeManagedPolicy.readAsync) {
     this.host = host;
     this.readManaged = readManaged;
   }
@@ -31,9 +31,9 @@ export class ClaudePolicyReader {
       managed = await this.readManaged();
     }
     catch {
-      this.host.exit(Resources.claudeKeyPrinterFailedExit);
+      this.host.exit(ClaudeKeyResources.failedExit);
       return;
     }
-    this.host.stdout.write(ClaudeKeyHandoffs.verdictOf(managed), () => this.host.exit(0));
+    this.host.stdout.write(ClaudeManagedPolicy.verdictOf(managed), () => this.host.exit(0));
   }
 }

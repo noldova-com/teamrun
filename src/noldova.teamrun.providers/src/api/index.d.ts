@@ -9763,28 +9763,6 @@ export declare class ClaudeKeyHandoffs {
   public static readPolicyAsync(environment: NodeJS.ProcessEnv, script?: string): Promise<string>;
 
   /**
-   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
-   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
-   * @param managed The managed settings, each source's own.
-   * @returns The verdict.
-   */
-  public static verdictOf(managed: readonly Settings[]): string;
-
-  /**
-   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
-   * @param options What the SDK resolves; no user, project or local settings by default.
-   * @returns The managed settings, each source's own.
-   */
-  public static readManagedAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
-
-  /**
-   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
-   * @param settings The settings.
-   * @returns Whether they reroute the key.
-   */
-  public static reroutes(settings: Settings): boolean;
-
-  /**
    * Tells whether a Claude Code reads its key on file descriptor 3: never on Windows, and from `Resources.claudeKeyDescriptorVersion` on elsewhere.
    * @param platform The platform.
    * @param version Claude Code's version output; `null` when unread.
@@ -9890,14 +9868,42 @@ export declare class ClaudeKeyPrinter {
 }
 
 /**
+ * Claude Code's managed settings and whether they let TeamRun hand it a chosen API key. `read-claude-policy.js` loads it in a process of its own
+ * before every start with a key, so it imports only the Agent SDK and the few values it needs, never the package's `Resources`.
+ */
+export declare class ClaudeManagedPolicy {
+  /**
+   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
+   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
+   * @param managed The managed settings, each source's own.
+   * @returns The verdict.
+   */
+  public static verdictOf(managed: readonly Settings[]): string;
+
+  /**
+   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
+   * @param options What the SDK resolves; no user, project or local settings by default.
+   * @returns The managed settings, each source's own.
+   */
+  public static readAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
+
+  /**
+   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
+   * @param settings The settings.
+   * @returns Whether they reroute the key.
+   */
+  public static reroutes(settings: Settings): boolean;
+}
+
+/**
  * Claude Code's managed-settings check for a chosen API key, run as `read-claude-policy.js` in the environment Claude Code gets: it resolves the
- * managed settings through the Agent SDK, prints `ClaudeKeyHandoffs.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
+ * managed settings through the Agent SDK, prints `ClaudeManagedPolicy.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
  * can't be read.
  */
 export declare class ClaudePolicyReader {
   /**
    * @param host Its process; `process` by default.
-   * @param readManaged Reads the managed settings; `ClaudeKeyHandoffs.readManagedAsync` by default.
+   * @param readManaged Reads the managed settings; `ClaudeManagedPolicy.readAsync` by default.
    */
   public constructor(host?: IClaudeKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
 

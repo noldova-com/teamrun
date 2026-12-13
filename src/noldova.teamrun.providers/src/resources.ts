@@ -21,6 +21,7 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
 
 export class Resources {
   public static readonly acpBase64Encoding: BufferEncoding = "base64";
@@ -1437,17 +1438,15 @@ export class Resources {
     "A program reads its secret up to the first line break, so the secret can't hold a line break or a null character.";
   public static readonly hiddenProcessSecret: string = "[secret]";
   public static readonly claudeKeyDescriptorVersion: string = ProtocolResources.claudeKeyDescriptorVersion;
-  public static readonly anthropicApiAddress: string = "https://api.anthropic.com";
-  public static readonly claudeManagedSource: string = "managed";
   public static readonly claudeManagedRoute: string = "Claude Code's managed settings set where API requests go or which key they use, "
     + "so TeamRun didn't hand Claude Code the provider's API key.";
   public static readonly claudeManagedRouteUnread: string = "TeamRun couldn't read Claude Code's managed settings, "
     + "so it didn't hand Claude Code the provider's API key.";
   public static readonly claudeManagedHelper: string = "Claude Code's managed settings run an administrator's policy helper, which TeamRun can't check, "
     + "so TeamRun didn't hand Claude Code the provider's API key. Use the profile's own sign-in instead of the key, or ask your administrator.";
-  public static readonly claudePolicyClear: string = "clear";
-  public static readonly claudePolicyReroutes: string = "reroutes";
-  public static readonly claudePolicyHelper: string = "helper";
+  public static readonly claudePolicyClear: string = ClaudeKeyResources.policyClear;
+  public static readonly claudePolicyReroutes: string = ClaudeKeyResources.policyReroutes;
+  public static readonly claudePolicyHelper: string = ClaudeKeyResources.policyHelper;
   public static readonly claudePolicyVerdicts: readonly string[] = [Resources.claudePolicyClear, Resources.claudePolicyReroutes, Resources.claudePolicyHelper];
   public static readonly claudePolicyTimeout: number = 30_000;
   public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
@@ -1465,18 +1464,16 @@ export class Resources {
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";
   public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
-  public static readonly claudeKeyPath: string = "/";
   public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
   public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
-  public static readonly claudeKeyPrinterFailedExit: number = 1;
   public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
   public static readonly ownerOnlyFolderMode: number = 0o700;
-  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly loopbackAddress: string = ClaudeKeyResources.loopbackAddress;
   public static readonly requestEvent: string = "request";
   public static readonly getMethod: string = "GET";
-  public static readonly okStatus: number = 200;
+  public static readonly okStatus: number = ClaudeKeyResources.okStatus;
   public static readonly notFoundStatus: number = 404;
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
@@ -2521,7 +2518,7 @@ export class Resources {
   public static readonly argumentsField: string = "arguments";
   public static readonly claudeStdioServerType: "stdio" = "stdio";
   public static readonly claudeHttpServerType: "http" = "http";
-  public static readonly authorizationHeader: string = "Authorization";
+  public static readonly authorizationHeader: string = ClaudeKeyResources.authorizationHeader;
   public static readonly claudeToolTimeout: number = 420_000;
   public static readonly claudeToolGateLimit: number = 45_000;
   public static readonly claudeToolGateHookSeconds: number = 60;
@@ -2612,21 +2609,15 @@ export class Resources {
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
   public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
-  public static readonly claudeBaseUrlVariable: string = "ANTHROPIC_BASE_URL";
-  public static readonly claudeAuthTokenVariable: string = "ANTHROPIC_AUTH_TOKEN";
-  public static readonly claudeApiKeyVariable: string = "ANTHROPIC_API_KEY";
+  public static readonly claudeBaseUrlVariable: string = ClaudeKeyResources.baseUrlVariable;
+  public static readonly claudeAuthTokenVariable: string = ClaudeKeyResources.authTokenVariable;
+  public static readonly claudeApiKeyVariable: string = ClaudeKeyResources.apiKeyVariable;
   public static readonly claudeKeylessServerToken: string = "local";
   public static readonly claudeHostManagedVariable: string = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
   public static readonly claudeNoProxyVariables: readonly string[] = ["NO_PROXY", "no_proxy"];
   public static readonly claudeNoProxySeparator: string = ",";
-  public static readonly claudeServerClearedVariables: readonly string[] = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
-    "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "ANTHROPIC_BEDROCK_BASE_URL",
-    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",
-    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY",
-    "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"];
-  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = Object.fromEntries([
-    ...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeBaseUrlVariable, Resources.anthropicApiAddress],
-    [Resources.claudeAuthTokenVariable, String.empty], [Resources.claudeApiKeyVariable, String.empty]]);
+  public static readonly claudeServerClearedVariables: readonly string[] = ClaudeKeyResources.clearedVariables;
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = ClaudeKeyResources.keyRoute;
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
@@ -3684,7 +3675,7 @@ export class Resources {
   }
 
   public static formatBearerValue(token: string): string {
-    return `Bearer ${token}`;
+    return ClaudeKeyResources.formatBearerValue(token);
   }
 
   public static formatMcpToolCall(server: string, tool: string): string {

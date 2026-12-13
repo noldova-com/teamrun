@@ -9,8 +9,6 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@anthropic-ai/claude-agent-sdk";
-
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
 import { ApiKeyVendor, ClaudeKeyGate, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
@@ -48,11 +46,6 @@ export class ClaudeKeyHandoffs {
     this.diagnostics = diagnostics;
   }
 
-  public static async readManagedAsync(options: ResolveSettingsOptions = { settingSources: [] }): Promise<readonly Settings[]> {
-    const resolved = await resolveSettings(options);
-    return resolved.sources.filter(t => t.source === Resources.claudeManagedSource).map(t => t.settings);
-  }
-
   public static readPolicyAsync(environment: NodeJS.ProcessEnv, script: string = fileURLToPath(ClaudeKeyHandoffs.POLICY_SCRIPT)): Promise<string> {
     const options = { env: { ...environment, [Resources.electronRunAsNodeVariable]: Resources.enabledValue }, timeout: Resources.claudePolicyTimeout,
       windowsHide: true, encoding: Resources.utf8Encoding };
@@ -65,21 +58,6 @@ export class ClaudeKeyHandoffs {
           reject(new InvalidOperationException(Resources.claudeManagedRouteUnread));
       });
     });
-  }
-
-  public static verdictOf(managed: readonly Settings[]): string {
-    if (managed.some(t => ClaudeKeyHandoffs.reroutes(t)))
-      return Resources.claudePolicyReroutes;
-    return managed.some(t => !Object.isUndefined(t.policyHelper)) ? Resources.claudePolicyHelper : Resources.claudePolicyClear;
-  }
-
-  public static reroutes(settings: Settings): boolean {
-    if (!Object.isUndefined(settings.apiKeyHelper))
-      return true;
-    const environment = settings.env;
-    if (Object.isUndefined(environment))
-      return false;
-    return Object.entries(Resources.claudeKeyRoute).some(([name, pinned]) => !Object.isUndefined(environment[name]) && environment[name] !== pinned);
   }
 
   public static readsDescriptor(platform: string, version: string | null): boolean {
