@@ -15,6 +15,7 @@ import "@noldova/context.core";
 import { PageException } from "../../exceptions/pages/page.exception.js";
 import type { PageFolders } from "../../models/pages/page-folders.js";
 import { FolderFiles } from "./folder-files.js";
+import { PageMarkup } from "./page-markup.js";
 import { PagesResources } from "./pages-resources.js";
 
 export class PageImages {
@@ -33,25 +34,10 @@ export class PageImages {
 
   public static embed(html: string, file: string, folders: PageFolders): string {
     const images = new PageImages(file, folders, Buffer.byteLength(html, "utf8"));
-    const embedded = html
-      .replace(PagesResources.imageSourcePattern, (match: string, start: string, value: string) => images.withImage(match, start, value))
-      .replace(PagesResources.styleElementPattern, (_: string, open: string, css: string, close: string) => `${open}${images.withUrls(css)}${close}`)
-      .replace(PagesResources.styleAttributePattern, (_: string, start: string, value: string) => `${start}${images.withUrls(value)}`);
+    const embedded = PageMarkup.embed(html, t => images.dataOf(t.trim()));
     if (images.refusals.size > 0)
       throw new PageException(ToolFailureCode.Refused, PagesResources.formatImagesRefused([...images.refusals]));
     return embedded;
-  }
-
-  private withImage(match: string, start: string, value: string): string {
-    const data = this.dataOf(PageImages.unquoted(value));
-    return Object.isNull(data) ? match : `${start}"${data}"`;
-  }
-
-  private withUrls(css: string): string {
-    return css.replace(PagesResources.cssUrlPattern, (match: string, value: string) => {
-      const data = this.dataOf(PageImages.unquoted(value));
-      return Object.isNull(data) ? match : PagesResources.formatCssUrl(data);
-    });
   }
 
   private dataOf(source: string): string | null {
@@ -76,7 +62,7 @@ export class PageImages {
     const type = PagesResources.imageTypes.get(extname(located.path).toLowerCase());
     if (Object.isUndefined(type))
       return this.refuse(PagesResources.formatImageNotImage(source));
-    PageImages.requireSize(this.bytes + located.bytes);
+    PageImages.requireSize(this.bytes + PagesResources.imageDataBytesOf(type, located.bytes));
     const image = PagesResources.formatImageData(type, readFileSync(located.path));
     this.embedded.set(path, image);
     return image;
@@ -92,10 +78,6 @@ export class PageImages {
     return null;
   }
 
-  private static unquoted(value: string): string {
-    return value.startsWith("\"") || value.startsWith("'") ? value.slice(1, -1) : value;
-  }
-
   private static requireSize(bytes: number): void {
     if (bytes > PagesResources.maximumBytes)
       throw new PageException(ToolFailureCode.TooLarge, PagesResources.tooLarge);
@@ -103,17 +85,15 @@ export class PageImages {
 
   private static fragmentOf(source: string): string {
     const start = source.indexOf(PagesResources.fragmentMark);
-    return start < 0 ? String.empty
-      : source.slice(start).replace(PagesResources.unsafeFragmentCharacters, t => `%${t.charCodeAt(0).toString(16).padStart(2, "0")}`);
+    return start < 0 ? String.empty : new URL(source.slice(start), PagesResources.fragmentBase).hash;
   }
 
   private static decoded(path: string): string {
-    const text = path.replaceAll(PagesResources.ampersandEntity, PagesResources.ampersand);
     try {
-      return decodeURIComponent(text);
+      return decodeURIComponent(path);
     }
     catch {
-      return text;
+      return path;
     }
   }
 }

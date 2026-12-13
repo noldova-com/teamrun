@@ -32,12 +32,14 @@
     "api/development.d.ts"
   ],
   "dependencies": {
+    "@csstools/css-tokenizer": "4.0.3",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@noldova/teamrun.cli": "__VERSION__",
     "@noldova/teamrun.core": "__VERSION__",
     "@noldova/teamrun.protocol": "__VERSION__",
     "@noldova/teamrun.providers": "__VERSION__",
-    "@noldova/teamrun.services": "__VERSION__"
+    "@noldova/teamrun.services": "__VERSION__",
+    "parse5": "8.1.1"
   },
   "peerDependencies": {
     "@noldova/checkpoints": "0.0.21",

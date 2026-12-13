@@ -394,7 +394,7 @@ export class PagesStoreTests {
     const page = await pages.callAsync(PagesHarness.show, { path: "report.html", title: "Report" });
 
     const html = `<img src="${data("image/png", before)}" alt="b"><img alt='a' src="${data("image/jpeg", after)}"><img src="${data("image/gif", percent)}">`
-      + `<img src="${data("image/svg+xml", spaced)}"><div style="background: url(${data("image/png", before)})"></div>`
+      + `<img src="${data("image/svg+xml", spaced)}"><div style="background: url('${data("image/png", before)}')"></div>`
       + `<style>.x { background: url(${data("image/jpeg", after)}#top) }</style>`
       + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g) }</style>";
     Assert.areEqual(html, readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
@@ -503,13 +503,52 @@ export class PagesStoreTests {
     const sprite = Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"><view id=\"a\"/><view id=\"b\"/></svg>");
     pages.file("sprite.svg", sprite);
     pages.file("page.html", "<img src=\"sprite.svg#a\"><img src=\"sprite.svg?v=1#svgView(viewBox(0,0,8,8))\">"
-      + "<style>.b { background: url('sprite.svg#b') }</style>");
+      + "<style>.b { background: url('sprite.svg#b') } .c { background: url(sprite.svg#c\\(\\<d) }</style><img src=\"sprite.svg#e&amp;f&quot;\">");
 
     const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "Views" });
 
     const data = `data:image/svg+xml;base64,${sprite.toString("base64")}`;
-    Assert.areEqual(`<img src="${data}#a"><img src="${data}#svgView%28viewBox%280,0,8,8%29%29"><style>.b { background: url(${data}#b) }</style>`,
+    Assert.areEqual(`<img src="${data}#a"><img src="${data}#svgView(viewBox(0,0,8,8))">`
+      + `<style>.b { background: url('${data}#b') } .c { background: url(${data}#c\\(%3Cd) }</style><img src="${data}#e&amp;f%22">`,
       readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async readsThePageAsABrowserDoesAndLeavesEverythingElseAsItWasWritten(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.png", Buffer.from([1]));
+    const data = `data:image/png;base64,${Buffer.from([1]).toString("base64")}`;
+    pages.file("page.html", PagesStoreTests.pageOf("src= ' a.png '"));
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(PagesStoreTests.pageOf(`src="${data}"`), readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsOnlyThePicturesAStyleNamesAndLeavesItsCommentsFontsAndImports(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.png", Buffer.from([1]));
+    const data = `data:image/png;base64,${Buffer.from([1]).toString("base64")}`;
+    pages.file("page.html", PagesStoreTests.stylesheetOf("url(a.png)", "\"a.png\""));
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(PagesStoreTests.stylesheetOf(`url(${data})`, `"${data}"`), readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsThePicturesOfStylesInDrawingsAndOfAnElementTheParserRepeatsOrMerges(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a&b.png", Buffer.from([1]));
+    const data = `data:image/png;base64,${Buffer.from([1]).toString("base64")}`;
+    pages.file("page.html", "<svg><style>g > a { fill: url(a&amp;b.png) } <g></g></style></svg>"
+      + "<b style=\"background: url(&quot;a&amp;b.png&quot;)\"><p>1</b>2</p><body style=\"background: url(a.png)\">");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(`<svg><style>g > a { fill: url(${data}) } <g></g></style></svg><b style="background: url(&quot;${data}&quot;)"><p>1</b>2</p>`
+      + "<body style=\"background: url(a.png)\">", readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
   }
 
   @TestMethod
@@ -523,6 +562,21 @@ export class PagesStoreTests {
 
   private static async refusedPageAsync(pages: PagesHarness): Promise<string> {
     return pages.failureAsync(PagesHarness.show, { path: "page.html", title: "P" });
+  }
+
+  private static pageOf(image: string): string {
+    return "<!doctype html>\r\n<!-- \u{1f600} <img src=\"gone.png\"> -->\r\n"
+      + `<p title="<img src='gone.png'>">\u{1f600}<IMG alt="A > B"\r\n ${image} alt=again>`
+      + "<script>const t = '<img src=\"gone.png\">';</script><textarea><img src=\"gone.png\"></textarea>"
+      + `<template><img ${image}></template><img alt="none"><img data-src="gone.png" ${image}>`
+      + "\r\n<svg><style>.s { color: red }</style></svg><b style=\"color: red\"><p>1</b>2</p></body>\r\n";
+  }
+
+  private static stylesheetOf(image: string, quoted: string): string {
+    return "<style>@import url(gone.css);\r\n@import url('gone.css') print;\r\n@namespace url(gone);\r\n"
+      + "/* background: url(gone.png) */ @font-face { font-family: F; src: url(gone.woff2), url( \"gone.woff\" ) }\r\n"
+      + `@media print { .a { background: ${image} } } .b { background: URL( ${quoted} ) no-repeat; content: "url(gone.png)" }\r\n`
+      + "@supports (background: url(gone.png)) { .c { color: red } } .d { content: format(\"gone.png\") }</style>";
   }
 
   private static refusalOf(reason: string): string {

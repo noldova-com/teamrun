@@ -76,18 +76,18 @@ export class PagesResources {
   public static readonly versionText: RegExp = /^[1-9][0-9]{0,8}$/;
   public static readonly pagePath: RegExp = /^\/pages\/([0-9a-f-]{1,64})$/;
   public static readonly canvasPath: RegExp = /^\/canvases\/([0-9a-f-]{1,64})$/;
-  public static readonly imageSourcePattern: RegExp = /(<img\b[^>]*?\ssrc\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/giu;
-  public static readonly styleElementPattern: RegExp = /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/giu;
-  public static readonly styleAttributePattern: RegExp = /(<[a-z][^>]*?\sstyle\s*=\s*)("[^"]*"|'[^']*')/giu;
-  public static readonly cssUrlPattern: RegExp = /url\(\s*("[^"]*"|'[^']*'|[^)\s"']+)\s*\)/giu;
+  public static readonly imageElement: string = "img";
+  public static readonly sourceAttribute: string = "src";
+  public static readonly styleName: string = "style";
+  public static readonly urlFunction: string = "url";
+  public static readonly fontRule: string = "font-face";
   public static readonly externalSource: RegExp = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu;
   public static readonly sourceSuffix: RegExp = /[?#]/u;
   public static readonly fragmentMark: string = "#";
-  public static readonly unsafeFragmentCharacters: RegExp = /[\s"'()\\<>&]/gu;
+  public static readonly fragmentBase: string = "file:///";
+  public static readonly cssSpecialCharacters: RegExp = /[()"'\\]/gu;
   public static readonly parentPath: RegExp = /^\.\.(?:[/\\]|$)/u;
   public static readonly maximumLinks: number = 40;
-  public static readonly ampersandEntity: string = "&amp;";
-  public static readonly ampersand: string = "&";
   public static readonly imageTypes: ReadonlyMap<string, string> = new Map([[".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"],
     [".gif", "image/gif"], [".webp", "image/webp"], [".svg", "image/svg+xml"], [".avif", "image/avif"], [".bmp", "image/bmp"],
     [".ico", "image/x-icon"]]);
@@ -378,8 +378,28 @@ export class PagesResources {
     return `data:${type};base64,${content.toString("base64")}`;
   }
 
+  public static imageDataBytesOf(type: string, bytes: number): number {
+    return PagesResources.formatImageData(type, Buffer.alloc(0)).length + Math.ceil(bytes / 3) * 4;
+  }
+
   public static formatCssUrl(data: string): string {
-    return `url(${data})`;
+    return `url(${PagesResources.formatCssText(data)})`;
+  }
+
+  public static formatCssString(data: string, quote: string): string {
+    return `${quote}${PagesResources.formatCssText(data)}${quote}`;
+  }
+
+  public static formatAttribute(name: string, value: string): string {
+    return `${name}="${value.replaceAll("&", "&amp;").replaceAll("\"", "&quot;")}"`;
+  }
+
+  public static formatText(value: string): string {
+    return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+  }
+
+  public static formatCssText(data: string): string {
+    return data.replace(PagesResources.cssSpecialCharacters, "\\$&");
   }
 
   public static formatToolOrigin(moduleId: string, tool: string): string {
