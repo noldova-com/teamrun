@@ -2523,6 +2523,8 @@ export class Resources {
   public static readonly claudeHttpServerType: "http" = "http";
   public static readonly authorizationHeader: string = "Authorization";
   public static readonly claudeToolTimeout: number = 420_000;
+  public static readonly claudeToolGateLimit: number = 45_000;
+  public static readonly claudeToolGateHookSeconds: number = 60;
   public static readonly claudeInputCommandKey: string = "command";
   public static readonly claudeInputDescriptionKey: string = "description";
   public static readonly claudeInputPathKeys: readonly string[] = ["file_path", "path", "notebook_path"];
@@ -2792,6 +2794,7 @@ export class Resources {
   public static readonly toolResultBlockType: "tool_result" = "tool_result";
   public static readonly allowBehavior: "allow" = "allow";
   public static readonly denyBehavior: "deny" = "deny";
+  public static readonly preToolUseHookEvent: "PreToolUse" = "PreToolUse";
   public static readonly presetSystemPromptType: "preset" = "preset";
   public static readonly claudeCodePreset: "claude_code" = "claude_code";
   public static readonly claudeChatSettingSources: readonly ("user" | "project" | "local")[] = ["user", "project", "local"];
@@ -2895,6 +2898,7 @@ export class Resources {
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
+  public static readonly claudeUnownedToolDenied: string = "TeamRun stopped this: no turn it let run asked for the tool.";
 
   public static formatClaudeAskRule(rule: string): string {
     return `An ask rule in your Claude Code settings matches ${rule}.`;
@@ -3547,7 +3551,8 @@ export class Resources {
   }
 
   public static formatClaudePlanModeNotReturned(sessionId: string | null, error: string): string {
-    return `Claude's open chat on session ${sessionId} stayed out of its plan mode when the chat started planning first again, so its next turn tries again: ${error}`;
+    return `Claude's open chat on session ${sessionId} stayed out of its plan mode when the chat started planning first again, `
+      + `so TeamRun stops its reply and starts its next turn in a new session: ${error}`;
   }
 
   public static formatClaudePlanModeStayed(error: string): string {

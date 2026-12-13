@@ -187,6 +187,7 @@ export class Resources {
   public static readonly unauthorizedStatus: number = 401;
   public static readonly methodNotAllowedStatus: number = 405;
   public static readonly errorEvent: string = "error";
+  public static readonly spawnEvent: string = "spawn";
   public static readonly requestEvent: string = "request";
   public static readonly abortEvent: string = "abort";
   public static readonly mcpEndpointWithoutPort: string = "TeamRun's MCP endpoint listened on an address without a port.";

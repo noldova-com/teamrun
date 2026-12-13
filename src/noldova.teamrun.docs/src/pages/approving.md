@@ -128,6 +128,11 @@ A refused plan shows **Not approved**, and an approved one **Approved**.
 
 Plan first holds for each teammate on its own: once a teammate's plan is approved, its later replies run as usual, while the others still plan first.
 Turning Plan first on again makes every teammate plan first again.
+A reply that's still running when you turn Plan first on switches to planning too, where its provider can do that.
+When the provider refuses the switch, doesn't answer in time, or can't switch a running reply, TeamRun stops that reply and says why in its steps.
+The teammate's next reply then starts in a new session.
+
+![A cancelled Codex reply with its step opened: Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
 
 The other providers' plan modes show only their checklist.
 
@@ -190,6 +195,11 @@ TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Backg
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
+Before each one starts, a high-risk card asks you, in every mode, unrestricted ones included, and names the command, the folder it runs in and what it's for.
+In an unrestricted mode, the card also says why it still asks: a command that keeps running after the turn always needs you.
+
+![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
+
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
