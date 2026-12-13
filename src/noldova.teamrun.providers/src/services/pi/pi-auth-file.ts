@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -28,8 +29,16 @@ export class PiAuthFile {
   }
 
   public async readAsync(): Promise<Map<string, JsonValue>> {
-    const text = await readFile(this.path, Resources.utf8Encoding).catch(() => null);
-    return new Map(Object.isNull(text) ? [] : Object.entries(JsonReader.parse(text).toJson()));
+    let text: string;
+    try {
+      text = await readFile(this.path, Resources.utf8Encoding);
+    }
+    catch (error) {
+      if (existsSync(this.path))
+        throw error;
+      return new Map();
+    }
+    return new Map(Object.entries(JsonReader.parse(text).toJson()));
   }
 
   public async changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void> {

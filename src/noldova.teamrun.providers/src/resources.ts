@@ -200,6 +200,7 @@ export class Resources {
   public static readonly piCredentialTypeField: string = "type";
   public static readonly piCredentialKeyField: string = "key";
   public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
+  public static readonly piCheckReleased: string = "TeamRun stopped this check because the provider's API key or settings changed. Check again.";
   public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
@@ -1472,15 +1473,16 @@ export class Resources {
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
   public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
     + "Check the key in Settings, API keys.";
-  public static readonly claudeKeyTokenBytes: number = 32;
-  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
-  public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly apiKeyTokenBytes: number = 32;
+  public static readonly apiKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly apiKeyScriptName: string = "print-api-key.js";
+  public static readonly apiKeyTokenFile: string = "token";
   public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
-  public static readonly claudeKeyPath: string = "/";
-  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
-  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
-  public static readonly claudeKeyPrinterFailedExit: number = 1;
-  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly apiKeyPath: string = "/";
+  public static readonly apiKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly apiKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly apiKeyPrinterFailedExit: number = 1;
+  public static readonly apiKeyServerWithoutPort: string = "TeamRun's API key server got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
   public static readonly ownerOnlyFolderMode: number = 0o700;
@@ -4812,6 +4814,14 @@ export class Resources {
 
   public static formatPiUnsupported(version: string): string {
     return `Pi ${version} is too old for TeamRun, which works with Pi ${Resources.piMinimumVersion.join(".")} and later. Update Pi, then check again.`;
+  }
+
+  public static formatPiKeyHold(providerId: string, apiKeyId: string | null, profileDir: string): string {
+    return JSON.stringify([providerId, apiKeyId, profileDir]);
+  }
+
+  public static formatPiKeyMarker(tokenFolderStart: string): string {
+    return Resources.quotePosix(tokenFolderStart).slice(0, -1);
   }
 
   public static formatPiOwnSignIn(credential: string): string {

@@ -31,6 +31,7 @@ import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.ex
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import { CommandSource } from "../../models/command-source.js";
 import { PiDefaults } from "../../models/pi-defaults.js";
+import type { PiKeyHold } from "../../models/pi-key-hold.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
@@ -89,6 +90,8 @@ export class PiAdapter implements IProviderAdapter {
   private readonly tokens: Map<PiRpcClient, { readonly token: string; readonly revoke: () => void }> = new Map();
   private readonly listing: Set<PiRpcClient> = new Set();
   private readonly keyHolders: Map<PiRpcClient, Provider | null> = new Map();
+  private readonly keyHolds: Map<PiRpcClient, PiKeyHold | null> = new Map();
+  private readonly checks: Map<AbortController, string> = new Map();
   private readonly releases: Map<string, number> = new Map();
   private readonly keys: PiApiKeys;
   private versionCheck: { readonly stamp: string | null; readonly unsupported: string | null } | null = null;
@@ -127,30 +130,13 @@ export class PiAdapter implements IProviderAdapter {
     const command = this.commands.current;
     if (Object.isNull(command))
       return new SignInCheck(AuthStatus.Error, null, null, Resources.piNotFound);
-    const environment = this.environmentFor(provider, null);
-    const version = await this.versionReader.read(command, environment);
-    const unsupported = PiAdapter.formatUnsupported(version);
-    if (!Object.isNull(unsupported))
-      return new SignInCheck(AuthStatus.Error, null, version, unsupported);
+    const check = new AbortController();
+    this.checks.set(check, provider.id);
     try {
-      await this.keys.holdAsync(provider);
-    }
-    catch (error) {
-      return new SignInCheck(AuthStatus.Error, null, version, FailureDescriber.describe(error));
-    }
-    try {
-      const defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
-      if (Object.isNull(defaultProvider))
-        return new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.piChooseModel);
-      const result = await this.runner.run(command.withArguments(...Resources.piAuthCheckArguments, defaultProvider, Resources.piJsonArgument), environment,
-        this.timings.signInCheckTimeout);
-      if (result.exitCode === 0)
-        return new SignInCheck(AuthStatus.LoggedIn, null, version, null);
-      return result.exitCode === 1 && !result.timedOut ? new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.formatPiNotReady(defaultProvider))
-        : new SignInCheck(AuthStatus.Error, null, version, Resources.formatPiAuthInvalid(defaultProvider, result.timedOut));
+      return await this.checkSignInAsync(provider, command, check.signal);
     }
     finally {
-      await this.keys.releaseAsync(provider);
+      this.checks.delete(check);
     }
   }
 
@@ -401,8 +387,11 @@ export class PiAdapter implements IProviderAdapter {
 
   public async releaseProviderAsync(provider: Provider): Promise<void> {
     this.releases.set(provider.id, this.releaseCountOf(provider) + 1);
-    await Promise.all([...this.keyHolders].filter(([, holder]) => holder?.id === provider.id).map(([client]) => this.close(client)));
-    await this.keys.sweepAsync(provider);
+    for (const [check, id] of this.checks)
+      if (id === provider.id)
+        check.abort();
+    const closing = [...this.keyHolders].filter(([, holder]) => holder?.id === provider.id).map(([client]) => this.close(client));
+    await Promise.all([this.keys.dropAsync(provider), ...closing]);
   }
 
   public async shutdown(): Promise<void> {
@@ -415,17 +404,51 @@ export class PiAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.piNotFound);
     const releases = this.releaseCountOf(provider);
-    await this.keys.holdAsync(provider);
+    const hold = await this.keys.holdAsync(provider);
     if (this.releaseCountOf(provider) !== releases) {
-      await this.keys.releaseAsync(provider);
+      await this.keys.releaseAsync(hold);
       throw new ProviderStoppedException(Resources.piProviderReleased);
     }
     const client = new PiRpcClient(command.withArguments(Resources.piModeArgument, Resources.piRpcMode, ...args), this.environmentFor(provider, mode, environment),
       directory, this.starter, this.timings.stopGrace);
     this.keyHolders.set(client, provider);
+    this.keyHolds.set(client, hold);
     this.clients.add(client);
     client.start(null);
     return client;
+  }
+
+  private async checkSignInAsync(provider: Provider, command: ProcessCommand, cancel: AbortSignal): Promise<SignInCheck> {
+    const environment = this.environmentFor(provider, null);
+    const version = await this.versionReader.read(command, environment);
+    const unsupported = PiAdapter.formatUnsupported(version);
+    if (!Object.isNull(unsupported))
+      return new SignInCheck(AuthStatus.Error, null, version, unsupported);
+    let hold: PiKeyHold | null;
+    try {
+      hold = await this.keys.holdAsync(provider);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, version, FailureDescriber.describe(error));
+    }
+    try {
+      if (cancel.aborted)
+        return new SignInCheck(AuthStatus.Error, null, version, Resources.piCheckReleased);
+      const defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
+      if (Object.isNull(defaultProvider))
+        return new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.piChooseModel);
+      const result = await this.runner.run(command.withArguments(...Resources.piAuthCheckArguments, defaultProvider, Resources.piJsonArgument), environment,
+        this.timings.signInCheckTimeout, cancel);
+      if (cancel.aborted)
+        return new SignInCheck(AuthStatus.Error, null, version, Resources.piCheckReleased);
+      if (result.exitCode === 0)
+        return new SignInCheck(AuthStatus.LoggedIn, null, version, null);
+      return result.exitCode === 1 && !result.timedOut ? new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.formatPiNotReady(defaultProvider))
+        : new SignInCheck(AuthStatus.Error, null, version, Resources.formatPiAuthInvalid(defaultProvider, result.timedOut));
+    }
+    finally {
+      await this.keys.releaseAsync(hold);
+    }
   }
 
   private releaseCountOf(provider: Provider | null): number {
@@ -447,13 +470,14 @@ export class PiAdapter implements IProviderAdapter {
     this.tokens.delete(client);
     this.listing.delete(client);
     this.clients.delete(client);
-    const holder = this.keyHolders.get(client);
+    const hold = this.keyHolds.get(client);
     this.keyHolders.delete(client);
+    this.keyHolds.delete(client);
     try {
       await client.stop();
     }
     finally {
-      await this.keys.releaseAsync(holder);
+      await this.keys.releaseAsync(hold);
     }
   }
 

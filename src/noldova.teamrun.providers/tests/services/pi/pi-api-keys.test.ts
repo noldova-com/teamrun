@@ -9,58 +9,45 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, Provider } from "@noldova/teamrun.protocol";
-import { PiApiKeys, Resources, SignInException } from "@noldova/teamrun.providers";
+import { PiApiKeys, type PiKeyHold, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
-class KeylessVendorKeys implements IProviderApiKeys {
-  public readAsync(): Promise<string | null> {
-    return Promise.resolve(null);
-  }
-
-  public readLabelAsync(): Promise<string | null> {
-    return Promise.resolve(null);
-  }
-
-  public readVendorAsync(): Promise<ApiKeyVendor | null> {
-    return Promise.resolve(ApiKeyVendor.Anthropic);
-  }
-}
-
 @TestClass
 export class PiApiKeysTests {
   private static readonly OWN: string = JSON.stringify({ type: "oauth", access: "a", refresh: "r", expires: 1 });
+  private static readonly OWN_HELPER: string = "!node '/home/person/bin/print-api-key.js' 4100 '/home/person/token'";
 
   @TestMethod
-  public async keepsAnEntryThatRunsTheHelperWhileAnyProcessHoldsTheProviderAndRemovesOnlyItAfterTheLast(): Promise<void> {
+  public async keepsOneEntryThatRunsTheHelperWhileAnyProcessHoldsTheProvidersKeyAndRemovesOnlyItAfterTheLast(): Promise<void> {
     using directory = new TemporaryDirectory();
     const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
     PiApiKeysTests.writeAuth(provider, { "openai-codex": JSON.parse(PiApiKeysTests.OWN) as unknown, note: "text" });
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
 
-    await Promise.all([keys.holdAsync(provider), keys.holdAsync(provider)]);
+    const [first, second] = await Promise.all([keys.holdAsync(provider), keys.holdAsync(provider)]);
     const written = PiApiKeysTests.readAuth(provider);
-    const key = String((written["anthropic"] as Record<string, unknown>)["key"]);
+    const key = PiApiKeysTests.keyOf(provider, "anthropic");
     const read = await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell);
-    await keys.releaseAsync(provider);
+    await keys.releaseAsync(first);
     const afterOne = Object.keys(PiApiKeysTests.readAuth(provider));
-    await keys.releaseAsync(provider);
-    await keys.releaseAsync(provider);
+    await keys.releaseAsync(second);
+    await keys.releaseAsync(second);
     await keys.releaseAsync(null);
     await keys.releaseAsync(undefined);
 
+    Assert.isTrue(first === second);
     Assert.areEqual("api_key", (written["anthropic"] as Record<string, unknown>)["type"]);
-    Assert.isTrue(key.startsWith("!") && key.includes(Resources.apiKeyScriptName));
+    Assert.isTrue(key.startsWith("!") && key.includes(Resources.apiKeyScriptName) && key.includes(PiApiKeysTests.markerOf(directory)));
     Assert.isFalse(key.includes(NamedApiKeys.valueOf("k1")));
     Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
     Assert.areEqual(JSON.stringify(["openai-codex", "note", "anthropic"]), JSON.stringify(afterOne));
     Assert.areEqual(JSON.stringify(["openai-codex", "note"]), JSON.stringify(Object.keys(PiApiKeysTests.readAuth(provider))));
     Assert.areEqual("1|", await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell));
-    Assert.areEqual(0, readdirSync(directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length);
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }
 
   @TestMethod
@@ -69,63 +56,88 @@ export class PiApiKeysTests {
     const apiKeys = new NamedApiKeys();
     apiKeys.vendors.set("k2", ApiKeyVendor.OpenAI);
     const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k2");
-    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: `!node ${Resources.apiKeyScriptName} 1 token` } });
+    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
     const keys = new PiApiKeys(apiKeys, directory.resolve("keys"));
 
-    await keys.holdAsync(provider);
+    const hold = await keys.holdAsync(provider);
     const held = Object.keys(PiApiKeysTests.readAuth(provider));
-    await keys.releaseAsync(provider);
+    await keys.releaseAsync(hold);
 
     Assert.areEqual(JSON.stringify(["openai"]), JSON.stringify(held));
     Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
   }
 
   @TestMethod
-  public async refusesToReplaceThePersonsOwnSignInForTheKeysVendorAndGrantsNothing(): Promise<void> {
+  public async refusesToReplaceThePersonsOwnSignInOrOwnHelperOfTheSameNameForTheKeysVendorAndGrantsNothing(): Promise<void> {
     using directory = new TemporaryDirectory();
     const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const helper = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k1");
     PiApiKeysTests.writeAuth(provider, { anthropic: JSON.parse(PiApiKeysTests.OWN) as unknown });
-    const before = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+    PiApiKeysTests.writeAuth(helper, { anthropic: { type: "api_key", key: PiApiKeysTests.OWN_HELPER } });
+    const before = [PiApiKeysTests.textOf(provider), PiApiKeysTests.textOf(helper)];
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
 
     const refused = await Promise.all([Assert.throwsAsync(() => keys.holdAsync(provider), SignInException),
-      Assert.throwsAsync(() => keys.holdAsync(provider), SignInException)]);
-    const afterRefusal = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+      Assert.throwsAsync(() => keys.holdAsync(provider), SignInException), Assert.throwsAsync(() => keys.holdAsync(helper), SignInException)]);
+    const afterRefusal = [PiApiKeysTests.textOf(provider), PiApiKeysTests.textOf(helper)];
     PiApiKeysTests.writeAuth(provider, {});
-    await keys.holdAsync(provider);
-    const later = Object.keys(PiApiKeysTests.readAuth(provider));
-    await keys.releaseAsync(provider);
+    const later = await keys.holdAsync(provider);
+    const laterEntries = Object.keys(PiApiKeysTests.readAuth(provider));
+    await keys.releaseAsync(later);
 
-    Assert.areEqual(JSON.stringify([Resources.formatPiOwnSignIn("anthropic"), Resources.formatPiOwnSignIn("anthropic")]),
-      JSON.stringify(refused.map(t => t.message)));
-    Assert.areEqual(before, afterRefusal);
-    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(later));
-    Assert.areEqual(0, readdirSync(directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length);
+    Assert.areEqual(JSON.stringify(Array<string>(3).fill(Resources.formatPiOwnSignIn("anthropic"))), JSON.stringify(refused.map(t => t.message)));
+    Assert.areEqual(JSON.stringify(before), JSON.stringify(afterRefusal));
+    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(laterEntries));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }
 
   @TestMethod
-  public async removesWhatTeamRunLeftForAProviderWithoutAKeyAndOtherwiseLeavesTheProfileAlone(): Promise<void> {
+  public async removesOnlyWhatTeamRunLeftInItsOwnKeyFolderForAProviderWithoutAKeyAndOtherwiseLeavesTheProfileAlone(): Promise<void> {
     using directory = new TemporaryDirectory();
     const left = PiApiKeysTests.provider(directory, "pi-1");
     const plain = PiApiKeysTests.provider(directory, "pi-2");
     const empty = PiApiKeysTests.provider(directory, "pi-3");
-    const vendorOnly = PiApiKeysTests.provider(directory, "pi-4").withApiKey("k1");
-    PiApiKeysTests.writeAuth(left, { anthropic: { type: "api_key", key: `!sh ${Resources.apiKeyScriptName}` }, openai: { type: "api_key", key: "sk-own" } });
-    PiApiKeysTests.writeAuth(plain, { openai: { type: "api_key", key: "!pass show openai" }, other: { type: "api_key" } });
-    PiApiKeysTests.writeAuth(vendorOnly, { anthropic: { type: "api_key", key: `!sh ${Resources.apiKeyScriptName}` } });
-    const plainBefore = readFileSync(join(plain.profileDir, "auth.json"), "utf8");
+    PiApiKeysTests.writeAuth(left, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) }, openai: { type: "api_key", key: "sk-own" } });
+    PiApiKeysTests.writeAuth(plain, { openai: { type: "api_key", key: "!pass show openai" }, anthropic: { type: "api_key", key: PiApiKeysTests.OWN_HELPER },
+      other: { type: "api_key" }, text: "note" });
+    const plainBefore = PiApiKeysTests.textOf(plain);
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
 
+    const holds: (PiKeyHold | null)[] = [];
     for (const provider of [left, plain, empty, null])
-      await keys.holdAsync(provider);
-    await new PiApiKeys(new KeylessVendorKeys(), directory.resolve("keys")).holdAsync(vendorOnly);
-    await new PiApiKeys(null, directory.resolve("keys")).holdAsync(PiApiKeysTests.provider(directory, "pi-5").withApiKey("k1"));
+      holds.push(await keys.holdAsync(provider));
+    for (const hold of holds)
+      await keys.releaseAsync(hold);
+    const keyless = await new PiApiKeys(null, directory.resolve("keys")).holdAsync(PiApiKeysTests.provider(directory, "pi-5").withApiKey("k1"));
 
     Assert.areEqual(JSON.stringify({ openai: { type: "api_key", key: "sk-own" } }), JSON.stringify(PiApiKeysTests.readAuth(left)));
-    Assert.areEqual(plainBefore, readFileSync(join(plain.profileDir, "auth.json"), "utf8"));
+    Assert.areEqual(plainBefore, PiApiKeysTests.textOf(plain));
     Assert.isFalse(existsSync(join(empty.profileDir, "auth.json")));
-    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(vendorOnly)));
+    Assert.isNull(holds[3]);
+    Assert.isNull(keyless);
     Assert.isFalse(existsSync(join(directory.resolve("pi-5"), "auth.json")));
+  }
+
+  @TestMethod
+  public async readsTheLiveRowAtEachRequestSoAChangedKeyServesNothingAndRefusesToHoldAKeyTheRowNoLongerHas(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const apiKeys = new NamedApiKeys();
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const keys = new PiApiKeys(apiKeys, directory.resolve("keys"));
+
+    const hold = await keys.holdAsync(provider);
+    const key = PiApiKeysTests.keyOf(provider, "anthropic");
+    const before = await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell);
+    apiKeys.changed.add(provider.id);
+    const after = await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(hold);
+    const refused = await Assert.throwsAsync(() => keys.holdAsync(provider), ProviderStoppedException);
+
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, before);
+    Assert.areEqual("1|", after);
+    Assert.areEqual(Resources.piProviderReleased, refused.message);
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }
 
   @TestMethod
@@ -134,49 +146,91 @@ export class PiApiKeysTests {
     const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
     const removed = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k2");
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
-    await keys.holdAsync(provider);
-    await keys.holdAsync(removed);
+    const holds = [await keys.holdAsync(provider), await keys.holdAsync(removed)];
     PiApiKeysTests.writeAuth(provider, { anthropic: JSON.parse(PiApiKeysTests.OWN) as unknown });
     PiApiKeysTests.writeAuth(removed, {});
 
-    await keys.releaseAsync(provider);
-    await keys.releaseAsync(removed);
+    for (const hold of holds)
+      await keys.releaseAsync(hold);
 
     Assert.areEqual(PiApiKeysTests.OWN, JSON.stringify(PiApiKeysTests.readAuth(provider)["anthropic"]));
     Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(removed)));
-    Assert.areEqual(0, readdirSync(directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length);
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }
 
   @TestMethod
-  public async sweepsWhatTeamRunLeftOnlyOnceNoProcessHoldsTheProviderAndNeverWithoutKeys(): Promise<void> {
+  public async dropsTheProvidersHoldsAtOnceSoAKeySwitchedWhileAnOldProcessStillStopsServesOnlyTheNewKeyAndADetachServesNone(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1");
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    const old = await keys.holdAsync(provider.withApiKey("k1"));
+    await keys.holdAsync(provider.withApiKey("k1"));
+    const oldKey = PiApiKeysTests.keyOf(provider, "anthropic");
+
+    await keys.dropAsync(provider.withApiKey("k1"));
+    const afterDrop = JSON.stringify(PiApiKeysTests.readAuth(provider));
+    const oldAfterDrop = await KeyCommandRun.runAsync(oldKey.slice(1), KeyCommandRun.posixShell);
+    const switched = await keys.holdAsync(provider.withApiKey("k2"));
+    const newKey = PiApiKeysTests.keyOf(provider, "anthropic");
+    await keys.releaseAsync(old);
+    await keys.releaseAsync(old);
+    const newRead = await KeyCommandRun.runAsync(newKey.slice(1), KeyCommandRun.posixShell);
+    await keys.dropAsync(provider.withApiKey("k2"));
+    const detached = await keys.holdAsync(provider);
+    const afterDetach = JSON.stringify(PiApiKeysTests.readAuth(provider));
+    const newAfterDetach = await KeyCommandRun.runAsync(newKey.slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(switched);
+    await keys.dropAsync(provider);
+    await keys.releaseAsync(detached);
+
+    Assert.areEqual("{}", afterDrop);
+    Assert.areEqual("1|", oldAfterDrop);
+    Assert.isFalse(old === switched);
+    Assert.areNotEqual(oldKey, newKey);
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k2")}`, newRead);
+    Assert.areEqual("{}", afterDetach);
+    Assert.areEqual("1|", newAfterDetach);
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+  }
+
+  @TestMethod
+  public async dropsWhatTeamRunLeftOnlyWithKeysAndKeepsAHoldMadeWhileItDrops(): Promise<void> {
     using directory = new TemporaryDirectory();
     const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
-    await keys.holdAsync(provider);
+    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
 
-    await keys.sweepAsync(provider);
-    const held = Object.keys(PiApiKeysTests.readAuth(provider));
-    await new PiApiKeys(null, directory.resolve("other")).sweepAsync(provider);
-    const keyless = Object.keys(PiApiKeysTests.readAuth(provider));
-    await keys.releaseAsync(provider);
-    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: `!sh ${Resources.apiKeyScriptName}` } });
-    await keys.sweepAsync(provider);
+    await new PiApiKeys(null, directory.resolve("keys")).dropAsync(provider);
+    const keyless = PiApiKeysTests.keyOf(provider, "anthropic");
+    await keys.dropAsync(provider);
+    const dropped = JSON.stringify(PiApiKeysTests.readAuth(provider));
+    const first = await keys.holdAsync(provider);
+    const dropping = keys.dropAsync(provider);
+    const second = await keys.holdAsync(provider);
+    await dropping;
+    const kept = PiApiKeysTests.keyOf(provider, "anthropic");
+    const read = await KeyCommandRun.runAsync(kept.slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(first);
+    await keys.releaseAsync(second);
 
-    Assert.areEqual(JSON.stringify([["anthropic"], ["anthropic"]]), JSON.stringify([held, keyless]));
+    Assert.areEqual(PiApiKeysTests.leftover(directory), keyless);
+    Assert.areEqual("{}", dropped);
+    Assert.isFalse(first === second);
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
     Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
   }
 
   @TestMethod
-  public async sweepsAfterAHoldBeingSetUpFailsAndLeavesThePersonsOwnSignIn(): Promise<void> {
+  public async dropsAHoldWhoseSetUpFailsAndLeavesThePersonsOwnSignIn(): Promise<void> {
     using directory = new TemporaryDirectory();
     const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
     PiApiKeysTests.writeAuth(provider, { anthropic: JSON.parse(PiApiKeysTests.OWN) as unknown });
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
 
     const holding = keys.holdAsync(provider);
-    const sweeping = keys.sweepAsync(provider);
+    const dropping = keys.dropAsync(provider);
     const refused = await Assert.throwsAsync(() => holding, SignInException);
-    await sweeping;
+    await dropping;
 
     Assert.areEqual(Resources.formatPiOwnSignIn("anthropic"), refused.message);
     Assert.areEqual(PiApiKeysTests.OWN, JSON.stringify(PiApiKeysTests.readAuth(provider)["anthropic"]));
@@ -188,11 +242,32 @@ export class PiApiKeysTests {
     return new Provider(id, "pi", "Work", folder, AuthStatus.Unknown, null, null, null, null, "2026-11-01T00:00:00.000Z");
   }
 
+  private static markerOf(directory: TemporaryDirectory): string {
+    return Resources.formatPiKeyMarker(join(directory.resolve("keys"), Resources.apiKeyFolderPrefix));
+  }
+
+  private static leftover(directory: TemporaryDirectory): string {
+    const tokenFile = join(directory.resolve("keys"), `${Resources.apiKeyFolderPrefix}old`, "token");
+    return `!node '${Resources.apiKeyScriptName}' 4100 ${Resources.formatPiKeyMarker(tokenFile)}'`;
+  }
+
+  private static tokenFolders(directory: TemporaryDirectory): number {
+    return readdirSync(directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length;
+  }
+
   private static writeAuth(provider: Provider, entries: Readonly<Record<string, unknown>>): void {
     writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify(entries));
   }
 
+  private static textOf(provider: Provider): string {
+    return readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+  }
+
   private static readAuth(provider: Provider): Record<string, unknown> {
-    return JSON.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")) as Record<string, unknown>;
+    return JSON.parse(PiApiKeysTests.textOf(provider)) as Record<string, unknown>;
+  }
+
+  private static keyOf(provider: Provider, credential: string): string {
+    return String((PiApiKeysTests.readAuth(provider)[credential] as Record<string, unknown>)["key"]);
   }
 }

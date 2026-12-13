@@ -22,6 +22,7 @@ import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, S
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
@@ -220,14 +221,53 @@ export class PiAdapterTests {
   public async removesAnEntryACrashedRunLeftWhenItsProviderIsReleasedAtStartup(): Promise<void> {
     await using host = new PiTestHost();
     const provider = host.createProvider();
-    writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: `!sh ${Resources.apiKeyScriptName} 1 token` },
-      openai: { type: "api_key", key: "sk-own" } }));
+    const tokenFile = join(host.directory.resolve("keys"), `${Resources.apiKeyFolderPrefix}old`, "token");
+    const own = { type: "api_key", key: `!sh /home/person/${Resources.apiKeyScriptName} 1 token` };
+    writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: `!sh x 1 ${Resources.formatPiKeyMarker(tokenFile)}'` },
+      openai: own }));
 
     await host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys()).releaseProviderAsync(provider);
 
-    Assert.areEqual(JSON.stringify({ openai: { type: "api_key", key: "sk-own" } }),
-      JSON.stringify(JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson()));
+    Assert.areEqual(JSON.stringify({ openai: own }), JSON.stringify(JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson()));
     Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhileItReadsPisVersionAndRunsNoCheck(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    const releasing: Promise<void>[] = [];
+    host.versionReader.versions = ["1.4.0"];
+    host.versionReader.onRead = () => releasing.push(adapter.releaseProviderAsync(provider));
+
+    const check = await adapter.checkSignIn(provider);
+    await Promise.all(releasing);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(1, releasing.length);
+    Assert.areEqual(0, host.records.length);
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+    Assert.areEqual(0, readdirSync(host.directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length);
+  }
+
+  @TestMethod
+  public async stopsARunningSignInCheckWhoseProviderIsReleasedAndRemovesTheKeysEntryAtOnce(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const checking = adapter.checkSignIn(provider);
+    await Wait.until(() => host.records.length > 0, "Pi's check didn't start.");
+    const key = JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).readObject("anthropic").readString("key");
+    await adapter.releaseProviderAsync(provider);
+    const afterRelease = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+    const check = await checking;
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(NamedApiKeys.valueOf("k1"), host.records[0]?.["key"]);
+    Assert.areEqual("{}", afterRelease);
+    Assert.areEqual("1|", await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell));
   }
 
   @TestMethod

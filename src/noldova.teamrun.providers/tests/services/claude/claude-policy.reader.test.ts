@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeKeyCommand, ClaudePolicyReader, Resources } from "@noldova/teamrun.providers";
+import { ApiKeyCommand, ClaudePolicyReader, Resources } from "@noldova/teamrun.providers";
 
 import { RecordingKeyPrinterHost } from "../../fixtures/recording-key-printer-host.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -44,7 +44,7 @@ export class ClaudePolicyReaderTests {
 
   @TestMethod
   public async sitsBesideTheKeyHelperAndLoadingItsScriptDoesNothing(): Promise<void> {
-    const script = new URL("read-claude-policy.js", pathToFileURL(new ClaudeKeyCommand(process.platform).script));
+    const script = new URL("read-claude-policy.js", pathToFileURL(new ApiKeyCommand(process.platform).script));
 
     await import(script.href);
 

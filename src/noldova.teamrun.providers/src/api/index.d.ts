@@ -3606,7 +3606,7 @@ export declare class Resources {
   public static readonly claudePolicyTimeout: number;
   /** The variable that has TeamRun's runtime run a script as Node. */
   public static readonly electronRunAsNodeVariable: string;
-  /** The key `ClaudeKeyServer.issueAsync` refuses when blank. */
+  /** The key `ApiKeyServer.issueAsync` refuses when blank. */
   public static readonly keyParameterName: string;
   /**
    * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
@@ -6542,6 +6542,8 @@ export declare class Resources {
   public static readonly apiKeyFolderPrefix: string;
   /** The failure of a Pi turn still starting when its provider was released. */
   public static readonly piProviderReleased: string;
+  /** The failure of a Pi sign-in check whose provider was released while it ran. */
+  public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
   public static readonly piExtensionFile: string;
   public static readonly piMinimumVersion: readonly number[];
@@ -6908,6 +6910,8 @@ export declare class Resources {
 
   public static formatPiUnsupported(version: string): string;
 
+  public static formatPiKeyHold(providerId: string, apiKeyId: string | null, profileDir: string): string;
+  public static formatPiKeyMarker(tokenFolderStart: string): string;
   public static formatPiOwnSignIn(credential: string): string;
   public static formatPiAuthLocked(path: string): string;
   public static formatPiNotReady(provider: string): string;
@@ -9201,7 +9205,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only as `ClaudeKeyHandoffs` hands it over, never in its
    * environment or command line; none by default.
-   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
+   * @param keyFolder Where `ApiKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
    * TeamRun's data folder; a folder of this process's own in the system's temporary folder by default.
    * @param platform The platform whose key route Claude Code takes: `apiKeyHelper` on `win32`, file descriptor 3 elsewhere; this process's by default.
    */
@@ -9401,15 +9405,16 @@ export declare class ClaudeAdapter implements IProviderAdapter {
 }
 
 /**
- * The grant that lets one Claude Code process ask `ClaudeKeyServer` for its provider's API key: the server's loopback port, the process's token and
- * the owner-only file that holds the token, so neither the key nor the token is in a command line or an environment.
+ * The grant that lets one tool process, such as Claude Code or Pi, ask `ApiKeyServer` for its provider's API key: the server's loopback port,
+ * the process's token and the owner-only file that holds the token, so neither the key nor the token is in a command line, an environment or a
+ * tool's settings.
  */
-export declare class ClaudeKeyGrant {
+export declare class ApiKeyGrant {
   /** The key server's port on 127.0.0.1. */
   public readonly port: number;
   /** The process's token; never logged. */
   public readonly token: string;
-  /** The owner-only file holding the token, in a folder of its own that `ClaudeKeyServer.revokeAsync` removes. */
+  /** The owner-only file holding the token, in a folder of its own that `ApiKeyServer.revokeAsync` removes. */
   public readonly tokenFile: string;
   /**
    * @param port The key server's port.
@@ -9420,7 +9425,7 @@ export declare class ClaudeKeyGrant {
 }
 
 /**
- * How one Claude Code process gets its provider's API key: on Windows and below `Resources.claudeKeyDescriptorVersion` a `ClaudeKeyGrant` and the
+ * How one Claude Code process gets its provider's API key: on Windows and below `Resources.claudeKeyDescriptorVersion` a `ApiKeyGrant` and the
  * `apiKeyHelper` settings that use it, elsewhere the key as a secret on file descriptor 3 and the `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variable
  * that names it; either way with `Resources.claudeKeyRoute` pinned in the flag settings, so no user, project or local setting sends the key elsewhere;
  * `none` for a process without a key.
@@ -9429,7 +9434,7 @@ export declare class ClaudeKeyHandoff {
   /** The handoff for a process without a key. */
   public static readonly none: ClaudeKeyHandoff;
   /** The key server's grant on the helper route; `null` on file descriptor 3. */
-  public readonly grant: ClaudeKeyGrant | null;
+  public readonly grant: ApiKeyGrant | null;
   /** The key, for file descriptor 3; `null` on the helper route. */
   public readonly secret: ProcessSecret | null;
   /** The settings Claude Code gets: `apiKeyHelper` on the helper route, none on file descriptor 3. */
@@ -9448,7 +9453,7 @@ export declare class ClaudeKeyHandoff {
    * @param environment The variables added to Claude Code's environment.
    * @param mask Finds the key in text.
    */
-  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
+  public constructor(grant: ApiKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
     environment: Readonly<Record<string, string>>, mask: SecretMask | null);
 
   /** Whether the process gets a key. */
@@ -9739,7 +9744,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
 
 /**
  * Hands a provider's API key to one Claude Code process: on Windows, and for a Claude Code below `Resources.claudeKeyDescriptorVersion` or whose
- * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
+ * version is unread, through `ApiKeyServer` and `ApiKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
  * descriptor 3, read once when the process starts. It refuses the key when Claude Code's managed settings, as the process's own environment and
  * profile folder resolve them, reroute it or run an administrator's policy helper, and when they or the key can't be read.
  */
@@ -9753,7 +9758,7 @@ export declare class ClaudeKeyHandoffs {
    * @param readPolicy Reads the verdict on Claude Code's managed settings for a process's environment; `readPolicyAsync` by default.
    * @param diagnostics Keeps the mask of each key the moment it is read, so every text the adapter passes on hides it; diagnostics of its own by default.
    */
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand,
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ApiKeyServer, command?: ApiKeyCommand,
     readPolicy?: (environment: NodeJS.ProcessEnv) => Promise<string>, diagnostics?: ClaudeDiagnostics);
 
   /**
@@ -9833,11 +9838,11 @@ export declare class ClaudeKeyHandoffs {
 }
 
 /**
- * Hands an API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /` with a
- * granted token as a bearer, the loopback host and no origin with the key that grant was issued for, and answers 404 to anything else. Its server
- * doesn't keep TeamRun running.
+ * Hands an API key to the tool process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /` with a granted
+ * token as a bearer, the loopback host and no origin with the key that grant was issued for, or the key its reader gives at that moment, and
+ * answers 404 to anything else. Its server doesn't keep TeamRun running.
  */
-export declare class ClaudeKeyServer {
+export declare class ApiKeyServer {
   /**
    * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
    * process that ended without revoking left there.
@@ -9852,19 +9857,27 @@ export declare class ClaudeKeyServer {
    * @returns The grant.
    * @throws ArgumentException when the key is blank.
    */
-  public issueAsync(key: string): Promise<ClaudeKeyGrant>;
+  public issueAsync(key: string): Promise<ApiKeyGrant>;
+
+  /**
+   * Starts listening the first time, then grants one process a new random token for the key `read` gives at each request, written to an
+   * owner-only file; a request answers 404 when `read` gives no key or a blank one, fails, or the grant is revoked before it gives one.
+   * @param read Reads the key at each request, such as the provider's live row with `IProviderApiKeys.readCurrentAsync`.
+   * @returns The grant.
+   */
+  public issueReadingAsync(read: () => Promise<string | null>): Promise<ApiKeyGrant>;
 
   /**
    * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
    * @param grant The grant, or `null` for none.
    */
-  public revokeAsync(grant: ClaudeKeyGrant | null): Promise<void>;
+  public revokeAsync(grant: ApiKeyGrant | null): Promise<void>;
 }
 
 /**
- * What `ClaudeKeyPrinter` needs of its process: where the key goes and how it exits.
+ * What `ApiKeyPrinter` needs of its process: where the key goes and how it exits.
  */
-export interface IClaudeKeyPrinterHost {
+export interface IApiKeyPrinterHost {
   /** Where the key goes. */
   readonly stdout: Writable;
   /**
@@ -9875,15 +9888,15 @@ export interface IClaudeKeyPrinterHost {
 }
 
 /**
- * Claude Code's `apiKeyHelper` for a chosen API key, run as `print-claude-key.js <port> <token file>`: it reads the token from the file, asks
- * `ClaudeKeyServer` on 127.0.0.1 for the key and prints only the key; it prints nothing and exits with 1 for wrong arguments or a refused,
- * empty or failed answer.
+ * The key helper a tool runs for a chosen API key, such as Claude Code's `apiKeyHelper` or a Pi `auth.json` entry's `!` command, run as
+ * `print-api-key.js <port> <token file>`: it reads the token from the file, asks `ApiKeyServer` on 127.0.0.1 for the key and prints only the key;
+ * it prints nothing and exits with 1 for wrong arguments or a refused, empty or failed answer.
  */
-export declare class ClaudeKeyPrinter {
+export declare class ApiKeyPrinter {
   /**
    * @param host Its process; `process` by default.
    */
-  public constructor(host?: IClaudeKeyPrinterHost);
+  public constructor(host?: IApiKeyPrinterHost);
 
   /**
    * Prints the key, or exits with 1; does nothing when the script was only loaded.
@@ -9903,7 +9916,7 @@ export declare class ClaudePolicyReader {
    * @param host Its process; `process` by default.
    * @param readManaged Reads the managed settings; `ClaudeKeyHandoffs.readManagedAsync` by default.
    */
-  public constructor(host?: IClaudeKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
+  public constructor(host?: IApiKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
 
   /**
    * Prints the verdict, or exits with 1; does nothing when the script was only loaded.
@@ -9913,34 +9926,35 @@ export declare class ClaudePolicyReader {
 }
 
 /**
- * The `apiKeyHelper` setting that has Claude Code run `ClaudeKeyPrinter` through TeamRun's runtime as Node, quoted for the shell Claude Code
- * runs it in.
+ * The command line that has a tool, such as Claude Code or Pi, run `ApiKeyPrinter` through TeamRun's runtime as Node, quoted for the shell the
+ * tool runs it in.
  */
-export declare class ClaudeKeyCommand {
+export declare class ApiKeyCommand {
   /** The program that runs the helper, TeamRun's runtime. */
   public readonly program: string;
-  /** The helper's script, `print-claude-key.js` beside this class. */
+  /** The helper's script, `print-api-key.js` beside this class. */
   public readonly script: string;
   /**
-   * @param platform The platform Claude Code runs on.
+   * @param platform The platform the tool runs on.
    * @param program The program; `process.execPath` by default.
    * @param script The script; the one beside this class by default.
    */
   public constructor(platform: string, program?: string, script?: string);
 
   /**
-   * The command line for a grant: the runtime as Node, the script, the port and the token file; never the key or the token.
+   * The command line for a grant, for `sh` or, on Windows, `cmd`: the runtime as Node, the script, the port and the token file; never the key or
+   * the token.
    * @param grant The grant.
    * @returns The command line.
    */
-  public commandOf(grant: ClaudeKeyGrant): string;
+  public commandOf(grant: ApiKeyGrant): string;
 
   /**
-   * Claude Code settings that set `apiKeyHelper` to `commandOf(grant)`.
+   * The same command line for `sh` on every platform, for a tool that runs it through a POSIX shell, such as Pi with Git Bash on Windows.
    * @param grant The grant.
-   * @returns The settings.
+   * @returns The command line.
    */
-  public settingsOf(grant: ClaudeKeyGrant): Settings;
+  public posixCommandOf(grant: ApiKeyGrant): string;
 }
 
 /**
@@ -13927,14 +13941,74 @@ export declare class PiAuthFile {
 }
 
 /**
+ * One `PiApiKeys` hold: the `auth.json` entry written for a provider with one key and profile folder, shared by that provider's Pi processes.
+ */
+export declare class PiKeyHold {
+  /** The hold's key, `Resources.formatPiKeyHold` of the provider's id, key id and profile folder. */
+  public readonly key: string;
+  /** The provider as it was when the hold was made. */
+  public readonly provider: Provider;
+  /** The entry once it's written, or `null` for a provider without a key. */
+  public readonly ready: Promise<PiKeyEntry | null>;
+  /** How many processes hold it. */
+  public count: number;
+  public constructor(key: string, provider: Provider, ready: Promise<PiKeyEntry | null>);
+}
+
+/**
+ * The `auth.json` entry `PiApiKeys` wrote: its grant, Pi's credential name for the key's vendor and the entry's `!` command.
+ */
+export declare class PiKeyEntry {
+  public readonly grant: ApiKeyGrant;
+  public readonly credential: string;
+  public readonly value: string;
+  public constructor(grant: ApiKeyGrant, credential: string, value: string);
+}
+
+/**
  * Lets the Pi processes of a provider that runs on an API key use it: while any of that provider's processes runs, the profile's `auth.json` has
- * an entry for the key's vendor (`anthropic` or `openai`) whose key is `!` and `ApiKeyCommand.posixCommandOf` a grant of `ApiKeyServer`, so Pi runs
- * TeamRun's key helper and never sees the key in a file, an environment or a command line. It never replaces an entry it didn't write: the
- * person's own sign-in for that vendor fails the run with a message to sign out of it first. The last process's end removes the entry and revokes
- * the grant; a run of a provider without a key removes any entry TeamRun left.
+ * an entry for the key's vendor (`anthropic` or `openai`) whose key is `!` and `ApiKeyCommand.posixCommandOf` a grant of `ApiKeyServer` that reads
+ * the provider's live row with `IProviderApiKeys.readCurrentAsync` at each request, so Pi runs TeamRun's key helper, never sees the key in a file,
+ * an environment or a command line, and gets nothing once the provider's key, folder or state changed. An entry is TeamRun's only when its command
+ * names a token file in TeamRun's own key folder; it never replaces any other entry: the person's own sign-in for that vendor, or a helper of
+ * their own, fails the run with a message to sign out of it first. Holds are kept by the provider's id, key id and profile folder; the last
+ * process's end removes the entry and revokes the grant, and a run of a provider without a key removes any entry TeamRun left.
  */
 export declare class PiApiKeys {
   /**
+   * @param apiKeys Reads a provider's key and its vendor; `null` when TeamRun has none, which leaves every `auth.json` alone.
+   * @param folder Where the key server keeps its token folders, which marks an entry as TeamRun's.
+   * @param command Builds the helper's command; one for this platform by default.
+   * @param server Grants the keys; one on `folder` by default.
+   */
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, command?: ApiKeyCommand, server?: ApiKeyServer);
+
+  /**
+   * Counts one more process for the provider's key and, for its first, writes the entry, or removes TeamRun's entries when it has no key.
+   * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
+   * @returns The hold to release, or `null` when there's nothing to hold.
+   * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
+   * live row no longer has that key; a failed key read or lock throws as well.
+   */
+  public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
+
+  /**
+   * Counts one process fewer and, after the last, removes the entry when it's still TeamRun's and revokes the grant; does nothing more for a
+   * hold `dropAsync` dropped.
+   * @param hold The hold `holdAsync` gave, or `null` or `undefined` for none.
+   */
+  public releaseAsync(hold: PiKeyHold | null | undefined): Promise<void>;
+
+  /**
+   * Drops every hold of the provider at once, so a later `holdAsync` makes a new one, removes their entries and revokes their grants, and then
+   * removes every other entry TeamRun left in the provider's `auth.json` unless a new hold was made meanwhile; does nothing without API keys. For a
+   * provider released or found at startup.
+   * @param provider The provider, as it was before the change.
+   */
+  public dropAsync(provider: Provider): Promise<void>;
+}
+
+/**
    * @param apiKeys Reads a provider's key and its vendor; `null` when TeamRun has none, which leaves every `auth.json` alone.
    * @param folder Where the key server keeps its token folders.
    * @param command Builds the helper's command; one for this platform by default.
@@ -14004,8 +14078,9 @@ export declare class PiAdapter implements IProviderAdapter {
     npm?: NpmFoundInstallation | null, apiKeys?: IProviderApiKeys | null, keyFolder?: string);
 
   /**
-   * Stops every Pi process of the provider, kept or running, fails one still starting with `Resources.piProviderReleased`, and then removes the
-   * key's entry and any other TeamRun left in its `auth.json`.
+   * Stops every Pi process of the provider, kept or running, fails one still starting with `Resources.piProviderReleased` and a running sign-in
+   * check with `Resources.piCheckReleased`, and at once drops the provider's key holds, removing the key's entry and any other TeamRun left in its
+   * `auth.json`.
    * @param provider The provider, as it was before its key, folder or state changed.
    */
   public releaseProviderAsync(provider: Provider): Promise<void>;

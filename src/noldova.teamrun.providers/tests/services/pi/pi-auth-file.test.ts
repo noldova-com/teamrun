@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -38,6 +38,35 @@ export class PiAuthFileTests {
     Assert.areEqual(JSON.stringify({ anthropic: { type: "api_key", key: "!helper" } }, null, 2), readFileSync(file.path, "utf8"));
     Assert.areEqual(JSON.stringify({ anthropic: { type: "api_key", key: "!helper" } }), JSON.stringify(Object.fromEntries(await file.readAsync())));
     Assert.isFalse(existsSync(`${file.path}.lock`));
+  }
+
+  @TestMethod
+  public async failsAndChangesNothingWhenAnAuthFileThatIsThereCantBeRead(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const folder = new PiAuthFile(directory.resolve("folder"));
+    mkdirSync(folder.path, { recursive: true });
+    writeFileSync(join(folder.path, "kept.json"), "{}");
+    const unreadable = new PiAuthFile(directory.resolve("unreadable"));
+    mkdirSync(directory.resolve("unreadable"));
+    const own = JSON.stringify({ openai: { type: "api_key", key: "sk-own" } });
+    writeFileSync(unreadable.path, own);
+    const locked = process.platform !== "win32" && process.getuid?.() !== 0;
+    if (locked)
+      chmodSync(unreadable.path, 0);
+    let changed = 0;
+
+    const failures = [await Assert.throwsAsync(() => folder.readAsync(), Error),
+      await Assert.throwsAsync(() => folder.changeAsync(() => ++changed > 0), Error)];
+    if (locked)
+      failures.push(await Assert.throwsAsync(() => unreadable.changeAsync(() => ++changed > 0), Error));
+    chmodSync(unreadable.path, 0o600);
+
+    Assert.areEqual(locked ? 3 : 2, failures.length);
+    Assert.areEqual(0, changed);
+    Assert.areEqual(JSON.stringify(["kept.json"]), JSON.stringify(readdirSync(folder.path)));
+    Assert.areEqual(own, readFileSync(unreadable.path, "utf8"));
+    Assert.isFalse(existsSync(`${realpathSync(folder.path)}${Resources.piAuthLockSuffix}`));
+    Assert.isFalse(existsSync(`${realpathSync(unreadable.path)}${Resources.piAuthLockSuffix}`));
   }
 
   @TestMethod

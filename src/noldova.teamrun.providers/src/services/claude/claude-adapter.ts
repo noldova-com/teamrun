@@ -55,9 +55,9 @@ import type { ServedModel } from "../local/served-model.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenListener } from "./claude-hidden-listener.js";
-import { ClaudeKeyCommand } from "./claude-key-command.js";
+import { ApiKeyCommand } from "../keys/api-key-command.js";
 import { ClaudeKeyHandoffs } from "./claude-key-handoffs.js";
-import { ClaudeKeyServer } from "./claude-key-server.js";
+import { ApiKeyServer } from "../keys/api-key-server.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
@@ -134,7 +134,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     platform: string = process.platform) {
     this.diagnostics = ClaudeDiagnostics.of(log);
     this.idleTimer = idleTimer;
-    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform, new ClaudeKeyServer(keyFolder), new ClaudeKeyCommand(platform),
+    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform, new ApiKeyServer(keyFolder), new ApiKeyCommand(platform),
       ClaudeKeyHandoffs.readPolicyAsync, this.diagnostics);
     this.platform = platform;
     this.apiKeys = apiKeys;
