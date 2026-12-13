@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { HelperPlanner, ModeGate, ModeGateCeiling, ModeGateItem, ModeGatePath, Resources } from "@noldova/teamrun.core";
+import { ModeGate, ModeGateCeiling, ModeGateItem, ModeGatePath, Resources } from "@noldova/teamrun.core";
 import { Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -151,20 +151,6 @@ export class ModeGateTests {
     Assert.areEqual(ModeGateTests.changed, refusal);
     Assert.areEqual("0:0", before);
     Assert.areEqual("0:1", gate.generationOf(item));
-  }
-
-  @TestMethod
-  public async versionsAHelpersAskByItsHandedTeammateToo(): Promise<void> {
-    const gate = ModeGateTests.gate(ModeGateTests.unrestricted, true);
-    const plain = ModeGateTests.item("all", true, ModeGatePath.Grant);
-    const helper = new ModeGateItem(ModeGatePath.Grant, plain.reply, "fake", "all", true, false, new HelperPlanner("dana", "fake", true));
-
-    const before = `${gate.generationOf(plain)} ${gate.generationOf(helper)}`;
-    gate.changed("dana", null);
-
-    Assert.areEqual("0:0 0:0:0", before);
-    Assert.areEqual("0:0 0:0:1", `${gate.generationOf(plain)} ${gate.generationOf(helper)}`);
-    Assert.areEqual(Resources.formatGrantWhilePlanning("Bob", "Fake provider"), await gate.passAsync(helper));
   }
 
   @TestMethod

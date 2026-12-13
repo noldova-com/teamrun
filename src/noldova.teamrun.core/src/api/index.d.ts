@@ -15744,8 +15744,7 @@ export declare class ModeGate {
   public changed(teammateId: string | null, chatId: string | null): void;
 
   /**
-   * The version of an item's teammate and chat, and of the handed teammate a helper's ask is judged by, which changes with every change
-   * {@link ModeGate.changed} notes.
+   * The version of an item's teammate and chat, which changes with every change {@link ModeGate.changed} notes.
    * @param item The item.
    * @returns The version.
    */
