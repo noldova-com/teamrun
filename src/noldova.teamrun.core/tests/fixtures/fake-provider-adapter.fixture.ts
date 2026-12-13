@@ -81,14 +81,19 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
+  public modeNames: ReadonlyMap<string, string> = new Map<string, string>();
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];
   public editsUnaskedModes: readonly string[] = [];
   public asksBeforeEditsModes: readonly string[] = [];
   public explorerMode?: string;
   public explorerUnavailable?: string;
+  public subAgentUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
+  public planExitKind: string | null = null;
+  public beforePlanLeaving: (() => Promise<unknown>) | null = null;
+  public leavesPlanMode: boolean = true;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -215,7 +220,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public get modes(): readonly ProviderMode[] {
-    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
+    return this.modeIds.map(t => new ProviderMode(t, this.modeNames.get(t) ?? t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
       this.editsUnaskedModes.includes(t), this.asksBeforeEditsModes.includes(t)));
   }
 
@@ -293,9 +298,17 @@ export class FakeProviderAdapter implements IProviderAdapter {
       listener.onThinking();
     if (!Object.isNull(this.usage))
       await listener.onUsageAsync(this.usage);
-    if (!Object.isNull(this.approvalAsk)) {
-      const optionId = await listener.onApprovalRequested(this.approvalAsk);
+    const asked = this.approvalAsk;
+    if (!Object.isNull(asked)) {
+      const optionId = await listener.onApprovalRequested(asked);
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `decided ${optionId}`, null, null));
+      if (asked.nativeKind === this.planExitKind && optionId === "yes") {
+        await this.beforePlanLeaving?.();
+        const leaves = await listener.onPlanLeavingAsync?.() ?? null;
+        if (leaves === true && this.leavesPlanMode)
+          listener.onPlanLeft?.();
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `left plan ${String(leaves)}`, null, null));
+      }
     }
     await Promise.all(this.approvalAsks.map(async t => {
       const optionId = await listener.onApprovalRequested(t);

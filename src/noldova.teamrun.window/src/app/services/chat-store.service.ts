@@ -19,6 +19,10 @@ import {
   ApiKeyIdParams,
   ApiKeyRenameParams,
   type ApiKeyVendor,
+  Instruction,
+  InstructionEditParams,
+  type InstructionKey,
+  InstructionKeyParams,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -61,6 +65,7 @@ import {
   ChatFindParams,
   ChatFindResult,
   MessageSearchResult,
+  CommandMoveParams,
   DataFolder,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -223,6 +228,7 @@ export class ChatStoreService {
   private readonly firstTeammateStepSignal: WritableSignal<boolean> = signal(false);
   private readonly providersSignal: WritableSignal<readonly Provider[]> = signal([]);
   private readonly apiKeysSignal: WritableSignal<readonly ApiKey[] | null> = signal(null);
+  private readonly instructionsSignal: WritableSignal<readonly Instruction[] | null> = signal(null);
   private readonly signingInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly signInLinksSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly terminalSessionsSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
@@ -359,6 +365,7 @@ export class ChatStoreService {
     const keys = this.apiKeysSignal();
     return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
   });
+  public readonly instructions: Signal<readonly Instruction[] | null> = this.instructionsSignal.asReadonly();
   public readonly signingIn: Signal<ReadonlySet<string>> = computed(() => new Set([...this.signingInSignal(), ...this.runningSignInsSignal()]));
   public readonly installations: Signal<ReadonlyMap<string, ProviderKindInstallation>> = this.installationsSignal.asReadonly();
   public readonly tools: Signal<ReadonlyMap<string, ProviderTool>> = this.toolsSignal.asReadonly();
@@ -1562,6 +1569,12 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.ApprovePlan, message.id, message.chatId));
   }
 
+  public async moveCommand(message: Message, sequence: number): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.MessageCommandMove, new CommandMoveParams(message.id, sequence).toJson());
+    }, this.actionFailed(ChatAction.MoveCommand, message.id, message.chatId));
+  }
+
   public async findChats(query: string): Promise<ChatFindResult> {
     const params = new ChatFindParams(query, Resources.searchLimit);
     const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson()));
@@ -1914,6 +1927,33 @@ export class ChatStoreService {
     return this.perform(async () => {
       const provider = Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(providerId, apiKeyId).toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    }, report);
+  }
+
+  public async listInstructions(): Promise<readonly Instruction[]> {
+    const instructions = ChatStoreService.readArray(await this.request(MethodName.InstructionList, null), Instruction.fromJson);
+    this.instructionsSignal.set(instructions);
+    return instructions;
+  }
+
+  public async editInstruction(key: InstructionKey, text: string, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      const edited = Instruction.fromJson(await this.request(MethodName.InstructionEdit, new InstructionEditParams(key, text).toJson()));
+      this.instructionsSignal.update(t => ChatStoreService.replaceInstruction(t, edited));
+    }, report);
+  }
+
+  public async keepInstruction(key: InstructionKey, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      const kept = Instruction.fromJson(await this.request(MethodName.InstructionKeep, new InstructionKeyParams(key).toJson()));
+      this.instructionsSignal.update(t => ChatStoreService.replaceInstruction(t, kept));
+    }, report);
+  }
+
+  public async resetInstructions(key: InstructionKey | null, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.InstructionReset, new InstructionKeyParams(key).toJson());
+      await this.listInstructions();
     }, report);
   }
 
@@ -2458,6 +2498,11 @@ export class ChatStoreService {
       case EventName.ApiKeysChanged: {
         if (!Object.isNull(this.apiKeysSignal()))
           void this.listApiKeys().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+        break;
+      }
+      case EventName.InstructionsChanged: {
+        if (!Object.isNull(this.instructionsSignal()))
+          void this.listInstructions().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
         break;
       }
       case EventName.ProviderSignInsChanged: {
@@ -3926,6 +3971,10 @@ export class ChatStoreService {
 
   private static planReadKey(kind: string, providerId: string | null): string {
     return JSON.stringify([kind, providerId]);
+  }
+
+  private static replaceInstruction(instructions: readonly Instruction[] | null, instruction: Instruction): readonly Instruction[] | null {
+    return Object.isNull(instructions) ? null : instructions.map(t => t.key === instruction.key ? instruction : t);
   }
 
   private static upsert<T extends IIdentified>(items: readonly T[], item: T): readonly T[] {

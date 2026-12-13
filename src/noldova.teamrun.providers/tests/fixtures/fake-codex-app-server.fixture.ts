@@ -33,6 +33,7 @@ export class FakeCodexAppServer {
   private readonly acceptedInterrupts: { threadId: string; turnId: string }[] = [];
   private subAgentResult: string | null = null;
   private afterSubAgentEnd: (() => void) | null = null;
+  private nestedChildren: readonly string[] = [];
   private interrupts: number = 0;
   private heldStart: (() => void) | null = null;
   private readonly heldAnswers: (() => void)[] = [];
@@ -148,6 +149,22 @@ export class FakeCodexAppServer {
     }
     if (method === "model/list")
       this.heldAnswers.splice(0).forEach(t => t());
+    const configRelease = join(String(process.env["CODEX_HOME"]), "config-release");
+    if (method === "config/read" && process.env["TEAMRUN_FAKE_CODEX_CONFIG_HOLD"] === "1" && !existsSync(configRelease)) {
+      FakeCodexAppServer.mark("config-held", String(id));
+      const poll = setInterval(() => {
+        if (!existsSync(configRelease))
+          return;
+        clearInterval(poll);
+        this.handleRequest(id, method, params);
+      }, 10);
+      return;
+    }
+    const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
+    if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined)) {
+      this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
+      return;
+    }
     switch (method) {
       case "initialize":
         this.handleInitialize(id);
@@ -342,6 +359,8 @@ export class FakeCodexAppServer {
     if (pages.length > 0)
       FakeCodexAppServer.mark("login-starts", String(this.loginCounter));
     const completed = (success: boolean, error: string | null): void => this.notify("account/login/completed", { loginId: "login-1", success, error });
+    if (params["type"] !== "apiKey")
+      FakeCodexAppServer.mark("chatgpt-login", String(params["type"]));
     if (params["type"] === "apiKey") {
       FakeCodexAppServer.mark("api-key-login", "sent");
       const store = { ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }["cli_auth_credentials_store"];
@@ -349,6 +368,8 @@ export class FakeCodexAppServer {
         writeFileSync(join(String(process.env["CODEX_HOME"]), "auth.json"), JSON.stringify({ OPENAI_API_KEY: params["apiKey"] }));
       if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "refuse")
         this.fail(id, -32600, "API key login is disabled. Use ChatGPT login instead.");
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "flood")
+        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
       else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "echo")
         this.fail(id, -32600, `Invalid API key ${String(params["apiKey"])}`);
       else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "exit") {
@@ -425,7 +446,7 @@ export class FakeCodexAppServer {
 
   private handleAccountRead(id: number | string): void {
     if (this.loginApiKey !== null) {
-      this.respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
+      this.respond(id, { account: process.env["TEAMRUN_FAKE_CODEX_KEYED_ACCOUNT"] === "none" ? null : { type: "apiKey" }, requiresOpenaiAuth: true });
       return;
     }
     if (this.signedOut) {
@@ -495,6 +516,8 @@ export class FakeCodexAppServer {
     const requirements = process.env["TEAMRUN_FAKE_CODEX_REQUIREMENTS"];
     if (requirements === "fail")
       this.fail(id, -32000, "requirements unreadable");
+    else if (requirements === "absent")
+      this.respond(id, { supportsIndependentSpeedModes: true });
     else
       this.respond(id, { supportsIndependentSpeedModes: true, requirements: requirements === undefined ? null : JSON.parse(requirements) });
   }
@@ -512,9 +535,13 @@ export class FakeCodexAppServer {
     const servers = process.env["TEAMRUN_FAKE_CODEX_MCP_SERVERS"];
     if (servers === "fail")
       this.fail(id, -32000, "config unreadable");
-    else
-      this.respond(id, { config: { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
-        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }, origins: {} });
+    else {
+      const config: Json = { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
+        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed(),
+        ...JSON.parse(params["cwd"] === undefined ? "{}" : process.env["TEAMRUN_FAKE_CODEX_PROJECT_ROUTE"] ?? "{}") as Json };
+      const dropped = process.env["TEAMRUN_FAKE_CODEX_CONFIG_DROP"];
+      this.respond(id, { config: Object.fromEntries(Object.entries(config).filter(([name]) => name !== dropped)), origins: {} });
+    }
     const pending = this.pendingResume;
     this.pendingResume = null;
     pending?.();
@@ -802,6 +829,10 @@ export class FakeCodexAppServer {
     }
     if (params["collaborationMode"] !== undefined)
       this.collaborations.set(threadId, params["collaborationMode"]);
+    if (scenario === "floodOnStart") {
+      process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
+      return;
+    }
     if (scenario === "attachments" || scenario === "role-payload") {
       this.respond(id, { turn: { id: turnId } });
       this.notify("item/completed", { threadId, turnId, item: { id: "input", type: "agentMessage",
@@ -825,6 +856,11 @@ export class FakeCodexAppServer {
       if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "hold") {
         this.holding.set(threadId, turnId);
         this.notify("item/completed", { threadId, turnId, item: { id: "wake-held", type: "agentMessage", text: "Waking" } });
+        return;
+      }
+      if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "nested") {
+        this.endChildren(threadId, turnId, this.nestedChildren, "completed");
+        this.completeOnSignal(threadId, turnId, `${String(process.env["TEAMRUN_FAKE_CODEX_SUB_AGENT_END"])}-wake`);
         return;
       }
       const woken = process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "policy" ? JSON.stringify({ sandboxPolicy: params["sandboxPolicy"] ?? null })
@@ -981,6 +1017,14 @@ export class FakeCodexAppServer {
         this.holding.set(threadId, turnId);
         this.notify("item/completed", { ...turn, item: { id: "held", type: "agentMessage", text: "holding" } });
         break;
+      case "persistent":
+        this.holding.set(threadId, turnId);
+        this.notify("item/started", { ...turn, item: { id: "nap", type: "sleep", durationMs: 300000 } });
+        this.notify("item/completed", { ...turn,
+          item: { id: "update", type: "agentMessage", text: JSON.stringify({ model: this.lastThreadParams?.["model"] ?? null,
+            effort: ((this.lastThreadParams?.["config"] ?? {}) as Json)["model_reasoning_effort"] ?? null }), delivery: "async" } });
+        this.notify("item/completed", { ...turn, item: { id: "nap", type: "sleep", durationMs: 300000 } });
+        break;
       case "answering":
         this.notify("item/started", { ...turn, item: { id: "think", type: "reasoning" } });
         this.notify("item/started", { ...turn, item: { id: "answer", type: "agentMessage", text: "" } });
@@ -1073,6 +1117,12 @@ export class FakeCodexAppServer {
           this.notify("thread/tokenUsage/updated", { threadId, turnId, tokenUsage: { total: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
             last: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 }, modelContextWindow: 200_000 } });
         this.emitSubAgentScenario(threadId, turnId);
+        this.endSubAgentOnSignal(threadId, turnId);
+        break;
+      case "subAgentNested":
+      case "subAgentNestedPair":
+        this.nestedChildren = scenario === "subAgentNestedPair" ? ["child-2", "child-3"] : ["child-2"];
+        this.emitSubAgentScenario(threadId, turnId, ["child", ...this.nestedChildren]);
         this.endSubAgentOnSignal(threadId, turnId);
         break;
       case "subAgentWakesLate":
@@ -1206,19 +1256,34 @@ export class FakeCodexAppServer {
       clearInterval(polling);
       this.holding.delete("child");
       this.subAgentResult = status === "completed" ? "notes.txt says hello." : null;
-      for (const child of children) {
-        if (status === "completed")
-          this.notify("item/completed", { threadId: child, turnId: `${child}-turn`, item: { type: "agentMessage", id: `${child}-msg`, text: this.subAgentResult } });
-        this.notify("turn/completed", { threadId: child, turn: { id: `${child}-turn`, status, error: status === "failed" ? { message: "The child failed." } : null,
-          durationMs: 500 } });
-        if (status === "completed")
-          for (const method of ["item/started", "item/completed"])
-            this.notify(method, { threadId, turnId, item: { type: "subAgentActivity", id: `subagent-completed-${child}-turn`, kind: "completed",
-              agentThreadId: child, agentPath: `/root/${child}` } });
-      }
+      this.endChildren(threadId, turnId, children, status);
       const after = this.afterSubAgentEnd;
       this.afterSubAgentEnd = null;
       after?.();
+    }, 20);
+  }
+
+  private endChildren(threadId: string, turnId: string, children: readonly string[], status: string): void {
+    for (const child of children) {
+      if (status === "completed")
+        this.notify("item/completed", { threadId: child, turnId: `${child}-turn`,
+          item: { type: "agentMessage", id: `${child}-msg`, text: this.subAgentResult } });
+      this.notify("turn/completed", { threadId: child, turn: { id: `${child}-turn`, status,
+        error: status === "failed" ? { message: "The child failed." } : null, durationMs: 500 } });
+      if (status === "completed")
+        for (const method of ["item/started", "item/completed"])
+          this.notify(method, { threadId, turnId, item: { type: "subAgentActivity", id: `subagent-completed-${child}-turn`, kind: "completed",
+            agentThreadId: child, agentPath: `/root/${child}` } });
+    }
+  }
+
+  private completeOnSignal(threadId: string, turnId: string, signal: string): void {
+    const polling = setInterval(() => {
+      if (!existsSync(signal))
+        return;
+      clearInterval(polling);
+      this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: `Woken with: ${String(this.subAgentResult)}` } });
+      this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
     }, 20);
   }
 

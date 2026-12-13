@@ -80,14 +80,16 @@ export class CodexTurnTests {
   }
 
   @TestMethod
-  public async showsOnlyTheKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
+  public async showsOnlyTheKnownKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
     const listener = new RecordingTurnListener();
     const keyed = CodexTurnTests.createTurn(listener, "t-1", "Work key");
     const signedIn = CodexTurnTests.createTurn(listener, "t-2");
     const marker = "placeholder-marker-1019";
     const errors: JsonValue[] = [{ message: `a ${marker}` }, { message: `b ${marker}`, codexErrorInfo: "usageLimitExceeded" },
       { message: `c ${marker}`, codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 502 } } },
-      { message: `d ${marker}`, codexErrorInfo: { httpConnectionFailed: 401 } }, { message: `e ${marker}`, codexErrorInfo: [401] }];
+      { message: `d ${marker}`, codexErrorInfo: { httpConnectionFailed: 401 } }, { message: `e ${marker}`, codexErrorInfo: [401] },
+      { message: `g ${marker}`, codexErrorInfo: {} }, { message: "h", codexErrorInfo: marker },
+      { message: "i", codexErrorInfo: { [marker]: { httpStatusCode: 500 } } }];
 
     for (const error of errors)
       await keyed.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
@@ -96,6 +98,7 @@ export class CodexTurnTests {
 
     Assert.areEqual([Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure("usageLimitExceeded", null),
       Resources.formatCodexKeyedFailure("httpConnectionFailed", 502), Resources.formatCodexKeyedFailure("httpConnectionFailed", null),
+      Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null),
       Resources.formatCodexKeyedFailure(null, null), "f"].join(","),
       listener.texts.map(t => t.replace(Resources.retryableErrorPrefix, String.empty)).join(","));
     Assert.isFalse(listener.texts.some(t => t.includes(marker)));
@@ -454,7 +457,7 @@ export class CodexTurnTests {
     Assert.areEqual("t-1:call-1:1,t-1:docs:2", listener.asks.map(t => t.providerRequestId).join(","));
     Assert.areEqual("accept:Approved:Once,decline:Denied:Once", listener.asks[0]?.options.map(t => [t.id, t.outcome, t.scope].join(":")).join(","));
     const ended = listener.details.filter(t => t.providerItemId === "call-1" || t.providerItemId === "call-2").slice(-2);
-    Assert.areEqual(JSON.stringify([{ server: "search", tool: "lookup", status: "failed", denied: true }, { server: "docs", tool: "lookup", status: "failed" }]),
+    Assert.areEqual(JSON.stringify([{ server: "search", tool: "lookup", status: "failed", title: "Used lookup", denied: true }, { server: "docs", tool: "lookup", status: "failed", title: "Used lookup" }]),
       JSON.stringify(ended.map(t => t.payload)));
   }
 
@@ -503,7 +506,7 @@ export class CodexTurnTests {
 
     Assert.areEqual("{\"action\":\"decline\"}", JSON.stringify(declined));
     Assert.areEqual("t-1:docs:1", listener.asks.map(t => t.providerRequestId).join(","));
-    Assert.areEqual(JSON.stringify({ server: "docs", tool: "lookup", status: "failed", denied: true }),
+    Assert.areEqual(JSON.stringify({ server: "docs", tool: "lookup", status: "failed", title: "Used lookup", denied: true }),
       JSON.stringify(listener.details.filter(t => t.providerItemId === "call-2").at(-1)?.payload));
   }
 

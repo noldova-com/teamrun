@@ -36,11 +36,15 @@ describe("WaitingMessagesComponent", () => {
   const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
 
   beforeEach(() => {
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext();
     list = new Waiting(context);
   });
 
-  afterEach(() => ChatStoreService.release(context));
+  afterEach(() => {
+    ChatStoreService.release(context);
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+  });
 
   it("shows nothing until a message waits, then a titled list of each one's way, first line and files, for its own chat only", async () => {
     await list.renderAsync();
@@ -156,9 +160,9 @@ describe("WaitingMessagesComponent", () => {
         .map(t => Waiting.box(row.querySelector(t)));
       const box = Waiting.box(list.section);
 
-      AppearanceFixture.expectPixels(box.width, Math.min(AppearanceFixture.toPixels(width), AppearanceFixture.toPixels(55)));
+      AppearanceFixture.expectPixels(box.width, Math.min(AppearanceFixture.toPixels(width), AppearanceFixture.toPixels(Resources.columnWidth)));
       AppearanceFixture.expectPixels(box.left - Waiting.box(list.root).left, (Waiting.box(list.root).width - box.width) / 2);
-      expect(Waiting.gutterInsetOf(list.section)).toBeGreaterThan(AppearanceFixture.measureLook("avatar"));
+      expect(Waiting.gutterInsetOf(list.section)).toBe(0);
       AppearanceFixture.expectPixels(Waiting.box(list.section?.querySelector("h2")).left, box.left + Waiting.gutterInsetOf(list.section));
       for (const edge of ["left", "top", "right", "bottom"] as const)
         AppearanceFixture.expectPixels(Waiting.present(note)[edge], Waiting.present(chip)[edge]);

@@ -37,6 +37,8 @@ import {
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  InstructionEditParams,
+  InstructionKeyParams,
   ProviderApiKeySetParams,
   SharedMcpTeammateSetParams,
   ComputerUseGrantIdParams,
@@ -50,6 +52,7 @@ import {
   OrganizationMoveParams,
   OrganizationChat,
   OrganizationReportParams,
+  ReportCommandMoveParams,
   ChatPlaceParams,
   ChatSessionResetParams,
   DepartmentMoveParams,
@@ -94,6 +97,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  CommandMoveParams,
   MessageListParams,
   MessagePageParams,
   MessageSendParams,
@@ -141,6 +145,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
+import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -160,6 +165,10 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+  ]);
+  private static readonly modeChanges: ReadonlySet<string> = new Set([
+    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatRemoveMember,
+    MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet
   ]);
   private readonly events: IEventSink | null;
   private readonly kinds: IProviderKindsService;
@@ -182,6 +191,7 @@ export class RequestDispatcher {
   private readonly computerUseGrants: IComputerUseGrantsService | null;
   private readonly log: ILog | null;
   private readonly apiKeys: IApiKeysService | null;
+  private readonly instructions: IInstructionsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -204,9 +214,11 @@ export class RequestDispatcher {
     acpAgents: IAcpAgentsService | null = null,
     organization: IOrganizationService | null = null,
     log: ILog | null = null,
-    apiKeys: IApiKeysService | null = null) {
+    apiKeys: IApiKeysService | null = null,
+    instructions: IInstructionsService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
+    this.instructions = instructions;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -238,6 +250,10 @@ export class RequestDispatcher {
     catch (error) {
       return Response.failure(request.id, RequestDispatcher.describe(error));
     }
+    finally {
+      if (RequestDispatcher.modeChanges.has(request.method))
+        this.engine.restrict(null);
+    }
   }
 
   public static describe(error: unknown): ServiceResponseInfo {
@@ -268,14 +284,14 @@ export class RequestDispatcher {
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
         if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return (await this.teammates.updateAsync(params)).toJson();
+          return (await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params))).toJson();
         const next = params.applyTo(current, current.updatedAt);
         if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
           await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        return (await this.teammates.updateAsync(params, current)).toJson();
+        return (await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
@@ -310,6 +326,8 @@ export class RequestDispatcher {
         return [...await this.engine.readOrganizationPlaceAsync(TeammateIdParams.fromJson(payload).teammateId)];
       case MethodName.OrganizationReportChatOpen:
         return await this.engine.openReportChatAsync(OrganizationReportParams.fromJson(payload));
+      case MethodName.ReportCommandMove:
+        return (await this.engine.moveReportCommandsAsync(ReportCommandMoveParams.fromJson(payload))).toJson();
       case MethodName.SharedMcpServerList:
         return (await RequestDispatcher.require(this.sharedServers, method).listAsync()).map(t => t.toJson());
       case MethodName.SharedMcpServerCreate:
@@ -351,6 +369,15 @@ export class RequestDispatcher {
         return null;
       case MethodName.ProviderApiKeySet:
         return (await RequestDispatcher.require(this.apiKeys, method).setProviderKeyAsync(ProviderApiKeySetParams.fromJson(payload))).toJson();
+      case MethodName.InstructionList:
+        return (await RequestDispatcher.require(this.instructions, method).listAsync()).map(t => t.toJson());
+      case MethodName.InstructionEdit:
+        return (await RequestDispatcher.require(this.instructions, method).editAsync(InstructionEditParams.fromJson(payload))).toJson();
+      case MethodName.InstructionReset:
+        await RequestDispatcher.require(this.instructions, method).resetAsync(InstructionKeyParams.fromJson(payload));
+        return null;
+      case MethodName.InstructionKeep:
+        return (await RequestDispatcher.require(this.instructions, method).keepAsync(InstructionKeyParams.fromJson(payload))).toJson();
       case MethodName.ComputerUseGrantList:
         return (await RequestDispatcher.require(this.computerUseGrants, method).listAsync(signal)).map(t => t.toJson());
       case MethodName.ComputerUseGrantRevoke:
@@ -378,13 +405,17 @@ export class RequestDispatcher {
         this.engine.forgetTeammate(params.teammateId, params.chatId);
         return null;
       }
-      case MethodName.ChatSetMemberMode:
-        return (await this.chats.setMemberModeAsync(ChatMemberModeParams.fromJson(payload))).toJson();
+      case MethodName.ChatSetMemberMode: {
+        const params = ChatMemberModeParams.fromJson(payload);
+        return (await this.regatedAsync(params.teammateId, params.chatId, () => this.chats.setMemberModeAsync(params))).toJson();
+      }
       case MethodName.ChatSetMemberSettings:
         return (await this.engine.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
+        this.engine.modeChanged(null, params.chatId);
         const chat = await this.chats.setPlanFirstAsync(params);
+        this.engine.modeChanged(null, params.chatId);
         if (params.planFirst)
           await this.engine.planFirstAsync(params.chatId);
         return chat.toJson();
@@ -519,13 +550,14 @@ export class RequestDispatcher {
       case MethodName.ChatMove: {
         const params = ChatMoveParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
-        const moved = await this.chats.moveAsync(params);
+        const moved = await this.engine.leaveFolderAsync(params.chatId, () => this.chats.moveAsync(params));
         await this.engine.releaseFolderAsync(moved.id);
         return moved.toJson();
       }
       case MethodName.ChatDelete: {
         const params = ChatDeleteParams.fromJson(payload);
-        await this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles);
+        await this.engine.leaveFolderAsync(params.chatId,
+          () => this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles));
         await this.publishDeletedAsync([params.chatId]);
         await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.chatId));
         return null;
@@ -536,7 +568,9 @@ export class RequestDispatcher {
         const params = ChatFolderAttachParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
 
-        return (await this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t))).toJson();
+        const attached = await this.engine.leaveFolderAsync(params.chatId,
+          () => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t)));
+        return attached.toJson();
       }
       case MethodName.ChatFolderAdd:
         return (await this.chats.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
@@ -549,7 +583,7 @@ export class RequestDispatcher {
       case MethodName.ChatFolderDetach: {
         const params = ChatIdParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
-        return (await this.chats.detachFolderAsync(params)).toJson();
+        return (await this.engine.leaveFolderAsync(params.chatId, () => this.chats.detachFolderAsync(params))).toJson();
       }
       case MethodName.ChatRewind:
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();
@@ -602,6 +636,8 @@ export class RequestDispatcher {
       }
       case MethodName.MessageSend:
         return (await this.engine.sendAsync(MessageSendParams.fromJson(payload), signal)).toJson();
+      case MethodName.MessageCommandMove:
+        return (await this.engine.moveCommandAsync(CommandMoveParams.fromJson(payload))).toJson();
       case MethodName.MessageCancel:
         return (await this.engine.cancelAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.MessageApprovePlan:
@@ -739,6 +775,13 @@ export class RequestDispatcher {
 
   private kindOf(kind: string): ProviderKind | null {
     return this.kinds.list().find(t => t.id === kind) ?? null;
+  }
+
+  private async regatedAsync<T>(teammateId: string, chatId: string | null, change: () => Promise<T>): Promise<T> {
+    this.engine.modeChanged(teammateId, chatId);
+    const changed = await change();
+    await this.engine.regateAsync(teammateId, chatId);
+    return changed;
   }
 
   private async publishDeletedAsync(chatIds: readonly string[]): Promise<void> {

@@ -10,12 +10,13 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { ApiKey, type ApiKeyVendor, ErrorCode, type Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ApiKey, type ApiKeyVendor, ErrorCode, Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderApiKeys } from "../../interfaces/i-provider-api-keys.js";
 import type { ISharedMcpSecrets } from "../../interfaces/i-shared-mcp-secrets.js";
+import { RemovedApiKeyDigest } from "../../models/removed-api-key-digest.js";
 import { StoredApiKey } from "../../models/stored-api-key.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -60,6 +61,33 @@ export class ApiKeyStore implements IProviderApiKeys {
     return value;
   }
 
+  public async readCurrentAsync(provider: Provider): Promise<string | null> {
+    const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProviderById, [provider.id]));
+    if (Object.isUndefined(record))
+      return null;
+    const live = Provider.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+    if (!live.enabled || Object.isNull(live.apiKeyId) || live.apiKeyId !== provider.apiKeyId || live.profileDir !== provider.profileDir
+      || live.serverAddress !== provider.serverAddress)
+      return null;
+    return await this.readAsync(live);
+  }
+
+  public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
+    const values: string[] = [];
+    for (const stored of (await this.readAllAsync()).filter(t => t.key.vendor === vendor)) {
+      let value: string | null;
+      try {
+        value = await this.secrets.readAsync(stored.reference);
+      }
+      catch {
+        throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyNotReadable(stored.key.label), [stored.id]);
+      }
+      if (!Object.isNull(value))
+        values.push(value);
+    }
+    return values;
+  }
+
   public async readLabelAsync(provider: Provider): Promise<string | null> {
     if (Object.isNull(provider.apiKeyId))
       return null;
@@ -70,6 +98,12 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(provider.apiKeyId))
       return null;
     return (await this.readAllAsync()).find(t => t.id === provider.apiKeyId)?.key.vendor ?? null;
+  }
+
+  public async readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
+    const query = new SqlQuery(Resources.selectRemovedApiKeyDigests, [vendor]);
+    return (await this.context.database.connection.queryAsync(query)).map(t => RemovedApiKeyDigest.fromJson(t.readString(Resources.idColumn), vendor,
+      t.readString(Resources.removedAtColumn), JsonReader.parse(t.readString(Resources.jsonColumn)).toJson()));
   }
 
   private read(record: DataRecord): StoredApiKey {

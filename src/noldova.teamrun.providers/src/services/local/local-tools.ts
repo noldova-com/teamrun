@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn, type SpawnOptionsWithStdioTuple, type StdioNull, type StdioPipe } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
@@ -15,8 +14,11 @@ import { ApprovalKind } from "@noldova/teamrun.protocol";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { ProcessCommand } from "../../models/process-command.js";
+import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalResources } from "./local-resources.js";
+import type { LocalSources } from "./local-sources.js";
 
 export class LocalTools {
   public static readonly readFile: string = "read_file";
@@ -36,7 +38,6 @@ export class LocalTools {
   private static readonly listLimit: number = 1000;
   private static readonly chunkSize: number = 65536;
   private static readonly maxOutput: number = 20000;
-  private static readonly commandTimeout: number = 120000;
 
   public static definitions(readOnly: boolean, platform: string): readonly LocalChatTool[] {
     const path: JsonObject = { type: "string", description: "A path relative to the project's folder, or absolute." };
@@ -71,7 +72,7 @@ export class LocalTools {
     return ![folder, ...others].some(t => LocalTools.isInside(t, path));
   }
 
-  public static async runAsync(name: string, input: JsonReader, folder: string, signal: AbortSignal, platform: string,
+  public static async runAsync(name: string, input: JsonReader, folder: string, signal: AbortSignal, sources: LocalSources,
     environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
     try {
       switch (name) {
@@ -84,7 +85,7 @@ export class LocalTools {
         case LocalTools.editFile:
           return LocalTools.edit(LocalTools.pathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
         default:
-          return await LocalTools.commandAsync(input.readString(LocalTools.commandField), folder, signal, platform, environment);
+          return await LocalTools.commandAsync(input.readString(LocalTools.commandField), folder, signal, sources, environment);
       }
     }
     catch (error) {
@@ -143,14 +144,25 @@ export class LocalTools {
     return LocalToolResult.ok(`Edited ${path}.`);
   }
 
-  private static commandAsync(command: string, folder: string, signal: AbortSignal, platform: string,
+  private static commandAsync(command: string, folder: string, signal: AbortSignal, sources: LocalSources,
     environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
+    signal.throwIfAborted();
+    const limit = AbortSignal.timeout(sources.commandTimeout);
+    const ending = AbortSignal.any([signal, limit]);
     return new Promise(done => {
-      const options: SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe> = { cwd: folder, env: environment, signal, timeout: LocalTools.commandTimeout,
-        windowsHide: true, stdio: ["ignore", "pipe", "pipe"] };
-      const child = platform === LocalResources.windowsPlatform
-        ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], options)
-        : spawn("/bin/sh", ["-c", command], options);
+      const shell = sources.platform === LocalResources.windowsPlatform
+        ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", command])
+        : new ProcessCommand(LocalResources.posixShell, ["-c", command]);
+      const child = sources.starter.start(shell, environment, folder);
+      child.stdin.end();
+      const stop = (): void => {
+        child.kill();
+      };
+      ending.addEventListener(Resources.abortEvent, stop, { once: true });
+      const finish = (result: LocalToolResult): void => {
+        ending.removeEventListener(Resources.abortEvent, stop);
+        done(result);
+      };
       let output = String.empty;
       child.stdout.on("data", (chunk: Buffer) => {
         output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
@@ -158,11 +170,12 @@ export class LocalTools {
       child.stderr.on("data", (chunk: Buffer) => {
         output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
       });
-      child.once("error", error => {
-        done(LocalToolResult.failed(error.message));
+      child.once(Resources.errorEvent, (error: Error) => {
+        finish(LocalToolResult.failed(error.message));
       });
-      child.once("close", code => {
-        done(new LocalToolResult(`${output.trimEnd()}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
+      child.once(Resources.closeEvent, (code: number | null) => {
+        const stopped = limit.aborted ? `\n${LocalResources.formatCommandStopped(sources.commandTimeout)}` : String.empty;
+        finish(new LocalToolResult(`${output.trimEnd()}${stopped}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
       });
     });
   }

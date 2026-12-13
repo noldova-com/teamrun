@@ -1,0 +1,31 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Module range
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  teamrun:
+    name: Module range / TeamRun
+    uses: noldova-com/desktop/.github/workflows/module-range.yml@9e8d8ccd34bbfe9542e1c75e7b81af48c90ef177 # v0.0.49
+    permissions:
+      contents: read
+      issues: write
+    with:
+      module: src/noldova.teamrun
+      test: npm test -- --filter @noldova/teamrun.runtime --filter noldova.teamrun.window/

@@ -303,7 +303,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private static keyedTextOf(error: JsonReader): string {
     const info = error.hasField(Resources.codexErrorInfoField) ? error.readValue(Resources.codexErrorInfoField) : null;
     if (Object.isString(info))
-      return Resources.formatCodexKeyedFailure(info, null);
+      return Resources.formatCodexKeyedFailure(Resources.codexErrorInfoKinds.includes(info) ? info : null, null);
     if (!Object.isPlainObject(info))
       return Resources.formatCodexKeyedFailure(null, null);
     const entries = Object.entries(JsonReader.fromValue(info).toJson());
@@ -311,6 +311,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     if (Object.isUndefined(first))
       return Resources.formatCodexKeyedFailure(null, null);
     const [kind, detail] = first;
+    if (!Resources.codexErrorInfoKinds.includes(kind))
+      return Resources.formatCodexKeyedFailure(null, null);
     const status = Object.isPlainObject(detail) ? JsonReader.fromValue(detail).toJson()[Resources.httpStatusCodeField] : null;
     return Resources.formatCodexKeyedFailure(kind, Object.isNumber(status) ? status : null);
   }

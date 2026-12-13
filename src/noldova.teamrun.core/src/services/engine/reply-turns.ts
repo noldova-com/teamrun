@@ -9,13 +9,14 @@
 import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
-import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -26,6 +27,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { HandOffSender } from "../../models/hand-off-sender.js";
+import type { LaunchServers } from "../../models/launch-servers.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
@@ -41,6 +43,8 @@ import type { KeptSessions } from "./kept-sessions.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
+import { PlanFirstGate } from "./plan-first-gate.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
 import type { StoppedCommands } from "./stopped-commands.js";
@@ -74,6 +78,9 @@ export class ReplyTurns {
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
+  private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
+  private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
@@ -104,52 +111,72 @@ export class ReplyTurns {
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
+    this.plansFirstAsync = callbacks.plansFirstAsync;
+    this.restrictionEpochOf = callbacks.restrictionEpochOf;
     this.releaseAdopted = turns.releaseAdopted;
   }
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
     const reply = item.message;
+    let epoch = this.restrictionEpochOf(reply.chatId);
     await this.ownCompactions.settledAsync(reply.chatId, reply.teammateId, item.run.signal);
     const chat = await this.requireChatAsync(reply.chatId);
     const member = Object.isNull(reply.teammateId) ? null
       : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
     const asked = new Map<RequestedSettings, string | null>();
-    const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
+    const { sustained, requested: settled, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
       const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
       asked.set(settings, refusal);
       return Object.isNull(refusal);
     });
+    let requested = settled;
     const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : null;
     const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
     const resume = Object.isNull(reply.teammateId)
       ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
+    const edits = await this.context.instructionEdits.readTextsAsync();
     const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
       : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
-        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued));
+        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
       : Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs)
-        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued));
+        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
     const compacts = ParticipantContext.asksToCompact(item.trigger);
     const slashCommand = ParticipantContext.commandOf(item.trigger);
-    const run = this.createRun(item, folder, requested, posted ?? item.message);
-    const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
+    let run = this.createRun(item, folder, requested, posted ?? item.message);
+    let tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
     this.state.turns.set(token, item);
     this.state.replyRuns.set(item, run);
     this.state.continuing.add(reply.id);
     try {
-      const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal);
-      const descriptor = this.registry.get(requested.kind).descriptor;
+      const adapter = this.registry.get(requested.kind);
+      let [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, asked.get(requested));
+      const extras = await this.extraFoldersOfAsync(chat, folder.path);
+      const awaited = !compacts && await this.isAwaitedAsync(reply);
+      const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
+      for (let seen = this.restrictionEpochOf(reply.chatId); seen !== epoch; seen = this.restrictionEpochOf(reply.chatId)) {
+        epoch = seen;
+        if (requested.planFirst || !await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId))
+          continue;
+        this.toolCalls.closeTools(tools);
+        requested = requested.withPlanFirst(true);
+        run = this.createRun(item, folder, requested, posted ?? item.message);
+        this.state.replyRuns.set(item, run);
+        tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
+        [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, undefined);
+      }
+      const { provider: launched, shared } = servers;
+      const descriptor = adapter.descriptor;
       const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind, null);
       const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
       const early = posted?.details.at(-1)?.sequence ?? null;
-      const known = asked.get(requested);
-      const handOffRefusal = Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known;
       if (!Object.isNull(handOffRefusal))
         await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, early));
       else if (!Object.isNull(refusal))
@@ -165,24 +192,22 @@ export class ReplyTurns {
           await run.endStoppedAsync();
       }
       else {
-        const adapter = this.registry.get(requested.kind);
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
         const scratch = this.context.chatScratch.prepare(reply.chatId);
-        const extras = await this.extraFoldersOfAsync(chat, folder.path);
         const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-          adapter.backgroundSubAgentsNote ?? null, scratch, extras);
+          adapter.backgroundSubAgentsNote ?? null, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
-        const awaited = !compacts && await this.isAwaitedAsync(reply);
         const told = (text: string): string => {
-          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
+          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
         };
-        await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
+        run.guardLaunch(new PlanFirstGate(reply, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+        await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-          this.readIdleCompaction(), scratch, extras, await this.memories.ofAsync(reply.teammateId, requested.kind)), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
-          early);
-        if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+          this.readIdleCompaction(), scratch, extras, memories), shared.notes, moved,
+          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
+        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
     }
@@ -265,6 +290,16 @@ export class ReplyTurns {
       this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));
       return false;
     }
+  }
+
+  private async launchChecksAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings,
+    known: string | null | undefined): Promise<[LaunchServers, string | null]> {
+    const reply = item.message;
+    const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart);
+    const readOnly = ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)) || !Object.isNull(ceilingRefusal);
+    const servers = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
+      provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
+    return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {

@@ -56,7 +56,7 @@ export class ApprovalsService implements IApprovalsService {
       return;
     }
     const json = JSON.stringify(approval.toJson());
-    const parameters = [approval.id, approval.messageId, approval.status, json, approval.createdAt, approval.createdAt];
+    const parameters = [approval.id, approval.messageId, approval.messageId, approval.status, json, approval.createdAt, approval.createdAt];
     await transaction.executeAsync(new SqlQuery(Resources.insertApproval, parameters));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Insert, json, transaction);
   }

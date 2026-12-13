@@ -10,6 +10,7 @@ export enum TeammateSourceState {
   Reading = "Reading",
   Shown = "Shown",
   NoFolder = "NoFolder",
+  NoRepository = "NoRepository",
   ModuleMissing = "ModuleMissing",
   SignedOut = "SignedOut",
   Failed = "Failed"

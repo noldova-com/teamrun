@@ -103,6 +103,18 @@ export class GrokAgentTests {
   }
 
   @TestMethod
+  public launchesGrokWithoutItsOwnSubAgentsForATurnThatDelegatesNothingInAnyModeAndWithThemOtherwise(): void {
+    using directory = new TemporaryDirectory();
+    const agent = new GrokAgent(new ProcessCommand("grok", []), { [Resources.grokSubAgentsVariable]: "1" }, directory.resolve("profile"));
+
+    const launched = ["default", "bypassPermissions", "plan"].map(t => [false, true]
+      .map(d => agent.launch(null, new RequestedSettings("grok", null, null, null, t), null, null, undefined, false, false, d))
+      .map(l => l.environment[Resources.grokSubAgentsVariable]).join("/"));
+
+    Assert.areEqual("0/1,0/1,0/0", launched.join(","));
+  }
+
+  @TestMethod
   public launchesGrokInItsBypassPermissionsModeOnlyForAlwaysApproveAndInItsDefaultOneOtherwise(): void {
     using directory = new TemporaryDirectory();
     const agent = new GrokAgent(new ProcessCommand("grok", []), {}, directory.resolve("profile"));

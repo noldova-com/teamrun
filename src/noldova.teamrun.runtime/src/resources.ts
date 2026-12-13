@@ -346,9 +346,11 @@ export class Resources {
   public static readonly providerIdDescription: string = "The id of the provider to check.";
   public static readonly readContentDescription: string = "Reads a string cut short in a message, such as a long command output, from a character offset, "
     + "and says the offset to read on from or that it reached the end. teamrun_list_messages and teamrun_read_cut name each string cut short as "
-    + "teamrun.readContent <message_id> '<path>' --detail <detail>.";
+    + "the command teamrun teamrun read-content <message_id> '<path>' --detail <detail>; pass its message id, path and detail here.";
   public static readonly readCutDescription: string = "Reads the entries of a list or the fields of an object cut from a message's detail, as JSON, from an entry offset, "
-    + "and says the offset to read on from or that it reached the end. teamrun_list_messages names each cut as teamrun.readCut <message_id> '<path>' --detail <detail>.";
+    + "and says the offset to read on from or that it reached the end. "
+    + "teamrun_list_messages names each cut as the command teamrun teamrun read-cut <message_id> '<path>' --detail <detail>; "
+    + "pass its message id, path and detail here.";
   public static readonly messageIdDescription: string = "The id of the message.";
   public static readonly contentPathDescription: string = "The string's path in the detail, such as $.\"payload\".\"output\".";
   public static readonly cutPathDescription: string = "The cut's path in the detail, such as $.\"payload\".\"cells\".";
@@ -386,6 +388,7 @@ export class Resources {
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
   public static readonly resetSessionTool: string = "teamrun_reset_session";
+  public static readonly moveCommandTool: string = "teamrun_move_command_to_background";
   public static readonly setChatSettingsTool: string = "teamrun_set_chat_settings";
   public static readonly readOrganizationTool: string = "teamrun_read_organization";
   public static readonly createOrganizationTool: string = "teamrun_create_organization";
@@ -420,6 +423,7 @@ export class Resources {
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
   public static readonly resetSessionTitle: string = "Reset a session";
+  public static readonly moveCommandTitle: string = "Move a report's command to the background";
   public static readonly setChatSettingsTitle: string = "Set a teammate's model and effort in a chat";
   public static readonly readOrganizationTitle: string = "Read your organizations";
   public static readonly createOrganizationTitle: string = "Create an organization";
@@ -484,8 +488,8 @@ export class Resources {
   public static readonly createUnitDescription: string = "Adds a unit to an organization you belong to, last among its siblings, after the person allows it: "
     + "at the top, or under under_unit_id or under_teammate_id; lead_id names the teammate who leads it, who moves into the unit "
     + "and stops leading any other unit.";
-  public static readonly updateUnitDescription: string = "Renames a unit of an organization you belong to, changes its type, or sets who leads it, "
-    + "after the person allows it; what is left out stays, and a new lead moves into the unit and stops leading any other unit.";
+  public static readonly updateUnitDescription: string = "Renames a unit of an organization you belong to, changes its type, sets who leads it, "
+    + "or sets or clears its own color, after the person allows it; what is left out stays, and a new lead moves into the unit and stops leading any other unit.";
   public static readonly moveUnitDescription: string = "Moves a unit of an organization you belong to, after the person allows it: under another unit "
     + "with under_unit_id, under a teammate with under_teammate_id, or to the top with under_unit_id null, and to a place among its siblings with order, "
     + "as dragging it in the left menu does; left out, it stays under its parent, and keeps its place there or goes last under a new one.";
@@ -515,6 +519,7 @@ export class Resources {
   public static readonly orderArgument: string = "order";
   public static readonly typeIdArgument: string = "type_id";
   public static readonly leadIdArgument: string = "lead_id";
+  public static readonly colorArgument: string = "color";
   public static readonly underUnitIdArgument: string = "under_unit_id";
   public static readonly underTeammateIdArgument: string = "under_teammate_id";
   public static readonly folderDescription: string = "The project's folder, as a full path.";
@@ -528,6 +533,14 @@ export class Resources {
   public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
   public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
+  public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
+    + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
+    + "when it ends, and the chat shows that you moved it. Only a provider that can move a running command, such as Claude Code, offers one. "
+    + "It answers with the commands that moved, the ones that had already ended, the ones someone else was already moving, the ones that couldn't "
+    + "move, with why, and whether it stopped midway because you can no longer move them.";
+  public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
+    + "that teamrun_organization_place gives.";
+  public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "
@@ -558,6 +571,8 @@ export class Resources {
   public static readonly unitNameDescription: string = "The unit's name.";
   public static readonly typeIdDescription: string = "The id of the unit type in that organization.";
   public static readonly unitTypeNameDescription: string = "The unit type's name.";
+  public static readonly unitColorDescription: string = "The unit's own color: a kit color's name, such as blue, teal, green, amber, orange, red, magenta or purple, "
+    + "or a #rrggbb color in lowercase; null to take its type's color again.";
   public static readonly unitTypeDescription: string = "The id of one of the organization's unit types; its first type when a new unit leaves it out.";
   public static readonly leadIdDescription: string = "The id of the teammate who leads the unit, or null for none.";
   public static readonly underUnitIdDescription: string = "The id of the unit to go under, or null for the top of the organization.";
@@ -589,6 +604,7 @@ export class Resources {
   public static readonly folderField: string = "folder";
   public static readonly orderField: string = "order";
   public static readonly typeIdField: string = "typeId";
+  public static readonly colorField: string = "color";
   public static readonly leaderIdField: string = "leaderId";
   public static readonly underUnitIdField: string = "underUnitId";
   public static readonly underTeammateIdField: string = "underTeammateId";
@@ -637,6 +653,8 @@ export class Resources {
   public static readonly unitsLabel: string = "Units";
   public static readonly teammatesLabel: string = "Teammates";
   public static readonly typeLabel: string = "Type";
+  public static readonly colorLabel: string = "Color";
+  public static readonly typeColorLabel: string = "The type's color";
   public static readonly unitTypeLabel: string = "Unit type";
   public static readonly leadLabel: string = "Lead";
   public static readonly underLabel: string = "Under";

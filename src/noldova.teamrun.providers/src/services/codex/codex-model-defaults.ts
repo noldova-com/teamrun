@@ -36,7 +36,8 @@ export class CodexModelDefaults {
 
   private applied(model: ProviderModel, isDefault: boolean): ProviderModel {
     return new ProviderModel(model.id, model.displayName, model.description, model.effortLevels, isDefault, model.resolvedModel, model.supportsImages,
-      model.defaultEffort, { ...this.names, ...model.effortNames }, model.speeds, model.defaultSpeed, model.contextWindows, model.unavailableReason, this.effort);
+      model.defaultEffort, { ...this.names, ...model.effortNames }, model.speeds, model.defaultSpeed, model.contextWindows, model.unavailableReason,
+      this.effort, model.effortNotes);
   }
 
   private static filled(config: JsonReader, field: string): string | null {

@@ -139,7 +139,7 @@ LICENSE file in the root directory of this source tree.
         </ng-template>
       } @else {
         <button #end type="submit" nol-icon-button class="nol-teamrun-composer-send" [icon]="resources.sendGlyph" [label]="resources.sendLabel" [filled]="true"
-          [nolTooltip]="resources.sendLabel" [disabled]="!canSend()"></button>
+          [nolTooltip]="resources.sendTooltip" [disabled]="!canSend()"></button>
       }
     </div>
     <span class="nol-teamrun-composer-loading" role="status">{{ modelsLoading() ? resources.loadingModelsLabel : "" }}</span>
@@ -169,7 +169,7 @@ LICENSE file in the root directory of this source tree.
           <button type="button" nol-menu-item [label]="note" [disabled]="true"></button>
         }
         @if (!selectedModel() && chosenModel(); as model) {
-          <button type="button" nol-menu-item [label]="resources.formatUnlisted(model)" [checked]="true" [disabled]="true"></button>
+          <button type="button" nol-menu-item [label]="resources.formatUnlistedModel(model)" [checked]="true" [disabled]="true"></button>
         }
         @if (chosenDescriptor(); as descriptor) {
           <button type="button" nol-menu-item [label]="resources.formatProviderDefault(descriptor.displayName, defaultModelName())"
@@ -180,7 +180,7 @@ LICENSE file in the root directory of this source tree.
             <button type="button" nol-menu-item class="nol-teamrun-unavailable-model" [label]="resources.formatModelUnavailable(choice.displayName, reason)" [checked]="false" [disabled]="true"></button>
           } @else {
             <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && choice.matches(chosenModel())" [disabled]="modelsLoading()"
-              (triggered)="selectModel(choice.id)"></button>
+              [nolTooltip]="choice.id" [nolTooltipDisabled]="!choice.isFile" (triggered)="selectModel(choice.id)"></button>
           }
         }
       </nol-menu-group>
@@ -198,6 +198,7 @@ LICENSE file in the root directory of this source tree.
             }
             @for (level of effortLevels(); track level) {
               <button type="button" nol-menu-item [label]="catalog().effortName(chosenModel(), level)"
+                [description]="catalog().effortNote(chosenModel(), level)"
                 [tag]="level === recommendedEffort() ? resources.recommendedEffortTag : null" [checked]="level === selectedEffort()"
                 [disabled]="modelsLoading()" (triggered)="selectEffort(level)"></button>
             }

@@ -29,9 +29,11 @@ export interface IProviderAdapter {
   readonly defaultMode: string | null;
   readonly explorerMode?: string;
   readonly explorerUnavailable?: string;
+  readonly subAgentUnavailable?: string | undefined;
   readonly backgroundSubAgentsNote?: string | null;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
+  readonly planExitKind?: string | null;
 
   checkSignIn(provider: Provider): Promise<SignInCheck>;
   checkFoundSignIn?(provider: Provider): Promise<SignInCheck>;

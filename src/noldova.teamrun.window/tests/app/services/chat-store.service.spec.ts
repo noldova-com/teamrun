@@ -60,6 +60,8 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  Instruction,
+  InstructionKey,
   LinkedPaths,
   ReplyRetryingPayload,
   Message,
@@ -284,8 +286,8 @@ describe("ChatStoreService", () => {
     expect([...context.events].sort()).toEqual([
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
-      "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
-      "teamrun.messageSending", "teamrun.messageUpdated",
+      "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
+      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
@@ -5525,6 +5527,31 @@ describe("ChatStoreService", () => {
     expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Work"]);
   });
 
+  it("keeps unread instructions unread on an edit or keep, lists them on a change only once it read them, and keeps them when that read fails", async () => {
+    const plan = (text: string | null): Instruction => new Instruction(InstructionKey.Plan, "Plan tool", "Every turn", "Keep a plan.", text,
+      Object.isNull(text) ? null : "Keep a plan.", false, []);
+    let listed: readonly Instruction[] = [plan(null)];
+    context.answer(MethodName.InstructionList, () => listed.map(t => t.toJson()))
+      .answer(MethodName.InstructionEdit, () => plan("Plan it.").toJson())
+      .answer(MethodName.InstructionKeep, () => plan("Plan it.").toJson());
+    await store.initialize();
+    const reported: string[] = [];
+
+    expect([await store.editInstruction(InstructionKey.Plan, "Plan it.", t => reported.push(t)),
+      await store.keepInstruction(InstructionKey.Plan, t => reported.push(t)), store.instructions()]).toEqual([true, true, null]);
+    context.emit(EventName.InstructionsChanged, null);
+    expect(context.count(MethodName.InstructionList)).toBe(0);
+    await store.listInstructions();
+    listed = [plan("Plan it.")];
+    context.emit(EventName.InstructionsChanged, null);
+    await Wait.until(() => expect(Required.of(store.instructions()).map(t => t.text)).toEqual(["Plan it."]));
+    context.disconnect(MethodName.InstructionList, "gone");
+    context.emit(EventName.InstructionsChanged, null);
+
+    await Wait.until(() => expect(context.count(MethodName.InstructionList)).toBe(3));
+    expect([Required.of(store.instructions()).map(t => t.text), reported]).toEqual([["Plan it."], []]);
+  });
+
   it("reports a refused API key, not the runtime's failure to remove its value, and another removal failure in its place", async () => {
     context.fail(MethodName.ApiKeyCreate, "The key is taken.");
     context.secretStore.removalRefusal = "The keyring is locked.";
@@ -6287,6 +6314,8 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.MessageSend, t => t.send("hi", settings), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.MessageCancel, t => t.cancel("m2"), t => expect(t.runningReply()?.id).toBe("m2")),
       new FailureCase(MethodName.MessageApprovePlan, async t => expect(await t.approvePlan(SampleData.reply)).toBe(false), t => expect(t.history()?.held).toHaveLength(2)),
+      new FailureCase(MethodName.MessageCommandMove, async t => expect(await t.moveCommand(SampleData.reply, 0)).toBe(false),
+        t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.ApprovalDecide, t => t.decide("ap1", "yes"), t => expect(t.pendingApprovals()).toHaveLength(1)),
       new FailureCase(MethodName.ChatRewind, t => t.rewind(SampleData.userMessage, false), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.ProviderCreate, t => t.addProvider("claude", "Home", "D:\\h"), t => expect(t.providers()).toHaveLength(1)),
