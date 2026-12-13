@@ -14009,35 +14009,6 @@ export declare class PiApiKeys {
 }
 
 /**
-   * @param apiKeys Reads a provider's key and its vendor; `null` when TeamRun has none, which leaves every `auth.json` alone.
-   * @param folder Where the key server keeps its token folders.
-   * @param command Builds the helper's command; one for this platform by default.
-   * @param server Grants the keys; one on `folder` by default.
-   */
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string, command?: ApiKeyCommand, server?: ApiKeyServer);
-
-  /**
-   * Counts one more process for the provider and, for its first, writes the entry, or removes TeamRun's entries when it has no key.
-   * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
-   * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; a failed key read or lock throws as well.
-   */
-  public holdAsync(provider: Provider | null): Promise<void>;
-
-  /**
-   * Counts one process fewer and, after the last, removes the entry when it's still TeamRun's and revokes the grant.
-   * @param provider The provider the process was held for, or `null` or `undefined` for none.
-   */
-  public releaseAsync(provider: Provider | null | undefined): Promise<void>;
-
-  /**
-   * Removes every entry TeamRun left in the provider's `auth.json`, once any hold still being set up is done, unless a process still holds the
-   * provider; does nothing without API keys. For a provider released or found at startup.
-   * @param provider The provider, as it was before the change.
-   */
-  public sweepAsync(provider: Provider): Promise<void>;
-}
-
-/**
  * Pi integration through the person's own `pi --mode rpc`: one Pi for each turn, list or fork, in the chat's folder, with the profile folder as
  * `PI_CODING_AGENT_DIR` so the sessions stay in the person's own Pi sessions. TeamRun installs none of Pi's packages.
  */
