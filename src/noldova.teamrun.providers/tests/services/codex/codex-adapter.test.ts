@@ -26,6 +26,7 @@ import { CodexModelListRecording } from "../../fixtures/codex-model-list.recordi
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -3303,6 +3304,26 @@ export class CodexAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.appServerMessageTooLarge, result.error);
     Assert.isTrue(texts.includes("Last words"), JSON.stringify(texts));
+  }
+
+  @TestMethod
+  public async startsTheAppServerAgainForTheNextTurnAfterItOutgrewTheSizeLimitWhetherOrNotItsExitWasSeen(): Promise<void> {
+    for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
+      using host = new CodexTestHost();
+      const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
+      const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
+        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader);
+
+      const flooded = await adapter.runTurn(host.createRequest(prompt), new RecordingTurnListener(), new AbortController().signal);
+      const next = new RecordingTurnListener();
+      const result = await adapter.runTurn(host.createRequest("complete", null, flooded.nativeSessionId), next, new AbortController().signal);
+      await adapter.shutdown();
+
+      Assert.areEqual(Resources.appServerMessageTooLarge, flooded.error, prompt);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, `${prompt}: ${String(result.error)}`);
+      Assert.areEqual(0, next.texts.filter(t => t.includes("is not running")).length, JSON.stringify(next.texts));
+      Assert.areEqual(2, host.programs.started.length, prompt);
+    }
   }
 
   @TestMethod

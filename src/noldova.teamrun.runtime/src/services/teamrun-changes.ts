@@ -139,10 +139,11 @@ export class TeamRunChanges {
     ]), true, ChangeGuard.Organization, { [Resources.leaderIdField]: null }),
     new TeamRunChange(TeamRunChanges.organizing(Resources.updateUnitTool, Resources.updateUnitTitle, Resources.updateUnitDescription, {
       ...TeamRunChanges.unit(), [Resources.nameArgument]: TeamRunChanges.text(Resources.unitNameDescription),
-      [Resources.typeIdArgument]: TeamRunChanges.text(Resources.unitTypeDescription), [Resources.leadIdArgument]: TeamRunChanges.nullable(Resources.leadIdDescription)
+      [Resources.typeIdArgument]: TeamRunChanges.text(Resources.unitTypeDescription), [Resources.leadIdArgument]: TeamRunChanges.nullable(Resources.leadIdDescription),
+      [Resources.colorArgument]: TeamRunChanges.nullable(Resources.unitColorDescription)
     }, [Resources.organizationIdArgument, Resources.unitIdArgument]), MethodName.DepartmentUpdate, new Map([
       ...TeamRunChanges.UNIT, [Resources.nameArgument, Resources.nameField], [Resources.typeIdArgument, Resources.typeIdField],
-      [Resources.leadIdArgument, Resources.leaderIdField]
+      [Resources.leadIdArgument, Resources.leaderIdField], [Resources.colorArgument, Resources.colorField]
     ]), true, ChangeGuard.Organization),
     new TeamRunChange(TeamRunChanges.organizing(Resources.moveUnitTool, Resources.moveUnitTitle, Resources.moveUnitDescription, {
       ...TeamRunChanges.unit(), ...TeamRunChanges.under(true)

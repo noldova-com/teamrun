@@ -33,6 +33,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ClaudeRun } from "../../models/claude-run.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LaunchReach } from "../../models/launch-reach.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -220,19 +221,18 @@ export class ClaudeAdapter implements IProviderAdapter {
         return new SignInCheck(AuthStatus.Error, null, this.versionOf(own, stamp, version), this.stoppedForShutdown().message);
       const status = own.withArguments(...ClaudeAdapter.keyArgumentsOf(handoff), Resources.authArgument, Resources.statusArgument, Resources.jsonArgument)
         .withSecret(handoff.secret);
-      const check = await this.readStatusAsync(status, { ...environment, ...handoff.environment }, version, handoff, stopped);
-      return ClaudeAdapter.hiddenCheck(check, handoff, this.versionOf(own, stamp, version));
+      const check = await this.readStatusAsync(status, { ...environment, ...handoff.environment }, version, stopped);
+      return this.hiddenCheck(check, this.versionOf(own, stamp, version));
     }
     finally {
       await this.keys.revokeAsync(handoff);
     }
   }
 
-  private async readStatusAsync(status: ProcessCommand, environment: NodeJS.ProcessEnv, version: string | null, handoff: ClaudeKeyHandoff,
-    stopped: AbortSignal): Promise<SignInCheck> {
+  private async readStatusAsync(status: ProcessCommand, environment: NodeJS.ProcessEnv, version: string | null, stopped: AbortSignal): Promise<SignInCheck> {
     try {
       const result = await this.runner.run(status, environment, this.timings.signInCheckTimeout, stopped);
-      return this.signInReader.read(handoff.hide(result.output), version);
+      return this.signInReader.read(this.diagnostics.hide(result.output), version);
     }
     catch (error) {
       return new SignInCheck(AuthStatus.Error, null, version, this.diagnostics.describe(error));
@@ -575,21 +575,18 @@ export class ClaudeAdapter implements IProviderAdapter {
     return handoff.isKeyed ? [Resources.claudeSettingsArgument, JSON.stringify(handoff.flagSettings)] : [];
   }
 
-  private static hiddenCheck(check: SignInCheck, handoff: ClaudeKeyHandoff, version: string | null): SignInCheck {
-    if (!handoff.isKeyed)
-      return check.harnessVersion === version ? check : new SignInCheck(check.authStatus, check.identity, version, check.error);
-    const identity = Object.isNull(check.identity) ? null : ClaudeAdapter.hiddenIdentity(check.identity, handoff);
-    return new SignInCheck(check.authStatus, identity, version, Object.isNull(check.error) ? null : handoff.hide(check.error));
+  private hiddenCheck(check: SignInCheck, version: string | null): SignInCheck {
+    const identity = Object.isNull(check.identity) ? null : this.hiddenIdentity(check.identity);
+    return new SignInCheck(check.authStatus, identity, version, this.diagnostics.hideOrNull(check.error));
   }
 
-  private static hiddenIdentity(identity: ProviderIdentity, handoff: ClaudeKeyHandoff): ProviderIdentity {
-    return new ProviderIdentity(ClaudeAdapter.hiddenField(identity.email, handoff), ClaudeAdapter.hiddenField(identity.plan, handoff),
-      ClaudeAdapter.hiddenField(identity.organization, handoff), ClaudeAdapter.hiddenField(identity.authMethod, handoff),
-      ClaudeAdapter.hiddenField(identity.userName, handoff));
+  private hiddenIdentity(identity: ProviderIdentity): ProviderIdentity {
+    return new ProviderIdentity(this.hiddenField(identity.email), this.hiddenField(identity.plan), this.hiddenField(identity.organization),
+      this.hiddenField(identity.authMethod), this.hiddenField(identity.userName));
   }
 
-  private static hiddenField(value: string | undefined, handoff: ClaudeKeyHandoff): string | undefined {
-    return Object.isUndefined(value) ? undefined : handoff.hide(value);
+  private hiddenField(value: string | undefined): string | undefined {
+    return Object.isUndefined(value) ? undefined : this.diagnostics.hide(value);
   }
 
   private async handOffCurrentAsync(provider: Provider | null, command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff> {
@@ -722,11 +719,18 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (!Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
         && !open.isClosed) {
         if (open.adopts(request.tools)) {
-          if (!request.requested.planFirst)
-            await open.ensureMode(ClaudeModes.of(request.requested.mode), listener);
-          return [open, null];
+          await this.keys.keepStoredMasksAsync();
+          const mode = ClaudeModes.of(request.requested.mode);
+          const refusal = request.requested.planFirst ? null : await open.ensureMode(mode, listener);
+          if (Object.isNull(refusal) && !open.isClosed)
+            return [open, null];
+          if (!Object.isNull(refusal)) {
+            const note = open.isRunningTasks ? Resources.formatClaudeChatAndTasksEndedForMode(ClaudeModes.nameOf(mode), refusal)
+              : Resources.formatClaudeChatEndedForMode(ClaudeModes.nameOf(mode), refusal);
+            await listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+          }
         }
-        if (open.isServed && !Object.isNull(endpoint))
+        else if (open.isServed && !Object.isNull(endpoint))
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
       }
       if (!Object.isUndefined(open)) {
@@ -759,10 +763,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.chats.delete(t);
       revoke();
       void this.keys.revokeAsync(handoff);
-    }, new ClaudeTasks(this.timer, this.timings.taskOutputInterval), (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
+    }, () => this.keys.keepStoredMasksAsync(), new ClaudeTasks(this.timer, this.timings.taskOutputInterval),
+      (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
       undefined, served?.token ?? null, this.diagnostics, this.timings.requestTimeout,
       withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named]) : null,
-      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
+      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, LaunchReach.of(request, ClaudeAdapter.startsOwnServers(request)));
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
@@ -773,9 +778,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       const keyed = Object.isNull(request.provider) || Object.isNull(request.provider.apiKeyId) ? null : signal;
       this.throwIfStopped(shutdowns, keyed);
-      handoff = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress)
-        ? await this.handOffCurrentAsync(request.provider, command, environment)
-        : ClaudeKeyHandoff.none;
+      if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
+        handoff = await this.handOffCurrentAsync(request.provider, command, environment);
+      else
+        await this.keys.keepStoredMasksAsync();
       this.throwIfStopped(shutdowns, keyed);
       chat.keepKeyHandoff(handoff);
       query = this.queryFactory.start(chat.input,
@@ -813,7 +819,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {
     try {
-      await this.keys.keepMaskAsync(provider);
+      await this.keys.keepMasksAsync(provider);
     }
     catch {
       return null;

@@ -62,6 +62,16 @@ Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
+### Links to files
+
+A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.
+Choose it to open the file.
+Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
+The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
+In that row, a link in a reply from another chat names the file in that chat's folder.
+
+![A file's chip in a reply's thought in the Activity panel, its menu open with Open and the folder item](/screenshots/file-chip-menu.png)
+
 ### When a reply ends
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
@@ -142,6 +152,15 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 A reply's header counts its tasks still running, such as `2 tasks running`.
 A Claude or Codex task can outlive its reply.
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
+That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
+When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the chat's mode and goes on with the same conversation.
+
+![A stopped reply with its step open, saying TeamRun stopped it because Claude Code couldn't switch to its Accept edits mode](/screenshots/approving-wake-mode-stopped.png)
+
+When a message of yours finds Claude Code in a mode it won't switch out of, TeamRun ends that Claude Code and restarts it in the chat's mode for your message, going on with the same conversation.
+Background tasks it still ran, such as a dev server, end with it, and the reply's steps say so; ask the teammate to start them again if you still need them.
+
+![A reply whose step says Claude Code couldn't switch to its Accept edits mode, so TeamRun ended it, and its background tasks with it, then restarted it](/screenshots/approving-mode-restart-tasks-ended.png)
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 
@@ -249,6 +268,11 @@ The new reply then starts with a row that says what came back; open it to see mo
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+
+A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
+When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
+If TeamRun can't read what the teammate may still reach, the new reply stops the same way, with a note that says it couldn't check.
+The teammate's session ends with it, and your next message starts the teammate again with only what it may use now.
 
 ## When a reply fails
 

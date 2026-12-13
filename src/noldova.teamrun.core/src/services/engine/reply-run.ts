@@ -556,7 +556,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onWakeDropped(taskId: string | null): void {
-    this.owedWakes?.take(this.message.chatId, taskId);
+    this.owedWakes?.drop(this.message.chatId, taskId);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {

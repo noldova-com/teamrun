@@ -37,7 +37,7 @@ describe("FlowOverlayComponent", () => {
       overlay.querySelectorAll("path, .pulse, .glow").length]).toEqual([canvas.left, canvas.top, 300, 200, "none", "true", 0]);
   });
 
-  it("marches a written message along the route between its nodes, in the receiver's color", async () => {
+  it("marches a written message along the route between its nodes, in the receiver's color when the sender has none", async () => {
     fixture.componentInstance.colors.set(new Map([["leader", "rgb(1, 2, 3)"]]));
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
     await Wait.until(() => expect(overlay.querySelector("path.route")).not.toBeNull());
@@ -47,7 +47,7 @@ describe("FlowOverlayComponent", () => {
       overlay.querySelectorAll(".pulse, .glow").length]).toEqual(["M 101 10 L 101 30", true, "rgb(1, 2, 3)", `${Resources.organizationFlowWritingDuration / 1000}s`, 0]);
   });
 
-  it("sends a pulse in the receiver's color along the route of a sent message and says it arrived when the pulse ends", async () => {
+  it("sends a pulse in the receiver's color, with no sender's color, along a sent message's route and says it arrived when the pulse ends", async () => {
     fixture.componentInstance.colors.set(new Map([["leader", "rgb(1, 2, 3)"]]));
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Sent)]);
     await Wait.until(() => expect(overlay.querySelector(".pulse")).not.toBeNull());
@@ -94,17 +94,21 @@ describe("FlowOverlayComponent", () => {
     expect(overlay.querySelectorAll(".pulse, .glow").length).toBe(0);
   });
 
-  it("colors a route in the sender's color when the receiver has none, and in the accent when neither has one", async () => {
-    fixture.componentInstance.colors.set(new Map([["you", "rgb(4, 5, 6)"]]));
+  it("colors a route in the sender's color first, also when the receiver has one, and in the accent when neither has one", async () => {
+    fixture.componentInstance.colors.set(new Map([["you", "rgb(4, 5, 6)"], ["leader", "rgb(1, 2, 3)"]]));
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
     await Wait.until(() => expect(overlay.querySelector("path.route")).not.toBeNull());
+    const both = getComputedStyle(PartReads.one(overlay, "path.route")).stroke;
+
+    fixture.componentInstance.colors.set(new Map([["you", "rgb(4, 5, 6)"]]));
+    await Wait.until(() => expect(PartReads.one(overlay, "path.route").style.getPropertyValue("--nol-teamrun-flow-color")).toBe("rgb(4, 5, 6)"));
     const sender = getComputedStyle(PartReads.one(overlay, "path.route")).stroke;
 
     fixture.componentInstance.colors.set(new Map([["other", "rgb(7, 8, 9)"]]));
     await Wait.until(() => expect(PartReads.one(overlay, "path.route").style.getPropertyValue("--nol-teamrun-flow-color")).toBe(""));
     const route = PartReads.one(overlay, "path.route");
 
-    expect([sender, route.style.getPropertyValue("--nol-teamrun-flow-color")]).toEqual(["rgb(4, 5, 6)", ""]);
+    expect([both, sender, route.style.getPropertyValue("--nol-teamrun-flow-color")]).toEqual(["rgb(4, 5, 6)", "rgb(4, 5, 6)", ""]);
     expect(["rgb(4, 5, 6)", "rgb(7, 8, 9)"]).not.toContain(getComputedStyle(route).stroke);
   });
 
