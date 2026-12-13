@@ -51,7 +51,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
   const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
     [SampleData.detail(0, DetailKind.Text, "Have Sol clean the build folder before the release.")], null, at, null, at);
   const sol = (status: SubAgentStatus, durationMs: number | null): MessageDetail => new MessageDetail(0, DetailKind.SubAgent, task,
-    new SubAgent("sol", null, task, null, status, false, null, null, durationMs, null, true, "Sol", "Default", "Full Access").toJson(), at);
+    new SubAgent("sol", "Sol", task, null, status, false, null, null, durationMs, null, true, "Sol", "Default", "Full Access").toJson(), at);
   const waiting = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.AwaitingApproval, [sol(SubAgentStatus.Running, null)], codex, at, at,
     null);
   const card = new Approval("ap1", "m2", ApprovalKind.Command, "commandExecution", "Run command: rm -rf build",
@@ -78,7 +78,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     return [...reply()?.querySelectorAll(selector) ?? []].map(t => t.textContent?.trim() ?? "");
   };
 
-  const showAsync = async (shownReply: Message, approvals: readonly Approval[]): Promise<void> => {
+  const showAsync = async (shownReply: Message, approvals: readonly Approval[], width: string): Promise<void> => {
     DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ApprovalList, () => approvals.map(t => t.toJson()))
@@ -95,7 +95,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Cleanup");
-    element().style.width = "478px";
+    element().style.width = width;
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -115,7 +115,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
   });
 
   it("shows Sol's Run a command card, capped at Default below its own mode, Full Access, with Allow and Deny, in light and dark", async () => {
-    await showAsync(waiting, [card]);
+    await showAsync(waiting, [card], "478px");
     const shownCard = (): HTMLElement | null => {
       fixture.detectChanges();
       return element().querySelector<HTMLElement>("nol-permission-card");
@@ -129,7 +129,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
   });
 
   it("shows Sol's row opened, cancelled, its capped mode and the note that Plan first stopped it, in light and dark", async () => {
-    await showAsync(stopped, []);
+    await showAsync(stopped, [], "640px");
     await Wait.until(() => expect(texts(".run-toggle").length).toBeGreaterThan(0), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
     await Wait.until(() => expect(texts(".nol-tool-call-toggle").length).toBeGreaterThan(0), MarkdownWait.coldImport);
