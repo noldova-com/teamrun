@@ -53,8 +53,10 @@ export declare class CliPart implements ICliPart {
    * @param environment The process's variables, `process.env` by default; `send` run from a teammate's process reads its chat and teammate
    * from them, and sends as that teammate.
    * @param input The process's standard input, `process.stdin` by default, which `send` reads its message from when the message is `-` alone, refusing a terminal.
+   * @param platform The platform the commands print for, `process.platform` by default; on Windows the commands that hints name quote a path
+   * for PowerShell, writing a single quote inside it twice, and elsewhere for a POSIX shell.
    */
-  public constructor(environment?: Readonly<Record<string, string | undefined>>, input?: Readable);
+  public constructor(environment?: Readonly<Record<string, string | undefined>>, input?: Readable, platform?: NodeJS.Platform);
 
   /**
    * Registers the commands `cli.json` declares.
