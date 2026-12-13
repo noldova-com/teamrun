@@ -5,11 +5,23 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { Department, OrganizationParent } from "@noldova/teamrun.protocol";
+import { Department, NodeType, OrganizationParent } from "@noldova/teamrun.protocol";
 
 import { OrganizationEdits } from "../../../src/app/models/organization-edits";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("OrganizationEdits", () => {
+  it("offers a type's color with the type's icon, the usual type icon for a colored type without one, and nothing without a type", () => {
+    const typed = (icon: string | null, color: string | null): NodeType =>
+      new NodeType("team", "Team", icon, color, SampleData.timestamp, SampleData.timestamp);
+
+    const offered = [typed("groups", "teal"), typed(null, "teal"), typed("zz_unknown", null)].map(t => OrganizationEdits.inheritedColorOf(t))
+      .map(t => [t?.label, t?.color, t?.icon]);
+
+    expect([offered, OrganizationEdits.inheritedColorOf(null)]).toEqual([[["Team's color", "teal", "groups"], ["Team's color", "teal", "category"],
+      ["Team's color", null, null]], null]);
+  });
+
   const renamed = async (typed: string, isAccepted: boolean): Promise<[string, readonly string[]]> => {
     const field = document.createElement("input");
     const asked: string[] = [];

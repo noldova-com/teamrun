@@ -600,6 +600,10 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatClaudeStoredKeyUnreadable(reason: string): string {
+    return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
+  }
+
   public static formatClaudeCompactSummaryNotText(file: string): string {
     return `The compact summary in ${file} isn't text.`;
   }
@@ -3413,6 +3417,11 @@ export class Resources {
     return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
   }
 
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
+    return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
+      + "launched with.";
+  }
+
   public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string {
     return `Claude's chat on session ${sessionId} asks for a wake for background tasks ${taskIds}, which ended after its turn's last request.`;
   }
@@ -3450,6 +3459,18 @@ export class Resources {
     return `${kind}'s session ${sessionId} wasn't carried into the other account's profile, so the move hands over to a new session: ${error}`;
   }
 
+  public static formatCodexWakeExceedsLaunch(threadId: string): string {
+    return `Codex thread ${threadId} stopped a wake and reloads: the wake may no longer reach the servers or the account the thread launched with.`;
+  }
+
+  public static formatWakeReachUnread(error: string): string {
+    return `A wake stopped because what its session may still reach couldn't be read: ${error}`;
+  }
+
+  public static formatCodexWakeFailed(threadId: string, error: string): string {
+    return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
+  }
+
   public static formatCodexHeldSenderRefused(threadId: string): string {
     return `The teamrun command from Codex's shell on thread ${threadId} doesn't act as the reply that runs on it: another reply still takes the `
       + "sender token the thread was loaded with.";
@@ -3480,6 +3501,19 @@ export class Resources {
 
   public static formatClaudePlanModeStayed(error: string): string {
     return `Claude Code may still be in its plan mode, though this reply doesn't plan first: ${error}`;
+  }
+
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string {
+    return `TeamRun stopped this reply because Claude Code couldn't switch to its ${mode} mode, so it could still be in a mode that allows more: ${error}`;
+  }
+
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
+  }
+
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun ended it, and its background tasks with it, then restarted it in that mode and `
+      + `resumed the conversation for this reply: ${error}`;
   }
 
   public static formatClaudeWakePlanModeRefused(error: string): string {
@@ -4618,12 +4652,29 @@ export class Resources {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }
 
-  public static formatWakeStillApproves(kind: string): string {
-    return `${kind} was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from ${kind}'s next reply.`;
+  public static formatWakeStoppedForLaunchMode(kind: string): string {
+    return `${kind} was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before it ran `
+      + `any tool. Your next message starts ${kind} again in the chat's current mode.`;
   }
 
-  public static formatWakeModeKept(kind: string, reason: string): string {
-    return `${kind} couldn't switch this reply to the chat's current mode, so it runs in the mode it had: ${reason}`;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string {
+    return `${kind} couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts ${kind} `
+      + `again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForPlanFirst(kind: string): string {
+    return `Plan first was turned on while ${kind} switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool. `
+      + `Your next message starts ${kind} again in plan mode.`;
+  }
+
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string {
+    return `TeamRun couldn't read whether this chat plans first once ${kind} switched this reply's mode, so it stopped the reply before it ran any tool. `
+      + `Your next message starts ${kind} again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string {
+    return `${kind} offers TeamRun no way to check its tools in this session, which the mode ${mode} needs, so TeamRun stopped this reply before it ran `
+      + `any tool.`;
   }
 
   public static formatWakeBeganInEarlierMode(kind: string): string {

@@ -92,7 +92,7 @@ export class Resources {
   public static readonly trueValue: string = "true";
   public static readonly filesTransferType: string = "Files";
   public static readonly composerLabel: string = "Message";
-  public static readonly composerPlaceholder: string = "Describe the work. Enter sends, Shift+Enter adds a line.";
+  public static readonly composerPlaceholder: string = "Describe the work…";
   public static readonly mentionListLabel: string = "Teammates";
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
@@ -165,6 +165,7 @@ export class Resources {
   public static readonly refreshModelsLabel: string = "Refresh models";
   public static readonly settingsMenuWidth: number = 15.75;
   public static readonly sendLabel: string = "Send";
+  public static readonly sendTooltip: string = "Send (Enter) · New line (Shift+Enter)";
   public static readonly stopLabel: string = "Stop";
   public static readonly addGlyph: IconName = "add";
   public static readonly removeGlyph: IconName = "close";
@@ -198,7 +199,6 @@ export class Resources {
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
-  public static readonly hangingHistoryWidth: number = 65;
   public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly defaultOpenFailedSteps: boolean = false;
@@ -679,6 +679,7 @@ export class Resources {
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
+  public static readonly liveStepSlot: string = "live-step";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
@@ -694,8 +695,9 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
-  public static readonly foldedMessageSlot: string = "foldedMessage";
   public static readonly resumeNoteSlot: string = "resumeNote";
+  public static readonly outcomeSlot: string = "outcome";
+  public static readonly backgroundEndedSlot: string = "backgroundEnded";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
   public static readonly planActionsInset: string = "calc(var(--nol-space-2) + var(--nol-border-width) + (var(--nol-code-header-height) - var(--nol-icon-button-target)) / 2)";
@@ -808,13 +810,12 @@ export class Resources {
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
-  public static readonly replyTag: string = "reply";
-  public static readonly replyKeySeparator: string = "#";
   public static readonly sentChatGone: string = "in a deleted chat";
   public static readonly sentToggleChatGone: string = "to a deleted chat";
   public static readonly sentTeammateName: string = "a teammate";
   public static readonly sentToWord: string = "To";
   public static readonly replyToWords: string = "Reply to";
+  public static readonly replyFromWord: string = "From";
   public static readonly sentSendTool: string = "teamrun_send_message";
   public static readonly sentReportTool: string = "teamrun_message_report";
   public static readonly sentChatIdField: string = "chat_id";
@@ -1070,6 +1071,33 @@ export class Resources {
   public static readonly mcpServersDocumentName: string = "teamrun.mcpServers";
   public static readonly abilitiesPageName: string = "teamrun.abilities";
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
+  public static readonly instructionsPageName: string = "teamrun.instructions";
+  public static readonly instructionsTitle: string = "Instructions";
+  public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
+    + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
+  public static readonly instructionsSearchLabel: string = "Search instructions";
+  public static readonly resetAllInstructionsLabel: string = "Reset all edits";
+  public static readonly instructionColumn: string = "Instruction";
+  public static readonly instructionWhenColumn: string = "When it's sent";
+  public static readonly instructionStatusColumn: string = "Status";
+  public static readonly instructionActionsColumn: string = "Actions";
+  public static readonly instructionDefault: string = "Default";
+  public static readonly instructionEdited: string = "Edited";
+  public static readonly instructionLocked: string = "Locked";
+  public static readonly instructionEditedGlyph: IconName = "circle";
+  public static readonly instructionLockGlyph: IconName = "lock";
+  public static readonly instructionDefaultChangedLabel: string = "default changed";
+  public static readonly instructionMatchesInText: string = "Matches in the text";
+  public static readonly instructionLockedNote: string = "TeamRun keeps this text so a teammate can tell who really sent a message.";
+  public static readonly instructionResetLabel: string = "Reset";
+  public static readonly instructionKeepMineLabel: string = "Keep mine";
+  public static readonly instructionUseDefaultLabel: string = "Use the new default";
+  public static readonly instructionMineTitle: string = "Your text";
+  public static readonly instructionNewDefaultTitle: string = "New default, changes marked";
+  public static readonly instructionsEmpty: string = "No instruction matches.";
+  public static readonly instructionDiscardTitle: string = "Discard changes";
+  public static readonly instructionDiscardQuestion: string = "Discard the changes to this text?";
+  public static readonly instructionDiscardLabel: string = "Discard";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
     [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
@@ -1123,6 +1151,9 @@ export class Resources {
   public static readonly planApproved: string = "Approved";
   public static readonly approvePlanLabel: string = "Approve plan";
   public static readonly moveToBackgroundLabel: string = "Move to background";
+  public static readonly columnWidth: number = 55;
+  public static readonly columnWidthProperty: string = "--nol-teamrun-column-width";
+  public static readonly liveStepRunningLabel: string = "Running";
   public static readonly planViewIcon: IconName = "checklist";
   public static readonly backgroundTasksViewName: string = "teamrun.backgroundTasks";
   public static readonly pagesViewName: string = "teamrun.pages";
@@ -1136,6 +1167,7 @@ export class Resources {
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
   public static readonly backgroundTasksHeadingLevel: number = 3;
   public static readonly runningTasksTitle: string = "Running";
+  public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
@@ -1458,6 +1490,7 @@ export class Resources {
   public static readonly organizationDepartmentNameLabel: string = "Unit name";
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
+  public static readonly organizationUnitColorLabel: string = "Color";
   public static readonly organizationTeammateLabel: string = "Teammate";
   public static readonly organizationChooseTeammate: string = "Choose a teammate";
   public static readonly organizationAddLabel: string = "Add";
@@ -1479,12 +1512,13 @@ export class Resources {
   public static readonly organizationEditTypeTitle: string = "Edit type";
   public static readonly organizationTypeNameLabel: string = "Type name";
   public static readonly organizationTypeIconLabel: string = "Icon";
-  public static readonly organizationTypeColorLabel: string = "Icon color";
+  public static readonly organizationTypeColorLabel: string = "Color";
   public static readonly organizationTypesTitle: string = "Types";
   public static readonly organizationTypesButton: string = "Types…";
   public static readonly organizationNoTypes: string = "No types yet. Add one here, or when you add a unit.";
   public static readonly organizationEditTypeIcon: IconName = "edit";
   public static readonly organizationTypesIcon: IconName = "category";
+  public static readonly organizationTypeDefaultIcon: IconName = "category";
   public static readonly organizationDragType: string = "application/x-noldova-organization-node";
   public static readonly organizationDragEffect: "move" = "move";
   public static readonly organizationDraggable: string = "true";
@@ -2207,6 +2241,10 @@ export class Resources {
     return `Edit ${name}`;
   }
 
+  public static formatOrganizationTypeColor(type: string): string {
+    return `${type}'s color`;
+  }
+
   public static formatOrganizationDeleteNamed(name: string): string {
     return `Delete ${name}`;
   }
@@ -2430,6 +2468,10 @@ export class Resources {
 
   public static formatSentNames(names: readonly string[], reply: boolean = false): string {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static formatReplyFrom(name: string): string {
+    return `${Resources.replyFromWord} ${name}`;
   }
 
   public static formatSentChat(title: string): string {
@@ -3130,6 +3172,17 @@ export class Resources {
     return count === 1 ? "1 task running" : `${count} tasks running`;
   }
 
+  public static formatRunningWork(tasks: number, agents: number): string {
+    const agentCount = agents === 1 ? "1 agent" : `${agents} agents`;
+    if (agents === 0)
+      return Resources.formatRunningTasks(tasks);
+    return tasks === 0 ? `${agentCount} running` : `${tasks === 1 ? "1 task" : `${tasks} tasks`}, ${agentCount} running`;
+  }
+
+  public static formatBackgroundEnded(duration: string): string {
+    return `The background work went on for ${duration} after this reply.`;
+  }
+
   public static formatSteps(count: number): string {
     return count === 1 ? "1 step" : `${count} steps`;
   }
@@ -3338,6 +3391,14 @@ export class Resources {
 
   public static formatApiKeyDescription(vendor: string, used: string): string {
     return `${vendor} key ${Resources.maskedApiKey}. ${used}`;
+  }
+
+  public static formatInstructionDefaultChanged(name: string): string {
+    return `${name}: the default changed, compare`;
+  }
+
+  public static formatInstructionMarkdownLabel(name: string): string {
+    return `${name}, Markdown`;
   }
 
   public static formatRowAction(action: string, name: string): string {

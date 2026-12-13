@@ -139,7 +139,7 @@ LICENSE file in the root directory of this source tree.
         </ng-template>
       } @else {
         <button #end type="submit" nol-icon-button class="nol-teamrun-composer-send" [icon]="resources.sendGlyph" [label]="resources.sendLabel" [filled]="true"
-          [nolTooltip]="resources.sendLabel" [disabled]="!canSend()"></button>
+          [nolTooltip]="resources.sendTooltip" [disabled]="!canSend()"></button>
       }
     </div>
     <span class="nol-teamrun-composer-loading" role="status">{{ modelsLoading() ? resources.loadingModelsLabel : "" }}</span>

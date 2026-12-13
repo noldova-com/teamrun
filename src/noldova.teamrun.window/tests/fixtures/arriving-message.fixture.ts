@@ -33,7 +33,7 @@ export class ArrivingMessage {
 
   public static partsOf(row: HTMLElement | null): string {
     return Object.isNull(row) ? "none"
-      : [row.querySelectorAll("nol-message").length, row.querySelectorAll("nol-markdown-view").length, row.querySelectorAll(".activity-line").length].join(" ");
+      : [row.querySelectorAll("nol-message").length, row.querySelectorAll("nol-markdown-view").length, row.querySelectorAll(".activity-step").length].join(" ");
   }
 
   public static holdSlots(): HeldPaints {
