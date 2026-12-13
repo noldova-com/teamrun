@@ -6,23 +6,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Message, RequestedSettings } from "@noldova/teamrun.protocol";
+import type { RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 
 export class PlanFirstGate implements ILaunchGate {
-  private readonly reply: Message;
+  private readonly chatId: string;
+  private readonly teammateId: string | null;
   private readonly requested: RequestedSettings;
   private readonly registry: ProviderKindRegistry;
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private epoch: number;
 
-  public constructor(reply: Message, requested: RequestedSettings, epoch: number, registry: ProviderKindRegistry,
+  public constructor(chatId: string, teammateId: string | null, requested: RequestedSettings, epoch: number, registry: ProviderKindRegistry,
     restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"], plansFirstAsync: IEngineCallbacks["plansFirstAsync"]) {
-    this.reply = reply;
+    this.chatId = chatId;
+    this.teammateId = teammateId;
     this.requested = requested;
     this.epoch = epoch;
     this.registry = registry;
@@ -31,12 +33,12 @@ export class PlanFirstGate implements ILaunchGate {
   }
 
   public isCurrent(): boolean {
-    return this.restrictionEpochOf(this.reply.chatId) === this.epoch;
+    return this.restrictionEpochOf(this.chatId) === this.epoch;
   }
 
   public async restrictsAsync(): Promise<boolean> {
-    this.epoch = this.restrictionEpochOf(this.reply.chatId);
-    return !this.requested.planFirst && await this.plansFirstAsync(this.reply.chatId, this.requested.kind, this.reply.teammateId);
+    this.epoch = this.restrictionEpochOf(this.chatId);
+    return !this.requested.planFirst && await this.plansFirstAsync(this.chatId, this.requested.kind, this.teammateId);
   }
 
   public async startedAsync(session: string): Promise<void> {
