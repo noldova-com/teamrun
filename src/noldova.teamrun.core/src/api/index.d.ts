@@ -200,8 +200,7 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams,
-  ApiKeyVendor
+  OrganizationUpdateParams
 } from "@noldova/teamrun.protocol";
 
 /**
