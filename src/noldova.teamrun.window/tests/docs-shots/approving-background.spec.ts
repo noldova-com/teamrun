@@ -36,6 +36,7 @@ import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
 import { PagesClock } from "../../src/app/services/pages/pages-clock";
+import { Resources } from "../../src/resources";
 
 describe("the approving page's docs shots of a reply that left agents working in the background", () => {
   const start = Date.parse(SampleData.timestamp);
@@ -78,6 +79,7 @@ describe("the approving page's docs shots of a reply that left agents working in
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
       .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+    context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
     ChatDetails.register(context);
     shown = signal(false);
     const clock = new FakeClock(start + 900_000);

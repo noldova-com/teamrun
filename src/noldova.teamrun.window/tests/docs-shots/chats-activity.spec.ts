@@ -102,7 +102,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
     AppearanceFixture.reset();
   });
 
-  it("shows the live step Running a command under Working for, in light and dark", async () => {
+  it("shows the live step Running a command above Working for, in light and dark", async () => {
     await showAsync(running);
     await Wait.until(() => expect(texts(".activity-step-title")).toEqual(["Running a command"]), MarkdownWait.coldImport);
     await DocsShot.takeAsync("chats-activity-live", framed());
