@@ -48,6 +48,8 @@ export class BackgroundTaskStoreService {
   private readonly pagesFailed: Set<string> = new Set();
   private readonly outputChanged: Set<string> = new Set();
   private readonly loads: Map<string, number> = new Map();
+  private readonly moves: Map<string, number> = new Map();
+  private readonly movedTasks: Map<string, string> = new Map();
   private readonly subscriptions: readonly (() => void)[];
   private generation: number = 0;
 
@@ -62,7 +64,7 @@ export class BackgroundTaskStoreService {
   public constructor(context: IWindowPartContext) {
     this.context = context;
     this.subscriptions = [
-      context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskUpdated), t => this.put(BackgroundTask.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskUpdated), t => this.arrive(BackgroundTask.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskOutput), t => this.append(BackgroundTaskOutputPayload.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTasksCleared), t => this.remove(BackgroundTasksClearedPayload.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
@@ -116,6 +118,27 @@ export class BackgroundTaskStoreService {
 
   public runningCountOf(conversationId: string, messageId: string): number {
     return this.commandsOf(conversationId).filter(t => t.messageId === messageId && t.isRunning).length;
+  }
+
+  public expectMove(messageId: string): void {
+    this.moves.set(messageId, (this.moves.get(messageId) ?? 0) + 1);
+  }
+
+  public forgetMove(messageId: string): boolean {
+    const count = this.moves.get(messageId);
+    if (Object.isUndefined(count))
+      return false;
+    if (count > 1)
+      this.moves.set(messageId, count - 1);
+    else
+      this.moves.delete(messageId);
+    return true;
+  }
+
+  public takeMoved(conversationId: string): string | null {
+    const taskId = this.movedTasks.get(conversationId) ?? null;
+    this.movedTasks.delete(conversationId);
+    return taskId;
   }
 
   public async stop(task: BackgroundTask): Promise<void> {
@@ -244,6 +267,12 @@ export class BackgroundTaskStoreService {
   private replace(task: BackgroundTask): void {
     if (this.lists(task))
       this.put(task);
+  }
+
+  private arrive(task: BackgroundTask): void {
+    if (task.isRunning && Object.isNull(task.subAgentId) && !this.lists(task) && this.forgetMove(task.messageId))
+      this.movedTasks.set(task.chatId, task.id);
+    this.put(task);
   }
 
   private put(task: BackgroundTask): void {

@@ -33,6 +33,8 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await expect(team.panel.getByText(Messages.BUILT, { exact: true })).toBeVisible({ timeout: 60_000 });
   await app.sendAsync(`@${DocsTeam.REVIEWER} ${Messages.REVIEW}`);
   await expect(team.panel.getByText(Messages.REVIEWED, { exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
   await DocsShot.takeAsync(page, "home-window");
 
   const composer = team.panel.getByRole("combobox", { name: "Message", exact: true });
@@ -63,7 +65,9 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   const first = `More actions for "${Messages.WAITING[0] ?? ""}"`;
   await waiting.getByRole("button", { name: first, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Send now" })).toBeVisible();
-  await DocsShot.takeAsync(page, "messages-waiting", team.panel);
+  const asked = team.panel.locator("nol-teamrun-history-message").filter({ hasText: Messages.TESTS });
+  await expect(asked).toBeInViewport({ ratio: 1 });
+  await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, asked);
   await page.keyboard.press("Escape");
   for (const line of Messages.WAITING) {
     await waiting.getByRole("button", { name: `More actions for "${line}"`, exact: true }).click();

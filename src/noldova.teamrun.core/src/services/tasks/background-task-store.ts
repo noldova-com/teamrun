@@ -50,7 +50,7 @@ export class BackgroundTaskStore {
   public async readAsync(task: BackgroundTask): Promise<BackgroundTask> {
     const [row] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectBackgroundTaskOutput, [task.id]));
     return new BackgroundTask(task.id, task.chatId, task.messageId, task.kind, task.command, task.status, task.exitCode, task.startedAt, task.endedAt,
-      row?.readString(Resources.outputColumn) ?? String.empty, task.subAgentId);
+      row?.readString(Resources.outputColumn) ?? String.empty, task.subAgentId, false, task.description);
   }
 
   public async deleteAsync(taskIds: readonly string[]): Promise<void> {

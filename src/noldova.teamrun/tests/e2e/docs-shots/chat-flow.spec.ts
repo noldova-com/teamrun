@@ -47,7 +47,7 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await built.locator("[aria-expanded='false']").first().click();
     await built.getByRole("button", { name: "Ran a command", exact: true }).click({ timeout: 60_000 });
     await expect(built.getByText("npm test").first()).toBeVisible({ timeout: 60_000 });
-    await DocsShot.takeAsync(page, "approving-reply", built);
+    await DocsShot.takeRowAsync(page, "approving-reply", built);
 
     await app.sendAsync(`@${DocsTeam.REVIEWER} ${ChatFlow.REVIEW}`);
     await expect(team.panel.getByText(ChatFlow.REVIEWED, { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -59,6 +59,13 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await pane.locator(".nol-search-filter[data-source='teamrun.messages']").click();
     await expect(pane.getByRole("option")).toHaveCount(3, { timeout: 60_000 });
     await search.hover();
+    const cut = page.locator(".cdk-overlay-container nol-tooltip");
+    await expect(async () => {
+      if (await cut.count() > 0)
+        await page.keyboard.press("Escape");
+      await expect(cut).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(pane.getByRole("option")).toHaveCount(3);
     await DocsShot.takeAsync(page, "chats-search", pane);
     await expect(async () => {
       await page.keyboard.press("Escape");
@@ -88,6 +95,6 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await run.click({ timeout: 60_000 });
     const terminal = team.panel.locator("nol-teamrun-inline-terminal");
     await expect(terminal).toContainText("12.4 km in all", { timeout: 60_000 });
-    await DocsShot.takeAsync(page, "terminals-run", team.panel.locator("nol-teamrun-history-message").filter({ hasText: "Count them with" }).last());
+    await DocsShot.takeRowAsync(page, "terminals-run", team.panel.locator("nol-teamrun-history-message").filter({ hasText: "Count them with" }).last());
     expect(app.unexpectedFailures).toEqual([]);
   });

@@ -538,7 +538,7 @@ export class AcpTurnTests {
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
       plans, t => {
         left.push(t);
-        return Promise.resolve();
+        return Promise.resolve(null);
       });
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
 
@@ -567,7 +567,7 @@ export class AcpTurnTests {
       const left: string[] = [];
       const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, stop.signal, 1, undefined, null, undefined, undefined, undefined, null, plans, t => {
         left.push(t);
-        return Promise.resolve();
+        return Promise.resolve(null);
       });
       await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
 
@@ -596,7 +596,7 @@ export class AcpTurnTests {
       const listener = new RecordingTurnListener();
       listener.decisions.push(Resources.acpApprovePlanOption);
       const left: string[] = [];
-      const leaving = Promise.withResolvers<void>();
+      const leaving = Promise.withResolvers<string | null>();
       const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null, plans,
         t => {
           left.push(t);
@@ -632,7 +632,7 @@ export class AcpTurnTests {
     const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
       plans, t => {
         left.push(t);
-        return Promise.resolve();
+        return Promise.resolve(null);
       }, [], undefined, undefined, false, true, null, false, null, null, "plan");
     await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
     const seen: string[] = [];
@@ -675,6 +675,30 @@ export class AcpTurnTests {
 
     Assert.areEqual(`0 {"approved":null} 0 0`,
       `${String(whilePending)} ${JSON.stringify(answer)} ${String(listener.asks.length)} ${String(listener.details.length)}`);
+  }
+
+  @TestMethod
+  public async reportsTheModeAnApprovedPlanLeftPlanForOnlyOnceItsSessionLeftIt(): Promise<void> {
+    const modeUpdate = JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "current_mode_update", currentModeId: "default" } });
+    const seen: string[] = [];
+    for (const [leaves, left] of [[true, "auto"], [true, null], [true, "fails"], [false, "auto"], [false, null], [false, "fails"]] as const) {
+      const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: leaves,
+        read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+      const listener = new RecordingTurnListener();
+      listener.decisions.push(Resources.acpApprovePlanOption);
+      const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null, plans,
+        () => left === "fails" ? Promise.reject(new Error("Mode refused")) : Promise.resolve(left));
+      await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+      await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+      const beforeUpdate = listener.leftPlans.join(",");
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, modeUpdate);
+      await new Promise<void>(resolve => setImmediate(resolve));
+
+      seen.push(`${beforeUpdate}|${listener.leftPlans.join(",")}`);
+    }
+
+    Assert.areEqual(["|auto", "|", "|", "auto|auto", "|", "|"].join(" "), seen.join(" "));
   }
 
   @TestMethod
@@ -1325,7 +1349,7 @@ export class AcpTurnTests {
     await unlisted.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
     answers.push(await ask({ toolCallId: "t13", title: "use_tool", rawInput: { tool_name: "teamrun__teamrun_open_panel" } }, options, unlisted));
     const approved = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, () => null, "use_tool",
-      () => Promise.resolve(["teamrun_open_panel"]), () => null, () => null, null, null, () => Promise.resolve(), ["teamrun_open_panel", "teamrun_erase"]);
+      () => Promise.resolve(["teamrun_open_panel"]), () => null, () => null, null, null, () => Promise.resolve(null), ["teamrun_open_panel", "teamrun_erase"]);
     await approved.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
     answers.push(
       await ask({ toolCallId: "t16", title: "use_tool", rawInput: { tool_name: "teamrun__teamrun_open_panel" } }, options, approved),
