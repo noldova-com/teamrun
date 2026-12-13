@@ -597,10 +597,12 @@ export class AcpAdapterTests {
       Assert.isDefined(text);
       const echoed = JsonReader.parse(text);
       const note = listener.details.find(t => t.text.startsWith(Resources.formatPlanModeKept("Fake ACP", "")))?.text ?? "";
-      return `${echoed.readObject("result").readObject("outcome").readString("outcome")}:${echoed.readStringArray("sets").join(",")}:${String(note.includes("Mode refused"))}`;
+      return `${echoed.readObject("result").readObject("outcome").readString("outcome")}:${echoed.readStringArray("sets").join(",")}:${String(note.includes("Mode refused"))}`
+        + `:${listener.leftPlans.join(",")}`;
     };
 
-    Assert.areEqual(JSON.stringify(["accepted:mode=plan,mode=ask:false", "accepted:mode=plan,mode=ask:false", "accepted::true", "accepted:mode=plan,mode=ask:false"]),
+    Assert.areEqual(JSON.stringify(["accepted:mode=plan,mode=ask:false:always", "accepted:mode=plan,mode=ask:false:plan", "accepted::true:",
+      "accepted:mode=plan,mode=ask:false:always"]),
       JSON.stringify([await run("always"), await run("plan"), await run("always", "plan", { TEAMRUN_FAKE_ACP_SET_MODE: "fail" }), await run("always", "ask", {}, true)]));
   }
 

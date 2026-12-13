@@ -67,6 +67,31 @@ export class ModeCeilingTests {
       gone.lowered]));
   }
 
+  @TestMethod
+  public liftsAPlanningCeilingOnlyOnceItsSessionReportsLeavingPlanForAListedModeOtherThanPlanToThatModesLevel(): void {
+    const ceiling = ModeCeiling.of([ModeCeilingTests.adapter()], new RequestedSettings("fake", null, null, null, "edits", true));
+    const working = ModeCeiling.of([ModeCeilingTests.adapter()], ModeCeilingTests.requested("fake", "edits"));
+    const read = (): readonly (number | string)[] => [ceiling.level, ceiling.name];
+    const steps: (readonly (number | string)[])[] = [];
+
+    ceiling.leavePlan("gone");
+    steps.push(read());
+    ceiling.leavePlan("plan");
+    steps.push(read());
+    ceiling.leavePlan("bypass");
+    steps.push(read());
+    ceiling.leavePlan("ask");
+    steps.push(read());
+    ceiling.planFirst();
+    steps.push(read());
+    ceiling.leavePlan("ask");
+    steps.push(read());
+    working.leavePlan("bypass");
+
+    Assert.areEqual(JSON.stringify([[0, "plan"], [0, "plan"], [3, "bypass"], [3, "bypass"], [0, "plan"], [1, "ask"], [2, "edits", false]]),
+      JSON.stringify([...steps, [working.level, working.name, working.isPlanning]]));
+  }
+
   private static adapter(): FakeProviderAdapter {
     const adapter = new FakeProviderAdapter();
     adapter.modeIds = ["ask", "edits", "plan", "bypass"];

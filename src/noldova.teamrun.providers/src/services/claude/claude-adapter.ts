@@ -533,9 +533,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     let started = false;
     try {
       const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
+      const work = ClaudeModes.of(request.requested.mode);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
+        request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
           ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address);
       const asked = request.compacts ? null : request.command;

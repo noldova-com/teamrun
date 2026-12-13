@@ -806,6 +806,7 @@ export class ChildRunsTests {
         await listener.onUsageAsync(new ReplyUsage(100, null, null, null));
         await listener.onUsageAsync(new ReplyUsage(null, 40, null, null));
         await listener.onPlanUsageAsync([], "2026-10-29T18:00:00.000Z");
+        await listener.onPlanLeftAsync("fake-mode");
         wakes.push(await listener.onWakeAsync(new TurnWake("task-1", "npm start")));
         await listener.onSharedServerFailedAsync(new SharedMcpFailure("p-fake", "Work", "docs", SharedMcpFailureKind.Connection));
         return;
@@ -2844,6 +2845,44 @@ export class ChildRunsTests {
     Assert.isFalse(stored.plansFirst(null));
     Assert.areEqual(JSON.stringify([["Dana", "plan", "auto", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
     Assert.areEqual(JSON.stringify(["plan"]), JSON.stringify(other.requests.map(t => t.requested.mode)));
+  }
+
+  @TestMethod
+  @TestData(true, "edits", "auto", null)
+  @TestData(true, "ask", "default", "auto")
+  @TestData(true, null, "plan", "auto")
+  @TestData(false, "edits", "auto", null)
+  @TestData(false, null, "plan", "auto")
+  public async liftsATurnsCeilingAfterItsPlanIsApprovedOnlyOnceItsSessionReportsTheModeItLeftPlanFor(startsPlanning: boolean, left: string | null,
+    mode: string, cappedFrom: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, startsPlanning));
+    const rows: SubAgent[] = [];
+    host.adapter.holdTurn = async request => {
+      const listener = host.adapter.lastListener;
+      Assert.isNotNull(listener);
+      if (!startsPlanning) {
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        await host.engine.planFirstAsync(chat.id);
+      }
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Plan, "Plan", new ReplyPlan([], null, "Clean up", false, true).toJson(), "plan-1"));
+      if (!Object.isNull(left))
+        await listener.onPlanLeftAsync(left);
+      const token = ChildRunsTests.tokenOf(request);
+      rows.push(await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana")));
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Dana", mode, cappedFrom, SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
+    Assert.areEqual(JSON.stringify([mode]), JSON.stringify(other.requests.map(t => t.requested.mode)));
   }
 
   @TestMethod

@@ -176,6 +176,15 @@ export class ClaudeChat {
     this.leaveTo = null;
   }
 
+  public async leavePlan(mode: PermissionMode): Promise<string> {
+    await this.setPermissionMode(mode);
+    return mode;
+  }
+
+  public async leaveReturnedPlan(mode: PermissionMode): Promise<string | null> {
+    return this.isPlanning && mode !== Resources.planPermissionMode ? await this.leavePlan(mode) : null;
+  }
+
   public async returnToPlan(): Promise<void> {
     this.leaveTo = this.mode ?? this.leaveTo;
     await this.switchTo(Resources.planPermissionMode);
@@ -594,7 +603,7 @@ export class ClaudeChat {
     const planning = this.isPlanning;
     const asked = Object.isNull(wake.mode) ? null : ClaudeModes.of(wake.mode);
     const left = wake.planFirst ? asked ?? (planning ? this.leaveTo : this.mode ?? this.leaveTo) : null;
-    const turn = this.beginWake(wake, Object.isNull(left) ? null : () => this.setPermissionMode(left));
+    const turn = this.beginWake(wake, Object.isNull(left) ? null : () => this.leavePlan(left));
     const token = this.token;
     if (!Object.isNull(token))
       await wake.onToolsAsync(async t => {
@@ -891,7 +900,7 @@ export class ClaudeChat {
     wake.end(turn.toResult());
   }
 
-  private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
+  private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
     const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, this.tasks, this.requestTimeout, this.plan,
       this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets);
     this.waker = { turn, wake };

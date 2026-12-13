@@ -140,6 +140,11 @@ An approval it had open is withdrawn, and an answer that arrives after that coun
 Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
 A sub-agent that had already ended gets no such note; only its commands that were still running are stopped.
 
+While a reply plans, the sub-agents it starts run read-only.
+Once you approve its plan and its provider confirms that the reply left its plan mode, the sub-agents it starts after that run in the mode the reply works in again.
+If the provider refuses that switch or doesn't confirm it in time, the reply notes that it stayed in plan mode, and its sub-agents keep running read-only until the reply ends.
+Sub-agents that Plan first stopped stay stopped.
+
 ![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
 
 When a background command won't stop, the reply warns which one still runs and may still change files.

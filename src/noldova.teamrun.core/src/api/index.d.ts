@@ -1040,6 +1040,13 @@ export interface ITurnListener {
   onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
 
   /**
+   * Reports that the turn's session has left its plan mode, once the provider confirmed it, after the person approved the turn's plan. An adapter
+   * reports it only once the switch out of plan mode succeeded, never for a switch that failed, timed out or is still unanswered.
+   * @param mode The id of the mode the turn now works in, as the adapter lists it.
+   */
+  onPlanLeftAsync(mode: string): Promise<void>;
+
+  /**
    * Reports a command the provider runs in the background. The adapter may report a task, its output
    * and its end after `runTurn` returns, while the provider still owns it; a repeated start is ignored.
    * @param start The task's provider id, command line, and how to stop it.
@@ -8512,6 +8519,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
   /** @inheritdoc */
+  public onPlanLeftAsync(mode: string): Promise<void>;
+  /** @inheritdoc */
   public onTaskStartedAsync(start: TaskStart): Promise<void>;
   /** @inheritdoc */
   public onTaskOutput(taskId: string, text: string): void;
@@ -11654,6 +11663,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
 
   /**
+   * Lifts the reply's mode ceiling to the mode its session confirmed it left plan mode for, as `ModeCeiling.leavePlan`, so a teammate sub-agent
+   * the reply starts after its plan is approved runs under that mode rather than read-only.
+   * @param mode The id of the mode the session now works in.
+   * @returns A promise that settles at once.
+   */
+  public onPlanLeftAsync(mode: string): Promise<void>;
+
+  /**
    * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
    * @param kind The sub-agent's provider kind.
    * @param providerId The sub-agent's provider.
@@ -13024,8 +13041,8 @@ export interface ICeilingWatcher {
 
 /**
  * The highest mode a turn's sub-agents may run in, on the hand-off ladder: read-only 0, asks before edits 1, edits unasked 2, unrestricted 3. It is fixed
- * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's own plan approval
- * lifts it.
+ * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's session
+ * confirming it left plan mode, through `leavePlan`, lifts it.
  */
 export declare class ModeCeiling {
   /**
@@ -13033,9 +13050,11 @@ export declare class ModeCeiling {
    * @param work The level of the mode the turn works in.
    * @param workName The name of that mode.
    * @param planName The name of the provider's plan mode, or `null` when it has none, so Plan first never lowers the ceiling.
-   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its plan is approved; `false` by default.
+   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its session leaves plan mode; `false` by default.
+   * @param modes The modes the provider lists, which `leavePlan` reads the level of; none by default, so nothing lifts the ceiling.
+   * @param planId The id of the provider's plan mode, which `leavePlan` never lifts to; `null` by default.
    */
-  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean);
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null);
 
   /**
    * The ceiling's level now: read-only while the turn plans, else its work mode's.
@@ -13077,6 +13096,14 @@ export declare class ModeCeiling {
    * the turn already plans.
    */
   public planFirst(): void;
+
+  /**
+   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
+   * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
+   * Nothing when the ceiling isn't planning, or the mode is the plan mode or one the provider doesn't list, so the ceiling stays read-only.
+   * @param mode The id of the mode the session now works in.
+   */
+  public leavePlan(mode: string): void;
 
   /**
    * Tells the watcher each time the ceiling drops.
@@ -14233,6 +14260,8 @@ export declare class TitleTurn implements ITurnListener {
   /** @inheritdoc */
   public onPlanUsageAsync(): Promise<void>;
   /** @inheritdoc */
+  public onPlanLeftAsync(): Promise<void>;
+  /** @inheritdoc */
   public onTaskStartedAsync(): Promise<void>;
   /** @inheritdoc */
   public onTaskOutput(): void;
@@ -14281,6 +14310,7 @@ export declare class SummaryTurn implements ITurnListener {
   public onObservedAsync(): Promise<void>;
   public onUsageAsync(): Promise<void>;
   public onPlanUsageAsync(): Promise<void>;
+  public onPlanLeftAsync(): Promise<void>;
   public onTaskStartedAsync(): Promise<void>;
   public onTaskOutput(): void;
   public onTaskEndedAsync(): Promise<void>;

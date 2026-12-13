@@ -3077,6 +3077,75 @@ export class ClaudeAdapterTests {
       .map(t => `${(t.result as { behavior: string }).behavior}:${updates(t)}`).join(","));
     Assert.areEqual("Move the cache,Plan again", listener.details.filter(t => t.kind === DetailKind.Plan && ReplyPlan.fromJson(t.payload).approved)
       .map(t => ReplyPlan.fromJson(t.payload).title).join(","));
+    Assert.areEqual("bypassPermissions", listener.leftPlans.join(","));
+  }
+
+  @TestMethod
+  @TestData("left")
+  @TestData("refused")
+  @TestData("unanswered")
+  public async reportsTheModeAnApprovedPlanFirstTurnLeftPlanForOnlyOnceClaudeConfirmedTheSwitch(outcome: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const plan = { plan: "# Move the cache" };
+    const query = new FakeClaudeQuery([SdkMessages.init("s-left", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]),
+      SdkMessages.success("s-left", "Done.")]);
+    if (outcome === "refused")
+      query.permissionModeFailures.set("acceptEdits", new Error("Mode refused"));
+    if (outcome === "unanswered")
+      query.permissionModeHangs.add("acceptEdits");
+    host.factory.next = query;
+
+    const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "acceptEdits", true), null, [], null, null), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(outcome === "left" ? "acceptEdits" : "", listener.leftPlans.join(","));
+    Assert.areEqual(outcome === "left" ? 0 : 1, listener.details.filter(t => t.kind === DetailKind.Note).length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async leavesPlanForTheTurnsModeAndReportsItOnceItsPlanIsApprovedAfterPlanFirstReturnedItsRunningQueryToPlan(refused: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const gate = new GateStep();
+    const plan = { plan: "# Move the cache" };
+    const query = new FakeClaudeQuery([SdkMessages.init("s-mid", "none", null, []), gate,
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]),
+      SdkMessages.success("s-mid", "Done.")]);
+    host.factory.next = query;
+    const started = Promise.withResolvers<void>();
+    const record = listener.onStartedAsync.bind(listener);
+    listener.onStartedAsync = async start => {
+      await record(start);
+      started.resolve();
+    };
+
+    const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "Go", new RequestedSettings("claude", null, null, null, "acceptEdits", false),
+      null, [], null, null), listener, new AbortController().signal);
+    await started.promise;
+    await adapter.plansFirst(["s-mid"]);
+    if (refused)
+      query.permissionModeFailures.set("acceptEdits", new Error("Mode refused"));
+    gate.open();
+    const result = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(refused ? "plan|" : "plan,acceptEdits|acceptEdits", `${query.permissionModes.join(",")}|${listener.leftPlans.join(",")}`);
+    Assert.areEqual(JSON.stringify(refused ? [Resources.formatClaudePlanModeKept("Mode refused")] : []),
+      JSON.stringify(listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
   }
 
   @TestMethod

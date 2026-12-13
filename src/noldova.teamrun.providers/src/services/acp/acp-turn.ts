@@ -61,7 +61,7 @@ export class AcpTurn implements IAcpClientListener {
   private readonly questions: IAcpQuestionReader | null;
   private readonly plans: IAcpPlanReader | null;
   private readonly toDoList: IAcpToDoListReader | null;
-  private readonly leavePlan: (sessionId: string) => Promise<void>;
+  private readonly leavePlan: (sessionId: string) => Promise<string | null>;
   private readonly approvedTools: readonly string[];
   private readonly mcpToolOf: (tool: JsonReader) => AcpMcpTool | null;
   private readonly readOnlyTools: (signal: AbortSignal) => Promise<readonly string[]>;
@@ -104,7 +104,7 @@ export class AcpTurn implements IAcpClientListener {
     teamRunTools: (signal: AbortSignal) => Promise<readonly string[]> = () => Promise.resolve([]),
     toDosOf: (tool: JsonReader, sessionId: string) => readonly PlanStep[] | null = () => null, imageFailureOf: (tool: JsonReader) => JsonObject | null = () => null,
     questions: IAcpQuestionReader | null = null, plans: IAcpPlanReader | null = null,
-    leavePlan: (sessionId: string) => Promise<void> = () => Promise.resolve(), approvedTools: readonly string[] = [],
+    leavePlan: (sessionId: string) => Promise<string | null> = () => Promise.resolve(null), approvedTools: readonly string[] = [],
     mcpToolOf: (tool: JsonReader) => AcpMcpTool | null = () => null,
     readOnlyTools: (signal: AbortSignal) => Promise<readonly string[]> = () => Promise.resolve([]), allowsAll: boolean = false,
     planning: boolean = false, toDoList: IAcpToDoListReader | null = null, readOnlyChat: boolean = false, toolGate: IAcpToolGate | null = null,
@@ -364,7 +364,7 @@ export class AcpTurn implements IAcpClientListener {
     else if (kind === Resources.acpCurrentModeUpdate && !Object.isNull(this.leavingPlan)) {
       const leaving = this.leavingPlan;
       this.leavingPlan = null;
-      void this.leavePlan(leaving).catch((error: unknown) => FailureDescriber.isClosedRun(error) ? undefined
+      void this.leavePlan(leaving).then(t => this.reportLeftAsync(t)).catch((error: unknown) => FailureDescriber.isClosedRun(error) ? undefined
         : this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatChatModeKeptOut(this.providerName, FailureDescriber.describe(error)), null, null)));
     }
     else if (kind === Resources.acpPlanUpdate) {
@@ -531,11 +531,19 @@ export class AcpTurn implements IAcpClientListener {
       this.leavingPlan = sessionId;
     }
     else if (approved)
-      this.planning = await this.leavePlan(sessionId).then(() => false, async (error: unknown) => {
+      this.planning = await this.leavePlan(sessionId).then(async t => {
+        await this.reportLeftAsync(t);
+        return false;
+      }, async (error: unknown) => {
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatPlanModeKept(this.providerName, FailureDescriber.describe(error)), null, null));
         return true;
       });
     return reader.reply(params, approved);
+  }
+
+  private async reportLeftAsync(mode: string | null): Promise<void> {
+    if (!Object.isNull(mode))
+      await this.listener.onPlanLeftAsync(mode);
   }
 
   private readPlanAsync(params: JsonReader, reader: IAcpPlanReader): Promise<AcpPlan | null> {

@@ -59,7 +59,7 @@ export class CursorPlanReaderTests {
       const left: string[] = [];
       const turn = await CursorPlanReaderTests.turnAsync(listener, t => {
         left.push(t);
-        return Promise.resolve();
+        return Promise.resolve(null);
       });
       const reply = await turn.onRequest("7", CursorPlanReaderTests.method, JsonReader.fromValue(CursorPlanReaderTests.plan()));
       const ask = listener.asks.map(t => [t.providerRequestId, t.kind, t.nativeKind, t.summary, t.options.map(u => `${u.id}=${u.label}:${u.outcome}`).join("/")].join(" "));
@@ -151,7 +151,7 @@ export class CursorPlanReaderTests {
     return method;
   }
 
-  private static async turnAsync(listener: RecordingTurnListener, leavePlan?: (sessionId: string) => Promise<void>, reader: CursorPlanReader = CursorPlanReaderTests.reader): Promise<AcpTurn> {
+  private static async turnAsync(listener: RecordingTurnListener, leavePlan?: (sessionId: string) => Promise<string | null>, reader: CursorPlanReader = CursorPlanReaderTests.reader): Promise<AcpTurn> {
     const turn = new AcpTurn("cursor", "Cursor", "Cursor tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
       reader, leavePlan);
     await turn.beginAsync("cursor-session", false, new ObservedSettings("cursor", null, null, null));

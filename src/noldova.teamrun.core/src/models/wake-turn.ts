@@ -142,6 +142,10 @@ export class WakeTurn implements ITurnListener {
     return this.forwardAsync(t => t.onPlanUsageAsync(windows, readAt));
   }
 
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    return this.forwardAsync(t => t.onPlanLeftAsync(mode));
+  }
+
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     return this.forwardAsync(t => t.onTaskStartedAsync(start));
   }

@@ -42,6 +42,7 @@ export class WakeTurnTests {
       onObservedAsync: t => { calls.push(`observed ${t.kind}`); return Promise.resolve(); },
       onUsageAsync: t => { calls.push(`usage ${t.outputTokens}`); return Promise.resolve(); },
       onPlanUsageAsync: (t, readAt) => { calls.push(`plan ${t.map(u => u.name).join(",")} ${readAt}`); return Promise.resolve(); },
+      onPlanLeftAsync: t => { calls.push(`left ${t}`); return Promise.resolve(); },
       onTaskStartedAsync: t => { calls.push(`task ${t.command}`); return Promise.resolve(); },
       onTaskOutput: (id, text) => { calls.push(`output ${id} ${text}`); },
       onTaskEndedAsync: t => { calls.push(`ended ${t.taskId} ${t.status}`); return Promise.resolve(); },
@@ -61,6 +62,7 @@ export class WakeTurnTests {
     await wake.onObservedAsync(new ObservedSettings("fake", null, null, null));
     await wake.onUsageAsync(new ReplyUsage(10, 20, null, null));
     await wake.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 40, null)], "2026-10-23T12:00:00.000Z");
+    await wake.onPlanLeftAsync("acceptEdits");
     await wake.onTaskStartedAsync(new TaskStart("t1", "npm start", () => Promise.resolve()));
     wake.onTaskOutput("t1", "ready");
     await wake.onTaskEndedAsync(new TaskEnd("t1", BackgroundTaskStatus.Completed));
@@ -76,7 +78,7 @@ export class WakeTurnTests {
     Assert.areEqual(WakeTurnTests.answers, await answered);
     Assert.areEqual(["started native-1", "detail Restarted", "thinking", "compacting true", "retrying 2", "retrying ended",
       "ask Run npm test", "questions Which platform?", "posted req-2", "observed fake", "usage 20", "plan FiveHour 2026-10-23T12:00:00.000Z",
-      "task npm start", "output t1 ready", "ended t1 Completed", "failed docs Connection"].join("|"),
+      "left acceptEdits", "task npm start", "output t1 ready", "ended t1 Completed", "failed docs Connection"].join("|"),
       calls.join("|"));
 
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Done", null, null));
@@ -86,7 +88,7 @@ export class WakeTurnTests {
     wake.end(WakeTurnTests.result);
 
     Assert.isTrue(await followed === WakeTurnTests.result);
-    Assert.areEqual(["detail Done", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(16).join("|"));
+    Assert.areEqual(["detail Done", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(17).join("|"));
   }
 
   @TestMethod
@@ -95,7 +97,7 @@ export class WakeTurnTests {
     const listener: ITurnListener = {
       onStartedAsync: () => Promise.resolve(), onDetailAsync: () => Promise.resolve(), onThinking: () => undefined, onCompacting: () => undefined, onApprovalRequested: () => Promise.resolve("allow"),
       onQuestionsAsked: () => Promise.resolve(null), onQuestionsPostedAsync: () => Promise.resolve(), onObservedAsync: () => Promise.resolve(), onUsageAsync: () => Promise.resolve(), onPlanUsageAsync: () => Promise.resolve(), onTaskStartedAsync: () => Promise.resolve(), onTaskOutput: () => undefined, onTaskEndedAsync: () => Promise.resolve(), onWakeAsync: () => Promise.resolve(null),
-      onSharedServerFailedAsync: () => Promise.resolve()
+      onSharedServerFailedAsync: () => Promise.resolve(), onPlanLeftAsync: () => Promise.resolve()
     };
     const stopped = new AbortController();
     stopped.abort();
@@ -131,7 +133,8 @@ export class WakeTurnTests {
       onStartedAsync: () => Promise.reject(refused), onDetailAsync: t => { calls.push(`detail ${t.text}`); return Promise.resolve(); },
       onThinking: () => { calls.push("thinking"); }, onCompacting: () => undefined, onApprovalRequested: () => Promise.resolve("allow"), onQuestionsAsked: () => Promise.resolve(null),
       onQuestionsPostedAsync: () => Promise.resolve(), onObservedAsync: () => Promise.resolve(), onUsageAsync: () => Promise.resolve(),
-      onPlanUsageAsync: () => Promise.resolve(), onTaskStartedAsync: () => Promise.resolve(), onTaskOutput: (id, text) => { calls.push(`output ${id} ${text}`); },
+      onPlanUsageAsync: () => Promise.resolve(), onPlanLeftAsync: () => Promise.resolve(), onTaskStartedAsync: () => Promise.resolve(),
+      onTaskOutput: (id, text) => { calls.push(`output ${id} ${text}`); },
       onTaskEndedAsync: () => Promise.resolve(), onWakeAsync: () => Promise.resolve(null), onSharedServerFailedAsync: () => Promise.resolve()
     };
     await wake.onStartedAsync(new TurnStart("native-1", false));
@@ -162,7 +165,8 @@ export class WakeTurnTests {
       onDetailAsync: t => { calls.push(`detail ${t.text}`); return Promise.resolve(); },
       onThinking: () => undefined, onCompacting: () => undefined, onApprovalRequested: () => Promise.resolve("allow"), onQuestionsAsked: () => Promise.resolve(null),
       onQuestionsPostedAsync: () => Promise.resolve(), onObservedAsync: () => Promise.resolve(), onUsageAsync: () => Promise.resolve(),
-      onPlanUsageAsync: () => Promise.resolve(), onTaskStartedAsync: () => Promise.resolve(), onTaskOutput: () => undefined,
+      onPlanUsageAsync: () => Promise.resolve(), onPlanLeftAsync: () => Promise.resolve(), onTaskStartedAsync: () => Promise.resolve(),
+      onTaskOutput: () => undefined,
       onTaskEndedAsync: () => Promise.resolve(), onWakeAsync: () => Promise.resolve(null), onSharedServerFailedAsync: () => Promise.resolve()
     };
     await wake.onStartedAsync(new TurnStart("native-1", false));

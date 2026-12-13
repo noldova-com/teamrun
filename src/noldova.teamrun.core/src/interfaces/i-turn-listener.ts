@@ -31,6 +31,7 @@ export interface ITurnListener {
   onObservedAsync(observed: ObservedSettings): Promise<void>;
   onUsageAsync(usage: ReplyUsage): Promise<void>;
   onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  onPlanLeftAsync(mode: string): Promise<void>;
   onTaskStartedAsync(start: TaskStart): Promise<void>;
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;

@@ -293,6 +293,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
       this.parent.notePlanUsage(this.handed.provider.kind, this.handed.provider.id, windows, readAt);
   }
 
+  public onPlanLeftAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.owned.set(start.taskId, start);
     if (this.isReleased)

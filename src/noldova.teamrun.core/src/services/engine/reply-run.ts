@@ -421,6 +421,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.notePlanAfterFailureAsync();
   }
 
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    this.ceiling.leavePlan(mode);
+    return Promise.resolve();
+  }
+
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.runningTasks.set(start.taskId, start);
     const starting = this.startTaskAsync(start, Date.now());
