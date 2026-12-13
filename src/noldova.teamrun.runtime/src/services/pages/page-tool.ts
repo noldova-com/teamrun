@@ -15,6 +15,7 @@ import { PageException } from "../../exceptions/pages/page.exception.js";
 import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
 import { PageFolders } from "../../models/pages/page-folders.js";
 import { PageTextEdit } from "../../models/pages/page-text-edit.js";
+import { KeptPictures } from "./kept-pictures.js";
 import { PagesResources } from "./pages-resources.js";
 import type { PagesStore } from "./pages-store.js";
 
@@ -56,7 +57,7 @@ export class PageTool implements IToolHandler {
           input.hasField(PagesResources.versionArgument) ? input.readInteger(PagesResources.versionArgument) : null);
         return {
           [PagesResources.pageField]: content.page.toJson(), [PagesResources.versionField]: content.version,
-          [PagesResources.editedByField]: content.editedBy.toJson(), [PagesResources.htmlField]: content.html,
+          [PagesResources.editedByField]: content.editedBy.toJson(), [PagesResources.htmlField]: new KeptPictures(content.html).text,
           [PagesResources.htmlTrustField]: PagesResources.untrustedValue
         };
       }

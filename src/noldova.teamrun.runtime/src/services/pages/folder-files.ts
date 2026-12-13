@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, lstatSync, readlinkSync, realpathSync, type Stats } from "node:fs";
+import { type BigIntStats, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -31,10 +31,29 @@ export class FolderFiles {
     }
   }
 
+  public static read(path: string, file: LocatedFile): Buffer | null {
+    try {
+      return FolderFiles.readSame(path, file);
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private static readSame(path: string, file: LocatedFile): Buffer | null {
+    const handle = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      return file.isSame(fstatSync(handle, { bigint: true })) ? readFileSync(handle) : null;
+    }
+    finally {
+      closeSync(handle);
+    }
+  }
+
   private follow(path: string): LocatedFile {
     const parts = [path];
     let current = String.empty;
-    let last: Stats | null = null;
+    let last: BigIntStats | null = null;
     let links = 0;
     for (let part = parts.shift(); !Object.isUndefined(part); part = parts.shift()) {
       if (isAbsolute(part)) {
@@ -47,7 +66,7 @@ export class FolderFiles {
         continue;
       }
       const next = join(current, part);
-      const found = lstatSync(next, { throwIfNoEntry: false });
+      const found = lstatSync(next, { bigint: true, throwIfNoEntry: false });
       if (Object.isUndefined(found))
         return LocatedFile.missing;
       if (!found.isSymbolicLink()) {
@@ -60,6 +79,6 @@ export class FolderFiles {
         return LocatedFile.missing;
       parts.unshift(resolve(current, readlinkSync(next)));
     }
-    return Object.isNull(last) || !last.isFile() ? LocatedFile.missing : LocatedFile.at(current, last.size);
+    return Object.isNull(last) || !last.isFile() ? LocatedFile.missing : LocatedFile.at(current, last);
   }
 }

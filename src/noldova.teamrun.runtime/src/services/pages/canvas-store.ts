@@ -90,7 +90,7 @@ export class CanvasStore {
       const before = await this.pages.readAsync(chatId, artboard.pageId, null, PageKind.Page, transaction);
       let write: PageWrite;
       if (Object.isNull(path)) {
-        const next = html ?? PagesStore.withEdits(before.html, edits);
+        const next = PagesStore.nextOf(before.html, html, edits);
         await this.requireRoomAsync(chatId, others, PagesStore.bytesOf(next), transaction);
         write = await this.pages.editedAsync(chatId, author, before.page.id, before.page.version, next, [], title, transaction);
       }

@@ -53,5 +53,10 @@
     "@noldova/desktop.protocol": ">=0.0.51 <0.1.0",
     "@noldova/desktop.runtime": ">=0.0.51 <0.1.0",
     "@noldova/terminal.protocol": "0.0.24"
+  },
+  "noldova": {
+    "isolatedTests": [
+      "services/pages/folder-files.test.ts"
+    ]
   }
 }

@@ -17,15 +17,18 @@ import { PagesResources } from "./pages-resources.js";
 export class PageMarkup {
   private readonly html: string;
   private readonly dataOf: (source: string) => string | null;
+  private readonly refuseMerged: (source: string) => null;
   private readonly edits: Map<number, MarkupEdit> = new Map();
 
-  private constructor(html: string, dataOf: (source: string) => string | null) {
+  private constructor(html: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null) {
     this.html = html;
     this.dataOf = dataOf;
+    this.refuseMerged = refuseMerged;
   }
 
-  public static embed(html: string, dataOf: (source: string) => string | null): string {
-    const markup = new PageMarkup(html, dataOf);
+  public static embed(page: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null): string {
+    const html = page.replace(PagesResources.byteOrderMark, String.empty);
+    const markup = new PageMarkup(html, dataOf, refuseMerged);
     const waiting: DefaultTreeAdapterTypes.Node[] = [parse(html, { sourceCodeLocationInfo: true })];
     for (let node = waiting.pop(); !Object.isUndefined(node); node = waiting.pop()) {
       if ("tagName" in node)
@@ -36,7 +39,7 @@ export class PageMarkup {
       if ("content" in node)
         waiting.push(node.content);
     }
-    return markup.text;
+    return `${page.slice(0, page.length - html.length)}${markup.text}`;
   }
 
   private get text(): string {
@@ -53,6 +56,8 @@ export class PageMarkup {
     if (element.tagName === PagesResources.imageElement)
       this.readAttribute(element, PagesResources.sourceAttribute, this.dataOf);
     this.readAttribute(element, PagesResources.styleName, t => PageStyles.embed(t, this.dataOf));
+    if (PagesResources.mergedElements.has(element.tagName))
+      this.readMerged(element);
     if (element.tagName === PagesResources.styleName)
       for (const child of element.childNodes)
         this.readStyles(child, element.namespaceURI === names.NS.HTML);
@@ -66,6 +71,12 @@ export class PageMarkup {
     const changed = change(value);
     if (!Object.isNull(changed) && changed !== value)
       this.edits.set(place.startOffset, new MarkupEdit(place.startOffset, place.endOffset, PagesResources.formatAttribute(name, changed)));
+  }
+
+  private readMerged(element: DefaultTreeAdapterTypes.Element): void {
+    const style = element.attrs.find(t => t.name === PagesResources.styleName);
+    if (!Object.isUndefined(style) && Object.isUndefined(element.sourceCodeLocation?.attrs?.[PagesResources.styleName]))
+      PageStyles.embed(style.value, this.refuseMerged);
   }
 
   private readStyles(child: DefaultTreeAdapterTypes.ChildNode, isRaw: boolean): void {
