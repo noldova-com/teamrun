@@ -22,6 +22,7 @@ Teammates can work with TeamRun itself:
 - **Chats and projects:** list, create, rename, move and delete chats; list, open and forget projects; add a teammate to a chat, or take one out.
 - **Messages:** read a chat's messages, and send a message to another chat, which starts the teammate there.
   A teammate can ask to be woken when the replies end.
+  A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
 - **Teammates and providers:** list them, with each teammate's department and manager; check a provider's sign-in; and add, change or delete a teammate.
 - **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Changes, Edited files, Plan or Background tasks.
   TeamRun refuses while you're typing.
@@ -30,6 +31,25 @@ Teammates can work with TeamRun itself:
 - **Helpers:** start a helper to share the work; see [below](#helpers).
 - **Background commands:** run a command in the background; see [Terminals](terminals.md#background-commands).
 - **Stop:** stop a chat's working replies.
+- **Move to background:** move the command a direct report's reply waits on to the background; see [Move a command to the background](approving.md#move-a-command-to-the-background).
+
+### Who a teammate can reach
+
+When a teammate uses `teamrun_list_teammates`, it sees units and managers only for organizations it belongs to.
+With `teamrun_organization_place`, a teammate can see its own manager, direct reports and the units under it.
+Each unit names its leader or says it has none.
+
+A lead uses `teamrun_message_report` to send work to a direct report's Organization chat.
+The tool automatically requests a new turn for the lead with the last text of each reply, so it takes no `wake_when_done` option.
+If the report's background task or sub-agent later starts a follow-up reply, the lead can hear back again when that reply ends.
+Each follow-up counts towards **Teammate turns**.
+If the next turn would exceed **Teammate turns** or **Teammate hand-offs**, the lead's chat shows a limit notice and no new turn starts.
+
+### Reading long results
+
+When a message preview cuts off text, a teammate can read the rest in parts with `teamrun_read_content`.
+For a list or a group of fields, it uses `teamrun_read_cut`.
+You can [read those parts from the command line](command-line.md#long-outputs) too.
 
 ### When they ask you
 
@@ -45,6 +65,30 @@ A teammate can't delete its own chat, forget its own project, or take out or del
 On Antigravity, and on an added ACP agent that names them as Gemini CLI does, only TeamRun's tools that read run without asking; the others ask.
 On fx and on other added ACP agents, TeamRun's tools that read ask too.
 
+## Canvas
+
+Ask a teammate to lay out several versions of a design on a canvas so you can compare them side by side.
+The canvas opens in its own tab, named after the canvas.
+You see all the artboards on its first page.
+Each artboard shows a version of a [page the teammate made](browser.md#pages-your-teammates-show-you).
+When the teammate revises an artboard or moves it, the open tab updates.
+
+### Zoom, focus and pan
+
+The canvas tab's toolbar names the canvas, with **Zoom out**, the zoom level, such as **100%**, and **Zoom in**.
+The zoom level opens a menu:
+
+- **Fit the canvas** zooms so the whole canvas shows in the tab.
+- **25%**, **50%**, **100%** and **200%** zoom to that level.
+- **Focus an artboard** lists the artboards by their titles: choosing one zooms to it, with a margin around it, and brings it into view.
+- **Focus the next artboard** goes to the one after it, and from the last back to the first.
+
+Any other zoom leaves the focused artboard.
+Each has a key: see [In a canvas tab](shortcuts.md#in-a-canvas-tab).
+
+To pan, drag the canvas's background with the left or middle button.
+Hold Space to drag over an artboard too.
+
 ## Helpers
 
 A teammate can start helpers of two kinds, to share its work:
@@ -57,6 +101,8 @@ A teammate can start helpers of two kinds, to share its work:
 
 A reply runs at most 4 at once, and only one helper works in a folder at a time: a second waits its turn.
 They show in the **Sub-agents** panel, each with **Stop sub-agent**.
+A sub-agent can't start sub-agents of its own: on Claude Code, Codex, Grok, OpenCode and GitHub Copilot, TeamRun turns that off for its turn.
+Antigravity, Cursor and an ACP agent you added can't turn it off for one turn, so there TeamRun refuses to start a sub-agent, and says why.
 
 ## Instruction files and memory
 

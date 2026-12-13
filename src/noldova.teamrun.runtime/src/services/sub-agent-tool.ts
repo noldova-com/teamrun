@@ -31,22 +31,20 @@ export class SubAgentTool implements IToolHandler {
   private readonly handler: IMethodHandler;
   private readonly senders: ISenderTokens;
   private readonly paramsOf: (input: JsonObject, token: string) => JsonObject;
-  private readonly noRunningTurn: string;
 
   public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens,
-    paramsOf: (input: JsonObject, token: string) => JsonObject, noRunningTurn: string = Resources.subAgentNoRunningTurn) {
+    paramsOf: (input: JsonObject, token: string) => JsonObject) {
     this.moduleId = moduleId;
     this.descriptor = descriptor;
     this.handler = handler;
     this.senders = senders;
     this.paramsOf = paramsOf;
-    this.noRunningTurn = noRunningTurn;
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
-      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, this.noRunningTurn));
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.subAgentNoRunningTurn));
     if (this.descriptor.marksSending === true)
       call.markSending();
     try {

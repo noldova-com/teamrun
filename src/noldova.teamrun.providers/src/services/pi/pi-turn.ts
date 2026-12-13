@@ -15,12 +15,12 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ReadStep } from "../../models/read-step.js";
-import { ShellStep } from "../../models/shell-step.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
 import { SummaryText } from "../summary-text.js";
+import { ToolTitleReader } from "../tool-title.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
@@ -407,9 +407,11 @@ export class PiTurn {
 
   private static shellOf(tool: string, input: JsonValue): JsonObject {
     const command = UsageValues.fieldOf(input, Resources.piCommandField);
-    if (!Resources.piCommandTools.includes(tool) || !Object.isString(command) || String.isNullOrWhitespace(command))
+    if (!Resources.piCommandTools.includes(tool))
+      return { title: ToolTitleReader.titleOf(tool, input) };
+    if (!Object.isString(command) || String.isNullOrWhitespace(command))
       return {};
-    return new ShellStep(command, PiTurn.dialectOf(tool)).toJson();
+    return ToolTitleReader.shell(command, PiTurn.dialectOf(tool), input);
   }
 
   private static summarize(tool: string, input: JsonValue): string {

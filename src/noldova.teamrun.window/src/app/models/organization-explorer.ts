@@ -40,7 +40,7 @@ export class OrganizationExplorer {
         const names = Object.isUndefined(department) ? path : [...path, department.name];
         if (!Object.isUndefined(department))
           departments.push(new OrganizationExplorerDepartment(department.id, names.join(Resources.departmentPathSeparator),
-            organization.typeOf(department.id), teammatesIn(department.id)));
+            organization.typeOf(department.id), department.colorOf(organization.typeOf(department.id)), teammatesIn(department.id)));
         visit(child, names);
       }
     };

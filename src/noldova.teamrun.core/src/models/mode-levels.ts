@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { ProviderMode } from "@noldova/teamrun.protocol";
 
+import type { IProviderAdapter } from "../interfaces/i-provider-adapter.js";
 import { Resources } from "../resources.js";
 
 export class ModeLevels {
@@ -30,5 +31,24 @@ export class ModeLevels {
         chosen = mode;
     }
     return chosen;
+  }
+
+  public static levelOf(adapter: IProviderAdapter, id: string | null): number {
+    const chosen = id ?? adapter.defaultMode;
+    const mode = adapter.modes.find(t => t.id === chosen);
+    return Object.isUndefined(mode) ? Resources.handOffReadOnlyLevel : ModeLevels.of(mode, Resources.handOffAsksLevel);
+  }
+
+  public static translate(adapter: IProviderAdapter, ceiling: number): string | null {
+    const fits = adapter.modes.filter(t => t.id !== adapter.planMode && ModeLevels.of(t, Resources.handOffUnrestrictedLevel) <= ceiling);
+    const top = Math.max(...fits.map(t => ModeLevels.of(t, Resources.handOffUnrestrictedLevel)));
+    const best = fits.filter(t => ModeLevels.of(t, Resources.handOffUnrestrictedLevel) === top);
+    return (best.find(t => t.id === adapter.defaultMode) ?? best[0])?.id ?? null;
+  }
+
+  public static allows(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean {
+    const chosen = id ?? adapter.defaultMode;
+    const mode = adapter.modes.find(t => t.id === chosen && t.id !== adapter.planMode);
+    return !Object.isUndefined(mode) && ModeLevels.of(mode, Resources.handOffUnrestrictedLevel) <= ceiling;
   }
 }

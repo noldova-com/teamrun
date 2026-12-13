@@ -269,6 +269,7 @@ export class LocalAdapterTests {
       ["this-pc/Qwen3-4B-Q4_K_M", "Qwen3 4B Q4 K M", "On this PC · 0.2 GB · started by TeamRun", true, false]]),
       JSON.stringify(list.models.map(t => [t.id, t.displayName, t.description, t.supportsImages, t.isDefault])));
     Assert.areEqual("ask", list.defaultMode);
+    Assert.areEqual("ask", list.modes.filter(t => t.asksBeforeEdits).map(t => t.id).join(","));
     Assert.areEqual(JSON.stringify(list.models.map(t => t.id)), JSON.stringify((await turn.adapter.listModels(null)).models.map(t => t.id)));
   }
 
@@ -1085,6 +1086,21 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async cancelsTheFirstHealthWaitAfterTheLocalServerStartsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync();
+    LocalAdapterTests.download(turn);
+    const stop = new AbortController();
+    turn.starter.onServerStart = () => queueMicrotask(() => stop.abort());
+
+    const result = await turn.runAsync({ managed: true, signal: stop.signal });
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual(1, turn.serverStarts);
+    Assert.isTrue(turn.starter.processes.at(-1)?.killed === true);
+    Assert.areEqual(0, turn.server.bodies.length);
+  }
+
+  @TestMethod
   public async sharesItsLlamaServerWaitsForItToDrainAndStopsAnyWaitTheTurnCancelsAsync(): Promise<void> {
     await using turn = await LocalTurn.startWithFakeServerAsync();
     LocalAdapterTests.download(turn);
@@ -1092,7 +1108,6 @@ export class LocalAdapterTests {
     const pause = LocalAdapterTests.shell("Start-Sleep -Seconds 3", "sleep 3");
     turn.server.answer({ calls: [{ name: "run_command", arguments: { command: pause } }] });
 
-    const abandoned = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
     const holding = turn.runAsync({ managed: true, mode: "allow-all" });
     const impatient = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
     await Wait.until(() => turn.server.bodies.length === 1, "The first turn never reached the server.");
@@ -1102,8 +1117,8 @@ export class LocalAdapterTests {
     const finished = await Promise.all([holding, resized]);
 
     const args = JsonReader.parse(readFileSync(turn.record, "utf8")).readStringArray("args");
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Interrupted, TurnOutcome.Completed, TurnOutcome.Interrupted]),
-      JSON.stringify([abandoned.outcome, impatient.outcome, sharing.outcome, withdrawn.outcome]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed, TurnOutcome.Interrupted]),
+      JSON.stringify([impatient.outcome, sharing.outcome, withdrawn.outcome]));
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify(finished.map(t => t.outcome)));
     Assert.areEqual("4096", args[args.indexOf("--ctx-size") + 1]);
     Assert.areEqual(4, turn.server.bodies.length);

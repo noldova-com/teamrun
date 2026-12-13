@@ -52,6 +52,15 @@ export class MessageDetail {
     return this.clips.length > 0 || this.cuts.length > 0;
   }
 
+  public static repeatsCommand(title: string, command: string): boolean {
+    const text = title.trim();
+    const script = command.trim();
+    if (text === script)
+      return true;
+    const match = Resources.commandTitleWrapper.exec(text);
+    return !Object.isNull(match) && (match[2] ?? match[3]) === script;
+  }
+
   public static fromJson(value: unknown, path?: string): MessageDetail {
     return MessageDetail.fromReader(JsonReader.fromValue(value, path));
   }

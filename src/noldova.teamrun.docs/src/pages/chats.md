@@ -64,6 +64,8 @@ The order and the pins stay across a restart, and show in every window.
 ### Deleting a chat
 
 Deleting removes the chat and its messages; it can't be undone.
+When you delete a chat or an organization, choose **Forget project**, or rewind a chat, TeamRun removes the discarded content from its database, change log and search index.
+It frees the disk space in the background.
 
 - A chat without a project whose own folder holds files says how many files go with it, and offers **Move to a folder…** to keep them.
 - A chat with an attached folder leaves that folder and its files as they are.
@@ -72,6 +74,7 @@ Deleting removes the chat and its messages; it can't be undone.
 ## Chat titles
 
 A new chat is named after its first message at once, and a model then gives it a better title in the background.
+The model writes the title in the first message's language, without a label such as “Chat title”.
 A title you choose yourself is never replaced.
 
 **Title model**, in [Settings](settings.md#chats), chooses which model writes titles; **Same as the chat** uses the model that answered.
@@ -90,3 +93,26 @@ From top to bottom:
   See [Write to your teammates](messages.md) and [Permissions and plans](permissions.md).
 
 The docks around the chat show its **Background tasks**, **Pages**, **Git**, **Plans**, **Sub-agents**, **Changes**, **Activity** and **Edited files**; see [Find your way around](window.md).
+
+## Follow a reply
+
+While a teammate works, look just above **Working for** to see its latest step.
+A command shows its description when the provider gives one.
+Otherwise TeamRun names the action when it recognizes it, such as **Read index.ts**, or shows **Running a command**.
+If the provider shares thoughts, you can also see the first sentence of the latest thought.
+
+![The live step says Running a command above Working for](/screenshots/chats-activity-live.png)
+
+When the steps fold into a summary, open it to see the steps in order.
+
+![A folded summary reports two commands and one thought](/screenshots/chats-activity-folded.png)
+
+Open a command step to see exactly what ran and what it printed.
+A command that showed **Running a command** now reads **Ran a command**.
+
+![The open list shows a thought, Check the working tree and Ran a command](/screenshots/chats-activity-steps.png)
+
+When a tool call fails, its step shows **Failed**, including calls from Pi and local models.
+To see the input and output of a failed step automatically, turn on **Open failed steps** in Settings › TeamRun › Chat details.
+
+See [Steps](approving.md#steps) for how to show or hide the live step.

@@ -21,7 +21,15 @@ export class ClaudeModes {
     new ProviderMode(Resources.planPermissionMode, Resources.claudePlanModeName, Resources.claudePlanModeDescription, false, true),
     new ProviderMode(Resources.bypassPermissionMode, Resources.claudeBypassModeName, Resources.claudeBypassModeDescription, true)];
 
+  public static nameOf(mode: string): string {
+    for (const known of ClaudeModes.all)
+      if (known.id === mode)
+        return known.name;
+    return mode;
+  }
+
   public static of(requested: string | null): PermissionMode {
-    return (ClaudeModes.all.find(t => t.id === requested)?.id ?? Resources.acceptEditsPermissionMode) as PermissionMode;
+    const id = Object.isNull(requested) ? Resources.acceptEditsPermissionMode : requested;
+    return (ClaudeModes.all.find(t => t.id === id)?.id ?? Resources.defaultPermissionMode) as PermissionMode;
   }
 }

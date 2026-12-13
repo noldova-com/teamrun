@@ -8,7 +8,7 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 
 | Part | Where | What's in it |
 |---|---|---|
-| **Explorer** | Left | **New chat**, **Open folder** and **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. **Git** is the tab beside it. |
+| **Explorer** | Left | **New chat**, **Open folder** and, when the Browser module is active, **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. **Git** is the tab beside it. |
 | **The chat** | Middle | The chat's history, the members bar and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
 | **Right dock** | Right | **Background tasks**, **Pages** and **Changes** on top; **Plans** and **Sub-agents** below. |
 | **Bottom dock** | Bottom | **Activity** and **Edited files**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
@@ -18,6 +18,10 @@ A layout you changed stays as you left it.
 **Reset the layout**, in the base app, puts every tab back where it started.
 
 ## The Explorer
+
+The buttons at the top include **New chat** and **Open folder**.
+**Open browser** appears when the Browser module is active.
+The space above each section heading matches the gap between chat rows.
 
 ### Chats and projects
 
@@ -35,6 +39,7 @@ A chat row shows a mark while something happens in it:
 - a question mark: **Waiting for your answer**.
 
 A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, and a still amber one while a reply waits for your approval.
+The same dot shows on a reply's **Working for** line, a running sub-agent in the **Sub-agents** panel and an Organization card's running line, amber on the reply's line and the card while it waits for you.
 
 Click a chat to preview it in a tab; double-click to keep its tab open.
 Drag chats, projects and pins into the order you like.

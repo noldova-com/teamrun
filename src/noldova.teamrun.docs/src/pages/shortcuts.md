@@ -58,6 +58,10 @@ Each works while a Git view is open and Git isn't busy there: Push when there's 
 | Ctrl+\` | In a chat's inline terminal: back to the message box. Ctrl on macOS too. |
 | Ctrl+click a link | Open it in your own browser. Cmd+click on macOS. |
 
+## Inside a Browser page
+
+Middle-click or Ctrl+click a link (Cmd+click on macOS) to [open it in a background tab](browser.md#follow-a-link-yourself).
+
 ## In an image
 
 | Key | What it does |
@@ -75,3 +79,14 @@ Each works while a Git view is open and Git isn't busy there: Push when there's 
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / zoom out / actual size |
 | Ctrl+P | Print or save as PDF |
 | Ctrl+W | Close the page |
+
+## In a canvas tab
+
+| Key | What it does |
+|---|---|
+| Ctrl+R, or F5 on Windows and Linux | Reload |
+| Ctrl+= / Ctrl+- | Zoom in / zoom out |
+| Ctrl+0 | Back to 100% |
+| Ctrl+Shift+1 | Fit the canvas |
+| Ctrl+Shift+2 | Focus the next artboard |
+| Space, held | Drag over an artboard to pan |

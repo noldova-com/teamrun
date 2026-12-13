@@ -12,6 +12,7 @@ import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
 import { Resources } from "../resources.js";
 import type { ApprovalAsk } from "./approval-ask.js";
+import type { MovableCommand } from "./movable-command.js";
 import type { QuestionAsk } from "./question-ask.js";
 import type { SharedMcpFailure } from "./shared-mcp-failure.js";
 import type { TaskEnd } from "./task-end.js";
@@ -22,6 +23,7 @@ import type { TurnRetry } from "./turn-retry.js";
 import type { TurnStart } from "./turn-start.js";
 import type { TurnTools } from "./turn-tools.js";
 import type { TurnWake } from "./turn-wake.js";
+import type { WakeReach } from "./wake-reach.js";
 
 export class WakeTurn implements ITurnListener {
   public readonly environment: Readonly<Record<string, string>>;
@@ -33,25 +35,41 @@ export class WakeTurn implements ITurnListener {
   private replaying: boolean = false;
   private target: ITurnListener | null = null;
   private interrupt: (() => void) | null = null;
+  private cancelled: boolean = false;
   private tools: TurnTools | null = null;
   private readonly toolsHandlers: ((tools: TurnTools) => Promise<void>)[] = [];
   private readonly followHandlers: (() => void)[] = [];
   private readonly senderAdopter: (token: string) => boolean;
+  private readonly reachReader: () => Promise<WakeReach | null>;
+  private readonly planFirstReader: () => Promise<boolean>;
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
-    mode: string | null = null) {
+    mode: string | null = null, reach: () => Promise<WakeReach | null> = WakeTurn.unknownReachAsync,
+    readPlanFirst: () => Promise<boolean> = () => Promise.resolve(planFirst)) {
     this.environment = environment;
     this.planFirst = planFirst;
     this.mode = mode;
     this.senderAdopter = adoptSender;
+    this.reachReader = reach;
+    this.planFirstReader = readPlanFirst;
   }
 
   public adoptSender(token: string): boolean {
     return this.senderAdopter(token);
   }
 
+  public reachAsync(): Promise<WakeReach | null> {
+    return this.reachReader();
+  }
+
+  public plansFirstNowAsync(): Promise<boolean> {
+    return this.planFirstReader();
+  }
+
   public onInterrupt(interrupt: () => void): void {
     this.interrupt = interrupt;
+    if (this.cancelled)
+      interrupt();
   }
 
   public async onToolsAsync(handler: (tools: TurnTools) => Promise<void>): Promise<void> {
@@ -77,6 +95,7 @@ export class WakeTurn implements ITurnListener {
   }
 
   public cancel(): void {
+    this.cancelled = true;
     this.interrupt?.();
   }
 
@@ -118,8 +137,24 @@ export class WakeTurn implements ITurnListener {
     this.forward(t => t.onRetrying?.(retry));
   }
 
+  public onCommandMovable(command: MovableCommand): void {
+    this.forward(t => t.onCommandMovable?.(command));
+  }
+
+  public onCommandSettled(toolUseId: string): void {
+    this.forward(t => t.onCommandSettled?.(toolUseId));
+  }
+
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     return this.relayAsync(t => t.onApprovalRequested(ask, signal));
+  }
+
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.relayAsync(t => t.onPlanLeavingAsync?.() ?? Promise.resolve(false));
+  }
+
+  public onPlanLeft(): void {
+    this.forward(t => t.onPlanLeft?.());
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -156,6 +191,14 @@ export class WakeTurn implements ITurnListener {
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     return this.forwardAsync(t => t.onTaskEndedAsync(end));
+  }
+
+  public onWakeOwed(taskId: string | null): void {
+    this.forward(t => t.onWakeOwed?.(taskId));
+  }
+
+  public onWakeDropped(taskId: string | null): void {
+    this.forward(t => t.onWakeDropped?.(taskId));
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
@@ -242,5 +285,9 @@ export class WakeTurn implements ITurnListener {
     finally {
       await this.replay.promise;
     }
+  }
+
+  private static unknownReachAsync(): Promise<WakeReach | null> {
+    return Promise.resolve(null);
   }
 }

@@ -175,7 +175,7 @@ export class FolderProbeTests {
     const read = await probe.readLinkedFileAsync(file, root);
     const top = await probe.readLinkedFileAsync(join(root, "top.txt"), root);
 
-    const expected = new LinkedFile("ARCHITECTURE.md", "app/documents", "# Architecture\n\nOne\nTwo\nThree\nFour", statSync(file).mtime.toISOString());
+    const expected = new LinkedFile("ARCHITECTURE.md", "app/documents", "# Architecture\n\nOne\nTwo\nThree\nFour", statSync(file).mtime.toISOString(), file);
     Assert.areEqual(JSON.stringify(expected), JSON.stringify(read));
     Assert.areEqual("app Top", `${top?.folder} ${top?.lines}`);
   }
@@ -228,7 +228,7 @@ export class FolderProbeTests {
   public async readsTwoLinkedFilesAtOnceAndTheNextOnItsTurn(): Promise<void> {
     const reads = new HeldLinkedFileReads();
     const probe = FolderProbeTests.createReading(reads, new ManualTimer());
-    const file = new LinkedFile("c.md", "app", "C", "2026-12-09T15:30:00.000Z");
+    const file = new LinkedFile("c.md", "app", "C", "2026-12-09T15:30:00.000Z", "/app/c.md");
 
     const first = probe.readLinkedFileAsync("/app/a.md", "/app");
     const second = probe.readLinkedFileAsync("/app/b.md", "/app");

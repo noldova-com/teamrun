@@ -90,6 +90,12 @@ describe("Resources", () => {
     expect(Resources.formatTeammateError("Alice", "Reply in progress")).toBe("@Alice: Reply in progress");
   });
 
+  it("counts a teammate's files, one as a file, and names the first two and how many more", () => {
+    const counted = [["PLAN.md"], ["PLAN.md", "README.md"], ["NOTE.md", "1080.md", "PLAN.md"]].map(t => Resources.formatTeammateDocuments(t));
+
+    expect(counted).toEqual(["1 file · PLAN.md", "2 files · PLAN.md, README.md", "3 files · NOTE.md, 1080.md, +1"]);
+  });
+
   it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
     const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 
@@ -261,6 +267,13 @@ describe("Resources", () => {
 
   it("words a reply's running tasks for one and for many", () => {
     expect([Resources.formatRunningTasks(1), Resources.formatRunningTasks(3)]).toEqual(["1 task running", "3 tasks running"]);
+  });
+
+  it("words a reply's running tasks and background agents together, for none, one and many of each", () => {
+    expect([Resources.formatRunningWork(1, 0), Resources.formatRunningWork(3, 0), Resources.formatRunningWork(0, 1), Resources.formatRunningWork(0, 2)])
+      .toEqual(["1 task running", "3 tasks running", "1 agent running", "2 agents running"]);
+    expect([Resources.formatRunningWork(1, 1), Resources.formatRunningWork(1, 2), Resources.formatRunningWork(3, 1), Resources.formatRunningWork(2, 4)])
+      .toEqual(["1 task, 1 agent running", "1 task, 2 agents running", "3 tasks, 1 agent running", "2 tasks, 4 agents running"]);
   });
 
   it("words the questions before deleting or moving a chat without a project, by how many files its folder holds", () => {

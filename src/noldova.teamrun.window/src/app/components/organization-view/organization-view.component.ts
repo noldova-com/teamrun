@@ -77,7 +77,7 @@ export class OrganizationViewComponent {
   protected readonly flowColors: Signal<ReadonlyMap<string, string>> = computed(() => {
     const colors = new Map<string, string>();
     for (const node of OrganizationNode.walk(this.root()).filter(t => !Object.isNull(t.department))) {
-      const color = ColorChoices.toCss(node.type?.color ?? null);
+      const color = ColorChoices.toCss(node.color);
       if (!Object.isNull(color))
         for (const key of [Resources.formatOrganizationFlowDepartmentKey(node.id), ...Object.isNull(node.leader) ? [] : [node.leader.id], ...node.members.map(t => t.id)])
           colors.set(key, color);

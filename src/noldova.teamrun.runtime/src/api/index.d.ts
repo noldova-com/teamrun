@@ -62,11 +62,12 @@ import type {
   IOrganizationService,
   IOutsideMessages,
   IPermissionAsker,
+  IPreparedCommand,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
-  IRunningCommand,
   IRememberedAppGrants,
+  ISenderCommands,
   ISenderSends,
   ISenderTokens,
   ISharedMcpAccountConsent,
@@ -909,6 +910,8 @@ export declare class Resources {
   public static readonly messageReportTool: string;
   /** The name of the tool that resets a teammate's session in the caller's chat. */
   public static readonly resetSessionTool: string;
+  /** The name of the tool that moves the running commands of a direct report's reply to the background. */
+  public static readonly moveCommandTool: string;
   /** The name of the tool that sets the model, effort or speed a teammate uses in the caller's chat. */
   public static readonly setChatSettingsTool: string;
   /** A tool's name, as `module.json` declares it. */
@@ -977,6 +980,8 @@ export declare class Resources {
   public static readonly messageReportTitle: string;
   /** The title of `teamrun_reset_session`. */
   public static readonly resetSessionTitle: string;
+  /** The title of `teamrun_move_command_to_background`. */
+  public static readonly moveCommandTitle: string;
   /** The title of `teamrun_set_chat_settings`. */
   public static readonly setChatSettingsTitle: string;
   /** A tool's title. */
@@ -1023,6 +1028,12 @@ export declare class Resources {
   public static readonly resetTeammateIdDescription: string;
   /** The refusal of `teamrun_reset_session` when its turn has ended. */
   public static readonly resetNoRunningTurn: string;
+  /** The description of `teamrun_move_command_to_background`. */
+  public static readonly moveCommandDescription: string;
+  /** The description of `teamrun_move_command_to_background`'s `chat_id`. */
+  public static readonly moveCommandChatIdDescription: string;
+  /** The refusal of `teamrun_move_command_to_background` when its turn has ended. */
+  public static readonly moveCommandNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -1134,6 +1145,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly leadIdArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly colorArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly underUnitIdArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly underTeammateIdArgument: string;
@@ -1175,6 +1188,8 @@ export declare class Resources {
   public static readonly unitIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly unitNameDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly unitColorDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly unitTypeDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1235,6 +1250,8 @@ export declare class Resources {
   public static readonly orderField: string;
   /** A method payload's field for a unit's type. */
   public static readonly typeIdField: string;
+  /** A method payload's field for a unit's own color. */
+  public static readonly colorField: string;
   /** A method payload's field for the teammate who leads a unit. */
   public static readonly leaderIdField: string;
   /** The field `under_unit_id` fills, which `ChangeSubjects.organizedAsync` turns into the parent. */
@@ -1325,6 +1342,10 @@ export declare class Resources {
   public static readonly teammatesLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly typeLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly colorLabel: string;
+  /** A permission request detail's value for a unit that takes its type's color again, which the person sees. */
+  public static readonly typeColorLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly unitTypeLabel: string;
   /** A permission request detail's label, which the person sees. */
@@ -2284,6 +2305,8 @@ export declare class TeamRunChanges {
   public static readonly messageReport: IToolDescriptor;
   /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
   public static readonly resetSession: IToolDescriptor;
+  /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
+  public static readonly moveCommand: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2420,6 +2443,32 @@ export declare class MethodTool implements IToolHandler {
 }
 
 /**
+ * Handles `teamrun_run_in_background`: starts the command through Core's in-process start, which runs every check, and asks the person
+ * through the call's own permission request where Core would show its card, so the call's deadline waits for the answer.
+ */
+export declare class CommandStartTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param senders What gives a running turn's sender token.
+   * @param commands What starts a command whose ask the caller makes.
+   */
+  public constructor(moduleId: string, senders: ISenderTokens, commands: ISenderCommands);
+
+  /**
+   * Starts the command under the turn's sender token once the person allows it: a High request with Allow once and Deny, naming the command,
+   * the folder's real path and what the command is for, which TeamRun asks in every mode, unrestricted ones included. Core then checks again
+   * that the turn runs, its mode isn't read-only and the folder is the same, right before it starts the command. A start Core would refuse
+   * raises no request. The call marks sending once the person allowed it.
+   * @param call The call.
+   * @returns The running task as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when
+   * they didn't allow it, and Core's failure as `MethodFailures.of` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
  * Handles `teamrun_send_message`: asks the person first through the call's own permission request, so the call's deadline waits for the
  * answer, then sends as the teammate whose running turn opened the call's session, through Core's in-process send that skips Core's own ask.
  */
@@ -2534,6 +2583,30 @@ export declare class ReportTool implements IToolHandler {
 }
 
 /**
+ * Handles `teamrun_move_command_to_background`: moves every command a direct report's running reply in a chat offers to the background, through
+ * `MethodName.ReportCommandMove` with the calling turn's token, without asking the person, since a move ends nothing and the command keeps running in
+ * the background.
+ */
+export declare class CommandMoveTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.ReportCommandMove`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Moves the commands of `teammate_id`'s running reply in `chat_id`.
+   * @param call The call.
+   * @returns The reply's message, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank `teammate_id` or `chat_id` and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report or a reply with nothing to move.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
  * Handles `teamrun_reset_session`: resets the session of a teammate in the caller's chat, or the caller's own, through
  * `MethodName.ChatSessionReset` with the calling turn's token.
  */
@@ -2598,10 +2671,9 @@ export declare class SubAgentTool implements IToolHandler {
    * @param handler The method's handler.
    * @param senders What gives a running turn's sender token.
    * @param paramsOf Turns the call's arguments and the turn's sender token into the method's parameters.
-   * @param noRunningTurn The refusal when the session's turn has ended; `Resources.subAgentNoRunningTurn` by default.
    */
   public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens,
-    paramsOf: (input: JsonObject, token: string) => JsonObject, noRunningTurn?: string);
+    paramsOf: (input: JsonObject, token: string) => JsonObject);
 
   /**
    * Calls the method under the turn's sender token.
@@ -2980,6 +3052,8 @@ export declare class OutsideSessions implements IMcpEndpointHost {
 
   /**
    * Makes and saves a new token, ends every waiting read, and forgets every message handle, so the old token's handles read as unknown.
+   * A send the old token let in that hasn't sent its message by the time the new token is saved is refused, and the handles are forgotten
+   * only once every send let in before has ended, so none is kept after.
    * @returns The connection with the new token.
    */
   public resetAsync(): Promise<OutsideConnection>;
@@ -4059,14 +4133,13 @@ export declare class RuntimeCommandStarter implements ICommandStarter {
   public refusalOf(command: string): string | null;
 
   /**
-   * Starts the command.
+   * Reads the person's current environment and picks its shell, so the prepared command's `start` spawns it in the same call.
    * @param command The command line.
-   * @param directory The folder it runs in.
-   * @param output Receives its output and errors as text as they come.
-   * @returns The running command, whose `exited` gives its exit code and signal once its output is read, or the error of the
-   * environment's read or of the start; a stop before the environment is read starts nothing.
+   * @returns The prepared command, whose `start` takes the folder and an output that receives its output and errors as text as they
+   * come, and gives the running command, whose `exited` gives its exit code and signal once its output is read, or the error of the start.
+   * @throws Error The environment's read error; nothing starts.
    */
-  public start(command: string, directory: string, output: (text: string) => void): IRunningCommand;
+  public prepareAsync(command: string): Promise<IPreparedCommand>;
 }
 
 /**
@@ -4087,9 +4160,14 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for the platform; unset variables, names Noldova Desktop refuses and `Resources.crashPipeVariable` are left out, so a provider's Electron tools don't open the app's crash handler pipe.
    * @param directory The program's working folder, or `null` for the work folder.
+   * @param signal Passed to Noldova Desktop, which stops the program when it is aborted; `null` for none. A spent secret fails the start without asking
+   * Desktop.
+   * @param expectedFolder Passed to Noldova Desktop as the request's expected folder, which refuses the start, through the process's failure,
+   * when `directory` no longer resolves to it right before the spawn; `null` for no check.
    * @returns The process.
    */
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
 
   /**
    * Reads the person's current environment from Noldova Desktop, as `IRuntimePartContext.readEnvironmentAsync` gives it, in place of the one

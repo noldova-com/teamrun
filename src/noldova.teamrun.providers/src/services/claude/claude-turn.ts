@@ -43,15 +43,16 @@ import type { RoleApplication } from "@noldova/teamrun.protocol";
 import { CommandOutputDecoder } from "../command-output-decoder.js";
 import { CommandTitleReader } from "../command-title.reader.js";
 import type { IClaudeSubAgent } from "../../interfaces/i-claude-sub-agent.js";
+import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
-import { FailureDescriber } from "../failure-describer.js";
 import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
+import { ToolTitleReader } from "../tool-title.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class ClaudeTurn {
@@ -91,6 +92,7 @@ export class ClaudeTurn {
   private readonly modelName: string;
   private readonly keyLabel: string | null;
   private readonly server: string | null;
+  private readonly diagnostics: ClaudeDiagnostics;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
@@ -100,7 +102,7 @@ export class ClaudeTurn {
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<string | null>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
-    keyLabel: string | null = null, server: string | null = null) {
+    keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -115,6 +117,7 @@ export class ClaudeTurn {
     this.terminalSecrets = terminalSecrets;
     this.keyLabel = keyLabel;
     this.server = server;
+    this.diagnostics = diagnostics;
   }
 
   public get turnListener(): ITurnListener {
@@ -154,7 +157,7 @@ export class ClaudeTurn {
   }
 
   public async finishAsync(): Promise<void> {
-    await this.stream.flushAsync();
+    await this.stream.flushAsync(true);
     await this.leaving;
     await this.deliverNotesAsync();
     this.settle(TurnOutcome.Failed, Resources.claudeNoResult);
@@ -169,7 +172,7 @@ export class ClaudeTurn {
       }
       catch { }
     for (let note = this.notes.shift(); !Object.isUndefined(note); note = this.notes.shift())
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.diagnostics.hide(note), null, null));
   }
 
   public markInterrupted(): void {
@@ -185,12 +188,12 @@ export class ClaudeTurn {
     if (Object.isNull(note))
       this.interrupted = true;
     else
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.diagnostics.hide(note), null, null));
     this.settle(this.interrupted ? TurnOutcome.Interrupted : TurnOutcome.Completed, null);
   }
 
   public async endWithAsync(note: string): Promise<void> {
-    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.diagnostics.hide(note), null, null));
     this.settle(this.interrupted ? TurnOutcome.Interrupted : TurnOutcome.Completed, null);
   }
 
@@ -407,7 +410,8 @@ export class ClaudeTurn {
     }
     if (block.type === Resources.thinkingBlockType) {
       if (Object.isNull(parent) && !String.isNullOrWhitespace(block.thinking))
-        await this.listener.onDetailAsync(new TurnDetail(DetailKind.Reasoning, block.thinking.slice(0, Resources.maximumReasoningLength), null, id));
+        await this.listener.onDetailAsync(new TurnDetail(DetailKind.Reasoning, this.diagnostics.hide(block.thinking).slice(0, Resources.maximumReasoningLength),
+          null, id));
       return;
     }
     if (block.type === Resources.toolUseBlockType && ClaudePlan.tracks(block.name)) {
@@ -432,7 +436,7 @@ export class ClaudeTurn {
       const command = ClaudeTurn.commandOf(block.name, input);
       if (!Object.isNull(command))
         this.tasks.noteCommand(block.id, command);
-      const title = Object.isNull(command) ? null : ClaudeTurn.titleOf(block.name, input, command);
+      const title = Object.isNull(command) ? ToolTitleReader.titleOf(block.name, input) : ClaudeTurn.titleOf(block.name, input, command);
       const writes = Object.isNull(command) ? null : WriteTargetReader.targetsOf(command, ClaudeTurn.dialectOf(block.name));
       const served = ClaudeTurn.servedToolOf(block.name);
       const payload = { tool: block.name, input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
@@ -467,7 +471,7 @@ export class ClaudeTurn {
       const allowed = this.allowed.has(block.tool_use_id);
       const detail = plan.noteResult(block.tool_use_id, block.is_error ?? false, structured, this.denied.has(block.tool_use_id), allowed);
       await this.reportPlanAsync(detail, parent);
-      if (allowed && !Object.isNull(detail) && Object.isNull(parent))
+      if (allowed && !Object.isNull(detail) && Object.isNull(parent) && await this.listener.onPlanLeavingAsync?.() === true)
         this.leavePlanMode();
       return;
     }
@@ -475,17 +479,18 @@ export class ClaudeTurn {
     const call = this.terminalCalls.get(block.tool_use_id);
     if (!Object.isUndefined(call)) {
       this.terminalCalls.delete(block.tool_use_id);
-      const ended = new TerminalToolResult(ClaudeTurn.structuredContentOf(structured), CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)),
+      const ended = new TerminalToolResult(this.diagnostics.hideReport(ClaudeTurn.structuredContentOf(structured)),
+        this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block))),
         block.is_error ?? false);
       await this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input, ended, { toolUseId: block.tool_use_id,
         ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} }, call.itemId, call.parentItemId));
       return;
     }
 
-    const result = ClaudeTurn.readToolResult(block);
+    const result = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
     await this.subAgents.noteResultAsync(block.tool_use_id, block.is_error ?? false, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
-    const text = CommandOutputDecoder.decode(result).slice(0, Resources.maximumToolResultLength);
+    const text = result.slice(0, Resources.maximumToolResultLength);
     await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError: block.is_error ?? false,
       ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }
@@ -498,16 +503,21 @@ export class ClaudeTurn {
   }
 
   private leavePlanMode(): void {
-    if (Object.isNull(this.leavePlan))
+    if (Object.isNull(this.leavePlan)) {
+      this.listener.onPlanLeft?.();
       return;
+    }
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new TimeoutException(Resources.formatClaudePlanModeTimedOut(this.requestTimeout))), this.requestTimeout);
     });
-    this.leaving = Promise.race([this.leavePlan(), timeout]).then(mode => Object.isNull(mode) ? undefined : this.listener.onPlanLeftAsync(mode),
-      (error: unknown) => {
-        this.notes.push(Resources.formatClaudePlanModeKept(FailureDescriber.describe(error)));
-      }).finally(() => clearTimeout(timer));
+    this.leaving = Promise.race([this.leavePlan(), timeout]).then(async mode => {
+      this.listener.onPlanLeft?.();
+      if (!Object.isNull(mode))
+        await this.listener.onPlanLeftAsync(mode);
+    }, (error: unknown) => {
+      this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
+    }).finally(() => clearTimeout(timer));
   }
 
   private async handleResult(message: SDKResultMessage, query: IClaudeQuery): Promise<void> {
@@ -604,7 +614,7 @@ export class ClaudeTurn {
     }
 
     this.currentOutcome = outcome;
-    this.currentError = error;
+    this.currentError = Object.isNull(error) ? error : this.diagnostics.hide(error);
   }
 
   private async ask(requestId: string, input: Record<string, unknown>, payload: JsonValue, signal: AbortSignal, subAgent: string | null): Promise<PermissionResult> {

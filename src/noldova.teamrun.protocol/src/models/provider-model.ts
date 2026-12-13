@@ -29,11 +29,13 @@ export class ProviderModel {
   public readonly contextWindows: ProviderContextWindows | null;
   public readonly unavailableReason: string | null;
   public readonly configuredEffort: string | null;
+  public readonly effortNotes: Readonly<Record<string, string>>;
 
   public constructor(id: string, displayName: string, description: string, effortLevels: readonly string[] | null,
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort: string | null = null,
     effortNames: Readonly<Record<string, string>> = {}, speeds: readonly ProviderSpeed[] = [], defaultSpeed: string | null = null,
-    contextWindows: ProviderContextWindows | null = null, unavailableReason: string | null = null, configuredEffort: string | null = null) {
+    contextWindows: ProviderContextWindows | null = null, unavailableReason: string | null = null, configuredEffort: string | null = null,
+    effortNotes: Readonly<Record<string, string>> = {}) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(displayName, Resources.displayNameField);
     for (const effort of effortLevels ?? [])
@@ -44,6 +46,11 @@ export class ProviderModel {
       ArgumentException.throwIfNullOrWhitespace(name, Resources.effortNamesField);
       if (!(effortLevels ?? []).includes(level) && level !== configuredEffort)
         throw new ArgumentException(Resources.effortNotListed, Resources.effortNamesField);
+    }
+    for (const [level, note] of Object.entries(effortNotes)) {
+      ArgumentException.throwIfNullOrWhitespace(note, Resources.effortNotesField);
+      if (!(effortLevels ?? []).includes(level))
+        throw new ArgumentException(Resources.effortNotListed, Resources.effortNotesField);
     }
     if (new Set(speeds.map(t => t.id)).size !== speeds.length)
       throw new ArgumentException(Resources.speedRepeated, Resources.speedsField);
@@ -68,6 +75,7 @@ export class ProviderModel {
     this.contextWindows = contextWindows;
     this.unavailableReason = unavailableReason;
     this.configuredEffort = configuredEffort;
+    this.effortNotes = { ...effortNotes };
   }
 
   public static fromJson(value: unknown, path?: string): ProviderModel {
@@ -86,7 +94,15 @@ export class ProviderModel {
       reader.hasField(Resources.defaultSpeedField) ? reader.readNullableString(Resources.defaultSpeedField) : null,
       ProviderModel.windowsFromJson(reader),
       reader.hasField(Resources.unavailableReasonField) ? reader.readNullableString(Resources.unavailableReasonField) : null,
-      reader.hasField(Resources.configuredEffortField) ? reader.readNullableString(Resources.configuredEffortField) : null);
+      reader.hasField(Resources.configuredEffortField) ? reader.readNullableString(Resources.configuredEffortField) : null,
+      ProviderModel.notesFromJson(reader));
+  }
+
+  private static notesFromJson(reader: JsonReader): Record<string, string> {
+    if (!reader.hasField(Resources.effortNotesField))
+      return {};
+    const notes = reader.readObject(Resources.effortNotesField);
+    return Object.fromEntries(Object.keys(notes.toJson()).map(t => [t, notes.readNonBlankString(t)]));
   }
 
   private static windowsFromJson(reader: JsonReader): ProviderContextWindows | null {
@@ -135,7 +151,8 @@ export class ProviderModel {
       [Resources.defaultSpeedField]: this.defaultSpeed,
       ...Object.isNull(this.contextWindows) ? {} : { [Resources.contextWindowsField]: this.contextWindows.toJson() },
       ...Object.isNull(this.unavailableReason) ? {} : { [Resources.unavailableReasonField]: this.unavailableReason },
-      ...Object.isNull(this.configuredEffort) ? {} : { [Resources.configuredEffortField]: this.configuredEffort }
+      ...Object.isNull(this.configuredEffort) ? {} : { [Resources.configuredEffortField]: this.configuredEffort },
+      ...Object.keys(this.effortNotes).length === 0 ? {} : { [Resources.effortNotesField]: { ...this.effortNotes } }
     };
   }
 }

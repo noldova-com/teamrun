@@ -1187,7 +1187,7 @@ export class RuntimePartTests {
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
     Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals",
-      "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit",
+      "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit",
       "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify(RuntimePartTests.itemsOf(listed).map(t => t.readString("name")).sort()));
@@ -1218,7 +1218,7 @@ export class RuntimePartTests {
       "git_branches", "git_commit", "git_create_branch", "git_diff", "git_github_pr_checks", "git_github_pr_create", "git_github_read", "git_log", "git_pull", "git_push",
       "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
       "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
-      "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
+      "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
       "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page",
       "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
       "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
@@ -1617,6 +1617,7 @@ export class RuntimePartTests {
       ["teamrun.chatSetMemberMode", { conversationId: "c1", teammateId: "t1", mode: "bypassPermissions" }],
       ["teamrun.chatSetPlanFirst", { conversationId: "c1", teammateId: "t1", planFirst: false }],
       ["teamrun.messageApprovePlan", { messageId: "m1" }],
+      ["teamrun.messageCommandMove", { messageId: "m1", sequence: 0 }],
       ["teamrun.chatResponderSet", { conversationId: "c1", responder: null, clearSession: false }],
       ["teamrun.defaultTeammateSet", { teammate: null }],
       ["teamrun.composerDefaultSave", { kind: "claude", mode: "bypassPermissions" }]
@@ -2275,7 +2276,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async runsABackgroundCommandWhereTheModeAllowsItLeavingTheAskToTheProviderAndRefusesItInAReadOnlyMode(): Promise<void> {
+  public async asksAHighCardBeforeEachBackgroundCommandWhereTheModeAllowsItAndRefusesItInAReadOnlyMode(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -2286,11 +2287,7 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
-    };
+    const asked = RuntimePartTests.allowsCards(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
 
@@ -2313,7 +2310,7 @@ export class RuntimePartTests {
     }
     const written = process.platform === "win32" ? "\"npm run build\"" : "npm run build";
     Assert.areEqual(2, context.requests.filter(t => t.arguments.at(-1) === written).length);
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(JSON.stringify(["teamrun.runInBackground", "teamrun.runInBackground"]), JSON.stringify(asked));
     Assert.isFalse(approved.includes("teamrun_run_in_background"));
   }
 
@@ -2336,6 +2333,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const trees: { chatId: string; taskId: string; pids: number[] }[] = [];
@@ -2399,6 +2397,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "lasting" }));
@@ -2451,6 +2450,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }));
@@ -2520,7 +2520,7 @@ export class RuntimePartTests {
   @TestData("antigravity", 2)
   @TestData("antigravity", 3)
   @TestData("antigravity", 4)
-  public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachModeWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
+  public async runsABackgroundCommandOnceItsCardIsAllowedInEachModeWakingTheChatOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
     using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
@@ -2539,9 +2539,13 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
     };
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
@@ -2572,7 +2576,7 @@ export class RuntimePartTests {
     Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
     Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
     Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(mode.readOnly ? "" : "teamrun.runInBackground", asked.join());
   }
 
   @TestMethod
@@ -2602,6 +2606,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, kind, directory.path);
       const mode = adapter.modes.find(t => !t.readOnly)?.id ?? null;
@@ -3099,6 +3104,21 @@ export class RuntimePartTests {
 
   private static isTaskOf(command: string, description: string): boolean {
     return description.endsWith(`'s background task ${command} is running.`);
+  }
+
+  private static allowsCards(context: RecordingPartContext): string[] {
+    const asked: string[] = [];
+    const published = context.onPublished;
+    context.onPublished = (name, payload) => {
+      published?.(name, payload);
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    return asked;
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {

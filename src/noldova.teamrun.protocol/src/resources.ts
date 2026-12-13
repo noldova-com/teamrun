@@ -100,6 +100,7 @@ export class Resources {
   public static readonly supportsImagesField: string = "supportsImages";
   public static readonly defaultEffortField: string = "defaultEffort";
   public static readonly effortNamesField: string = "effortNames";
+  public static readonly effortNotesField: string = "effortNotes";
   public static readonly speedsField: string = "speeds";
   public static readonly defaultSpeedField: string = "defaultSpeed";
   public static readonly speedField: string = "speed";
@@ -186,6 +187,7 @@ export class Resources {
   public static readonly wakeChatField: string = "wakeChatId";
   public static readonly wakeRepliesField: string = "wakeReplies";
   public static readonly wakeReplyField: string = "wakeReplyId";
+  public static readonly replyToField: string = "replyTo";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
   public static readonly wakeChatsField: string = "wakeChats";
@@ -244,6 +246,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly servedToolField: string = "servedTool";
   public static readonly servedInputField: string = "servedInput";
+  public static readonly commandTitleWrapper: RegExp = /^(?:(?:[\w.-]+:?\s+)?(["'`])([\s\S]*)\1|(?:[$>]|[\w.-]+:|run|execute)\s+([\s\S]+))$/iu;
   public static readonly shellCommandField: string = "shellCommand";
   public static readonly shellLanguageField: string = "shellLanguage";
   public static readonly shellOutputField: string = "shellOutput";
@@ -309,6 +312,9 @@ export class Resources {
   public static readonly currentSegmentsPattern: RegExp = /\/(?:\.\/)+/g;
   public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/;
   public static readonly protocolVersion: string = "__PROTOCOL_VERSION__";
+  public static readonly claudeKeyDescriptorVersion: string = "2.1.300";
+  public static readonly claudeKeyDescriptorParts: readonly number[] = [2, 1, 300];
+  public static readonly claudeVersionPattern: RegExp = /(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?/u;
 
   public static readonly versionSeparator: string = ".";
   public static readonly versionTextPattern: RegExp = /^[0-9]+\.[0-9]+$/;
@@ -327,6 +333,7 @@ export class Resources {
   public static readonly methodField: string = "method";
   public static readonly messageField: string = "message";
   public static readonly statusField: string = "status";
+  public static readonly completedStatus: string = "completed";
   public static readonly infoField: string = "info";
   public static readonly argumentsField: string = "arguments";
   public static readonly payloadPath: string = "$.payload";
@@ -604,6 +611,13 @@ export class Resources {
   public static readonly briefField: string = "brief";
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
+  public static readonly movedField: string = "moved";
+  public static readonly failedField: string = "failed";
+  public static readonly skippedField: string = "skipped";
+  public static readonly unrecordedField: string = "unrecorded";
+  public static readonly interruptedField: string = "interrupted";
+  public static readonly movableField: string = "movable";
+  public static readonly movedToolUseIdField: string = "movedToolUseId";
   public static readonly runningField: string = "running";
   public static readonly questionsField: string = "questions";
   public static readonly answersField: string = "answers";
@@ -654,11 +668,12 @@ export class Resources {
   public static readonly invalidDepartmentOrder: string = "A department's order among its siblings is a whole number from 0.";
   public static readonly departmentOwnParent: string = "A department can't be its own parent.";
   public static readonly emptyOrganizationUpdate: string = "An organization update must change its name, its folder or both.";
-  public static readonly emptyDepartmentUpdate: string = "A department update must change its name, its leader or both.";
+  public static readonly emptyDepartmentUpdate: string = "A department update must change its name, its leader, its type or its color.";
   public static readonly duplicateDepartment: string = "Each department of an organization has its own id.";
   public static readonly invalidNodeTypeName: string = "A node type's name must be 1 to 100 characters on one line, with no line break or other control character, and not only spaces.";
   public static readonly nodeTypeIconPattern: RegExp = /^[a-z0-9_]{1,64}$/u;
   public static readonly invalidNodeTypeIcon: string = "A node type's icon is a Material Symbols name of 1 to 64 lowercase letters, digits or underscores, or null.";
+  public static readonly nodeTypePalette: readonly string[] = ["blue", "teal", "green", "amber", "orange", "red", "magenta", "purple"];
   public static readonly nodeTypeColorPattern: RegExp = /^(#[0-9a-f]{6}|[a-z][a-z0-9-]{0,63})$/u;
   public static readonly invalidNodeTypeColor: string = "A node type's color is a kit color's name, a #rrggbb color in lowercase, or null.";
   public static readonly duplicateNodeType: string = "Each node type of an organization has its own id and its own name.";
@@ -717,6 +732,7 @@ export class Resources {
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
   public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";
   public static readonly abilityTeamRunToolsName: string = "TeamRun's tools in a turn";
@@ -853,6 +869,14 @@ export class Resources {
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
+  public static readonly instructionKeyField: string = "key";
+  public static readonly whenField: string = "when";
+  public static readonly defaultTextField: string = "defaultText";
+  public static readonly baseTextField: string = "baseText";
+  public static readonly lockedField: string = "locked";
+  public static readonly invalidInstructionKey: string = "An instruction's key is one TeamRun names.";
+  public static readonly instructionBaseWithoutText: string = "An instruction keeps the default it was edited from only while it has an edited text.";
+  public static readonly lockedInstructionText: string = "A locked instruction has no edited text.";
   public static readonly duplicateSharedMcpSecret: string = "A shared MCP server keeps one saved secret per variable, each under its own reference.";
   public static readonly sharedMcpSecretOfUnnamedVariable: string = "A shared MCP server keeps a saved secret only for a variable it names.";
   public static readonly invalidSharedMcpSignInUrl: string = "A sign-in's address is an http or https address.";

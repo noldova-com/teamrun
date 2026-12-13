@@ -11,7 +11,8 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
-import { ChatIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, DetailKind, ErrorCode, EventName, LinkedFile, LinkedFileReadParams, LinkedPaths, Message, MessageStatus,
+  MethodName } from "@noldova/teamrun.protocol";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
@@ -24,6 +25,7 @@ import { FakeLinkReferenceSource } from "../../fixtures/fake-link-reference-sour
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ImageViewerWalk } from "../../fixtures/image-viewer-walk.fixture";
 import { RanCommand } from "../../fixtures/ran-command.fixture";
+import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -147,6 +149,74 @@ describe("ReplyLinksService", () => {
 
     await Wait.until(() => expect([context.openedFiles.toSorted(), context.shownInFolder]).toEqual([["D:\\repo\\docs/notes.md", "D:\\repo\\out/z.png"], [folder]]));
     expect([context.openedDocuments, document.querySelector("nol-teamrun-image-viewer"), context.shownNotices()]).toEqual([[], null, []]);
+  });
+
+  it("opens a relative link from the folder Core found it in, names that file when it can't open it, and names only the paths Core looked at in the chat's"
+    + " folders when none has it", async () => {
+    const found = "E:\\first\\docs\\notes.md";
+    const other = new Message("m9", "c9", 0, linked.author, null, MessageStatus.Completed, linked.details, linked.provenance,
+      SampleData.timestamp, null, SampleData.timestamp);
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["E:\\first\\", "/srv/second"], SampleData.timestamp).toJson())
+      .answer(MethodName.LinkedFileRead, t => {
+        const path = LinkedFileReadParams.fromJson(t).path;
+        if (path === "D:\\repo\\docs/notes.md")
+          return new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, found).toJson();
+        throw new RefusedError("No file in the chat's folders.", ErrorCode.NotFound, path, path.replace("D:\\repo", "E:\\first"), "C:\\data\\images\\gone.md");
+      });
+    await store.addFolder("c1", "E:\\first\\");
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+    await Wait.until(() => expect(context.openedFiles).toEqual([found]));
+    context.openFileFailure = "Not opened";
+    context.showInFolderFailure = "Not shown";
+
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+    links.openFile("docs/gone.md", linked, "D:\\repo");
+    links.openFile("docs/lost.md", other, "D:\\repo");
+
+    await Wait.until(() => expect(context.shownNotices().map(t => t.text).toSorted()).toEqual([Resources.formatLinkedFileFailedAt("notes.md", [found]),
+      Resources.formatLinkedFileFailedAt("gone.md", ["D:\\repo\\docs/gone.md", "E:\\first\\docs/gone.md"]),
+      Resources.formatLinkedFileFailed("lost.md")].toSorted()));
+    expect(context.shownInFolder.toSorted()).toEqual([found, "D:\\repo\\docs/gone.md", "D:\\repo\\docs/lost.md"].toSorted());
+  });
+
+  it("opens and reads a relative link where the chat's folders have it now, once the extra folder it was found in is removed", async () => {
+    const removed = "E:\\first\\docs\\notes.md";
+    let copy = removed;
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["E:\\first"], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson())
+      .answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "repo/docs", "# Notes", SampleData.timestamp, copy).toJson());
+    await store.addFolder("c1", "E:\\first");
+    const before = await store.readLinkedFileAsync("c1", "D:\\repo\\docs/notes.md");
+    copy = "D:\\repo\\docs/notes.md";
+    await store.removeFolder("c1", "E:\\first");
+
+    const after = await store.readLinkedFileAsync("c1", "D:\\repo\\docs/notes.md");
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+
+    await Wait.until(() => expect(context.openedFiles).toEqual([copy]));
+    expect([before?.path, after?.path]).toEqual([removed, copy]);
+  });
+
+  it("opens a relative link where Core finds it as it opens, though an earlier read found it in an extra folder before the main folder had it", async () => {
+    const extra = "E:\\first\\docs\\notes.md";
+    let copy = extra;
+    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, copy).toJson());
+    const before = await store.readLinkedFileAsync("c1", "D:\\repo\\docs/notes.md");
+    copy = "D:\\repo\\docs/notes.md";
+
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+
+    await Wait.until(() => expect(context.openedFiles).toEqual([copy]));
+    expect(before?.path).toBe(extra);
+  });
+
+  it("shows a file a reply links to in the folder of the extra folder Core found it in, as Open does", async () => {
+    const found = "E:\\first\\docs\\notes.md";
+    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, found).toJson());
+
+    links.showInFolder("D:\\repo\\docs/notes.md", linked);
+
+    await Wait.until(() => expect(context.shownInFolder).toEqual([found]));
   });
 
   it("shows a file in its folder, and reports one it can't show unless its chat was deleted", async () => {

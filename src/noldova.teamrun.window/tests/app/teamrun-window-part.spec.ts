@@ -32,6 +32,7 @@ import { ChatChangesViewComponent } from "../../src/app/components/chat-changes-
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
+import { InstructionsPageComponent } from "../../src/app/components/instructions-page/instructions-page.component";
 import { AbilitySettingsRows } from "../../src/app/services/ability-settings-rows";
 import { ConversationPlaceholderComponent } from "../../src/app/components/conversation-placeholder/conversation-placeholder.component";
 import { ImageDocumentComponent } from "../../src/app/components/image-document/image-document.component";
@@ -102,6 +103,24 @@ describe("TeamRun's window part", () => {
 
     expect(part.context).toBe(context);
     expect(context.lines).toEqual([]);
+  });
+
+  it("leaves a tree outside the Explorer at the kit's row height and gap while the window has the part active", async () => {
+    const part = createPart();
+    const probe = document.body.appendChild(document.createElement("div"));
+    const sizes = (): readonly number[] => ["--nol-tree-row-height", "--nol-tree-row-gap"].map(t => {
+      probe.style.height = `var(${t})`;
+      return probe.getBoundingClientRect().height;
+    });
+    try {
+      const before = sizes();
+      await part.activateAsync(new RecordingWindowPartContext());
+
+      expect([before, sizes()]).toEqual([[26, 4], [26, 4]]);
+    } finally {
+      await part.deactivateAsync();
+      probe.remove();
+    }
   });
 
   it("places Explorer on the left; Background tasks, Pages, Changes, Plans and Sub-agents on the right, in an upper and a lower group; and Activity and Edited files at the bottom. Each view is shown at first and unpadded, so its list scrolls to the pane's edges, and there is no view for Teammates, Providers or MCP servers", async () => {
@@ -482,12 +501,14 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares Messages from other chats on the TeamRun page's Chat details, Folded or Open, Folded by default, for sent messages and wakes that brought no reply back", () => {
+  it("declares Messages from other chats in Chat details, Folded by default, for sent messages, wakes with no reply and messages from other chats", () => {
     const shown = settings.settings.find(t => t.name === "teamrun.otherChatMessages");
 
     expect([shown?.title, shown?.type, shown?.default, shown?.locality, shown?.page, shown?.group]).toEqual(["Messages from other chats",
       { kind: "Choice", options: [{ value: "Folded", title: "Folded" }, { value: "Open", title: "Open" }] }, "Folded", "Shared", "TeamRun", "Chat details"]);
-    expect(shown?.description).toContain("a message a teammate's reply sent to another chat, and the line saying no reply came back from work sent to another chat");
+    expect(shown?.description)
+      .toContain("a message a teammate's reply sent to another chat, the line saying no reply came back from work sent to another chat");
+    expect(shown?.description).toContain("and a message or answer that comes from another chat");
     expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
   });
 
@@ -564,9 +585,10 @@ describe("TeamRun's window part", () => {
 
     await part.activateAsync(context);
 
-    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys"]);
+    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions"]);
     await expect(context.settingsPages[0]?.loadComponent()).resolves.toBe(AbilitiesPageComponent);
     await expect(context.settingsPages[1]?.loadComponent()).resolves.toBe(ApiKeysPageComponent);
+    await expect(context.settingsPages[2]?.loadComponent()).resolves.toBe(InstructionsPageComponent);
     expect([[...context.settingsRows.keys()], AbilitySettingsRows.of(context) === null]).toEqual([["teamrun.abilities"], false]);
     await part.deactivateAsync();
     expect(AbilitySettingsRows.of(context)).toBeNull();

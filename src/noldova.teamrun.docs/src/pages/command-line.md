@@ -47,7 +47,8 @@ Run the AppImage with `--command-line`; no window opens:
 | `move-chat` | Moves a chat to another project. |
 | `delete-chat` | Deletes a chat and its messages. |
 | `list-messages` | Shows a chat's latest messages, 20 by default; `--limit` and `--before` page back. Your own show as `User`. |
-| `read-cut` | Reads, as JSON, the rest of a long list or many fields that a message's step had cut to fit, from `--offset` on. `list-messages` names each cut with the message, its `--detail` and its path. |
+| `read-content` | Reads a section of a long text value from a message. |
+| `read-cut` | Reads entries from a long list or fields from an object as JSON. |
 
 ```sh
 teamrun teamrun search release notes --limit 5
@@ -55,6 +56,33 @@ teamrun teamrun new-chat --title Notes
 teamrun teamrun rename-chat c41a Release notes
 teamrun teamrun list-messages c41a --before 40 --limit 10
 ```
+
+### Long outputs
+
+The text view of `list-messages` shortens long values and ends each with a hint in brackets.
+The hint holds the exact command that reads the rest, which you can copy and run.
+
+| Hint for | Command it names | Starting position |
+|---|---|---|
+| Shortened message text or tool output | `teamrun teamrun read-content` | Character offset in the text |
+| A list or set of fields cut from a step | `teamrun teamrun read-cut` | Entry offset in the list or set of fields |
+
+For example, a reply whose command printed a long output lists like this.
+
+```text
+#4 Codex (Completed): Ran the tests. [detail 3 shows the start of the 400,000 characters at $."payload"."shellOutput"; read them with teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3]
+```
+
+Run the command in the hint to read the output from its start.
+
+```sh
+teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3
+```
+
+Use the next offset the result gives you as `--offset` to continue.
+If a list entry contains shortened text, `read-cut` gives you another `read-content` command.
+The path is in single quotes, which both a POSIX shell, such as Bash or zsh, and PowerShell read as written.
+Only a single quote inside a path differs: on macOS and Linux it appears as `'\''` for a POSIX shell, and on Windows twice, as `''`, for PowerShell.
 
 ## Send a message
 
@@ -70,6 +98,12 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
   Without one, the command says how to name one.
 - `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
+
+### Messages with no sender token
+
+A `send` with no teammate's sender token, such as one you type in your own terminal, is marked as from the command line.
+It shows as from "teamrun send", **from outside TeamRun**, with an **Outside** chip, and the teammate is told that no one checked who sent it.
+Before such a message starts a teammate in a mode that allows more than read-only, TeamRun asks you, and only **Allow once** starts it.
 
 ## Chat on the command line
 

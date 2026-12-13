@@ -23,6 +23,8 @@ import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOu
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
+import { InstructionsService } from "@noldova/teamrun.core";
+import { Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams } from "@noldova/teamrun.protocol";
 import {
   ApiKey,
   ApiKeyCreateParams,
@@ -142,6 +144,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 class RecordingEngine extends ChatEngine {
   public readonly forgotten: string[] = [];
   public readonly planning: string[] = [];
+  public readonly restricted: (string | null)[] = [];
   public readonly released: string[] = [];
   public forgetFailure: Error | null = null;
   public releaseFailure: Error | null = null;
@@ -164,6 +167,11 @@ class RecordingEngine extends ChatEngine {
     if (!Object.isNull(this.releaseFailure))
       throw this.releaseFailure;
     await super.releaseFolderAsync(chatId);
+  }
+
+  public override restrict(chatId: string | null): void {
+    this.restricted.push(chatId);
+    super.restrict(chatId);
   }
 
   public override async planFirstAsync(chatId: string): Promise<void> {
@@ -1742,6 +1750,57 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsARelativeLinkTheMainFolderLacksFromTheFirstExtraFolderThatHasIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const first = join(dirname(project.rootPath), "first");
+    const second = join(dirname(project.rootPath), "second");
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
+    for (const folder of [first, second])
+      mkdirSync(join(folder, "captures"), { recursive: true });
+    writeFileSync(join(second, "captures", "search.png"), png);
+    writeFileSync(join(first, "captures", "notes.md"), "First\n");
+    writeFileSync(join(second, "captures", "notes.md"), "Second\n");
+    for (const folder of [first, second])
+      await RequestDispatcherTests.succeed(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, folder).toJson());
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "See ![search](captures/search.png) and [notes](captures/notes.md).", null, "t")], null, "t", null, "t"));
+    const image = RequestDispatcherTests.found(new WrittenImageReader().markdownImagePathOf("captures/search.png", project.rootPath));
+
+    const read = await RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", image).toJson());
+    const file = LinkedFile.fromJson(await RequestDispatcherTests.succeed(host, MethodName.LinkedFileRead,
+      new LinkedFileReadParams(chat.id, join(project.rootPath, "captures", "notes.md")).toJson()));
+
+    Assert.areEqual(JSON.stringify(new AttachmentContent("search.png", "image/png", png.length, png.toString("base64")).toJson()),
+      JSON.stringify(AttachmentContent.fromJson(read).toJson()));
+    Assert.areEqual(`first/captures notes.md First ${join(first, "captures", "notes.md")}`, `${file.folder} ${file.name} ${file.lines} ${file.path}`);
+  }
+
+  @TestMethod
+  public async namesEveryPathTriedForARelativeLinkNoneOfTheChatsFoldersHas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const added = join(dirname(project.rootPath), "added");
+    mkdirSync(added);
+    await RequestDispatcherTests.succeed(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, added).toJson());
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "See ![search](captures/search.png).", null, "t")], null, "t", null, "t"));
+    const image = RequestDispatcherTests.found(new WrittenImageReader().markdownImagePathOf("captures/search.png", project.rootPath));
+    const file = join(project.rootPath, "captures", "notes.md");
+
+    const missingImage = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead,
+      new WrittenImageReadParams(chat.id, "reply", image).toJson()));
+    const missingFile = await host.dispatcher.dispatch(new Request("r2", MethodName.LinkedFileRead, new LinkedFileReadParams(chat.id, file).toJson()));
+
+    Assert.areEqual(`${ErrorCode.NotFound} No image file is at "${image}" or "${join(added, "captures", "search.png")}".`,
+      `${missingImage.info?.name} ${missingImage.info?.message}`);
+    Assert.areEqual(`${ErrorCode.NotFound} No file in the chat's folders can be read at "${file}" or "${join(added, "captures", "notes.md")}".`,
+      `${missingFile.info?.name} ${missingFile.info?.message}`);
+  }
+
+  @TestMethod
   public async checksAtMostFortyDistinctLinkedPathsOfAListing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -2092,6 +2151,27 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async restrictsEveryChatAfterEachRequestThatMayChangeAModeEvenOneThatFailsButAfterNoOtherRequest(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const engine = RecordingEngine.of(host);
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
+      host.approvals, engine, host.teammates, host.events);
+    const changes = [MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave,
+      MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet];
+
+    for (const method of changes) {
+      const before = engine.restricted.length;
+      const response = await dispatcher.dispatch(new Request(method, method, {}));
+      Assert.isTrue(response.hasErrors);
+      Assert.areEqual(JSON.stringify([null]), JSON.stringify(engine.restricted.slice(before)));
+    }
+    await dispatcher.dispatch(new Request("list", MethodName.ChatList, {}));
+    await dispatcher.dispatch(new Request("create", MethodName.ChatCreate, {}));
+
+    Assert.areEqual(changes.length, engine.restricted.length);
+  }
+
+  @TestMethod
   public async readsTheDataFolderItWasGivenAndKnowsNoneWithoutIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
@@ -2315,6 +2395,36 @@ export class RequestDispatcherTests {
     Assert.areEqual("k1", Provider.fromJson(set).apiKeyId);
     Assert.areEqual(invalidated + 2, host.listener.names().filter(t => t === EventName.StateInvalidated).length);
     Assert.areEqual("create Work,rename Home,remove k1,set k1", service.asked.join(","));
+
+    for (const [method, payload] of payloads) {
+      const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+
+      Assert.areEqual(ErrorCode.UnknownMethod, response.info?.name, method);
+    }
+  }
+
+  @TestMethod
+  public async handsTheInstructionMethodsToTheirServiceAndKnowsNoneWithoutIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = new InstructionsService(host.context, host.events);
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, host.engine,
+      host.teammates, host.events, host.drafts, null, null, null, null, null, null, null, null, null, null, null, service);
+    const text = `${Resources.instructionDefaultOf(InstructionKey.Scratch)} Now.`;
+    const payloads = new Map<MethodName, unknown>([[MethodName.InstructionList, null],
+      [MethodName.InstructionEdit, new InstructionEditParams(InstructionKey.Scratch, text).toJson()],
+      [MethodName.InstructionKeep, new InstructionKeyParams(InstructionKey.Scratch).toJson()],
+      [MethodName.InstructionReset, new InstructionKeyParams(InstructionKey.Scratch).toJson()]]);
+
+    const listed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionList, null);
+    const known = (await service.listAsync()).map(t => t.toJson());
+    const edited = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionEdit, payloads.get(MethodName.InstructionEdit));
+    const kept = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionKeep, payloads.get(MethodName.InstructionKeep));
+    const reset = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionReset, payloads.get(MethodName.InstructionReset));
+
+    Assert.areEqual(JSON.stringify(known), JSON.stringify(listed));
+    Assert.areEqual(`${text}|${text}`, [Instruction.fromJson(edited).text, Instruction.fromJson(kept).text].join("|"));
+    Assert.isNull(reset);
+    Assert.areEqual(JSON.stringify(known), JSON.stringify((await service.listAsync()).map(t => t.toJson())));
 
     for (const [method, payload] of payloads) {
       const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));

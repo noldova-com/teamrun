@@ -10,6 +10,7 @@ import type { ProcessCommand } from "../models/process-command.js";
 import type { StartedProcess } from "../services/process/started-process.js";
 
 export interface IProcessStarter {
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
   readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
 }

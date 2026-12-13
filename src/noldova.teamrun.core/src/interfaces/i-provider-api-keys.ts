@@ -6,9 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
+
+import type { RemovedApiKeyDigest } from "../models/removed-api-key-digest.js";
 
 export interface IProviderApiKeys {
   readAsync(provider: Provider): Promise<string | null>;
+  readCurrentAsync(provider: Provider): Promise<string | null>;
   readLabelAsync(provider: Provider): Promise<string | null>;
+  readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
