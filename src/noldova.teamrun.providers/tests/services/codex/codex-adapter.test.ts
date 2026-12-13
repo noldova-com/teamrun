@@ -1195,6 +1195,32 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async endsAKeyedForkStoppedWhileItWaitsForTheAppServerAnotherForkStartedAsStoppedBeforeThatServerIsReadyAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
+      host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const stop = new AbortController();
+    try {
+      const first = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(),
+        new AbortController().signal);
+      await Wait.untilOrSettled(() => existsSync(join(keyed.profileDir, "config-held")), first);
+      const waiting = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(), stop.signal);
+      await Wait.delay(100);
+      stop.abort();
+      const stopped = await Promise.race([waiting.then(t => String(t.outcome)), Wait.delay(5000).then(() => "still waiting")]);
+      writeFileSync(join(keyed.profileDir, "config-release"), "");
+      const forked = await first;
+      await waiting;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed]), JSON.stringify([stopped, forked.outcome]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async endsAThreadCommandStoppedWhileQueuedBehindAnotherAsStoppedWithoutSendingItAsync(): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
