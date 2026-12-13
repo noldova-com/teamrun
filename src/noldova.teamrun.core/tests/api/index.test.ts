@@ -22,6 +22,7 @@ export class CoreApiTests {
       "ApiKeysMigration", "ReplyPanelIndexesMigration", "OrganizationChatTitlesMigration", "PlanRepliesIndexMigration",
       "CreatedPullRequestsMigration", "ListedApprovalsIndexMigration", "NodeTypeColorsMigration", "ApiKeyStore", "ApiKeysService", "StoredApiKey",
       "RemovedApiKeyDigestsMigration", "RemovedApiKeyDigest",
+      "InstructionEditsMigration", "InstructionEditStore", "InstructionsService", "StoredInstructionEdit",
       "CheckpointRestore", "ChatFolders", "ChatScratchFolders", "AcpAgentOffer", "AcpAgentsMigration", "AcpAgentsService", "AcpStoredAgent", "ChatNamesMigration", "ChatLayoutNamesMigration", "ChatWakesMigration", "ChatTitlesMigration", "ComputerUseGrantsService", "ComputerUseGrantTimings", "NodeTimer", "AppLook", "RememberedAppGrant", "ReplyEvidence", "WindowsService", "WorkFolder", "WorkingTreeChange", "CommandWrites", "CommandTargets", "ToolWindows", "FileSnapshot", "DiffRun", "DiffHunk", "FolderProbe", "FolderState", "SessionCarry", "FolderCheckTimings"
     ];
     Assert.areEqual(expected.sort().join(","), Object.keys(api).sort().join(","));

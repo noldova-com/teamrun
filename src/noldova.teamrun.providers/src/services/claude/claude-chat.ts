@@ -54,6 +54,7 @@ export class ClaudeChat {
   private readonly live: Set<string> = new Set();
   private query: IClaudeQuery | null = null;
   private pumping: boolean = false;
+  private pumped: Promise<void> = Promise.resolve();
   private pending: ClaudePendingRun | null = null;
   private replying: ClaudeTurn | null = null;
   private applied: ClaudeTurn | null = null;
@@ -272,7 +273,7 @@ export class ClaudeChat {
     this.clearGrace();
     if (!this.pumping) {
       this.pumping = true;
-      void this.pump(query);
+      this.pumped = this.pump(query);
     }
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
@@ -711,8 +712,17 @@ export class ClaudeChat {
 
   private async abandonWakeAsync(turn: ClaudeTurn, wake: WakeTurn, note: string): Promise<void> {
     turn.markInterrupted();
-    this.abort.abort();
+    if (Object.isNull(this.stopping))
+      this.stopping = this.abortAsync();
     await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+  }
+
+  private async abortAsync(): Promise<void> {
+    this.abort.abort();
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([this.pumped, new Promise<void>(resolve => timer = setTimeout(resolve, this.wait))]);
+    clearTimeout(timer);
+    this.close();
   }
 
   private async refuseAsync(wake: WakeTurn): Promise<void> {

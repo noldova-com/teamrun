@@ -9,6 +9,8 @@ import "@noldova/context.core";
 import type { IProviderApiKeys, RemovedApiKeyDigest } from "@noldova/teamrun.core";
 import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
+import type { GateStep } from "./gate-step.fixture.js";
+
 export class NamedApiKeys implements IProviderApiKeys {
   public readonly unreadable: Set<string> = new Set();
   public reads: number = 0;
@@ -17,6 +19,8 @@ export class NamedApiKeys implements IProviderApiKeys {
   public readonly removedDigests: RemovedApiKeyDigest[] = [];
   public vendorFailure: Error | null = null;
   public failingFrom: number = 0;
+  public holding: GateStep | null = null;
+  public held: number = 0;
 
   public static valueOf(apiKeyId: string): string {
     return `placeholder-${apiKeyId}`;
@@ -33,11 +37,16 @@ export class NamedApiKeys implements IProviderApiKeys {
     return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : `label-${provider.apiKeyId}`);
   }
 
-  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
+  public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
     this.vendorsRead.push(vendor);
+    const holding = this.holding;
+    if (!Object.isNull(holding)) {
+      this.held += 1;
+      await holding.opened;
+    }
     if (Object.isNull(this.vendorFailure) || this.vendorsRead.length <= this.failingFrom)
-      return Promise.resolve([...this.vendorKeys]);
-    return Promise.reject(this.vendorFailure);
+      return [...this.vendorKeys];
+    throw this.vendorFailure;
   }
 
   public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
