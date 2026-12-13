@@ -1909,6 +1909,26 @@ describe("HistoryComponent", () => {
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
     });
 
+    it("draws a chat's wake as a From line above the reply it started when the message the wake answers isn't in the chat, and reads every row", async () => {
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      const at = SampleData.timestamp;
+      const messages = [HistorySamples.chatWake("w0", 0, "r1"),
+        new Message("r1", "c3", 1, MessageAuthor.Provider, "w0", MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, `Received a message from "Second".`,
+          { source: "wakeReceived", ...HistorySamples.wakeView }, at), SampleData.detail(1, DetailKind.Text, "Thanks, Bob.")], SampleData.provenance, at, at, at)];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 2).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf("Thanks, Bob.")).toBeDefined());
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line .sent-text .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+      await feed.settleAsync();
+
+      expect([ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-reply-line") ?? undefined, ".sent-toggle"),
+        [...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")), feed.element().textContent])
+        .toEqual([["From Bob"], ["r1"], expect.not.stringContaining("couldn't load")]);
+    });
+
     it("draws each reply of a mixed chat's wake as its own From line, a failed or interrupted one saying so when opened", async () => {
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
