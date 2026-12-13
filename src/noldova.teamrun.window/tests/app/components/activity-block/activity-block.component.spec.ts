@@ -1029,7 +1029,9 @@ describe("ActivityBlockComponent", () => {
       await click(fixture, row!.querySelector<HTMLButtonElement>("button.nol-tool-call-toggle"));
       const [header, title, body] = [part(".nol-tool-call-header"), part(".nol-tool-call-title"), part(".nol-tool-call-body")];
       expect(part(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("true");
-      expect(row!.textContent!.split(tools)).toHaveLength(2);
+      const shownText = [...row!.querySelectorAll<HTMLElement>("*")].filter(t => t.children.length === 0 && t.closest("[aria-hidden='true']") === null)
+        .map(t => t.textContent).join("");
+      expect(shownText.split(tools)).toHaveLength(2);
       expect(title.textContent).toBe(tools);
       expect(body.hidden).toBe(true);
       expect(row!.querySelector(".nol-tool-call-output")).toBeNull();
