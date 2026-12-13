@@ -539,6 +539,22 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async findsATeammatesLastReplyBeforeASequencePastOtherMessagesAndNoneWhenItHasNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 0, null, MessageStatus.Failed, "t", []));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "alice", MessageStatus.Completed, "t", []));
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 2, "Hi"));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 3, null, MessageStatus.Completed, "t", []));
+
+    Assert.areEqual("reply-0", (await host.messages.findLastReplyAsync(chat.id, null, 3))?.id);
+    Assert.areEqual("reply-3", (await host.messages.findLastReplyAsync(chat.id, null, 4))?.id);
+    Assert.areEqual("reply-1", (await host.messages.findLastReplyAsync(chat.id, "alice", 4))?.id);
+    Assert.isNull(await host.messages.findLastReplyAsync(chat.id, "alice", 1));
+    Assert.isNull(await host.messages.findLastReplyAsync(chat.id, "bob", 4));
+  }
+
+  @TestMethod
   public async findsAnAttachmentOnlyInTheChatWhoseMessageHoldsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

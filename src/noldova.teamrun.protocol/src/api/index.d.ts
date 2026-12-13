@@ -10080,19 +10080,25 @@ export declare class ChatSessionResetParams {
   public readonly teammateId: string | null;
   /** The token of the turn of the teammate that resets, or `null` for the person. */
   public readonly senderToken: string | null;
+  /**
+   * The native session the reset is meant for, or `null` for whatever session the teammate is in; Core refuses a reset whose session the teammate
+   * has since left, so an old failed reply's button can't end a newer session.
+   */
+  public readonly nativeSessionId: string | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The chat's id.
    * @param teammateId The teammate's id, or `null` for the chat's default teammate.
    * @param senderToken The resetting turn's token; `null` for the person by default.
-   * @throws ArgumentException when the chat id, a given teammate id or a given token is blank.
+   * @param nativeSessionId The session the reset is meant for; `null` for the current one by default.
+   * @throws ArgumentException when the chat id, a given teammate id, a given token or a given session id is blank.
    */
-  public constructor(chatId: string, teammateId: string | null, senderToken?: string | null);
+  public constructor(chatId: string, teammateId: string | null, senderToken?: string | null, nativeSessionId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, the nullable `teammateId` and an optional `senderToken`.
+   * @param value The untrusted value, expected to carry `chatId`, the nullable `teammateId`, and an optional `senderToken` and `nativeSessionId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid.
@@ -10101,7 +10107,7 @@ export declare class ChatSessionResetParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` when there is one.
+   * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` and `nativeSessionId` when there are ones.
    */
   public toJson(): JsonObject;
 }
@@ -16087,7 +16093,11 @@ export declare enum ReplyAction {
   /**
    * The provider doesn't offer the model the reply asked for: open the teammate, or the composer's model menu, refresh the models, and choose one.
    */
-  ChooseModel = "ChooseModel"
+  ChooseModel = "ChooseModel",
+  /**
+   * The reply failed again in the session the teammate's last reply failed in: start a new session for that teammate in the chat.
+   */
+  NewSession = "NewSession"
 }
 
 /**

@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { JsonException } from "@noldova/context.json";
@@ -304,6 +304,8 @@ export class PiApiKeysTests {
     const folder = PiApiKeysTests.provider(directory, "pi-2");
     writeFileSync(join(partial.profileDir, "auth.json"), "{\"anthropic\": {");
     mkdirSync(join(folder.profileDir, "auth.json"));
+    const parsedLock = PiApiKeysTests.leaveStaleLock(partial);
+    const unreadLock = PiApiKeysTests.leaveStaleLock(folder);
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
 
     const parsed = await Assert.throwsAsync(() => keys.holdAsync(partial), JsonException);
@@ -312,13 +314,21 @@ export class PiApiKeysTests {
     Assert.isTrue(parsed.message.length > 0);
     Assert.isFalse(unread instanceof JsonException);
     Assert.areEqual("{\"anthropic\": {", PiApiKeysTests.textOf(partial));
-    Assert.isFalse(existsSync(join(partial.profileDir, "auth.json.lock")));
+    Assert.areEqual("false true", `${existsSync(parsedLock)} ${existsSync(unreadLock)}`);
   }
 
   private static provider(directory: TemporaryDirectory, id: string): Provider {
     const folder = directory.resolve(id);
     mkdirSync(folder, { recursive: true });
     return new Provider(id, "pi", "Work", folder, AuthStatus.Unknown, null, null, null, null, "2026-11-01T00:00:00.000Z");
+  }
+
+  private static leaveStaleLock(provider: Provider): string {
+    const lock = `${realpathSync(join(provider.profileDir, "auth.json"))}${Resources.piAuthLockSuffix}`;
+    mkdirSync(lock);
+    const old = new Date(Date.now() - Resources.piAuthStaleTime - 5000);
+    utimesSync(lock, old, old);
+    return lock;
   }
 
   private static markerOf(directory: TemporaryDirectory): string {

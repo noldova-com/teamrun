@@ -7,5 +7,6 @@
  */
 
 export enum ReplyAction {
-  ChooseModel = "ChooseModel"
+  ChooseModel = "ChooseModel",
+  NewSession = "NewSession"
 }

@@ -491,6 +491,10 @@ export class FakeAcpAgent {
         return;
       }
       if (prompt === "reject") { this.fail(id, "Prompt refused"); return; }
+      if (prompt === "exhausted") {
+        this.fail(id, "Internal error", -32603, { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" });
+        return;
+      }
       if (prompt.startsWith("refuse:")) {
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n\n${prompt.slice("refuse:".length)}` } });
         this.respond(id, { stopReason: "end_turn" });

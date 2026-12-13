@@ -1708,6 +1708,7 @@ export class Resources {
   public static readonly grokShortHomeNameLength: number = 8;
   public static readonly grokShortHomeHash: string = "sha256";
   public static readonly grokShortHomeEncoding: "hex" = "hex";
+  public static readonly grokUsageLimitPattern: RegExp = /\bstatus 402\b|usage balance exhausted/iu;
   public static readonly grokImageNamePattern: RegExp = /^\d{1,6}\.(?:jpe?g|png|webp)$/i;
   public static readonly pathSeparatorPattern: RegExp = /[\\/]/;
   public static readonly executableSuffixPattern: RegExp = /\.exe$/;
@@ -3345,6 +3346,10 @@ export class Resources {
 
   public static formatAcpDisconnected(stderr: string): string {
     return String.isNullOrWhitespace(stderr) ? Resources.acpDisconnected : `${Resources.acpDisconnected} The agent wrote: ${stderr.trim()}`;
+  }
+
+  public static formatCodedFailure(message: string, code: number, rest: string): string {
+    return `${message} (code ${code})${rest}`;
   }
 
   public static formatUnexplainedFailure(code: number | null): string {

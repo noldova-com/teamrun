@@ -2005,6 +2005,16 @@ export interface IMessagesService {
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
+   * Finds a teammate's last reply in a chat before a sequence, however many other messages came between.
+   * @param chatId The chat id.
+   * @param teammateId The teammate's id, or `null` for the chat's default teammate.
+   * @param beforeSequence The sequence the reply comes before.
+   * @param transaction The transaction to read in, or none.
+   * @returns The reply, or `null` when the teammate has none before it.
+   */
+  findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
    * Finds the newest recorded native session for the requested kind and provider.
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
@@ -4520,6 +4530,10 @@ export declare class Resources {
    */
   public static readonly failedTurnKind: string;
   /**
+   * The failure kind a log line gives a reply whose turn the provider failed at a usage limit.
+   */
+  public static readonly usageLimitTurnKind: string;
+  /**
    * The failure kind a log line gives a sign-in check whose status the provider reported as `Error`.
    */
   public static readonly signInCheckErrorKind: string;
@@ -5179,6 +5193,10 @@ export declare class Resources {
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
   public static readonly selectOpenReplyByChat: string;
+  /**
+   * Selects a teammate's last reply in a chat before a sequence; the teammate id binds with `IS`, so `null` finds the default teammate's.
+   */
+  public static readonly selectLastReply: string;
   public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
@@ -5253,6 +5271,10 @@ export declare class Resources {
    * Parameter name of the usage limit in `TurnResult`.
    */
   public static readonly limitParameterName: string;
+  /**
+   * Parameter name of the error code in `TurnResult`.
+   */
+  public static readonly codeParameterName: string;
   /**
    * Parameter name of the reset time in `UsageLimit`.
    */
@@ -5333,6 +5355,10 @@ export declare class Resources {
    * Message of the invariant that only a failed turn reaches a usage limit.
    */
   public static readonly failureLimitMismatch: string;
+  /**
+   * Message of the invariant that only a failed turn has an error code.
+   */
+  public static readonly failureCodeMismatch: string;
   /**
    * Message of the invariant that a usage limit's reset time is a date and time.
    */
@@ -6835,6 +6861,23 @@ export declare class Resources {
   public static formatUsageLimitStopped(account: string, after: string | null): string;
 
   /**
+   * A stopped line with the provider's own words after it, so a reply stopped at a usage limit still says what the provider reported.
+   * @param stopped The stopped line.
+   * @param error The provider's failure.
+   * @returns The text.
+   */
+  public static formatUsageLimitStoppedSaying(stopped: string, error: string): string;
+
+  /**
+   * A failed turn's kind for the log with the provider's error code after it when there is one, such as
+   * "the provider reported a failed turn (code -32603)"; the provider's text stays out of the log.
+   * @param kind The kind.
+   * @param code The provider's error code, or `null`.
+   * @returns The text.
+   */
+  public static formatTurnKindCoded(kind: string, code: number | null): string;
+
+  /**
    * The reset in a reply's stopped line, from `formatSustainResetTime`: "It resets at 18:00."
    */
   public static formatUsageLimitResets(time: string): string;
@@ -6930,6 +6973,13 @@ export declare class Resources {
 
   /** Formats the refusal of a speed the model doesn't offer, naming the ones it does, and saying so when the speed is the teammate's own. */
   public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own?: boolean): string;
+
+  /**
+   * The refusal of a reset meant for a session the teammate has since left, such as one an old failed reply's Start a new session button names.
+   * @param chatId The chat.
+   * @param nativeSessionId The session the reset was meant for.
+   */
+  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string;
 
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
@@ -7421,6 +7471,10 @@ export declare class Resources {
    * Composes the text of the error detail appended to a failed reply.
    */
   public static formatTurnFailed(error: string): string;
+  /**
+   * Composes the error detail of a reply that failed in the same resumed session the teammate's last reply failed in, offering a new session.
+   */
+  public static formatTurnFailedAgain(error: string): string;
 
   /**
    * Composes the not-found message for a message outside the conversation.
@@ -8680,6 +8734,11 @@ export declare class TurnResult {
    * The usage limit a failed turn reached, which moves a teammate with Sustain on to its next entry, or `null` for any other failure.
    */
   public readonly limit: UsageLimit | null;
+  /**
+   * The provider's numeric error code for a failed turn, such as a JSON-RPC code, or `null` when it gave none; Core logs it, since it holds no
+   * private text.
+   */
+  public readonly code: number | null;
 
   /**
    * Initializes the result.
@@ -8690,11 +8749,12 @@ export declare class TurnResult {
    * @param nativeTurnId The provider's turn id, or `null` (the default); a non-null id must not be blank.
    * @param action The action a failed turn offers, or `null` (the default).
    * @param limit The usage limit a failed turn reached, or `null` (the default).
-   * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action or reaches a
-   * limit, or a non-null session or turn id is blank.
+   * @param code The provider's numeric error code for a failed turn, or `null` (the default).
+   * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
+   * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null);
 }
 
 /**
@@ -10395,6 +10455,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * Finds the newest recorded native session for the requested kind and provider.
