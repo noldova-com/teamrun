@@ -778,6 +778,7 @@ export class Resources {
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
+  public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
   public static readonly teammateColorCount: number = 8;

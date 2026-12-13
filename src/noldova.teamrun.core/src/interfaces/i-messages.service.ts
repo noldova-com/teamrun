@@ -23,6 +23,7 @@ export interface IMessagesService {
   readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
   clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
   findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
   findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;

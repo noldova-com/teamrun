@@ -117,6 +117,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public holdTurn: ((request: TurnRequest, signal: AbortSignal) => Promise<void>) | null = null;
   public outcome: TurnOutcome = TurnOutcome.Completed;
   public error: string | null = null;
+  public code: number | null = null;
   public action: ReplyAction | null = null;
   public readonly limits: Map<string, UsageLimit> = new Map<string, UsageLimit>();
   public failWith: unknown = null;
@@ -339,7 +340,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (!Object.isNullOrUndefined(limit))
       return new TurnResult(TurnOutcome.Failed, sessionId, observed, "Fixture reached its usage limit", turnId, null, limit);
 
-    return new TurnResult(this.outcome, sessionId, observed, this.error, turnId, this.action);
+    return new TurnResult(this.outcome, sessionId, observed, this.error, turnId, this.action, null, this.code);
   }
 
   public requested(count: number): Promise<void> {

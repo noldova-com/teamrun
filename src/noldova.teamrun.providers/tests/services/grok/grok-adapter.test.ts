@@ -642,7 +642,7 @@ export class GrokAdapterTests {
     Assert.areEqual([`${TurnOutcome.Completed} 1 null 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`
       + `|{"restarted":["${CoreResources.planApprovedPrompt}"],"sets":["mode=plan","mode=ask"]}`,
       `${TurnOutcome.Completed} 2 null 0 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"allow-once"}},"sets":["mode=plan"],"cancelled":false}`,
-      `${TurnOutcome.Failed} 1 Mode refused 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`].join("\n"),
+      `${TurnOutcome.Failed} 1 Mode refused (code -32603) 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`].join("\n"),
       seen.join("\n"));
   }
 
@@ -1552,6 +1552,23 @@ export class GrokAdapterTests {
     Assert.areEqual("_x.ai/mcp/list,_x.ai/mcp/list", GrokAdapterTests.usageRequests(host));
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async failsATurnGrokRefusesForAUsedUpBalanceAsAUsageLimitWithGroksWordsAndReadsThePlanUseAgain(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+
+    const exhausted = await host.createAdapter().runTurn(host.request("exhausted"), listener, new AbortController().signal);
+    const refused = await host.createAdapter().runTurn(host.request("reject"), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Failed, exhausted.outcome);
+    Assert.areEqual("Internal error (code -32603): API error (status 402 Payment Required): Grok Build usage balance exhausted", exhausted.error);
+    Assert.areEqual(-32603, exhausted.code);
+    Assert.areEqual("null", String(exhausted.limit?.resetsAt));
+    Assert.areEqual("WeeklyCredits 37.5", listener.planUsages.map(t => t.map(w => `${w.name} ${w.usedPercent}`).join(",")).join("|"));
+    Assert.areEqual("Prompt refused (code -32603)", refused.error);
+    Assert.isNull(refused.limit);
   }
 
   @TestMethod
