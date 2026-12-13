@@ -14,6 +14,7 @@ import { type Chat, ChatMemberParams, Harness, type Message, MessageAuthor, Mess
   type Provider, ProviderEnabledParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
 export class UsageHandOffsTests {
@@ -351,6 +352,31 @@ export class UsageHandOffsTests {
     Assert.areEqual(1, stops.length);
     Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Cancelled", await UsageHandOffsTests.repliesAsync(host, chat));
+  }
+
+  @TestMethod
+  public async handsOffWhenTheOnlyFallbackWithUsageLeftCantKeepTheTeammatesModeInTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["read"];
+    host.adapter.readOnlyModes = ["read"];
+    const other = new FakeProviderAdapter("other");
+    other.modeIds = ["edit"];
+    other.editsUnaskedModes = ["edit"];
+    host.registry.register(other);
+    const chat = await host.createChatAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("other", "Spare");
+    const extra = await host.createProviderAsync("fake", "Extra");
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", extra, []);
+    const listed = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(listed.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    await UsageHandOffsTests.runOut(host, chat, bob, null);
+
+    await UsageHandOffsTests.ask(host, chat, bob, "next turn");
+
+    Assert.areEqual(0, other.requests.length);
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, chat, true)).join("|"));
+    Assert.isTrue((await UsageHandOffsTests.repliesAsync(host, chat)).endsWith("Rita:Completed"));
   }
 
   private static async teammateAsync(host: CoreHost, name: string, provider: Provider, handOffs: readonly Teammate[]): Promise<Teammate> {

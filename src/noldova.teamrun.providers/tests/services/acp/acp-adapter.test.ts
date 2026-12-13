@@ -570,11 +570,13 @@ export class AcpAdapterTests {
       const adapter = host.createAcpAdapter(agent);
       const asked = host.request("methods", null, null, null, null, "ask");
       const listener = new RecordingTurnListener();
+      agent.plans = Object.isNull(planMode) ? null : new CursorPlanReader();
       const turn = await adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-      return `${String(adapter.planMode)}:${turn.outcome}:${AcpAdapterTests.echo(listener).sets.join(",")}`;
+      return `${String(adapter.planMode)}:${String(adapter.planExitKind)}:${turn.outcome}:${AcpAdapterTests.echo(listener).sets.join(",")}`;
     };
 
-    Assert.areEqual(JSON.stringify([`plan:${TurnOutcome.Completed}:mode=plan`, `null:${TurnOutcome.Completed}:`]), JSON.stringify([await run("plan"), await run(null)]));
+    Assert.areEqual(JSON.stringify([`plan:${Resources.cursorCreatePlanTool}:${TurnOutcome.Completed}:mode=plan`, `null:null:${TurnOutcome.Completed}:`]),
+      JSON.stringify([await run("plan"), await run(null)]));
   }
 
   @TestMethod

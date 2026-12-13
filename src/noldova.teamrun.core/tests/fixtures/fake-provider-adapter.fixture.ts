@@ -55,6 +55,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
   public compactsOwnSessionAt?: (windowTokens: number) => boolean;
+  public releaseProviderAsync?: (provider: Provider) => Promise<void>;
   public lastListener: ITurnListener | null = null;
   public readonly checkedProviders: Provider[] = [];
   public readonly foundCheckedProviders: Provider[] = [];
@@ -90,6 +91,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public subAgentUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
+  public planExitKind: string | null = null;
+  public beforePlanLeaving: (() => Promise<unknown>) | null = null;
+  public leavesPlanMode: boolean = true;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -296,9 +300,17 @@ export class FakeProviderAdapter implements IProviderAdapter {
       listener.onThinking();
     if (!Object.isNull(this.usage))
       await listener.onUsageAsync(this.usage);
-    if (!Object.isNull(this.approvalAsk)) {
-      const optionId = await listener.onApprovalRequested(this.approvalAsk);
+    const asked = this.approvalAsk;
+    if (!Object.isNull(asked)) {
+      const optionId = await listener.onApprovalRequested(asked);
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `decided ${optionId}`, null, null));
+      if (asked.nativeKind === this.planExitKind && optionId === "yes") {
+        await this.beforePlanLeaving?.();
+        const leaves = await listener.onPlanLeavingAsync?.() ?? null;
+        if (leaves === true && this.leavesPlanMode)
+          listener.onPlanLeft?.();
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `left plan ${String(leaves)}`, null, null));
+      }
     }
     await Promise.all(this.approvalAsks.map(async t => {
       const optionId = await listener.onApprovalRequested(t);
