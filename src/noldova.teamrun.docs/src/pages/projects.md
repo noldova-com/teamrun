@@ -59,6 +59,8 @@ TeamRun removes the scratch folder when you delete the chat.
 
 A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.
 Teammates read and edit in an extra folder as in the main folder, which stays the folder they start in.
+A reply's relative link to a file or image the main folder doesn't have opens from the first extra folder, in their order, that has it.
+When no folder has it, TeamRun names each path it looked at.
 
 Add one with **Add an extra folder…** in the chat's menu, or from the folder button in the chat's members bar.
 For a chat with an attached folder, that button shows the folder's name, and "+2" while the chat has two extra folders; its tooltip names them.

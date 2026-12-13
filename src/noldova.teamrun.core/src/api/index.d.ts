@@ -2677,12 +2677,14 @@ export interface IChatEngine {
 
   /**
    * Reads the head of a file a chat's message links to, for the card the window shows under the link.
+   * A path in the chat's own folder that can't be read there is looked up at the same place in each folder added to the chat, in their order,
+   * and read from the first that has it.
    * @param params The chat and the file's absolute path, as the window resolved it from the link.
    * @returns The file's name, its folder from the chat's folder it lies in, its first `Resources.maximumLinkedFileLines` lines within
-   * its first `Resources.maximumLinkedFileBytes` bytes, or none for a file that isn't text, and when it last changed.
-   * @throws ServiceException NotFound when the chat doesn't exist, or the path isn't absolute, names a network share, holds a control
-   * character, lies outside the chat's own folder and the folders added to it, passes through a symbolic link on the way from that
-   * folder, isn't a regular file, can't be read or doesn't answer within the folder probe's deadline. The file is read through the
+   * its first `Resources.maximumLinkedFileBytes` bytes, or none for a file that isn't text, when it last changed, and the path it was read at.
+   * @throws ServiceException NotFound, naming every path tried, when the chat doesn't exist, or the path isn't absolute, names a network share,
+   * holds a control character, lies outside the chat's own folder and the folders added to it, passes through a symbolic link on the way from
+   * that folder, isn't a regular file, can't be read or doesn't answer within the folder probe's deadline. The file is read through the
    * projects' folder probe, under its limit on linked reads.
    */
   readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
@@ -2692,10 +2694,13 @@ export interface IChatEngine {
    * the reply's Markdown draws or links to there, as `WrittenImageReader.markdownImagePathsOf` and `markdownLinkImagePathsOf` find it,
    * or of a generated image the reply saved there, as `WrittenImageReader.generatedPathOf` finds it, or of the copy of a generated image
    * Core stored in its data folder's `images` folder, as `WrittenImageReader.storedPathOf` finds it.
+   * A project path with no file there is looked up at the same place in each folder added to the conversation, in their order, and read
+   * within the first that has a file there.
    * @param params The conversation, the reply and the file's path.
    * @returns The file's name, media type, size and base64 bytes.
    * @throws ServiceException `ErrorCode.NotFound` when the conversation, its project or the reply is missing, the reply didn't write,
-   * draw, link, save or store the path, or `ProjectImageReader` refuses the file, such as a missing file or one whose bytes aren't an
+   * draw, link, save or store the path, no folder has a file at it, naming every path tried,
+   * or `ProjectImageReader` refuses the file, such as a missing file or one whose bytes aren't an
    * image, read within the project folder or, for a stored copy, within the `images` folder; `ErrorCode.TooLarge` above
    * `maximumAttachmentReadBytes`.
    */
@@ -4736,6 +4741,12 @@ export declare class Resources {
    * Bytes at the start of a linked file that its card's read takes: 4096.
    */
   public static readonly maximumLinkedFileBytes: number;
+  /**
+   * Links that a written image's path in a chat's folder may pass through on its way to the file, each one
+   * read without following it and kept inside that folder: 40. A path with more, as with links that loop,
+   * counts as no file.
+   */
+  public static readonly maximumLinkHops: number;
   /**
    * Lines at the start of a linked file that its card shows: 6.
    */
