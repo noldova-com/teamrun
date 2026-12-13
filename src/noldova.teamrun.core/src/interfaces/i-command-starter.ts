@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IRunningCommand } from "./i-running-command.js";
+import type { IPreparedCommand } from "./i-prepared-command.js";
 
 export interface ICommandStarter {
   refusalOf(command: string): string | null;
-  start(command: string, directory: string, output: (text: string) => void): IRunningCommand;
+  prepareAsync(command: string): Promise<IPreparedCommand>;
 }

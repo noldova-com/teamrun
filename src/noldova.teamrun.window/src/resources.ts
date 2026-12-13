@@ -66,6 +66,7 @@ export class Resources {
   public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
   public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
   public static readonly maximumDismissedCheckpointNotes: number = 200;
+  public static readonly maximumShownImages: number = 4;
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
@@ -2076,12 +2077,6 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
-  public static formatUnconfirmedImages(count: number): string {
-    const one = count === 1;
-    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
-      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
-  }
-
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }
@@ -2400,6 +2395,10 @@ export class Resources {
 
   public static formatUnseenCharacter(codePoint: number): string {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
+  }
+
+  public static formatPermissionDetailHeading(label: string): string {
+    return `${label}:`;
   }
 
   public static formatPermissionDetail(label: string, value: string | null): string {

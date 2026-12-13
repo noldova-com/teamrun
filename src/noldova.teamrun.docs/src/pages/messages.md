@@ -195,9 +195,9 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 ## Images in a chat
 
-An image you attach, or one a teammate's reply writes or links, shows in the message.
-A command that lists older screenshots in a folder doesn't add them to the reply.
-If TeamRun can't compare the folder after a reply, it shows only the images the reply names that changed after the turn began and adds a note about the others.
+An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
+Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
+A screenshot of a reply with its 4 pictures and the rest in its list of changed files follows with #1142.
 Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 
