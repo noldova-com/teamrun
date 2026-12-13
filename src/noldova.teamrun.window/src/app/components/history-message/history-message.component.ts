@@ -79,7 +79,6 @@ import {
   ToolCallStatus,
   TooltipDirective
 } from "@noldova/ui.components.angular";
-import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { ChatAction } from "../../enums/chat-action";
 import { ReplyActivity } from "../../enums/reply-activity";
@@ -155,7 +154,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   selector: "nol-teamrun-history-message",
   imports: [
     ActivityBlockComponent, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
-    InlineTerminalComponent, LinkReferenceCardComponent, MarkdownViewComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
     ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
@@ -497,37 +496,26 @@ export class HistoryMessageComponent implements OnInit {
     const entry = this.stepEntries().find(t => t.detail.sequence === step.sequence);
     return !Object.isUndefined(entry) && this.formatter.isStepRunning(this.message(), entry) ? step.sequence : null;
   });
-  private readonly liveEntry: Signal<ActivityEntry | null> = computed(() => {
-    const step = this.latestStep();
-    const running = this.runningMember();
-    if (Object.isNull(step) || Object.isNull(running))
-      return null;
-    return this.runningEntries().find(t => t.detail.sequence === step.sequence) ?? null;
+  protected readonly liveCardEntries: Signal<readonly ActivityEntry[]> = computed(() => {
+    const sequence = this.latestStep()?.sequence;
+    return this.runningEntries().filter(t => t.detail.sequence === sequence);
   });
-  private readonly liveStatus: Signal<ToolCallStatus | null> = computed(() => {
-    const entry = this.liveEntry();
-    const running = this.runningMember();
-    if (Object.isNull(entry) || Object.isNull(running))
-      return null;
+  private readonly liveStatus: Signal<ToolCallStatus | undefined> = computed(() => {
+    const running = this.liveCardMessage();
     const own = running === this.message();
-    return this.formatter.callsOf(running, [entry], this.rootPath(), false, own && this.isAsking(), own ? this.askers() : null, this.catalog(), own ? this.asked() : [])
-      .at(0)?.status ?? null;
+    return this.formatter.callsOf(running, this.liveCardEntries(), this.rootPath(), false, own && this.isAsking(), own ? this.askers() : null, this.catalog(),
+      own ? this.asked() : []).at(0)?.status;
   });
   protected readonly liveWaiting: Signal<string | null> = computed(() => {
     const status = this.liveStatus();
     return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
   });
   private readonly openedLiveStep: WritableSignal<number | null> = signal(null);
-  protected readonly isLiveStepOpen: Signal<boolean> = computed(() => !Object.isNull(this.liveEntry()) && this.openedLiveStep() === this.latestStep()?.sequence);
-  protected readonly liveCardMessage: Signal<Message> = computed(() => this.runningMember() ?? this.message());
+  protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveCardEntries().length > 0 && this.openedLiveStep() === this.latestStep()?.sequence);
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
     this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
   protected readonly liveRunStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
     this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
-  protected readonly liveCardEntries: Signal<readonly ActivityEntry[]> = computed(() => {
-    const entry = this.liveEntry();
-    return Object.isNull(entry) ? [] : [entry];
-  });
   protected readonly liveMovable: Signal<number | null> = computed(() => {
     const step = this.latestStep();
     if (Object.isNull(step) || !this.movesCommands() || this.liveStatus() !== ToolCallStatus.Running)
@@ -544,8 +532,12 @@ export class HistoryMessageComponent implements OnInit {
 
     return head === this.message() || Object.isNull(groups) ? this.followers() : groups.followersOf(head);
   });
-  private readonly runningMember: Signal<Message | null> = computed(() => this.isActive() ? this.message()
-    : [this.lineHead(), ...this.lineFollowers()].findLast(t => t.id !== this.message().id && this.formatter.isActive(t)) ?? null);
+  protected readonly liveCardMessage: Signal<Message> = computed(() => this.isActive() ? this.message()
+    : [this.lineHead(), ...this.lineFollowers()].findLast(t => t.id !== this.message().id && this.formatter.isActive(t)) ?? this.message());
+  private readonly runningMember: Signal<Message | null> = computed(() => {
+    const running = this.liveCardMessage();
+    return running === this.message() && !this.isActive() ? null : running;
+  });
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityStatus: Signal<TeammateStatus> = computed(() => {
     const member = this.runningMember();
@@ -788,8 +780,8 @@ export class HistoryMessageComponent implements OnInit {
     return Resources.formatImageSlot(key);
   }
 
-  protected clippedNoteOf(part: MessageDetail | MessageText): ClippedNote | undefined {
-    return part instanceof MessageText ? undefined : this.clippedNotes().find(t => t.sequence === part.sequence);
+  protected clippedNoteOf(detail: MessageDetail): ClippedNote | undefined {
+    return this.clippedNotes().find(t => t.sequence === detail.sequence);
   }
 
   protected clippedSlotOf(sequence: number): string {

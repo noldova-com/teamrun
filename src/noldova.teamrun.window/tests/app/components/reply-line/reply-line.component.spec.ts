@@ -9,7 +9,8 @@
 import "@noldova/context.core";
 import { GitLinkReferences } from "@noldova/git.window";
 import {
-  ContentClip, ContentRange, DetailKind, ErrorCode, Message, MessageAuthor, MessageContentReadParams, MessageDetail, MessageSender, MessageStatus, MethodName
+  Chat, ChatListParams, ContentClip, ContentRange, DetailKind, ErrorCode, Message, MessageAuthor, MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
+  MethodName
 } from "@noldova/teamrun.protocol";
 import { LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -200,7 +201,38 @@ describe("ReplyLineComponent", () => {
     expect([closed, part.texts(".sent-text .sent-markdown")]).toEqual([[Resources.formatReplyFrom("Code Reviewer"), null], ["What changed?", "And why?"]]);
   });
 
-  it("opens a folded From line a search result lands on, and lets the flash go on", async () => {
+  it("opens a file link in a message a teammate started in another chat from this chat's folder, links a chat id it knows by its title, and shows its note under it", async () => {
+    const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    const unknown = "0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e1a";
+    const message = new Message("m9", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [
+      SampleData.detail(0, DetailKind.Text, `Read [the notes](src/notes.md), as chat ${release.id} says, not chat ${unknown}.`),
+      SampleData.detail(1, DetailKind.Note, "Sent by the Code Reviewer.")
+    ], null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c5", "t1", "Code Reviewer"));
+    part = await ReplyLinePart.createAsync(new WakeReceived("c5", [new WakeReply("Code Reviewer", MessageStatus.Completed, "Read the notes.")], null, null), 0, context => {
+      void new TeammateFixture(context);
+      context.answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+    }, message);
+    await userEvent.click(PartReads.one(part.root, ".sent-toggle"));
+    await Wait.until(() => expect(part.text(".sent-text a.nol-markdown-link:not(.nol-markdown-file-link)")).toBe("Release plan"), MarkdownWait.coldImport);
+
+    PartReads.one(part.root, ".sent-text a.nol-markdown-file-link").click();
+
+    await Wait.until(() => expect(part.context.openedFiles).toEqual(["D:\\repo\\src/notes.md"]));
+    expect([part.text(".sent-markdown")?.endsWith(`as chat Release plan says, not chat ${unknown}.`), part.texts(".reply-note"), part.root.querySelector(".clipped-note")])
+      .toEqual([true, ["Sent by the Code Reviewer."], null]);
+  });
+
+  it("names no chat for a reply whose chat it doesn't know", async () => {
+    const message = new Message("m9", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Done.")], null,
+      SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c5", "t1", "Code Reviewer"));
+    part = await ReplyLinePart.createAsync(new WakeReceived(null, [new WakeReply("Code Reviewer", MessageStatus.Completed, "Done.")], null, null), 0, () => undefined,
+      message);
+
+    expect([part.text(".sent-toggle"), part.root.querySelector(".sent-chat"), part.root.querySelector(".sent-chat-gone")])
+      .toEqual([Resources.formatReplyFrom("Code Reviewer"), null, null]);
+  });
+
+  it("opens a folded From line a search result lands on, and lets the flash go on, as it does at once for a line already open", async () => {
     part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
     let ready = 0;
     part.fixture.componentInstance.flashReady.subscribe(() => ready++);
@@ -210,6 +242,11 @@ describe("ReplyLineComponent", () => {
     await Wait.until(() => expect(part.text(".sent-text strong")).toBe("the"), MarkdownWait.coldImport);
 
     expect([PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded"), ready]).toEqual(["true", 1]);
+    part.fixture.componentRef.setInput("awaitsFlash", false);
+    await part.fixture.whenStable();
+    part.fixture.componentRef.setInput("awaitsFlash", true);
+    await Wait.until(() => expect(ready).toBe(2));
+    expect(PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("opens a folded From line its flash starts on, tints it in the accent from that start for 1.6 s, and stops the tint, staying open, once the flash ends", async () => {

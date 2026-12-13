@@ -552,7 +552,7 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")]).toEqual([2, null]);
   });
 
-  it("names a textless reply's only step under its Worked for line while the line is folded, and only in the opened list once it opens, with only a reply's last text shown", async () => {
+  it("names a textless reply's only step under its Worked for line while the line is folded, and only in the opened list once it opens, and names none for a reply without steps, with only a reply's last text shown", async () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     const stopped = "TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode";
     const outcome = (): string[] => [...element().querySelectorAll<HTMLElement>("p.activity-label")].filter(t => Object.isNull(t.closest(".activity-line")))
@@ -566,6 +566,9 @@ describe("HistoryMessageComponent", () => {
     expect([outcome(), (element().textContent ?? "").split(stopped).length - 1]).toEqual([[], 1]);
     await click(element().querySelector(".activity-toggle"));
     await Wait.until(() => expect(outcome()).toEqual([stopped]));
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Interrupted, []));
+    expect([outcome(), Object.isNull(element().querySelector(".activity-line"))]).toEqual([[], false]);
   });
 
   it("shows every text of a finished reply in its place, folds each run of steps around them into its own closed line that opens to just that run, and lists the files it edited", async () => {
@@ -1155,6 +1158,34 @@ describe("HistoryMessageComponent", () => {
       expect(held).toEqual([]);
       view.remove();
     });
+
+    it("holds the part a reader is on under a finished reply's Worked for line in the chat list as the reply works again while they read inside it, with only a reply's last text shown",
+      async () => {
+        const held: Element[] = [];
+        const rows: IRowReveal = { revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+        TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
+        context.changeSetting(Resources.showLastTextOnlySetting, true);
+        const text = detail(2, DetailKind.Text, Array.from({ length: 12 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n"));
+        render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, text]));
+        const view = document.body.appendChild(document.createElement("div"));
+        view.classList.add("nol-virtual-list-viewport");
+        view.style.cssText = "height: 200px; overflow: auto";
+        const below = document.createElement("div");
+        below.style.height = "4000px";
+        view.append(element(), below);
+        await Wait.until(() => expect(element().querySelectorAll(".nol-markdown-view p")).toHaveLength(12), MarkdownWait.coldImport);
+        const workLine = one(".activity-line");
+        view.scrollTop += workLine.getBoundingClientRect().bottom - view.getBoundingClientRect().top + 40;
+        const top = view.getBoundingClientRect().top;
+        const isLineAbove = workLine.getBoundingClientRect().bottom <= top;
+        const read = [...element().querySelectorAll("*")].find(t => t.getBoundingClientRect().height > 0 && t.getBoundingClientRect().bottom > top
+          && (workLine.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+
+        await show(running(ls, text));
+
+        expect([isLineAbove, Object.isUndefined(read), held]).toEqual([true, false, [read]]);
+        view.remove();
+      });
 
     it("shows the newest of several running steps", async () => {
       render(running(detail(1, DetailKind.Command, "> first", { tool: "Bash", toolUseId: "t1" }), detail(2, DetailKind.Command, "> second", { tool: "Bash", toolUseId: "t2" }), edit));
@@ -2357,7 +2388,7 @@ describe("HistoryMessageComponent", () => {
       .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
   });
 
-  it("offers Move to background on the live line of a running command its provider offered to move, at the line's end before its Running state, moves it once, offers it on an older running command's row in the open steps, and offers none on another step or provider",
+  it("offers Move to background on the live line of a running command its provider offered to move, at the line's end before its Running state, moves it once, offers it on an older running command's row in the open steps, which moves that one once too, and offers none on another step or provider",
     async () => {
       const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
       const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null,
@@ -2401,10 +2432,21 @@ describe("HistoryMessageComponent", () => {
       answer.resolve(reply("claude", MessageStatus.Running, [build]).toJson());
       await Wait.until(() => expect(move()?.getAttribute("aria-disabled")).toBeNull());
 
-      await open(reply("claude", MessageStatus.Running, [build, detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]));
+      const both = reply("claude", MessageStatus.Running, [build, detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]);
+      await open(both);
       await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
       await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-activity-block .step-move")).toHaveLength(1));
       expect(move()).toBeNull();
+      const older = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+      const moved = new DeferredResponse();
+      context.answer(MethodName.MessageCommandMove, () => moved.promise);
+      await click(older());
+      await click(older());
+
+      expect([context.count(MethodName.MessageCommandMove), context.parametersOf(MethodName.MessageCommandMove), older()?.getAttribute("aria-disabled")])
+        .toEqual([2, new CommandMoveParams("m2", 0).toJson(), "true"]);
+      moved.resolve(both.toJson());
+      await Wait.until(() => expect(older()?.getAttribute("aria-disabled")).toBeNull());
 
       const shown: (HTMLButtonElement | null)[] = [];
       for (const kind of ["codex", "grok", "copilot"]) {
