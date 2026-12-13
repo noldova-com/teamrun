@@ -44,6 +44,8 @@ describe("the messages page's docs shot of a reply that came back after backgrou
   const agent = "The work you sent to chat \"Organization · Bob\" (org-bob) has ended.\n\n@Bob replied (message n9):\n" + found;
   const replies = { wakeChatId: "org-bob", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: found }] };
   const chat = new Chat("c1", "p1", "Trail notes", at, at);
+  const asked = new Message("q0", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
+    [SampleData.detail(0, DetailKind.Text, "Ask Bob to have his search agent go through this week's trail logs.")], null, at, null, at);
   const wake = new Message("w1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed,
     [new MessageDetail(0, DetailKind.Text, agent, { source: "chatWake", wakeId: "w1-wake", wakeSourceMessageId: "q0", wakeReplyId: "r2", ...replies }, at)],
     null, at, null, at, [], null, null, [], new MessageSender("org-bob", "bob", "Bob"));
@@ -67,7 +69,7 @@ describe("the messages page's docs shot of a reply that came back after backgrou
       .answer(MethodName.OrganizationList, () => [OrganizationChats.organization.toJson()])
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
-      .answer(MethodName.MessagePage, () => SampleData.page([wake, thanked], false, false).toJson());
+      .answer(MethodName.MessagePage, () => SampleData.page([asked, wake, thanked], false, false).toJson());
     ChatDetails.register(context);
     shown = signal(false);
     TestBed.configureTestingModule({
@@ -106,10 +108,7 @@ describe("the messages page's docs shot of a reply that came back after backgrou
     await Wait.until(() => expect(shownIn(".sent-chat")).toBe("· Operations"), MarkdownWait.coldImport);
     expect(shownIn(".reply-time")).toBeTruthy();
     expect(line()?.querySelector(".sent-text")).toBeNull();
-    const viewport = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-viewport"));
-    const spare = viewport.clientHeight - viewport.scrollHeight;
-    element().style.height = `${640 - Math.max(0, spare)}px`;
-    await Wait.until(() => expect(viewport.clientHeight).toBeLessThanOrEqual(viewport.scrollHeight));
-    await DocsShot.takeAsync("messages-reply-after-background", viewport);
+    const rows = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-rows"));
+    await DocsShot.takeAsync("messages-reply-after-background", rows);
   });
 });
