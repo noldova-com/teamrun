@@ -479,6 +479,7 @@ export class Resources {
   public static readonly maximumLinkedFolderPaths: number = 40;
   public static readonly maximumLinkedFolderChecks: number = 2;
   public static readonly maximumLinkedFileBytes: number = 4_096;
+  public static readonly maximumLinkHops: number = 40;
   public static readonly maximumLinkedFileLines: number = 6;
   public static readonly linkedFileLineBreakPattern: RegExp = /\r?\n/u;
   public static readonly linkedFileLineBreak: string = "\n";

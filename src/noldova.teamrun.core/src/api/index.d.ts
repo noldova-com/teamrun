@@ -4581,6 +4581,12 @@ export declare class Resources {
    */
   public static readonly maximumLinkedFileBytes: number;
   /**
+   * Links that a written image's path in a chat's folder may pass through on its way to the file, each one
+   * read without following it and kept inside that folder: 40. A path with more, as with links that loop,
+   * counts as no file.
+   */
+  public static readonly maximumLinkHops: number;
+  /**
    * Lines at the start of a linked file that its card shows: 6.
    */
   public static readonly maximumLinkedFileLines: number;

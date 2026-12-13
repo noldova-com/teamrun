@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
@@ -1828,12 +1828,27 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static isFileWithin(root: string, path: string): boolean {
     try {
-      const target = realpathSync(path);
-      return ChatEngine.isInside(realpathSync(root), target) && statSync(target).isFile();
+      const target = ChatEngine.resolvedWithin(realpathSync(root), root, path, 0);
+      return !Object.isNull(target) && lstatSync(target).isFile();
     }
     catch {
       return false;
     }
+  }
+
+  private static resolvedWithin(real: string, root: string, path: string, hops: number): string | null {
+    const base = [real, root].find(t => ChatEngine.isInside(t, path));
+    if (Object.isUndefined(base) || hops > Resources.maximumLinkHops)
+      return null;
+    let current = real;
+    for (const part of relative(base, path).split(sep).filter(t => t.length > 0)) {
+      const next = join(current, part);
+      const followed = lstatSync(next).isSymbolicLink() ? ChatEngine.resolvedWithin(real, root, resolve(current, readlinkSync(next)), hops + 1) : next;
+      if (Object.isNull(followed))
+        return null;
+      current = followed;
+    }
+    return current;
   }
 
   private static isInside(folder: string, path: string): boolean {
