@@ -171,6 +171,14 @@ Waiting messages stay through a restart.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, in its footer.
 
+## A reply's footer
+
+A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+**Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
+Its **Show stats** takes Copy's place, as it does on a reply still being written.
+
+![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
+
 ## Attach files
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.

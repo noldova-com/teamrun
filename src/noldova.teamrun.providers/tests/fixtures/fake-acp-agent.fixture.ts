@@ -450,6 +450,10 @@ export class FakeAcpAgent {
         return;
       }
       if (process.env["TEAMRUN_FAKE_ACP_SET_MODE"] === "late" && !Object.isNull(this.wakeHeld)) { this.lateModeRefusal = id; return; }
+      if (process.env["TEAMRUN_FAKE_ACP_SET_MODE"] === "hold" && !Object.isNull(this.wakeHeld)) {
+        this.holdModeSwitch(id, params.readString("modeId"));
+        return;
+      }
       this.sets.push(`mode=${params.readString("modeId")}`);
       const setsFile = process.env["TEAMRUN_FAKE_ACP_SETS"];
       if (!Object.isUndefined(setsFile))
@@ -1001,6 +1005,17 @@ export class FakeAcpAgent {
         toolCall: { toolCallId: "t2", kind: "execute", title: "Run wake command" }, options: [{ optionId: "yes", name: "Allow once", kind: "allow_once" }] } });
     else if (woken && Object.isNull(this.wakeHeld))
       this.replay([changed(completed, { stop_reason: reason })]);
+  }
+
+  private holdModeSwitch(id: number, modeId: string): void {
+    writeFileSync(join(process.cwd(), "mode-held.txt"), modeId);
+    const timer = setInterval(() => {
+      if (!existsSync(join(process.cwd(), "mode-released.txt")))
+        return;
+      clearInterval(timer);
+      this.sets.push(`mode=${modeId}`);
+      this.respond(id, {});
+    }, 20);
   }
 
   private endSubAgentOnSignal(): void {

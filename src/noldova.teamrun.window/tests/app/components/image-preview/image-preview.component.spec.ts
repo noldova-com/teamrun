@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FileSaveOutcome, WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
-import { AttachmentContent, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
+import { AttachmentContent, ChatListParams, ErrorCode, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -133,6 +133,27 @@ describe("ImagePreviewComponent", () => {
     expect(part('[role="status"]')?.textContent?.trim()).toBe("plan.png could not be loaded.");
     expect(part(".nol-teamrun-image-frame")).toBeNull();
     expect(settles).toBe(1);
+  });
+
+  it("names the paths Core looked at in the chat's folders for an image a reply links to that none of them has, and no other path", async () => {
+    const chat = SampleData.conversation.withExtraFolders(["E:\\first"], SampleData.timestamp);
+    const tried = ["D:\\repo\\captures/search.png", "E:\\first\\captures/search.png"];
+    await create(ViewedImage.written("c1", "m4", "D:\\repo\\captures/search.png"), null, () => context
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .refuse(MethodName.WrittenImageRead, ErrorCode.NotFound, "No image file.", ...tried, "/srv/second/captures/search.png"));
+
+    await Wait.until(() => expect(part('[role="status"]')?.textContent?.trim()).toBe(Resources.formatImageLoadFailedAt("search.png", tried)));
+    expect(Resources.formatImageLoadFailedAt("search.png", tried))
+      .toBe('search.png could not be loaded; TeamRun looked for it at "D:\\repo\\captures/search.png" and "E:\\first\\captures/search.png".');
+  });
+
+  it("names only a generated image whose stored copy is gone, and no path in TeamRun's own data", async () => {
+    const stored = "D:\\data\\images\\m4-1.png";
+    await create(ViewedImage.stored("c1", "m4", stored, null), null,
+      () => context.refuse(MethodName.WrittenImageRead, ErrorCode.NotFound, "The image is gone.", stored));
+    const image = ViewedImage.stored("c1", "m4", stored, null);
+
+    await Wait.until(() => expect(part('[role="status"]')?.textContent?.trim()).toBe(Resources.formatImageLoadFailed(image.name)));
   });
 
   it("shows the text it falls back to in place of saying the image couldn't be read, and nothing for an empty one", async () => {

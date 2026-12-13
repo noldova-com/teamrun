@@ -683,6 +683,10 @@ export class HistoryMessageComponent implements OnInit {
     const sequences = this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
     return sequences.length === 0 || this.isGroupActive() ? null : () => this.wholeCopyTextAsync(message, sequences);
   });
+  protected readonly copyable: Signal<boolean> = computed(() => {
+    const text = this.copyText();
+    return !this.isGroupActive() && (Object.isNull(text) || !String.isNullOrWhitespace(text) || !Object.isNull(this.copySource()));
+  });
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => {

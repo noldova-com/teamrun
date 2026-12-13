@@ -24,7 +24,8 @@ export class SubAgentTools {
     ...SubAgentTools.descriptor(Resources.startSubAgentTool, Resources.startSubAgentTitle, Resources.startSubAgentDescription, {
       [Resources.agentArgument]: { type: "string", enum: [Resources.explorerAgent, Resources.helperAgent], description: Resources.agentDescription },
       [Resources.descriptionArgument]: SubAgentTools.text(Resources.subAgentDescriptionDescription),
-      [Resources.briefArgument]: SubAgentTools.text(Resources.briefDescription)
+      [Resources.briefArgument]: SubAgentTools.text(Resources.briefDescription),
+      [Resources.teammateArgument]: SubAgentTools.text(Resources.teammateDescription)
     }, [Resources.agentArgument, Resources.descriptionArgument, Resources.briefArgument], false),
     nextTool: Resources.waitSubAgentsTool
   };
@@ -55,7 +56,7 @@ export class SubAgentTools {
   public static startParamsOf(input: JsonObject, token: string): JsonObject {
     const reader = JsonReader.fromValue(input);
     return new SubAgentStartParams(token, reader.readString(Resources.agentArgument), reader.readString(Resources.descriptionArgument),
-      reader.readString(Resources.briefArgument)).toJson();
+      reader.readString(Resources.briefArgument), reader.hasField(Resources.teammateArgument) ? reader.readString(Resources.teammateArgument) : null).toJson();
   }
 
   public static waitParamsOf(input: JsonObject, token: string): JsonObject {

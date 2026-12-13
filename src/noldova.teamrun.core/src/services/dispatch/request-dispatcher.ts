@@ -166,6 +166,10 @@ export class RequestDispatcher {
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
+  private static readonly modeChanges: ReadonlySet<string> = new Set([
+    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatRemoveMember,
+    MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet
+  ]);
   private readonly events: IEventSink | null;
   private readonly kinds: IProviderKindsService;
   private readonly providers: IProvidersService;
@@ -246,6 +250,10 @@ export class RequestDispatcher {
     catch (error) {
       return Response.failure(request.id, RequestDispatcher.describe(error));
     }
+    finally {
+      if (RequestDispatcher.modeChanges.has(request.method))
+        this.engine.restrict(null);
+    }
   }
 
   public static describe(error: unknown): ServiceResponseInfo {
@@ -276,14 +284,14 @@ export class RequestDispatcher {
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
         if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return (await this.teammates.updateAsync(params)).toJson();
+          return (await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params))).toJson();
         const next = params.applyTo(current, current.updatedAt);
         if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
           await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        return (await this.teammates.updateAsync(params, current)).toJson();
+        return (await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
@@ -397,13 +405,17 @@ export class RequestDispatcher {
         this.engine.forgetTeammate(params.teammateId, params.chatId);
         return null;
       }
-      case MethodName.ChatSetMemberMode:
-        return (await this.chats.setMemberModeAsync(ChatMemberModeParams.fromJson(payload))).toJson();
+      case MethodName.ChatSetMemberMode: {
+        const params = ChatMemberModeParams.fromJson(payload);
+        return (await this.regatedAsync(params.teammateId, params.chatId, () => this.chats.setMemberModeAsync(params))).toJson();
+      }
       case MethodName.ChatSetMemberSettings:
         return (await this.engine.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
+        this.engine.modeChanged(null, params.chatId);
         const chat = await this.chats.setPlanFirstAsync(params);
+        this.engine.modeChanged(null, params.chatId);
         if (params.planFirst)
           await this.engine.planFirstAsync(params.chatId);
         return chat.toJson();
@@ -763,6 +775,13 @@ export class RequestDispatcher {
 
   private kindOf(kind: string): ProviderKind | null {
     return this.kinds.list().find(t => t.id === kind) ?? null;
+  }
+
+  private async regatedAsync<T>(teammateId: string, chatId: string | null, change: () => Promise<T>): Promise<T> {
+    this.engine.modeChanged(teammateId, chatId);
+    const changed = await change();
+    await this.engine.regateAsync(teammateId, chatId);
+    return changed;
   }
 
   private async publishDeletedAsync(chatIds: readonly string[]): Promise<void> {
