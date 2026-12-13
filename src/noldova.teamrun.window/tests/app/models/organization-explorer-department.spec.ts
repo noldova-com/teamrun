@@ -12,12 +12,12 @@ import { OrganizationExplorerDepartment } from "../../../src/app/models/organiza
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("OrganizationExplorerDepartment", () => {
-  it("keeps the department's id, path, type, which may be missing, and teammates", () => {
+  it("keeps the department's id, path, type, which may be missing, color, which may be none, and teammates", () => {
     const ada = new Teammate("ada", "Ada", null, "a1", Harness.Provider, null, null, "t", "t");
-    const typed = new OrganizationExplorerDepartment("ui", "Design › UI", SampleData.departmentType, [ada]);
-    const untyped = new OrganizationExplorerDepartment("ops", "Ops", null, []);
+    const typed = new OrganizationExplorerDepartment("ui", "Design › UI", SampleData.departmentType, "teal", [ada]);
+    const untyped = new OrganizationExplorerDepartment("ops", "Ops", null, null, []);
 
-    expect([typed, untyped].map(t => [t.id, t.path, t.type, t.teammates]))
-      .toEqual([["ui", "Design › UI", SampleData.departmentType, [ada]], ["ops", "Ops", null, []]]);
+    expect([typed, untyped].map(t => [t.id, t.path, t.type, t.color, t.teammates]))
+      .toEqual([["ui", "Design › UI", SampleData.departmentType, "teal", [ada]], ["ops", "Ops", null, null, []]]);
   });
 });

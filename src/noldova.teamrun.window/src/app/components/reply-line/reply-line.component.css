@@ -1,0 +1,82 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  padding-block-start: var(--nol-message-block-gap);
+}
+
+.reply-time {
+  margin-inline-start: var(--nol-space-1);
+  color: var(--nol-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reply-outcome {
+  margin: 0;
+}
+
+.reply-note {
+  margin: 0;
+  padding-inline-start: var(--nol-space-3);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-border);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.clipped-note {
+  align-items: center;
+}
+
+:host(.nol-teamrun-reply-line-flashing) {
+  --nol-teamrun-reply-flash: color-mix(in srgb, var(--nol-accent) 18%, transparent);
+
+  background-clip: content-box;
+  animation: nol-teamrun-reply-flash 1.6s ease-out var(--nol-teamrun-reply-flash-delay, 0ms);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+}
+
+@keyframes nol-teamrun-reply-flash {
+  from {
+    background-color: var(--nol-teamrun-reply-flash);
+  }
+}
+
+@keyframes nol-teamrun-reply-flash-outline {
+  from {
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  :host(.nol-teamrun-reply-line-flashing) {
+    position: relative;
+    animation: none;
+  }
+
+  :host(.nol-teamrun-reply-line-flashing)::after {
+    content: "";
+    position: absolute;
+    inset: var(--nol-message-block-gap) 0 0;
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+    opacity: 0;
+    pointer-events: none;
+    animation: nol-teamrun-reply-flash-outline 1.6s ease-out var(--nol-teamrun-reply-flash-delay, 0ms);
+
+    @media (prefers-reduced-motion: reduce) {
+      animation-timing-function: step-end;
+    }
+  }
+}

@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Department, NameOrder, type Teammate } from "@noldova/teamrun.protocol";
-import { SelectOption } from "@noldova/ui.components.angular";
+import { type Department, NameOrder, type NodeType, type Teammate } from "@noldova/teamrun.protocol";
+import { ColorChooserInherited, IconNames, SelectOption } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import type { INamedParent } from "../interfaces/i-named-parent";
@@ -24,6 +24,13 @@ export class OrganizationEdits {
 
   public static async setLeaderAsync(organization: OrganizationStoreService, node: OrganizationNode, value: string): Promise<void> {
     await organization.setLeader(node.id, value.length === 0 ? null : value);
+  }
+
+  public static inheritedColorOf(type: NodeType | null): ColorChooserInherited | null {
+    if (Object.isNull(type))
+      return null;
+    const icon = IconNames.all.find(t => t === type.icon) ?? (Object.isNull(type.color) ? null : Resources.organizationTypeDefaultIcon);
+    return new ColorChooserInherited(Resources.formatOrganizationTypeColor(type.name), type.color, icon);
   }
 
   public static deleteRequest(department: Department, parents: readonly INamedParent[]): ConfirmRequest {

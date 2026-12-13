@@ -17,17 +17,18 @@ export class NodeTypeCreateParams {
   public readonly organizationId: string;
   public readonly name: string;
   public readonly icon: string | null;
-  public readonly color: string | null;
+  public readonly color: string | null | undefined;
 
   public constructor(
     organizationId: string,
     name: string,
     icon: string | null = null,
-    color: string | null = null) {
+    color: string | null | undefined = undefined) {
     ArgumentException.throwIfNullOrWhitespace(organizationId, Resources.organizationIdField);
     NodeType.validateName(name);
     NodeType.validateIcon(icon);
-    NodeType.validateColor(color);
+    if (!Object.isUndefined(color))
+      NodeType.validateColor(color);
 
     this.organizationId = organizationId;
     this.name = name;
@@ -41,7 +42,7 @@ export class NodeTypeCreateParams {
       reader.readNonBlankString(Resources.organizationIdField),
       NodeType.readName(reader),
       reader.hasField(Resources.iconField) ? NodeType.readIcon(reader) : null,
-      reader.hasField(Resources.colorField) ? NodeType.readColor(reader) : null);
+      reader.hasField(Resources.colorField) ? NodeType.readColor(reader) : undefined);
   }
 
   public toJson(): JsonObject {
@@ -49,7 +50,7 @@ export class NodeTypeCreateParams {
       [Resources.organizationIdField]: this.organizationId,
       [Resources.nameField]: this.name,
       [Resources.iconField]: this.icon,
-      [Resources.colorField]: this.color
+      ...Object.isUndefined(this.color) ? {} : { [Resources.colorField]: this.color }
     };
   }
 }

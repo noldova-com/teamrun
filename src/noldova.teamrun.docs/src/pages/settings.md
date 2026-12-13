@@ -34,8 +34,8 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line.
-  Off, a reply's **Working for** line and live step sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
+- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line at the reply's top.
+  Off, a reply's live step and then its **Working for** line sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
   On, the line sits at the reply's top, under its name.
 - **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
@@ -45,7 +45,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
-- **Messages from other chats** sets how the **To**, **Reply to** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
+- **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
@@ -131,6 +131,11 @@ Above the form, the page lists each key by name with its value hidden and shows 
 TeamRun keeps the value in your system's secret store.
 You can rename a key or remove it.
 Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
+If your system's secret store is locked, removal is refused; unlock it and remove the key again.
+
+TeamRun keeps hiding a removed Anthropic key where Claude Code quoted it, such as in a session's summary.
+For that, its database keeps the key's length and two one-way fingerprints of the whole key, never the key or any part of it, on this computer only and for good; they aren't shared with your other devices.
+A piece of a removed key cut off at the edge of a text isn't hidden, and a key shorter than 20 characters keeps no fingerprint, so it isn't hidden once removed.
 
 ## Outside sessions
 
@@ -150,6 +155,25 @@ See [Outside agents](outside-sessions.md).
 **Show in folder** shows the database file in your system's file manager.
 The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
+
+## Instructions
+
+Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives, such as its notes after a teammate's role, the line before a message it awaits a reply to, and the prompts of its own summary and title turns.
+
+![Settings › Instructions: the table of texts with when each is sent and its status, and an edited text opened beside the new default](/screenshots/settings-instructions.png)
+
+Each row shows the text's name, when TeamRun sends it, and its status: **Default**, **Edited** with a dot before its name, or **Locked**.
+Click a name, or press Enter on it, to open its text under the row, in Markdown, with a button that shows the rendered preview.
+**Edit** opens the text in an editor; **Save** (Ctrl+Enter, or Cmd+Enter on macOS) changes it for every teammate from their next turn, and **Cancel** (Escape) asks before it drops your changes.
+A text that names a variable, such as `{scratch folder}`, must keep it, since TeamRun fills it in, and can't name one TeamRun doesn't know.
+**Reset** brings back one text's default, and **Reset all edits** brings back every default.
+
+Locked texts tell a teammate who really sent a message, or what it may not do, so they always follow TeamRun's default.
+
+When a new version of TeamRun changes the default of a text you edited, its row says **default changed**.
+Click it to see your text beside the new default, with the changes marked, then **Keep mine**, **Use the new default**, or **Edit**.
+
+The search field finds a text by its name, when it's sent, or its words; a row that matches only in its text says so.
 
 ## What each provider can do
 

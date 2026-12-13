@@ -68,6 +68,7 @@ import {
   SenderEnvironment,
   Resources as ProtocolResources,
   type Provider,
+  type SharedMcpServerDefinition,
   type WrittenImageReadParams,
   WrittenImageReader,
   SubAgent,
@@ -159,6 +160,7 @@ import type { ReplyMode } from "../../models/reply-mode.js";
 import { SendAllowance } from "../../models/send-allowance.js";
 import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
+import { WakeReach } from "../../models/wake-reach.js";
 import { WakeStart } from "../../models/wake-start.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
 import { TurnDetail } from "../../models/turn-detail.js";
@@ -339,6 +341,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       findWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       findProviderAsync: (id, transaction) => this.findProviderAsync(id, transaction),
       wakeRequestedAsync: (source, requested, transaction) => this.wakeRequestedAsync(source, requested, transaction),
+      wakeReachAsync: (source, provenance) => this.wakeReachAsync(source, provenance),
       adoptSender: (token, own) => this.adoptSender(token, own),
       holdWake: (messageId, chatId, folder) => this.holdWake(messageId, chatId, folder),
       interruptUnstartedAsync: reply => this.replyStops.interruptUnstartedAsync(reply),
@@ -1027,6 +1030,33 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       : new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, mode, requested.planFirst, requested.contextWindow);
   }
 
+  private async wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach> {
+    const requested = await this.wakeRequestedAsync(source, provenance.requested);
+    const planFirst = await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
+    const provider = await this.wakeProviderAsync(source, provenance);
+    if (this.registry.has(requested.kind) && ReadOnlyLaunch.isReadOnly(requested.withPlanFirst(planFirst), this.registry.get(requested.kind)))
+      return new WakeReach(true, ReadOnlyLaunch.providerOf(provider), []);
+    return new WakeReach(false, provider, await this.reachingServersAsync(provider, source.teammateId));
+  }
+
+  private async wakeProviderAsync(source: Message, provenance: Provenance): Promise<Provider | null> {
+    if (!Object.isNull(source.teammateId)) {
+      const teammate = await this.teammates.findAsync(source.teammateId);
+      return Object.isNull(teammate) ? null : this.sendPlanner.startingProviderOfAsync(teammate, source.chatId);
+    }
+    const chat = await this.chats.findAsync(source.chatId);
+    const responder = Object.isNull(chat) ? null : chat.responder;
+    const chosen = Object.isNull(responder) || !Object.isNull(responder.teammateId) || Object.isNull(responder.requested)
+      || responder.requested.kind !== provenance.requested.kind ? provenance.providerId : responder.providerId;
+    return this.findProviderAsync(chosen);
+  }
+
+  private async reachingServersAsync(provider: Provider | null, teammateId: string | null): Promise<readonly SharedMcpServerDefinition[]> {
+    if (Object.isNull(provider) || Object.isNull(this.sharedServers))
+      return [];
+    return (await this.sharedServers.selectAsync(provider, teammateId, null, null)).servers;
+  }
+
   private async responderModeAsync(chatId: string, requested: RequestedSettings, transaction?: SqlTransaction): Promise<string | null> {
     const chosen = (await this.chats.findAsync(chatId, transaction))?.responder?.requested ?? null;
     return Object.isNull(chosen) || chosen.kind !== requested.kind ? requested.mode : chosen.mode;
@@ -1123,7 +1153,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
-    const context = new ParticipantContext(this.messages, this.teammates, this.chats);
+    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
     const checks: Map<string, Promise<FolderState>> = new Map();
     const failures: unknown[] = [];
     const started: Set<ReplyWork> = new Set();
