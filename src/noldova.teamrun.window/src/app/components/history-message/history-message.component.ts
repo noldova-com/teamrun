@@ -348,12 +348,7 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
-      : new WrittenImageReader().pathsOf(message, rootPath).map(t => ViewedImage.written(message.chatId, message.id, t));
-  });
-  protected readonly unconfirmedImageCount: Signal<number> = computed(() => {
-    const message = this.message();
-    const rootPath = this.rootPath();
-    return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? 0 : new WrittenImageReader().unconfirmedPathsOf(message, rootPath).length;
+      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
   });
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
     const message = this.message();
@@ -1086,7 +1081,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.filesSlot));
     if (this.edits().length > 0 && this.clippedChanges().length > 0)
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
-    if (this.writtenImages().length > 0 || this.unconfirmedImageCount() > 0)
+    if (this.writtenImages().length > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
       blocks.push(new MessageSlot(this.approvalsSlotOf(latest)));

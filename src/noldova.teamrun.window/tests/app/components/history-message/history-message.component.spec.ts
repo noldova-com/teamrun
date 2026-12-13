@@ -4689,30 +4689,47 @@ describe("HistoryMessageComponent", () => {
     expect(links()).toHaveLength(0);
   });
 
-  it("shows no image a finished reply's steps only name when it can't tell whether it wrote them, and says so under the reply", async () => {
+  it("shows inline no image a finished reply changed only through a command, such as a checkout, or only named, and keeps them in its files card", async () => {
     context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
-    const listed = [
-      detail(0, DetailKind.Command, "$ ls out", { tool: "Bash", toolUseId: "t1" }),
-      detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png\nD:\\repo\\out\\other.png", { toolUseId: "t1", isError: false }),
-      detail(2, DetailKind.Text, "Copied D:\\repo\\out\\third.png.")
+    const changes = [{ path: "D:\\repo\\clone\\icon.png", kind: "update", diff: "" }, { path: "D:\\repo\\clone\\logo.svg", kind: "add", diff: "" }];
+    const checkout = [
+      detail(0, DetailKind.Command, "$ git -C clone checkout main", { tool: "Bash", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "Copied D:\\repo\\out\\third.png.", { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.FileChange, "Changed files", { files: changes.map(t => t.path), status: "completed", source: "workingTree", changes }),
+      detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true }),
+      detail(4, DetailKind.Text, "Switched the clone to main.")
     ];
-    const partial = detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true });
-    const note = (): HTMLElement | null => element().querySelector(".unconfirmed-images-note");
 
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [...listed, partial]));
-    await frames(() => !Object.isNull(note()));
-    const partialShown = [element().querySelectorAll("nol-teamrun-image-preview").length, note()?.textContent?.trim()];
-    const one = [Required.of(listed[0]), detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png", { toolUseId: "t1", isError: false }), partial];
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, one));
-    await frames(() => note()?.textContent?.trim() === Resources.formatUnconfirmedImages(1));
-    const oneShown = note()?.textContent?.trim();
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, listed));
-    await frames(() => Object.isNull(note()));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, checkout));
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Switched the clone to main."), MarkdownWait.coldImport);
+    fixture.detectChanges();
 
-    expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
-      .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
+    expect([element().querySelector("nol-teamrun-edited-files") !== null, element().querySelectorAll("nol-teamrun-image-preview, .written-images").length,
+      context.count(MethodName.WrittenImageRead)]).toEqual([true, 0, 0]);
+  });
+
+  it("shows inline at most a few of the images a finished reply wrote with its own tools", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
+    const canvas = document.createElement("canvas");
+    canvas.width = 30;
+    canvas.height = 20;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const names = ["a", "b", "c", "d", "e", "f"].map(t => `${t}.svg`);
+    const wrote = names.map((t, i) => detail(i, DetailKind.FileChange, `Wrote ${t}`, { tool: "Write", input: { file_path: `D:\\repo\\out\\${t}`, content: "<svg/>" } }));
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, wrote));
+    await loads.settledAsync(Resources.maximumShownImages, "The shown images' loads");
+    fixture.detectChanges();
+
+    expect([...element().querySelectorAll(".written-images .nol-teamrun-image-frame")].map(t => t.getAttribute("aria-label")))
+      .toEqual(names.slice(0, Resources.maximumShownImages));
+    expect(context.count(MethodName.WrittenImageRead)).toBe(Resources.maximumShownImages);
   });
 
   it("shows a cut reply's answer, which it copies, under a line that reads its earlier steps until whole, and a working one as it streams", async () => {

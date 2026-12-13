@@ -357,6 +357,32 @@ export class WrittenImageReaderTests {
     Assert.areEqual(0, new WrittenImageReader().pathsOf(message, "/home/me/app").length + new WrittenImageReader().unconfirmedPathsOf(message, "/home/me/app").length);
   }
 
+  @TestMethod
+  public showsNoImageOnlyTheFoldersCompareFoundSuchAsACheckoutsOrAScripts(): void {
+    const message = WrittenImageReaderTests.message([
+      ["git checkout main", { files: ["/work/app/clone/icon.png"], source: "workingTree", changes: [{ path: "/work/app/clone/icon.png", kind: "update" },
+        { path: "/work/app/clone/logo.svg", kind: "add" }] }],
+      ["python plot.py", { files: ["/work/app/out/plot.png"], source: "workingTree", changes: [{ path: "/work/app/out/plot.png", kind: "add", commandOutput: true }] }]
+    ]);
+    const reader = new WrittenImageReader();
+
+    Assert.areEqual("3|0", `${reader.pathsOf(message, "/work/app").length}|${reader.shownPathsOf(message, "/work/app").length}`);
+  }
+
+  @TestMethod
+  public showsTheImagesTheReplysOwnWriteToolsWrote(): void {
+    const message = WrittenImageReaderTests.message([
+      ["edit", { tool: "Write", input: { file_path: "D:/work/app/docs/chart.svg", content: "<svg/>" } }],
+      ["change", { changes: [{ path: "D:\\work\\app\\icon.svg", kind: "add" }, { path: "D:\\work\\app\\gone.png", kind: "delete" }] }],
+      ["edit", { tool: "edit", files: ["D:\\work\\app\\shot.png", "D:\\work\\app\\unconfirmed.png", 3] }],
+      ["changed", { source: "workingTree", changes: [{ path: "d:\\work\\app\\DOCS\\chart.svg", kind: "add" }, { path: "D:\\work\\app\\shot.png", kind: "add" },
+        { path: "D:\\work\\app\\icon.svg", kind: "add" }, { path: "D:\\work\\app\\cloned.png", kind: "add" }] }]
+    ]);
+
+    Assert.areEqual("D:/work/app/docs/chart.svg,D:\\work\\app\\icon.svg,D:\\work\\app\\shot.png",
+      new WrittenImageReader().shownPathsOf(message, "D:\\work\\app").join(","));
+  }
+
   private static drawn(text: string): string {
     return new WrittenImageReader().markdownImagePathsOf(WrittenImageReaderTests.message([[text, null]]), "/work/app").join(",");
   }

@@ -12990,6 +12990,14 @@ export declare class WrittenImageReader {
    */
   public pathsOf(message: Message, rootPath: string): readonly string[];
   /**
+   * Lists the written image files a reply chose to show: those its own write tools wrote, leaving out files only TeamRun's compare of
+   * the folder found, such as a checkout's, a build's or a script's.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @returns The paths, as the reply records them, in their first-seen order, each file once.
+   */
+  public shownPathsOf(message: Message, rootPath: string): readonly string[];
+  /**
    * Lists the image files a reply's tool steps name but its changes don't hold, when a note marks its evidence partial, so the reply can say
    * it may have written images it can't show.
    * @param message The recorded reply.

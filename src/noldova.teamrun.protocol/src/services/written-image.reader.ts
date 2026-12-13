@@ -30,6 +30,13 @@ export class WrittenImageReader {
     return [...found.values()];
   }
 
+  public shownPathsOf(message: Message, rootPath: string): readonly string[] {
+    const own = message.details.filter(t => !WrittenImageReader.isWorkingTree(t));
+    const keys = new Set([...new FileChangeReader().editsIn(own).map(t => t.path), ...own.flatMap(t => WrittenImageReader.filesOf(t))]
+      .map(t => WrittenImageReader.normalize(t, rootPath)));
+    return this.pathsOf(message, rootPath).filter(t => keys.has(WrittenImageReader.normalize(t, rootPath)));
+  }
+
   public unconfirmedPathsOf(message: Message, rootPath: string): readonly string[] {
     if (!message.details.some(t => WrittenImageReader.isPartialNote(t)))
       return [];
@@ -101,6 +108,15 @@ export class WrittenImageReader {
     const generated = message.details.flatMap(t => [Resources.savedPathField, Resources.storedPathField].map(u => WrittenImageReader.pathFieldOf(t, u)))
       .filter((t): t is string => !Object.isNull(t));
     return new Set([...generated, ...this.markdownImagePathsOf(message, rootPath)].map(t => WrittenImageReader.normalize(t, rootPath)));
+  }
+
+  private static isWorkingTree(detail: MessageDetail): boolean {
+    return WrittenImageReader.isJsonObject(detail.payload) && detail.payload[Resources.sourceField] === Resources.workingTreeSource;
+  }
+
+  private static filesOf(detail: MessageDetail): string[] {
+    const files = WrittenImageReader.isJsonObject(detail.payload) && detail.kind === DetailKind.FileChange ? detail.payload[Resources.filesField] : null;
+    return Array.isArray(files) ? files.filter((t): t is string => Object.isString(t)) : [];
   }
 
   private static isToolStep(detail: MessageDetail): boolean {
