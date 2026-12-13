@@ -88,7 +88,8 @@ export class PagesResources {
   public static readonly notFoundStatus: number = 404;
   public static readonly methodNotAllowedStatus: number = 405;
   public static readonly serverErrorStatus: number = 500;
-  public static readonly libraryOrigins: readonly string[] = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
+  public static readonly libraryHosts: readonly string[] = ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"];
+  public static readonly libraryOrigins: readonly string[] = PagesResources.libraryHosts.map(t => `https://${t}`);
   public static readonly sourceOrigins: readonly string[] = [...PagesResources.libraryOrigins, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
   public static readonly contentSecurityPolicy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; "
     + "base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; "
@@ -214,8 +215,9 @@ export class PagesResources {
     + "TeamRun's browser opens a local address only for a site the person allowed, so the person would usually see an empty tab. "
     + "To update a page you made from its file, show the file again with the page's id and the version you last read as base_version; "
     + "showing is refused if the page changed since. To continue another teammate's page, read it and use teamrun_edit_page. "
-    + "Write it to need no network and no storage: keep its scripts and styles in the file, or load them from cdnjs.cloudflare.com, cdn.jsdelivr.net, "
-    + "unpkg.com or Google Fonts. Style it for both light and dark mode, following prefers-color-scheme. At most 5 MB.";
+    + "Write it to need no network and no storage: keep its scripts and styles in the file, "
+    + `or load them from ${PagesResources.libraryHosts.join(", ")} or Google Fonts. Style it for both light and dark mode, following prefers-color-scheme. `
+    + "At most 5 MB.";
   public static readonly listPagesDescription: string = "Lists this chat's pages, the most recently changed first, each with its id, title, version, "
     + "who made it and who made its current version, and under canvases the chat's canvases. A canvas's artboards are listed by teamrun_canvas_read, "
     + "not among the pages.";
@@ -291,7 +293,7 @@ export class PagesResources {
     + "An older canvas version may name an artboard page version that is no longer kept, since a page keeps only its last 50.";
   public static readonly addArtboardDescription: string = "Adds an HTML file you wrote in this chat's folder to a canvas as a new artboard, "
     + "as the canvas's next version. Give the canvas version you last read as base_version. Without a place, the artboard goes to the right of the others "
-    + "on its canvas page, at 1280 by 800. Write it like a page: no network but cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com and Google Fonts, "
+    + `on its canvas page, at 1280 by 800. Write it like a page: no network but ${PagesResources.libraryHosts.join(", ")} and Google Fonts, `
     + "light and dark mode, at most 5 MB. A canvas holds at most 200 artboards and 50 MB of them.";
   public static readonly reviseArtboardDescription: string = "Makes the next version of one of a canvas's artboards, from a file in this chat's folder, "
     + "its whole new html, or edits each replacing text found exactly once, and with it the canvas's next version. "
