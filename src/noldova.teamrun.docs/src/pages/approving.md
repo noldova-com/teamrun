@@ -31,7 +31,7 @@ Each step a teammate takes, such as reading a file, running a command or editing
 Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
 Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 
-While the reply works, the step running now shows under its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+While the reply works, the step running now shows just above its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
