@@ -442,6 +442,43 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async deniesAToolsAskWithoutACardWhenTheTeammatesModeIsLoweredAfterItsModeWasRead(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.unrestrictedModes = ["edit"];
+    const replyId = await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const read = new PermissionAsk("notes.readItem", "Read the note Groceries", { module: "notes", subject: "item-1", risk: "Medium", details: [] }, false);
+    let checked = false;
+    let lowered = false;
+    const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync", async function (this: ReplyRun, path: ModeGatePath): Promise<ModeGateVerdict> {
+      granting.mock.restore();
+      const verdict = await this.grantVerdictAsync(path);
+      checked = true;
+      return verdict;
+    });
+    const find = host.messages.findAsync.bind(host.messages);
+    const finding = mock.method(host.messages, "findAsync", async (...args: Parameters<typeof find>) => {
+      const found = await find(...args);
+      if (checked && !lowered && args[0] === replyId) {
+        lowered = true;
+        await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+      }
+      return found;
+    });
+
+    const answer = await host.engine.askPermissionAsync("session-1", "notes", read, new AbortController().signal).finally(() => {
+      granting.mock.restore();
+      finding.mock.restore();
+    });
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(lowered);
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(0, host.listener.count(EventName.ApprovalCreated));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
   @TestData("teamrun.addChatFolder", "teamrun")
   @TestData("browser.click", "browser")
   @TestData("terminal.write", "terminal")
