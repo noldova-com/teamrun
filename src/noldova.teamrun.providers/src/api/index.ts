@@ -91,6 +91,7 @@ export { GrokRelease } from "../models/grok-release.js";
 export { GrokReleaseTarget } from "../models/grok-release-target.js";
 export { CursorRelease } from "../models/cursor-release.js";
 export { CursorReleaseTarget } from "../models/cursor-release-target.js";
+export { LaunchReach } from "../models/launch-reach.js";
 export { AcpLaunch } from "../models/acp-launch.js";
 export { AcpTerminalLaunch } from "../models/acp-terminal-launch.js";
 export { AcpSession } from "../models/acp-session.js";

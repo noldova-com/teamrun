@@ -3417,6 +3417,11 @@ export class Resources {
     return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
   }
 
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
+    return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
+      + "launched with.";
+  }
+
   public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string {
     return `Claude's chat on session ${sessionId} asks for a wake for background tasks ${taskIds}, which ended after its turn's last request.`;
   }
@@ -3452,6 +3457,18 @@ export class Resources {
 
   public static formatSessionNotCarried(kind: string, sessionId: string, error: string): string {
     return `${kind}'s session ${sessionId} wasn't carried into the other account's profile, so the move hands over to a new session: ${error}`;
+  }
+
+  public static formatCodexWakeExceedsLaunch(threadId: string): string {
+    return `Codex thread ${threadId} stopped a wake and reloads: the wake may no longer reach the servers or the account the thread launched with.`;
+  }
+
+  public static formatWakeReachUnread(error: string): string {
+    return `A wake stopped because what its session may still reach couldn't be read: ${error}`;
+  }
+
+  public static formatCodexWakeFailed(threadId: string, error: string): string {
+    return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
   }
 
   public static formatCodexHeldSenderRefused(threadId: string): string {
