@@ -1144,7 +1144,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const outside = await this.answersOutsideAsync(reply);
     const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, outside);
     const ownMode = Object.isNull(ownKind) ? null : await this.ownModeOfAsync(teammate, ownKind, reply.chatId, outside);
-    return new ModeGateCeiling(teammate.name, level, await this.plansFirstAsync(reply.chatId, item.kind, teammate.id), ownKind, ownMode);
+    const planner = item.planner;
+    const plansFirst = Object.isNull(planner) ? await this.plansFirstAsync(reply.chatId, item.kind, teammate.id)
+      : await this.plansFirstAsync(reply.chatId, planner.kind, planner.teammateId);
+    return new ModeGateCeiling(teammate.name, level, plansFirst, ownKind, ownMode);
   }
 
   private async ownKindOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string | null> {

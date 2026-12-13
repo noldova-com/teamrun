@@ -12431,6 +12431,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeft(helper?: string | null): void;
 
   /**
+   * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
+   * @param helper The helper.
+   */
+  public trackHelper(helper: ITrackedSubAgent): void;
+
+  /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
    */
   public get modeGeneration(): string;
@@ -14047,6 +14053,20 @@ export declare class SharedMcpFailure {
    */
   public get key(): string;
   public constructor(providerId: string, providerLabel: string, server: string, kind: SharedMcpFailureKind, reason?: string | null);
+}
+
+/**
+ * A helper of a reply, as {@link ReplyRun} checks its asks.
+ */
+export interface ITrackedSubAgent {
+  /**
+   * The helper's id.
+   */
+  readonly id: string;
+  /**
+   * The handed teammate's own planning, or `null` for a helper that plans with its reply.
+   */
+  readonly planner: HelperPlanner | null;
 }
 
 /**
@@ -15912,6 +15932,10 @@ export declare class ModeGateItem {
    * Whether the reply planned first and has left its plan mode since the person approved the plan; Plan first then no longer refuses it.
    */
   public readonly leftPlan: boolean;
+  /**
+   * The handed teammate whose own Plan first a helper's ask is checked against, or `null` for the reply's own.
+   */
+  public readonly planner: HelperPlanner | null;
 
   /**
    * Creates the item.
@@ -15921,8 +15945,36 @@ export declare class ModeGateItem {
    * @param mode The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
    * @param planning Whether the reply plans first.
    * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
+   * @param planner The handed teammate whose own Plan first the check reads for a helper's ask, or `null` (the default) for the reply's.
    */
-  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean);
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean,
+    planner?: HelperPlanner | null);
+}
+
+/**
+ * A handed teammate's own planning, which {@link ModeGate} reads for that helper's asks instead of the reply's.
+ */
+export declare class HelperPlanner {
+  /**
+   * The handed teammate's id, whose Plan first is read.
+   */
+  public readonly teammateId: string;
+  /**
+   * The kind the helper runs on.
+   */
+  public readonly kind: string;
+  /**
+   * Whether the helper plans first.
+   */
+  public readonly planning: boolean;
+
+  /**
+   * Creates the planner.
+   * @param teammateId The handed teammate's id.
+   * @param kind The kind the helper runs on.
+   * @param planning Whether the helper plans first.
+   */
+  public constructor(teammateId: string, kind: string, planning: boolean);
 }
 
 /**
