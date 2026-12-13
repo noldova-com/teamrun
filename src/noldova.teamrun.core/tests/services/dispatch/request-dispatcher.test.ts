@@ -8,6 +8,7 @@
 
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { mock } from "node:test";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
@@ -1188,6 +1189,23 @@ export class RequestDispatcherTests {
     Assert.areEqual(Resources.formatContentReadFailed(MethodName.MessageContentRead, "$.\"payload\".\"other\"", ErrorCode.NotFound,
       Resources.formatContentNotFound("reply", 0, "$.\"payload\".\"other\"")), log.lines.join(" | "));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
+  }
+
+  @TestMethod
+  public async logsAReadThatFailsForAnotherReasonByItsKindAloneSinceItsMessageMayQuoteTheContent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const log = new RecordingLog();
+    const failing = mock.method(host.messages, "readContentAsync", () => Promise.reject(new SyntaxError("Unexpected \"diff --git\" in JSON.")));
+    const path = "$.\"payload\".\"output\"";
+
+    const logged = RequestDispatcherTests.cleaningDispatcher(host, RecordingEngine.of(host), log);
+    const failed = await logged.dispatch(new Request("r1", MethodName.MessageContentRead, new MessageContentReadParams("reply", 0, path, 0).toJson()));
+    const silent = await host.dispatcher.dispatch(new Request("r2", MethodName.MessageContentRead, new MessageContentReadParams("reply", 0, path, 0).toJson()));
+    failing.mock.restore();
+
+    Assert.areEqual(ErrorCode.Internal, failed.info?.name);
+    Assert.areEqual(ErrorCode.Internal, silent.info?.name);
+    Assert.areEqual(Resources.formatContentReadFailed(MethodName.MessageContentRead, path, ErrorCode.Internal, "SyntaxError"), log.lines.join(" | "));
   }
 
   @TestMethod

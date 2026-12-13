@@ -101,15 +101,18 @@ describe("ClippedContentService", () => {
     const stalled = service.outputStateOf("m1", 1, []);
     context.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Unexpected \"diff --git\" in JSON.", ErrorCode.Internal, "m1")));
     await service.loadAsync(message, [1]);
+    context.answer(MethodName.MessageContentRead, () => Promise.reject("offline"));
+    await service.loadAsync(message, [1]);
     const path = "$.\"payload\".\"output\"";
 
     expect(failed).toBe(ToolCallOutputState.Failed);
     expect(stalled).toBe(ToolCallOutputState.Failed);
-    expect(context.count(MethodName.MessageContentRead)).toBe(3);
+    expect(context.count(MethodName.MessageContentRead)).toBe(4);
     expect(service.withLoaded(message)).toBe(message);
     expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone."),
       Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, RangeError.name, Resources.formatContentReadStalled(path, 0)),
-      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.Internal, ErrorCode.Internal)]);
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.Internal, ErrorCode.Internal),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, "string", "string")]);
   });
 
   it("loads on its own a clipped reply text or image, and leaves a clipped tool output for the reader to open", async () => {
