@@ -9337,8 +9337,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
-   * Returns each open chat of these sessions that isn't in plan mode to it now, so a turn one starts on its own, when a background task ends, runs in
-   * plan mode from its start; a chat that doesn't switch is logged and returned there by that turn instead.
+   * Returns each open chat of these sessions that isn't in plan mode, or is still leaving it for an approved plan, to it now, so a turn one starts on its
+   * own, when a background task ends, runs in plan mode from its start; a chat that doesn't switch is logged and returned there by that turn instead.
    * @param nativeSessionIds The sessions whose member plans first again.
    * @returns When every such chat has switched or failed to.
    */
@@ -9716,6 +9716,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   /** Passes the check on; `false` when the listener under it doesn't check. */
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
+  public onPlanReturned(): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -10551,6 +10552,11 @@ export declare class ClaudeChat {
   public get isPlanning(): boolean;
 
   /**
+   * Whether the chat is switching its query out of its plan mode (`setPermissionMode`) and Claude Code hasn't answered yet.
+   */
+  public get isLeavingPlan(): boolean;
+
+  /**
    * Sets whether the person lets the chat compact while idle, from the turn about to run: it does once that turn ends with no work left, when
    * the turn's context is large and on the one-hour prompt cache.
    * @param allowed Whether idle compaction is allowed.
@@ -10625,7 +10631,8 @@ export declare class ClaudeChat {
 
   /**
    * Switches the attached query back to its plan mode, for a chat that plans first again, keeping the mode it left for a turn of its own whose plan
-   * the person approves.
+   * the person approves. A switch out of plan mode still pending is waited for first, whether it lands or fails, so the query ends in plan mode; once
+   * it does, the chat's turn listener hears that it returned (`onPlanReturned`).
    * @returns When Claude Code took the plan mode.
    * @throws Error when Claude Code refuses it, and the chat keeps its mode, or doesn't take it within the request timeout, and the chat counts its
    * mode as unknown; either way, a turn that doesn't plan first switches the query to the mode it left.
@@ -19141,10 +19148,11 @@ export declare class AcpTurn implements IAcpClientListener {
    * @param plans Reads the agent's own plan requests; none by default. A plan request of the turn's session reports its plan text, and its
    * to-dos as the reply's plan, asks the person to Approve plan or Keep planning, reports the plan text again as approved or refused, and
    * answers the agent with the person's choice; a dismissed or stopped ask answers as cancelled.
-   * @param leavePlan Called once the person approved a plan to switch the session out of its plan mode, into the chat's own mode; nothing by
-   * default. It is called before the agent is answered, and when it fails, the turn reports a note with `Resources.formatPlanModeKept` and the
+   * @param leavePlan Called once the person approved a plan to switch the session out of its plan mode, into the chat's own mode, with `null` as
+   * its second argument; nothing by default. It is called before the agent is answered, and when it fails, the turn reports a note with `Resources.formatPlanModeKept` and the
    * plan is still approved. When the reader's `leavesPlan` says the agent leaves its plan mode by itself, for its default mode, once answered,
-   * it is called instead at the session's next `current_mode_update`, without waiting for it, and a failure other than the run closing reports
+   * it is called instead at the session's next `current_mode_update` that names a mode other than the plan mode, with that mode as its second
+   * argument, without waiting for it, while an update that names no mode or the plan mode leaves the turn waiting; and a failure other than the run closing reports
    * a note with `Resources.formatChatModeKeptOut`; for such an agent the mode it asks for applies from the agent's next turn. It resolves with
    * the mode the turn's reply now works in, which the turn reports to its listener's `onPlanLeftAsync` once the session left its plan mode, or
    * with `null` to report nothing; a failure reports nothing either.
@@ -19176,7 +19184,7 @@ export declare class AcpTurn implements IAcpClientListener {
     savedImageOf?: (tool: JsonReader, sessionId: string) => SavedImage | null, routedMcpTool?: string | null,
     teamRunTools?: (signal: AbortSignal) => Promise<readonly string[]>, toDosOf?: (tool: JsonReader, sessionId: string) => readonly PlanStep[] | null,
     imageFailureOf?: (tool: JsonReader) => JsonObject | null, questions?: IAcpQuestionReader | null, plans?: IAcpPlanReader | null,
-    leavePlan?: (sessionId: string) => Promise<string | null>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
+    leavePlan?: (sessionId: string, reported: string | null) => Promise<string | null>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
     readOnlyTools?: (signal: AbortSignal) => Promise<readonly string[]>, allowsAll?: boolean, planning?: boolean,
     toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null, planMode?: string | null);
 

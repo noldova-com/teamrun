@@ -22,6 +22,7 @@ export class ModeCeiling {
   private work: number;
   private workName: string;
   private planning: boolean;
+  private planRequests: number = 0;
 
   public constructor(work: number, workName: string, planName: string | null = null, planning: boolean = false, modes: readonly ProviderMode[] = [],
     planId: string | null = null) {
@@ -70,7 +71,12 @@ export class ModeCeiling {
     return Object.isNull(id) ? Resources.handOffModeUnknown : Resources.formatHandOffModeUnlisted(id);
   }
 
+  public grantLeave(): number {
+    return this.planRequests;
+  }
+
   public planFirst(): void {
+    this.planRequests += 1;
     if (this.planning || Object.isNull(this.planName))
       return;
     this.planning = true;
@@ -78,9 +84,9 @@ export class ModeCeiling {
       watcher.onCeilingLowered();
   }
 
-  public leavePlan(mode: string): void {
+  public leavePlan(mode: string, grant: number): void {
     const listed = this.modes.find(t => t.id === mode);
-    if (!this.planning || Object.isUndefined(listed) || listed.id === this.planId)
+    if (!this.planning || grant !== this.planRequests || Object.isUndefined(listed) || listed.id === this.planId)
       return;
     this.planning = false;
     this.work = ModeLevels.of(listed, Resources.handOffReadOnlyLevel);

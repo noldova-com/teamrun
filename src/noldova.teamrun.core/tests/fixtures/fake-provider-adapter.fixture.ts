@@ -94,6 +94,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public planExitKind: string | null = null;
   public beforePlanLeaving: (() => Promise<unknown>) | null = null;
   public leavesPlanMode: boolean = true;
+  public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -181,6 +182,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
   public plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
     this.plannedSessions.push(nativeSessionIds);
+    if (this.returnsToPlan)
+      this.lastListener?.onPlanReturned?.();
     ChangeSignal.notify();
     return Promise.resolve();
   }

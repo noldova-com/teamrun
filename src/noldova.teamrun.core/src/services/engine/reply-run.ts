@@ -153,6 +153,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
+  private leaveGrant: number;
+  private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
   private dispatched: boolean = false;
@@ -185,6 +187,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     ceiling: ModeCeiling = ModeCeiling.readOnly()) {
     this.message = message;
     this.ceiling = ceiling;
+    this.leaveGrant = ceiling.grantLeave();
     this.chain = chain;
     this.owedWakes = owedWakes;
     this.provenance = provenance;
@@ -360,11 +363,20 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
+    const grant = this.ceiling.grantLeave();
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
-    if (Object.isNull(verdict.refusal))
+    if (Object.isNull(verdict.refusal)) {
+      if (Object.isNull(helper))
+        this.leaveGrant = grant;
       return true;
+    }
     this.stopRefused(verdict.refusal);
     return false;
+  }
+
+  public onPlanReturned(): void {
+    this.returnedToPlan = true;
+    this.leftPlan = false;
   }
 
   public onPlanLeft(helper: string | null = null): void {
@@ -376,7 +388,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
     const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
-    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !left, left);
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, (gated.planning || (Object.isNull(helper) && this.returnedToPlan)) && !left, left);
   }
 
   public get modeGeneration(): string {
@@ -559,7 +571,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onPlanLeftAsync(mode: string): Promise<void> {
-    this.ceiling.leavePlan(mode);
+    this.ceiling.leavePlan(mode, this.leaveGrant);
     return Promise.resolve();
   }
 

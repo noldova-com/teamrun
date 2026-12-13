@@ -349,9 +349,10 @@ export class AcpAdapter implements IProviderAdapter {
     const readOnlyMode = this.readOnlyModeOf(asked);
     const restarts = new Set<string>();
     const held: AcpHeldSteer[] = [];
-    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string) => Promise<string | null>) => (t: string): Promise<string | null> => {
+    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string, reported: string | null) => Promise<string | null>) =>
+      (t: string, reported: string | null): Promise<string | null> => {
       if (Object.isUndefined(this.readOnlyModeOf(policy)) || policy === planned || this.agent.plans?.leavesPlan !== true)
-        return this.leavePlan(client, t, policy, planned);
+        return this.leavePlan(client, t, policy, planned, reported);
       this.sessionModes.set(client, this.agent.defaultMode);
       restarts.add(t);
       turn.restartAfterCancel();
@@ -977,10 +978,11 @@ export class AcpAdapter implements IProviderAdapter {
     return models.find(t => Object.isNull(model) ? t.isDefault : t.id === model)?.configuredEffort ?? null;
   }
 
-  private async leavePlan(client: AcpClient | null, sessionId: string, asked: TurnRequest, request: TurnRequest): Promise<string | null> {
+  private async leavePlan(client: AcpClient | null, sessionId: string, asked: TurnRequest, request: TurnRequest, reported: string | null = null)
+    : Promise<string | null> {
     const leaves = this.agent.plans?.leavesPlan === true;
     if (leaves)
-      this.sessionModes.set(client, this.agent.defaultMode);
+      this.sessionModes.set(client, reported ?? this.agent.defaultMode);
     if (asked === request || Object.isNull(client))
       return null;
     const wanted = this.agent.modes.find(t => t.id === asked.requested.mode && t.id !== this.planMode);
@@ -989,7 +991,7 @@ export class AcpAdapter implements IProviderAdapter {
     if (Object.isNull(mode))
       return null;
     if (leaves && mode === this.agent.defaultMode)
-      return worked;
+      return Object.isNull(reported) || reported === mode ? worked : null;
     await client.request(Resources.acpSessionSetMode, { sessionId, modeId: mode });
     if (leaves)
       this.sessionModes.set(client, mode);

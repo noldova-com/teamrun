@@ -90,6 +90,11 @@ export class ClaudeHiddenWake extends WakeTurn {
     this.#hidden.onPlanLeft?.();
   }
 
+  public override onPlanReturned(): void {
+    if (!Object.isUndefined(this.#hidden.onPlanReturned))
+      this.#hidden.onPlanReturned();
+  }
+
   public override onWakeOwed(taskId: string | null): void {
     this.#hidden.onWakeOwed?.(taskId);
   }

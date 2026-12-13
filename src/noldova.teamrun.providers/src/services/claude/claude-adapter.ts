@@ -511,7 +511,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public async plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
-    for (const chat of [...this.chats].filter(t => !t.isClosed && !t.isPlanning && nativeSessionIds.some(s => s === t.sessionId))) {
+    for (const chat of [...this.chats].filter(t => !t.isClosed && (!t.isPlanning || t.isLeavingPlan) && nativeSessionIds.some(s => s === t.sessionId))) {
       try {
         await chat.returnToPlan();
       }

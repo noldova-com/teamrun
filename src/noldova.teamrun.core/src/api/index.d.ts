@@ -1240,6 +1240,12 @@ export interface ITurnListener {
    * switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanLeft?(): void;
+
+  /**
+   * Confirms that the provider returned the turn's session to its plan mode after Plan first was turned on during the turn, so a later plan exit
+   * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
+   */
+  onPlanReturned?(): void;
 }
 
 /**
@@ -9178,6 +9184,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean>;
   /** @inheritdoc */
   public onPlanLeft(): void;
+  /** @inheritdoc */
+  public onPlanReturned(): void;
 
   /**
    * @inheritdoc
@@ -12415,6 +12423,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeft(helper?: string | null): void;
 
   /**
+   * Notes that the reply's own session returned to its plan mode after Plan first was turned on during the turn, so its gate checks a later plan
+   * exit as one from planning, and that exit leaves plan mode again.
+   */
+  public onPlanReturned(): void;
+
+  /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
    */
   public get modeGeneration(): string;
@@ -14104,18 +14118,27 @@ export declare class ModeCeiling {
   public static nameOf(mode: ProviderMode | null, id: string | null): string;
 
   /**
+   * Marks the moment a plan exit is granted, so a leave it starts lifts the ceiling only when Plan first isn't turned on again before the session
+   * confirms it.
+   * @returns The grant, which `leavePlan` takes.
+   */
+  public grantLeave(): number;
+
+  /**
    * Lowers the ceiling to planning when Plan first is turned on during the turn, and tells each watcher; nothing when the provider has no plan mode or
-   * the turn already plans.
+   * the turn already plans. Either way, it cancels every leave granted before it, so one still pending never lifts the ceiling.
    */
   public planFirst(): void;
 
   /**
    * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
    * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
-   * Nothing when the ceiling isn't planning, or the mode is the plan mode or one the provider doesn't list, so the ceiling stays read-only.
+   * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
+   * doesn't list, so the ceiling stays read-only.
    * @param mode The id of the mode the session now works in.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
-  public leavePlan(mode: string): void;
+  public leavePlan(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.

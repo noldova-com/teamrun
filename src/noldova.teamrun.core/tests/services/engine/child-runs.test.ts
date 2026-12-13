@@ -3008,28 +3008,22 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  @TestData(true, "edits", "auto", null)
-  @TestData(true, "ask", "default", "auto")
-  @TestData(true, null, "plan", "auto")
-  @TestData(false, "edits", "auto", null)
-  @TestData(false, null, "plan", "auto")
-  public async liftsATurnsCeilingAfterItsPlanIsApprovedOnlyOnceItsSessionReportsTheModeItLeftPlanFor(startsPlanning: boolean, left: string | null,
-    mode: string, cappedFrom: string | null): Promise<void> {
+  @TestData("edits", "auto", null)
+  @TestData("ask", "default", "auto")
+  @TestData(null, "plan", "auto")
+  public async liftsATurnsCeilingAfterItsPlanIsApprovedOnlyOnceItsSessionReportsTheModeItLeftPlanFor(left: string | null, mode: string,
+    cappedFrom: string | null): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "edits");
     host.adapter.planMode = "plan";
     other.explorerMode = "plan";
     const chat = await host.createChatAsync();
     await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
-    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, startsPlanning));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const rows: SubAgent[] = [];
     host.adapter.holdTurn = async request => {
       const listener = host.adapter.lastListener;
       Assert.isNotNull(listener);
-      if (!startsPlanning) {
-        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
-        await host.engine.planFirstAsync(chat.id);
-      }
       await listener.onDetailAsync(new TurnDetail(DetailKind.Plan, "Plan", new ReplyPlan([], null, "Clean up", false, true).toJson(), "plan-1"));
       if (!Object.isNull(left))
         await listener.onPlanLeftAsync(left);

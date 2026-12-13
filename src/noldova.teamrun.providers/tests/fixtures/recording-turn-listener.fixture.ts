@@ -31,6 +31,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly usages: ReplyUsage[] = [];
   public readonly planUsages: (readonly PlanWindow[])[] = [];
   public readonly leftPlans: string[] = [];
+  public planReturns: number = 0;
   public readonly taskStarts: TaskStart[] = [];
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
@@ -115,6 +116,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean> {
     this.planLeavings++;
     return Promise.resolve(this.leavesPlan);
+  }
+
+  public onPlanReturned(): void {
+    this.planReturns += 1;
   }
 
   public onPlanLeft(): void {

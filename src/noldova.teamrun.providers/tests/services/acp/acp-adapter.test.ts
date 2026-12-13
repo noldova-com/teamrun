@@ -580,6 +580,25 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async keepsAnApprovedPlansSessionModeAndReportsNoModeLeftForWhenTheTurnAskedForPlanAndTheAgentHasNoDefaultMode(): Promise<void> {
+    await using host = new GrokTestHost();
+    const session = { currentModeId: "ask", availableModes: [{ id: "ask", name: "Ask" }, { id: "plan", name: "Plan" }] };
+    const agent = new TestAcpAgent(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_MODES: JSON.stringify(session) }, host.directory.path);
+    agent.modes = [new ProviderMode("ask", "Ask", null, false), new ProviderMode("plan", "Plan", null, false, true), new ProviderMode("always", "Always", null, true)];
+    agent.defaultMode = null;
+    agent.launchMode = "always";
+    agent.planMode = "plan";
+    agent.plans = new CursorPlanReader();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const asked = host.request("cursor-plan", null, null, null, null, "plan");
+
+    const turn = await host.createAcpAdapter(agent).runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed}||1`, `${turn.outcome}|${listener.leftPlans.join(",")}|${String(listener.planLefts)}`);
+  }
+
+  @TestMethod
   public async leavesAnApprovedPlanForTheDefaultSessionModeWhenTheTurnAskedForTheLaunchModeThePermissionSwitchsModeOrThePlanModeAndSaysWhenItCant(): Promise<void> {
     await using host = new GrokTestHost();
     const run = async (mode: string, current: string = "ask", environment: NodeJS.ProcessEnv = {}, switched: boolean = false): Promise<string> => {

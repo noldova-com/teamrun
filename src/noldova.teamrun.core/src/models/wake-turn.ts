@@ -157,6 +157,13 @@ export class WakeTurn implements ITurnListener {
     this.forward(t => t.onPlanLeft?.());
   }
 
+  public onPlanReturned(): void {
+    this.forward(t => {
+      if (!Object.isUndefined(t.onPlanReturned))
+        t.onPlanReturned();
+    });
+  }
+
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     return this.relayAsync(t => t.onQuestionsAsked(ask, signal));
   }

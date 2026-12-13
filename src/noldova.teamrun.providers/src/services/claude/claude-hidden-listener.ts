@@ -138,6 +138,11 @@ export class ClaudeHiddenListener implements ITurnListener {
     this.#listener.onPlanLeft?.();
   }
 
+  public onPlanReturned(): void {
+    if (!Object.isUndefined(this.#listener.onPlanReturned))
+      this.#listener.onPlanReturned();
+  }
+
   public onWakeOwed(taskId: string | null): void {
     this.#listener.onWakeOwed?.(taskId);
   }

@@ -19,7 +19,7 @@ import type {
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, type IProviderApiKeys, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
+  Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
@@ -4166,6 +4166,58 @@ export class ClaudeAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(outcome === "left" ? "acceptEdits" : "", listener.leftPlans.join(","));
     Assert.areEqual(outcome === "left" ? 0 : 1, listener.details.filter(t => t.kind === DetailKind.Note).length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async liftsTheRepliesCeilingWithTheReportedLeaveOnlyWhenPlanFirstWasNotTurnedOnAgainWhileTheSwitchWasPendingAndThenReturnsItToPlan(replanned: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const requested = new RequestedSettings("claude", null, null, null, "acceptEdits", true);
+    const ceiling = ModeCeiling.of([adapter], requested);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const granted = Promise.withResolvers<void>();
+    let grant = Number.NaN;
+    listener.onPlanLeavingAsync = () => {
+      grant = ceiling.grantLeave();
+      granted.resolve();
+      return Promise.resolve(true);
+    };
+    const record = listener.onPlanLeftAsync.bind(listener);
+    listener.onPlanLeftAsync = async mode => {
+      ceiling.leavePlan(mode, grant);
+      await record(mode);
+    };
+    const gate = new GateStep();
+    const held = new GateStep();
+    const plan = { plan: "# Move the cache" };
+    const query = new FakeClaudeQuery([SdkMessages.init("s-race", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]), held,
+      SdkMessages.success("s-race", "Done.")]);
+    query.permissionModeGate = gate;
+    host.factory.next = query;
+
+    const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "Plan", requested, null, [], null, null), listener, new AbortController().signal);
+    await granted.promise;
+    await query.permissionModeAsked.promise;
+    const returning = replanned ? adapter.plansFirst(["s-race"]) : Promise.resolve();
+    if (replanned)
+      ceiling.planFirst();
+    gate.open();
+    await returning;
+    held.open();
+    const result = await running;
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify(["acceptEdits", replanned ? [0, true] : [ceiling.level, false]]), JSON.stringify([listener.leftPlans.join(","), [ceiling.level,
+      ceiling.isPlanning]]));
+    Assert.areEqual(JSON.stringify([replanned ? "acceptEdits,plan" : "acceptEdits", replanned ? 1 : 0]), JSON.stringify([query.permissionModes.join(","),
+      listener.planReturns]));
+    Assert.isTrue(replanned || ceiling.level > 0, `The approved leave left the ceiling at ${ceiling.level}.`);
   }
 
   @TestMethod

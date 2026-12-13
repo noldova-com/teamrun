@@ -188,6 +188,25 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async approvesTheNamedTeammatesPlanCardAfterPlanFirstTurnedOnMidTurnOnlyOnceItsSessionConfirmedItReturnedToPlan(returns: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, false));
+    host.adapter.returnsToPlan = returns;
+
+    const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes")).catch(() => undefined);
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(String(returns), String(texts.includes("left plan true")));
+  }
+
+  @TestMethod
   public async letsAHelperOfAPlanFirstReplyLeaveThePlanThePersonApprovedThroughItsParentsGate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
