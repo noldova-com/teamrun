@@ -242,6 +242,35 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async launchesATurnThatDelegatesNothingAsSuchAndNeverHandsItsKeptProcessToATurnThatDelegates(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], resumable), host.directory.path);
+    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, undefined, host.idleTimer);
+    const request = (resume: string | null, delegates: boolean): TurnRequest => new TurnRequest(null, host.directory.path, "methods",
+      new RequestedSettings("grok", null, null), resume, [], null, null, {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [],
+      null, delegates);
+    const first = await AcpAdapterTests.run(adapter, request(null, false));
+    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+    const second = await AcpAdapterTests.run(adapter, request(first.nativeSessionId, true));
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([first.outcome, second.outcome]));
+    Assert.areEqual("[false,true]", JSON.stringify(agent.launchDelegates));
+    Assert.areEqual(2, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async tellsWhyNoSubAgentRunsOnItsAgentWithTheAgentsOwnReason(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, {}, host.directory.path);
+    const adapter = host.createAcpAdapter(agent);
+    const reasons = [adapter.subAgentUnavailable];
+    agent.subAgentUnavailable = "It can't.";
+    reasons.push(adapter.subAgentUnavailable);
+
+    Assert.areEqual(JSON.stringify([null, "It can't."]), JSON.stringify(reasons));
+  }
+
+  @TestMethod
   public async takesTheKeptSessionForATurnWithToolsAndASenderAdoptingItsTokensAndStartsANewProcessWhenTheLaunchDiffers(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [], { agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }, {}, host.idleTimer);

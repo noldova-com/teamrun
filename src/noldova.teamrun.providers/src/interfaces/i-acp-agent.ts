@@ -88,8 +88,9 @@ export interface IAcpAgent {
   readonly permissionSwitch: AcpPermissionSwitch | null;
   readonly launchMode: string | null;
   readonly allowAllMode?: string;
+  readonly subAgentUnavailable?: string | undefined;
   launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
-    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
   isSignedIn(provider: Provider | null): boolean | null;
   readModels(initialized: JsonReader): readonly ProviderModel[] | null;
   readVersion(initialized: JsonReader): string | null;

@@ -12,7 +12,8 @@ import type { Server } from "node:http";
 import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type {
-  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage, Settings
+  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions, SDKMessage,
+  SDKUserMessage, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
@@ -31,21 +32,30 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  MovableCommand,
   PlanReading,
   ProfileSearch,
   ProviderKindVersions,
+  QuestionAsk,
+  RemovedApiKeyDigest,
   SessionCarry,
   SessionCompaction,
+  SharedMcpFailure,
   SharedMcpRefusal,
   SignInCheck,
+  TaskEnd,
+  TaskStart,
   TurnDetail,
   TurnMemory,
   TurnOutcome,
   TurnRequest,
   TurnResult,
+  TurnRetry,
+  TurnStart,
   TurnSteer,
   TurnTools,
   TurnWake,
+  WakeReach,
   WakeTurn
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
@@ -1020,6 +1030,14 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
   stopTask(taskId: string): Promise<void>;
 
   /**
+   * Asks Claude Code to move a foreground task to the background, as Ctrl+B does for one tool call: the blocking tool call returns at once,
+   * the turn carries on, and the task reports `task_updated` with `is_backgrounded` and later its `task_notification`.
+   * @param toolUseId The id of the tool use that started the task.
+   * @returns `true` once it moved; `false` when no foreground task matched; rejects when the session's background tasks are turned off.
+   */
+  backgroundTasks(toolUseId?: string): Promise<boolean>;
+
+  /**
    * Merges settings into the open query's flag layer, as each later turn's sender token is set in the environment of the processes Claude Code
    * starts from then on.
    * @param settings The settings, such as `env`.
@@ -1091,9 +1109,10 @@ export interface IClaudeQueryFactory {
    * @param prompt The user's message.
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for.
+   * @param secret The API key the session's process reads on file descriptor 3, or `null` for none.
    * @returns The session.
    */
-  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery;
+  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
 }
 
 /**
@@ -1123,9 +1142,10 @@ export interface IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment.
    * @param directory The program's working directory, or `null` for the host's choice.
+   * @param signal Stops the program when aborted, and refuses to hand over its secret once aborted; `null` for none.
    * @returns The process, whose streams take and give data before the program has started.
    */
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
 
   /**
    * Reads the environment a provider's program builds its own from when it starts now, read again for each start so that a variable set
@@ -1739,6 +1759,10 @@ export declare class ProcessCommand {
    * Whether the process starts in a process group of its own outside Windows, so what it starts can be found by that group after it exits.
    */
   public readonly ownsGroup: boolean;
+  /**
+   * The secret the process reads on file descriptor 3, written once and then closed, never in its command line or environment; `null` for none.
+   */
+  public readonly secret: ProcessSecret | null;
 
   /**
    * Initializes the command.
@@ -1747,9 +1771,11 @@ export declare class ProcessCommand {
    * @param origin The kind and provider the process runs for.
    * @param isVerbatim Whether, on Windows, the arguments reach the executable as they are.
    * @param ownsGroup Whether the process starts in a process group of its own outside Windows; false by default.
+   * @param secret The secret the process reads on file descriptor 3; none by default.
    * @throws ArgumentException when the executable is blank.
    */
-  public constructor(executable: string, args: readonly string[], origin?: ProcessOrigin | null, isVerbatim?: boolean, ownsGroup?: boolean);
+  public constructor(executable: string, args: readonly string[], origin?: ProcessOrigin | null, isVerbatim?: boolean, ownsGroup?: boolean,
+    secret?: ProcessSecret | null);
 
   /**
    * Returns a command with more arguments appended, for the same origin, verbatim form and group.
@@ -1770,6 +1796,44 @@ export declare class ProcessCommand {
    * @returns The new command.
    */
   public inOwnGroup(): ProcessCommand;
+
+  /**
+   * Returns the same command with a secret for the process to read on file descriptor 3; the other `with` methods keep it.
+   * @param secret The secret, or `null` for none.
+   * @returns The new command.
+   */
+  public withSecret(secret: ProcessSecret | null): ProcessCommand;
+}
+
+/**
+ * A secret a process reads on file descriptor 3, such as Claude Code's API key: it shows as `[secret]` in JSON and when inspected, so it reaches
+ * no log, and `take` gives its value once, so one handoff starts one process.
+ */
+export declare class ProcessSecret {
+  /**
+   * Initializes the secret.
+   * @param value The secret's value.
+   * @throws ArgumentException when the value is blank, or holds a line break or a null character, since the process reads up to the first line break.
+   */
+  public constructor(value: string);
+
+  /** Whether the value was taken or revoked. */
+  public get isSpent(): boolean;
+
+  /**
+   * Gives the secret's value once, for the starter that writes it to the process, and forgets it.
+   * @returns The value, or `null` once taken or revoked.
+   */
+  public take(): string | null;
+
+  /** Forgets the value without giving it, so a process that never started can't be handed it later. */
+  public revoke(): void;
+
+  /**
+   * Hides the value from JSON.
+   * @returns `[secret]`.
+   */
+  public toJSON(): string;
 }
 
 /**
@@ -1861,9 +1925,11 @@ export declare class DeltaStream {
    * Initializes the stream.
    * @param listener Receives the accumulated details.
    * @param interval The longest wait between reports, in milliseconds.
+   * @param hold Gives the part of a streamed text a report may show, as Claude's adapter holds back what could be the start of an API key;
+   * `null` shows it all. A report left blank is skipped.
    * @throws ArgumentOutOfRangeException when the interval is not a positive integer.
    */
-  public constructor(listener: ITurnListener, interval: number);
+  public constructor(listener: ITurnListener, interval: number, hold?: IStreamHold | null);
 
   /**
    * Whether accumulated text is waiting to be reported.
@@ -1880,10 +1946,11 @@ export declare class DeltaStream {
 
   /**
    * Reports every pending item now, after the reports already started, one at a time in order; a report the interval started runs the same way.
+   * @param final Settle unfinished items with the final mask and release their accumulated text. Defaults to false.
    * @returns When every report started so far has returned.
    * @throws The first failure of the listener since the last call, a report the interval started included; the reports after it still run.
    */
-  public flushAsync(): Promise<void>;
+  public flushAsync(final?: boolean): Promise<void>;
 
   /**
    * Drops an item's accumulated text.
@@ -2856,6 +2923,10 @@ export declare class Resources {
    */
   public static readonly codexEffortNames: Readonly<Record<string, string>>;
   /**
+   * The notes the model menus show under Codex effort levels that need a warning: `persistent` can run for hours.
+   */
+  public static readonly codexEffortNotes: Readonly<Record<string, string>>;
+  /**
    * The field of a Codex model that lists its service tiers, each with an id, a name and a description: `serviceTiers`.
    */
   public static readonly codexServiceTiersField: string;
@@ -3382,6 +3453,10 @@ export declare class Resources {
    */
   public static readonly codexOwnComputerToolsOff: JsonObject;
   /**
+   * The Codex features a turn that delegates nothing turns off, Codex's own sub-agents, so a TeamRun sub-agent starts no sub-agent of its own.
+   */
+  public static readonly codexDelegationOff: JsonObject;
+  /**
    * The Codex settings of a thread with no tools.
    */
   public static readonly codexNoToolsConfig: JsonObject;
@@ -3493,6 +3568,46 @@ export declare class Resources {
    * backend or hands the server a credential of the person's.
    */
   public static readonly claudeServerClearedVariables: readonly string[];
+  /**
+   * The route a keyed Claude Code process is pinned to in its flag settings: Anthropic's API address, and the cleared variables, the auth token and
+   * the API key set empty, so no lower settings tier sends the key elsewhere.
+   */
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>>;
+  /** The first Claude Code version that reads its key on file descriptor 3; below it the key goes through the helper. */
+  public static readonly claudeKeyDescriptorVersion: string;
+  /** Why a keyed provider starts nothing when its key can't be read; fixed, so no store error reaches the chat. */
+  public static readonly apiKeyUnreadable: string;
+  /** Why a starter refuses a secret already handed over. */
+  public static readonly processSecretSpent: string;
+  /** Why a starter stops a program whose secret it couldn't write, or whose start was aborted before it was written. */
+  public static readonly processSecretUndelivered: string;
+  /** How long `ProcessTerminator.stopAsync` waits for a process to exit after each step, in milliseconds: 5000. */
+  public static readonly processStopGrace: number;
+  /** How a secret shows in JSON, when inspected, and where `SecretMask` hides it: `[secret]`. */
+  public static readonly hiddenProcessSecret: string;
+  /** Why no key is handed over when Claude Code's managed settings set an `apiKeyHelper` or another value for a variable of `claudeKeyRoute`. */
+  public static readonly claudeManagedRoute: string;
+  /** Why no key is handed over when Claude Code's managed settings can't be read. */
+  public static readonly claudeManagedRouteUnread: string;
+  /**
+   * Why no key is handed over when Claude Code's managed settings run an administrator's `policyHelper`: says to use the profile's own sign-in or
+   * ask the administrator.
+   */
+  public static readonly claudeManagedHelper: string;
+  /** The policy reader's verdict when no managed setting reroutes the key or runs a policy helper. */
+  public static readonly claudePolicyClear: string;
+  /** The policy reader's verdict when a managed setting reroutes the key. */
+  public static readonly claudePolicyReroutes: string;
+  /** The policy reader's verdict when a managed setting runs a policy helper. */
+  public static readonly claudePolicyHelper: string;
+  /** The policy reader's three verdicts. */
+  public static readonly claudePolicyVerdicts: readonly string[];
+  /** How long the policy reader may run, in milliseconds: 30 seconds. */
+  public static readonly claudePolicyTimeout: number;
+  /** The variable that has TeamRun's runtime run a script as Node. */
+  public static readonly electronRunAsNodeVariable: string;
+  /** The key `ClaudeKeyServer.issueAsync` refuses when blank. */
+  public static readonly keyParameterName: string;
   /**
    * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
@@ -3676,6 +3791,8 @@ export declare class Resources {
   public static readonly acpSignalField: string;
   public static readonly acpTerminalIdPrefix: string;
   public static readonly acpTerminalCommandSeparator: string;
+  public static readonly acpTerminalPlainArgument: RegExp;
+  public static readonly acpTerminalBareArgument: RegExp;
   public static readonly acpTerminalOutputLimit: number;
   /**
    * How long, in milliseconds, a kill of an ACP client terminal waits for its process's exit once it has ended the process, so the kill answers once the
@@ -3684,6 +3801,10 @@ export declare class Resources {
   public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
   public static readonly acpTerminalOtherSession: string;
+  public static readonly acpTerminalRunOption: string;
+  public static readonly acpTerminalSkipOption: string;
+  public static readonly acpTerminalAllowName: string;
+  public static readonly acpTerminalRejectName: string;
   public static readonly utf8ContinuationMask: number;
   public static readonly utf8ContinuationBits: number;
   public static readonly acpModeField: string;
@@ -4795,6 +4916,13 @@ export declare class Resources {
   public static readonly compactionPayload: JsonObject;
 
   /**
+   * Why a Claude Code turn or sign-in check starts nothing when a stored Anthropic key can't be read: without the key there's no mask to hide it
+   * in what Claude Code shows, so nothing starts rather than show it unmasked.
+   * @param reason The key store's message, which names the key and leaves out the store's own error.
+   */
+  public static formatClaudeStoredKeyUnreadable(reason: string): string;
+
+  /**
    * The failure of a compact summary whose content isn't a string.
    */
   public static formatClaudeCompactSummaryNotText(file: string): string;
@@ -5074,6 +5202,11 @@ export declare class Resources {
    * The names of Claude Code's tool that starts a sub-agent: `Agent`, and `Task` from its earlier versions.
    */
   public static readonly claudeAgentTools: readonly string[];
+  /**
+   * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
+   * an agent.
+   */
+  public static readonly claudeDelegationTools: readonly string[];
   /**
    * The field of the sub-agent tool's input naming the kind of sub-agent: `subagent_type`.
    */
@@ -5541,6 +5674,11 @@ export declare class Resources {
    * result for the thread's next turn and starts none itself.
    */
   public static readonly codexWakePrompt: string;
+  /**
+   * Why no TeamRun sub-agent runs on an ACP agent with sub-agents of its own and no switch to turn them off for one turn: Antigravity, Cursor and a
+   * general ACP agent.
+   */
+  public static readonly acpSubAgentUnavailable: string;
   /** The line the instructions of an ACP agent whose tasks TeamRun doesn't follow add: its background sub-agents end with its turn, so it waits for them. */
   public static readonly acpBackgroundSubAgentsNote: string;
   /** Tells Copilot its background sub-agents keep its turn open until they end, since its ACP prompt answers only then, and that a stop ends them. */
@@ -5746,6 +5884,8 @@ export declare class Resources {
   public static readonly cursorPermissionsField: string;
   public static readonly cursorAllowField: string;
   public static readonly cursorDenyField: string;
+  /** The OpenCode permission rule that refuses a tool without asking: `deny`. */
+  public static readonly opencodeDenyRule: string;
   /** The server part of a Cursor `Mcp(<server>:<tool>)` rule. */
   public static readonly cursorMcpRuleServer: RegExp;
   public static readonly cursorRuleWildcard: string;
@@ -6552,6 +6692,11 @@ export declare class Resources {
   public static readonly copilotNotice: RegExp;
   /** Why Copilot takes no shared MCP server named like one of its own: TeamRun turns Copilot's own servers off by name, and while they're on, which one Copilot uses is unknown. */
   public static readonly copilotSharedServerNamedLikeOwn: string;
+  /**
+   * The launch arguments of a Copilot turn that delegates nothing: they take the Copilot tools that start or drive an agent out of its tool list,
+   * `task`, `run_dynamic_workflow`, `dynamic_workflows_manage`, `write_agent` and `skill`.
+   */
+  public static readonly copilotDelegationOffArguments: readonly string[];
   /** The launch argument that lists the tools Copilot runs without asking: `--allow-tool`. */
   public static readonly copilotAllowToolArgument: string;
   /**
@@ -6945,6 +7090,13 @@ export declare class Resources {
   public static formatTaskNotListed(providerName: string): string;
   public static formatTaskProcessUnknown(providerName: string): string;
   public static formatAcpTerminalUnknown(terminalId: string): string;
+  public static formatAcpTerminalRefused(providerName: string, command: string): string;
+  /**
+   * A terminal's approval card: its command line, its folder and the variables the agent sets, as `NAME=value`.
+   */
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string;
+  public static formatAcpTerminalQuoted(argument: string): string;
+  public static formatAcpTerminalVariable(name: string, value: string): string;
   public static formatAcpTerminalOutside(providerName: string, directory: string): string;
   /**
    * The line a Windows tree's end writes to its log when a round's script fails, so the tree may still run.
@@ -7871,6 +8023,13 @@ export declare class Resources {
   public static formatClaudeWakeTokenRefused(sessionId: string | null): string;
 
   /**
+   * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
+   * @param sessionId The chat's Claude session.
+   * @returns The text.
+   */
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string;
+
+  /**
    * The log line for a task whose end the listener failed to take while its Claude chat closed.
    * @param taskId The task's id.
    * @param reason Why the end wasn't taken.
@@ -7933,6 +8092,29 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexHeldSenderRefused(threadId: string): string;
+
+  /**
+   * Formats the log line for a Codex wake stopped, and its thread reloaded, because it may no longer reach the servers or the account its thread
+   * launched with.
+   * @param threadId The thread.
+   * @returns The text.
+   */
+  public static formatCodexWakeExceedsLaunch(threadId: string): string;
+
+  /**
+   * Formats the log line for a wake stopped because reading what its session may still reach failed.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatWakeReachUnread(error: string): string;
+
+  /**
+   * Formats the log line for a Codex wake that TeamRun ended although reporting it, or getting it to its turn, failed.
+   * @param threadId The thread.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatCodexWakeFailed(threadId: string, error: string): string;
 
   /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
@@ -8042,6 +8224,33 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudePlanModeStayed(error: string): string;
+
+  /**
+   * Formats the note for a wake reply stopped because Claude Code didn't switch from a mode other than plan mode to the mode the wake runs in.
+   * @param mode The mode the wake runs in.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
+   * so the reply starts a new Claude Code in its mode, resuming the same conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat, with background tasks still running, TeamRun ended because Claude Code didn't switch from a mode
+   * other than plan mode to the reply's mode, so the tasks ended with it and the reply starts a new Claude Code in its mode, resuming the same
+   * conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
 
   /**
    * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
@@ -8229,6 +8438,12 @@ export declare class Resources {
    */
   public static formatToolCall(tool: string): string;
 
+  /**
+   * Formats the note for a Codex `sleep` item, with the longest it waits when Codex reports it.
+   * @param milliseconds The longest wait, or `null` when not reported.
+   * @returns The text.
+   */
+  public static formatSleep(milliseconds: number | null): string;
   /**
    * Formats a web search.
    * @param query The query.
@@ -8662,6 +8877,13 @@ export declare class Resources {
   public static readonly piBackgroundCommandsAbility: string;
   public static readonly fxBackgroundCommandsAbility: string;
   public static readonly acpAgentBackgroundCommandsAbility: string;
+  public static readonly codexMoveCommandAbility: string;
+  public static readonly copilotMoveCommandAbility: string;
+  public static readonly grokMoveCommandAbility: string;
+  public static readonly cursorMoveCommandAbility: string;
+  public static readonly antigravityMoveCommandAbility: string;
+  public static readonly fxMoveCommandAbility: string;
+  public static readonly acpAgentMoveCommandAbility: string;
   public static readonly claudeExplorerAbility: string;
   public static readonly codexExplorerAbility: string;
   public static readonly copilotExplorerAbility: string;
@@ -8842,9 +9064,10 @@ export declare class AgentSdkQueryFactory implements IClaudeQueryFactory {
    * @param prompt The user's message.
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for, given to the starter with its command.
+   * @param secret The API key the session's process reads on file descriptor 3, given to the starter with its command; `null` for none.
    * @returns The session.
    */
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery;
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
 }
 
 /**
@@ -8922,16 +9145,18 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param locate Looks for Claude Code again while it isn't found, so one installed since is used; finds nothing by default.
    * @param installation How TeamRun installs and updates Claude Code, kept as `installation`; none by default.
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
-   * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
+   * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default. Every line, note, failure text and rethrown error of
+   * the adapter, its chats and their turns passes through one `ClaudeDiagnostics` over it, which hides every key the adapter handed to Claude Code.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
-   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`,
-   * never in its environment or command line; none by default.
-   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders, a folder only the person's account can read, such as one under TeamRun's
-   * data folder; a folder of this process's own in the system's temporary folder by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only as `ClaudeKeyHandoffs` hands it over, never in its
+   * environment or command line; none by default.
+   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
+   * TeamRun's data folder; a folder of this process's own in the system's temporary folder by default.
+   * @param platform The platform whose key route Claude Code takes: `apiKeyHelper` on `win32`, file descriptor 3 elsewhere; this process's by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
     installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
-    keyFolder?: string);
+    keyFolder?: string, platform?: string);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.
@@ -9044,7 +9269,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Reads the summary Claude Code wrote when it last compacted a session's context.
    * @param provider The provider, or `null` for the default profile.
    * @param nativeSessionId The session's id.
-   * @returns What `ClaudeCompactionReader` reads from the session's file.
+   * @returns What `ClaudeCompactionReader` reads from the session's file, with the provider's key masked; for a provider with a key it first
+   * reads the key to keep its mask, as after a restart no key may have been handed over yet, and gives `null` when that key can't be read.
    */
   public readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
 
@@ -9143,26 +9369,429 @@ export declare class ClaudeKeyGrant {
 }
 
 /**
- * Hands a provider's API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /`
- * with a granted token as a bearer, the loopback host and no origin, reads the key of that grant's provider at that moment, and answers 404 to
- * anything else. Its server doesn't keep TeamRun running.
+ * How one Claude Code process gets its provider's API key: on Windows and below `Resources.claudeKeyDescriptorVersion` a `ClaudeKeyGrant` and the
+ * `apiKeyHelper` settings that use it, elsewhere the key as a secret on file descriptor 3 and the `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variable
+ * that names it; either way with `Resources.claudeKeyRoute` pinned in the flag settings, so no user, project or local setting sends the key elsewhere;
+ * `none` for a process without a key.
+ */
+export declare class ClaudeKeyHandoff {
+  /** The handoff for a process without a key. */
+  public static readonly none: ClaudeKeyHandoff;
+  /** The key server's grant on the helper route; `null` on file descriptor 3. */
+  public readonly grant: ClaudeKeyGrant | null;
+  /** The key, for file descriptor 3; `null` on the helper route. */
+  public readonly secret: ProcessSecret | null;
+  /** The settings Claude Code gets: `apiKeyHelper` on the helper route, none on file descriptor 3. */
+  public readonly settings: Settings;
+  /** The variables pinned in Claude Code's flag settings: `Resources.claudeKeyRoute` for a keyed process, none otherwise. */
+  public readonly settingsEnvironment: Readonly<Record<string, string>>;
+  /** The variables added to Claude Code's environment: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` on file descriptor 3, none otherwise. */
+  public readonly environment: Readonly<Record<string, string>>;
+  /** Finds the key in text, without keeping it; `null` for a process without a key. */
+  public readonly mask: SecretMask | null;
+  /**
+   * @param grant The key server's grant.
+   * @param secret The key for file descriptor 3.
+   * @param settings The settings Claude Code gets.
+   * @param settingsEnvironment The variables pinned in the flag settings.
+   * @param environment The variables added to Claude Code's environment.
+   * @param mask Finds the key in text.
+   */
+  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
+    environment: Readonly<Record<string, string>>, mask: SecretMask | null);
+
+  /** Whether the process gets a key. */
+  public get isKeyed(): boolean;
+
+  /** The settings passed with `--settings`: `settings` with `settingsEnvironment` as their `env`. */
+  public get flagSettings(): Settings;
+
+  /**
+   * Hides the key in text the process wrote, such as its error output or its sign-in status.
+   * @param text The text.
+   * @returns The text with each copy of the key shown as `[secret]`.
+   */
+  public hide(text: string): string;
+}
+
+/**
+ * Finds a secret in text by a rolling hash and a SHA-256 digest of its length's windows, so it hides the secret without keeping its value.
+ * It also keeps the digests of the secret's starts and ends of `shortestPiece` characters or more, the lesser of
+ * `Resources.secretMaskShortestPiece` and half the secret, so it finds a piece of the secret where a text was cut or split; a shorter piece holds
+ * too little to tell, and keeping it would let the secret be guessed a character at a time.
+ */
+export declare class SecretMask {
+  /**
+   * Initializes the mask.
+   * @param secret The secret, of which only its length, rolling hash and the digests of it and its long enough starts and ends are kept;
+   * or a removed key's digest, which finds only the whole key, so a cut-off piece of it isn't hidden.
+   */
+  public constructor(secret: string | RemovedApiKeyDigest);
+
+  /** The fewest characters of a piece of the secret the mask finds at a text's start or end. */
+  public get shortestPiece(): number;
+
+  /** The secret's length. */
+  public get secretLength(): number;
+
+  /**
+   * Hides each copy of the secret in the text, and a piece of it the text ends or starts with.
+   * @param text The text.
+   * @returns The text with each copy, and such a piece, shown as `[secret]`.
+   */
+  public hide(text: string): string;
+
+  /**
+   * Finds each copy of the secret in the text.
+   * @param text The text.
+   * @returns Where each copy starts, in order, none overlapping.
+   */
+  public startsOf(text: string): readonly number[];
+
+  /**
+   * Finds the longest start of the secret, of `shortestPiece` characters or more, the text ends with.
+   * @param text The text.
+   * @returns Its length, or 0.
+   */
+  public headAtEnd(text: string): number;
+
+  /**
+   * Finds the longest end of the secret, of `shortestPiece` characters or more, the text starts with.
+   * @param text The text.
+   * @returns Its length, or 0.
+   */
+  public tailAtStart(text: string): number;
+
+  /**
+   * Tells whether another mask hides the same secret.
+   * @param other The other mask.
+   * @returns Whether both secrets have the same length and digest.
+   */
+  public matches(other: SecretMask): boolean;
+}
+
+/**
+ * Identifies the task output of one original Claude turn and its wakes.
+ */
+export declare class ClaudeOutputScope {
+  /** A unique weak map key for this turn. */
+  public readonly key: symbol;
+}
+
+/**
+ * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
+ * lines, notes, failure texts and the errors it rethrows.
+ */
+export declare class ClaudeDiagnostics implements ILog, IStreamHold {
+  /**
+   * Initializes the diagnostics.
+   * @param log The log its lines go to; none by default.
+   */
+  public constructor(log?: ILog | null);
+
+  /**
+   * Gets diagnostics for a log: the log itself when it is diagnostics, else diagnostics over it.
+   * @param log The log.
+   * @returns The diagnostics.
+   */
+  public static of(log: ILog | null): ClaudeDiagnostics;
+
+  /**
+   * Keeps the mask of a key, once per key. `ClaudeKeyHandoffs` keeps each key's mask as soon as it reads the key, before anything else runs.
+   * A mask of the same key that hides shorter pieces replaces the kept one, so a key added back after its removal hides its cut-off pieces again,
+   * though the removed key's whole-only mask was kept first.
+   * @param mask The key's mask.
+   */
+  public keep(mask: SecretMask): void;
+
+  /**
+   * Hides every kept key in a text.
+   * @param text The text.
+   * @returns The text without a kept key.
+   */
+  public hide(text: string): string;
+
+  /**
+   * Hides every kept key in each string of a JSON value, its property names too, and leaves the rest of it as it is.
+   * @param value The value.
+   * @returns A copy of the value without a kept key.
+   */
+  public hideValue(value: JsonValue): JsonValue;
+
+  /** Whether a key is kept, so text is masked. */
+  public get isHiding(): boolean;
+
+  /**
+   * Gives the part of a streamed text that may be shown now: the text without its last characters that could still be the start of a kept key,
+   * the longest start of one it ends with or the key's shortest piece less one character, whichever is longer, but never more than the run after
+   * its last whitespace or line break, since a key has none, and never cutting through a whole key; masked. A later report of the whole text
+   * settles it. The text as it is while no key is kept.
+   * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
+   * @returns What may be shown of it.
+   */
+  public holdBack(text: string, final?: boolean): string;
+
+  /**
+   * Gives what may be shown of a task's next output: the part held back from its last output and this one, less what `holdBack` would hold
+   * back, which waits for the next output or the task's end.
+   * @param taskId The task.
+   * @param text The new output.
+   * @param scope The identity shared by one turn and its wakes.
+   * @returns The masked output to show now, possibly empty.
+   */
+  public outputOf(taskId: string, text: string, scope: ClaudeOutputScope): string;
+
+  /**
+   * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
+   * @param taskId The task.
+   * @param scope The same identity passed to `outputOf`.
+   * @returns The rest, or an empty string.
+   */
+  public endOutput(taskId: string, scope: ClaudeOutputScope): string;
+
+  /**
+   * Tells whether masking leaves the text as it is.
+   * @param text The text.
+   * @returns Whether it holds no kept key and no piece of one.
+   */
+  public isClean(text: string): boolean;
+
+  /**
+   * Masks text that may be absent.
+   * @param text The text, or `null`.
+   * @returns The masked text, or `null`.
+   */
+  public hideOrNull(text: string | null): string | null;
+
+  /**
+   * Masks each text of observed settings, the model and Claude Code's version among them.
+   * @param observed The settings.
+   * @returns A masked copy.
+   */
+  public hideObserved(observed: ObservedSettings): ObservedSettings;
+
+  /**
+   * Masks a turn's result: its observed settings and its error.
+   * @param result The result.
+   * @returns A masked copy.
+   */
+  public hideResult(result: TurnResult): TurnResult;
+
+  /**
+   * Describes an error without a kept key.
+   * @param error The error.
+   * @returns The description.
+   */
+  public describe(error: unknown): string;
+
+  /**
+   * Gets an error to rethrow: the error itself when its description holds no kept key, else a `ProviderRefusedException` with the hidden one.
+   * @param error The error.
+   * @returns The error to rethrow.
+   */
+  public hiddenFailure(error: unknown): unknown;
+
+  /**
+   * Writes a line to the log without a kept key.
+   * @param message The line.
+   */
+  public write(message: string): void;
+}
+
+/**
+ * The questions of an ask as Claude's adapter shows them: each id, header, text, option label and description masked, and an id the mask
+ * changed replaced by `question-<n>`, so no key is shown or stored; the answers map back to Claude's own ids and labels.
+ */
+export declare class ClaudeShownQuestions {
+  /** The questions to show, none when they are ambiguous. */
+  public readonly questions: readonly ApprovalQuestion[];
+  /** Whether two questions or two options of one question show the same, so an answer couldn't be told apart; such an ask is declined and not posted. */
+  public readonly isAmbiguous: boolean;
+  /**
+   * Initializes the shown questions.
+   * @param questions Claude's questions.
+   * @param hide Masks a text.
+   */
+  public constructor(questions: readonly ApprovalQuestion[], hide: (text: string) => string);
+  /**
+   * Maps answers to the shown questions back to Claude's ids and option labels; the person's own text stays as it is.
+   * @param answers The answers.
+   * @returns The answers Claude gets.
+   */
+  public answersOf(answers: readonly QuestionAnswer[]): readonly QuestionAnswer[];
+}
+
+/**
+ * The one way text leaves `ClaudeAdapter` for a turn: `runTurn` wraps the turn listener it gets in one, so every detail, note, ask, question,
+ * task, wake, shared server failure, title and retry reaches TeamRun with each key `ClaudeDiagnostics` keeps hidden, a command that can move to
+ * the background and its settling pass on, and a task's stop, a steer or a move that fails rethrows without one. A wake turn it gets comes back
+ * as a `ClaudeHiddenWake`, so a wake's turn passes the same way.
+ */
+export declare class ClaudeHiddenListener implements ITurnListener {
+  /**
+   * Initializes the listener.
+   * @param listener The listener it passes everything to.
+   * @param diagnostics The diagnostics whose keys it hides.
+   * @param outputScope The originating turn's output scope for a wake. A new turn gets a fresh scope by default.
+   */
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
+
+  public onStartedAsync(start: TurnStart): Promise<void>;
+  public onDetailAsync(detail: TurnDetail): Promise<void>;
+  public onThinking(): void;
+  public onCompacting(compacting: boolean): void;
+  public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
+  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsPostedAsync(ask: QuestionAsk): Promise<void>;
+  public onObservedAsync(observed: ObservedSettings): Promise<void>;
+  public onUsageAsync(usage: ReplyUsage): Promise<void>;
+  public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  public onTaskStartedAsync(start: TaskStart): Promise<void>;
+  public onTaskOutput(taskId: string, text: string): void;
+  public onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
+  public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+  public onTitleAsync(title: string): Promise<void>;
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  public onRetrying(retry: TurnRetry | null): void;
+  /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
+  public onCommandMovable(command: MovableCommand): void;
+  public onCommandSettled(toolUseId: string): void;
+  public onWakeOwed(taskId: string | null): void;
+  public onWakeDropped(taskId: string | null): void;
+}
+
+/**
+ * A wake turn whose output passes a `ClaudeHiddenListener` over it, while its sender, tools, interrupt, follow and end stay the wake turn's own.
+ * It keeps the wake turn's mode and reads the wake turn's reach.
+ */
+export declare class ClaudeHiddenWake extends WakeTurn {
+  /**
+   * Initializes the wake turn.
+   * @param turn The wake turn TeamRun gave.
+   * @param hidden The hidden listener over it.
+   * @param diagnostics Masks the result the wake ends with.
+   */
+  public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
+}
+
+/**
+ * Hands a provider's API key to one Claude Code process: on Windows, and for a Claude Code below `Resources.claudeKeyDescriptorVersion` or whose
+ * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
+ * descriptor 3, read once when the process starts. It refuses the key when Claude Code's managed settings, as the process's own environment and
+ * profile folder resolve them, reroute it or run an administrator's policy helper, and when they or the key can't be read.
+ */
+export declare class ClaudeKeyHandoffs {
+  /**
+   * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
+   * @param folder Where the key server keeps its token folders on Windows.
+   * @param platform The platform whose route the key takes; this process's by default.
+   * @param server The key server; a new one over `folder` by default.
+   * @param command Writes the `apiKeyHelper` command; one for `platform` by default.
+   * @param readPolicy Reads the verdict on Claude Code's managed settings for a process's environment; `readPolicyAsync` by default.
+   * @param diagnostics Keeps the mask of each key the moment it is read, so every text the adapter passes on hides it; diagnostics of its own by default.
+   */
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand,
+    readPolicy?: (environment: NodeJS.ProcessEnv) => Promise<string>, diagnostics?: ClaudeDiagnostics);
+
+  /**
+   * Runs `ClaudePolicyReader` as `read-claude-policy.js` through TeamRun's runtime as Node, in the environment Claude Code gets, so the Agent SDK
+   * resolves the managed settings of that process's profile folder, its cached remote settings among them, as Claude Code would.
+   * @param environment The environment Claude Code gets.
+   * @param script The reader's script; the one beside this class by default.
+   * @returns `Resources.claudePolicyClear`, `claudePolicyReroutes` or `claudePolicyHelper`.
+   * @throws InvalidOperationException with `Resources.claudeManagedRouteUnread` when the reader fails, runs out of time or answers anything else.
+   */
+  public static readPolicyAsync(environment: NodeJS.ProcessEnv, script?: string): Promise<string>;
+
+  /**
+   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
+   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
+   * @param managed The managed settings, each source's own.
+   * @returns The verdict.
+   */
+  public static verdictOf(managed: readonly Settings[]): string;
+
+  /**
+   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
+   * @param options What the SDK resolves; no user, project or local settings by default.
+   * @returns The managed settings, each source's own.
+   */
+  public static readManagedAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
+
+  /**
+   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
+   * @param settings The settings.
+   * @returns Whether they reroute the key.
+   */
+  public static reroutes(settings: Settings): boolean;
+
+  /**
+   * Tells whether a Claude Code reads its key on file descriptor 3: never on Windows, and from `Resources.claudeKeyDescriptorVersion` on elsewhere.
+   * @param platform The platform.
+   * @param version Claude Code's version output; `null` when unread.
+   * @returns Whether the key goes on file descriptor 3.
+   */
+  public static readsDescriptor(platform: string, version: string | null): boolean;
+
+  /**
+   * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
+   * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
+   * Whether or not the provider has a key, it also keeps a mask for every stored Anthropic key, so the process's output hides a key it meets
+   * that isn't its own, and throws as `keepStoredMasksAsync` does when the stored keys can't be read.
+   * @param provider The provider whose key the process gets; `null` for none.
+   * @param version Claude Code's version output; `null` when unread, which takes the helper route.
+   * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
+   * @returns The handoff, or `ClaudeKeyHandoff.none` when the provider is `null` or has no key.
+   */
+  public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
+
+  /**
+   * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
+   * before its provider moved to another key or to its own sign-in, and after a restart no key was handed over yet.
+   * @param provider The provider whose summary is read; a provider with a key and no key store to read it from is refused rather than read unmasked.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
+   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
+   */
+  public keepMasksAsync(provider: Provider | null): Promise<void>;
+
+  /**
+   * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
+   * hand no key over, so a key added since the chat opened, or a key a fresh adapter hasn't read yet, is hidden too.
+   * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
+   * Any other failure is thrown as it is.
+   */
+  public keepStoredMasksAsync(): Promise<void>;
+
+  /**
+   * Revokes the handoff's secret and grant; called when its process ends or never starts.
+   * @param handoff The handoff.
+   */
+  public revokeAsync(handoff: ClaudeKeyHandoff): Promise<void>;
+}
+
+/**
+ * Hands an API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /` with a
+ * granted token as a bearer, the loopback host and no origin with the key that grant was issued for, and answers 404 to anything else. Its server
+ * doesn't keep TeamRun running.
  */
 export declare class ClaudeKeyServer {
   /**
-   * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
    * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
    * process that ended without revoking left there.
    * @param server The HTTP server; a new one by default.
    */
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string, server?: Server);
+  public constructor(folder: string, server?: Server);
 
   /**
-   * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that
-   * provider's key and writes the token to an owner-only file; a failed read throws, and nothing is granted.
-   * @param provider The provider whose key the process may read; `null` for none.
-   * @returns The grant, or `null` when there are no API keys, no provider or the provider has no key.
+   * Starts listening the first time, then grants one process a new random token for the key and writes the token to an owner-only file; the
+   * grant serves that key until it is revoked, whatever the key store holds later.
+   * @param key The key the process may read, already read and checked.
+   * @returns The grant.
+   * @throws ArgumentException when the key is blank.
    */
-  public issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null>;
+  public issueAsync(key: string): Promise<ClaudeKeyGrant>;
 
   /**
    * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
@@ -9201,6 +9830,25 @@ export declare class ClaudeKeyPrinter {
    * @param args The port and the token file.
    */
   public runAsync(main: boolean, args: readonly string[]): Promise<void>;
+}
+
+/**
+ * Claude Code's managed-settings check for a chosen API key, run as `read-claude-policy.js` in the environment Claude Code gets: it resolves the
+ * managed settings through the Agent SDK, prints `ClaudeKeyHandoffs.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
+ * can't be read.
+ */
+export declare class ClaudePolicyReader {
+  /**
+   * @param host Its process; `process` by default.
+   * @param readManaged Reads the managed settings; `ClaudeKeyHandoffs.readManagedAsync` by default.
+   */
+  public constructor(host?: IClaudeKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
+
+  /**
+   * Prints the verdict, or exits with 1; does nothing when the script was only loaded.
+   * @param main Whether the script is the process's entry.
+   */
+  public runAsync(main: boolean): Promise<void>;
 }
 
 /**
@@ -9495,16 +10143,17 @@ export declare class ClaudeTasks {
   public noteResult(toolUseId: string, text: string): void;
 
   /**
-   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background.
+   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background, and offers
+   * the listener its move through the query's `backgroundTasks` with its tool use id.
    * @param message The message.
-   * @param query The session that stops the task.
+   * @param query The session that stops and moves the task.
    * @param listener Receives the task's start, output and end.
    * @returns A promise that settles once the listener took the task's start.
    */
   public handleStartedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void>;
 
   /**
-   * Handles a `task_updated` message: a foreground shell task that moved to the background starts.
+   * Handles a `task_updated` message: a foreground shell task that moved to the background withdraws its move and starts.
    * @param message The message.
    * @param query The session that stops the task.
    * @returns A promise that settles once the listener took the task's start.
@@ -9512,8 +10161,8 @@ export declare class ClaudeTasks {
   public handleUpdatedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskUpdatedMessage, query: IClaudeQuery): Promise<void>;
 
   /**
-   * Handles a `task_notification` message: a started task sends the rest of the output file it follows when that is the file the message names, or
-   * else the end of the named file, and ends with Claude Code's status.
+   * Handles a `task_notification` message: a foreground task withdraws its move, and a started task sends the rest of the output file it follows
+   * when that is the file the message names, or else the end of the named file, and ends with Claude Code's status.
    * @param message The message.
    * @returns The wake for the ended task, once the listener took the task's end: its shown command and its own description, or neither for a task
    * that wasn't shown.
@@ -9529,6 +10178,19 @@ export declare class ClaudeTasks {
    * @returns A promise that settles once every task ended; it never rejects for a task's end.
    */
   public endAllAsync(wait: number, log?: ILog | null): Promise<void>;
+}
+
+/**
+ * Gives the part of a streamed text a report may show.
+ */
+export interface IStreamHold {
+  /**
+   * Gives the part of a text so far that may be shown now; a later report of the whole text settles the rest.
+   * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
+   * @returns What may be shown of it.
+   */
+  holdBack(text: string, final?: boolean): string;
 }
 
 /**
@@ -9730,12 +10392,16 @@ export declare class ClaudeChat {
    * @param streamInterval How often a wake reply's streamed text is reported, in milliseconds.
    * @param wakeGrace How long an idle query stays open after a task ended, for the turn its end may start, in milliseconds.
    * @param onClosed Called once, when the query closes.
+   * @param refreshMasks Reads the stored keys again for the masks the chat's diagnostics keep, awaited as each wake begins, before any of its output is
+   * handled: a wake Claude Code starts itself, a wake for ended tasks and an idle compaction. A key stored since the chat's last turn is then hidden in
+   * the wake too. When it fails, the wake fails with its message and sends nothing, and a wake Claude Code started is interrupted.
    * @param tasks The query's shell tasks; by default they follow output files every {@link Resources.taskOutputFollowInterval} milliseconds.
    * @param plan The session's to-do list, which a query that resumes the session takes over; a new one by default.
    * @param subAgents The query's sub-agents; a new set by default.
    * @param token The chat's kept token for TeamRun's endpoint, which each of its turns and wakes adopts; none by default.
    * @param log Where a wake whose tools refuse the token, a compaction wake that fails to start, and a step of the chat's closing that fails are
-   * logged; nowhere by default.
+   * logged; nowhere by default. The chat writes it, and describes every failure it notes, through `ClaudeDiagnostics.of(log)`, so no line or note
+   * carries a kept key.
    * @param requestTimeout How long the chat waits for Claude Code to take its plan mode again, in milliseconds;
    * {@link Resources.claudeUsageTimeout} by default.
    * @param ownServersStarted Whether the MCP servers Claude Code starts itself have all started, read before each sender token is set, since a server it
@@ -9749,10 +10415,14 @@ export declare class ClaudeChat {
    * Claude Code's `/compact` in its live session as a wake the turn's listener may refuse, and closes when it does. A turn that comes while the
    * listener decides goes first: the chat stays open for it, and a wake given meanwhile ends interrupted without sending `/compact`. A wake the
    * listener fails to give is logged, and the chat closes at the idle limit.
+   * @param reach The servers and account the query launched with. A wake that {@link LaunchReach.exceeds} them ends with
+   * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
+   * None by default, for a chat whose wakes all run.
    */
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
-    plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
-    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number);
+  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+    refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
+    silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
 
   /**
    * The settings the query was started with.
@@ -9847,6 +10517,13 @@ export declare class ClaudeChat {
   public attach(query: IClaudeQuery, mode: PermissionMode): void;
 
   /**
+   * Keeps the key handoff of the chat's process, and its mask in the chat's `ClaudeDiagnostics`, so the chat's notes, logs, wake failures and error
+   * output show the key as `[secret]`.
+   * @param handoff The handoff.
+   */
+  public keepKeyHandoff(handoff: ClaudeKeyHandoff): void;
+
+  /**
    * Gives the session's `/` command names, aliases among them: the Agent SDK's initialize list until the session's `system/init` names its
    * `slash_commands`, then that list, with the aliases the last full list gave each name, replaced by each `commands_changed`; an initialize list
    * that comes after the session gave one is dropped.
@@ -9882,12 +10559,14 @@ export declare class ClaudeChat {
 
   /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
-   * @param mode The mode, or `null` for nothing.
-   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, so the turn may still run in plan
-   * mode.
-   * @returns When the query is in the mode, or the note was made.
+   * @param mode The mode.
+   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
+   * mode or `mode`, so the turn may still run in plan mode.
+   * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
+   * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
+   * turn in this chat.
    */
-  public ensureMode(mode: PermissionMode | null, listener: ITurnListener): Promise<void>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;
@@ -9995,10 +10674,13 @@ export declare class ClaudeTurn {
    * error fails the turn with its text.
    * @param server The address of the model server the turn runs on, or `null`, the default, for Anthropic's own service. A refusal on a model
    * server fails the turn at once naming the server instead of a key or a sign-in, which a model server's turn never sends.
+   * @param diagnostics Hides every key handed to Claude Code in the turn's error, a structured failure's and a failed result's text among them,
+   * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
+    diagnostics?: ClaudeDiagnostics);
 
   /**
    * Where the turn reports.
@@ -12145,9 +12827,11 @@ export declare class NodeProcessStarter implements IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for this platform.
    * @param directory The program's working directory, or `null` for this process's.
+   * @param signal Stops the program when aborted; a secret is refused once it is, also while its write is pending, or when it can't be written, and
+   * the program is stopped with `ProcessTerminator.stopAsync` before the failure is reported, and its close after that.
    * @returns The process.
    */
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
 
   /**
    * Gives back the environment TeamRun started with, since this process has no other.
@@ -12188,14 +12872,22 @@ export declare class ProcessTerminator {
   /**
    * Initializes the terminator.
    * @param platform The platform, as `process.platform`.
+   * @param stopGrace How long `stopAsync` waits for the process to exit after each step, in milliseconds; `Resources.processStopGrace` by default.
    */
-  public constructor(platform: string);
+  public constructor(platform: string, stopGrace?: number);
 
   /**
    * Terminates the process; a process that never started or already exited is left alone.
    * @param child The process.
    */
   public terminate(child: ChildProcess): Promise<void>;
+
+  /**
+   * Terminates the process and waits for it to exit; one still running after the grace is killed, and waited for once more for the grace. A
+   * process that never started or already exited is left alone.
+   * @param child The process.
+   */
+  public stopAsync(child: ChildProcess): Promise<void>;
 }
 
 /**
@@ -12988,9 +13680,11 @@ export declare class OpencodeEnvironment {
    * `OPENCODE_CONFIG_CONTENT`, also go into the built-in agents' rules after TeamRun's rule for every file, so they apply there too.
    * @param serversOff The MCP servers to turn off, by name, for a launch outside a chat turn, or `null` to leave them: each of them, and each server the person's own
    * `OPENCODE_CONFIG_CONTENT` names, gets `enabled: false` there, beside its other fields; given, the launch also gets `OPENCODE_PURE` set to `1`.
+   * @param delegates Whether the chat agents may start OpenCode's own sub-agents; `false` sets their `task` rule to `deny` over every other rule.
+   * `true` by default.
    */
   public static build(base: NodeJS.ProcessEnv, dataFolder: string, added: boolean, mode?: string | null, approvedTools?: readonly string[], ownTools?: boolean,
-    serversOff?: readonly string[] | null): NodeJS.ProcessEnv;
+    serversOff?: readonly string[] | null, delegates?: boolean): NodeJS.ProcessEnv;
 }
 
 /**
@@ -13025,6 +13719,8 @@ export declare class MuseAgent extends GeneralAcpAgent {
   public override readonly descriptor: ProviderKind;
   public override readonly logsOut: boolean;
   public override readonly compacts: boolean;
+  /** Absent: Muse Code has no sub-agents of its own. */
+  public override readonly subAgentUnavailable: string | undefined;
   public override readonly sharedServerTransports: readonly SharedMcpTransport[];
 
   /**
@@ -13071,15 +13767,20 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
    * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param starter What starts `llama-server`, the model's commands, `icacls` on the key's folder and the check for a leftover server, which
+   * owns their stops; in the app, Noldova Desktop's process starter, which ends a stopped command's whole tree and a crashed TeamRun's server.
    * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
    * leftover `llama-server` is found; this computer's by default.
    * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
    * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
-   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
-   * command line names its key file.
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
+   * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
+   * two minutes by default.
    */
-  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform?: string, serverCommand?: ProcessCommand | null,
+    startTimeout?: number, commandTimeout?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -13912,10 +14613,13 @@ export declare class CopilotAgent implements IAcpAgent {
    * that doesn't match `Resources.approvedToolNamePattern` is left out, so Copilot still asks before it.
    * @param environment The environment Copilot's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, whose own MCP servers follow the provider's switch; `false` by default.
+   * @param _titleSession Unused: Copilot's title session takes its own arguments.
+   * @param delegates Whether the turn may start Copilot's own sub-agents; `false` adds `Resources.copilotDelegationOffArguments`, so its tools that
+   * start or drive an agent aren't there. `true` by default.
    * @throws Error when Copilot CLI isn't installed, or when a file naming MCP servers exists but can't be read.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, chatTurn?: boolean, _titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Like `launch`, for `copilot --headless --no-auto-update --stdio`, which lists the models.
@@ -14182,6 +14886,11 @@ export interface IAcpAgent {
    */
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: string | null;
+  /**
+   * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
+   * turns them off when it delegates nothing, or one without them.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The tool through which the agent calls every MCP tool, as Grok's `use_tool`, so TeamRun refuses such a call to anything but its own tools;
@@ -14208,10 +14917,12 @@ export interface IAcpAgent {
    * @param chatTurn Whether it starts a chat turn, rather than a title session, a listing, a sign-in or a fork; only a chat turn may keep the person's
    * own MCP servers.
    * @param titleSession Whether it starts a title session, a hidden turn that keeps the person's own setup out; `false` by default.
+   * @param delegates Whether the turn may start the agent's own sub-agents; `false` for a TeamRun sub-agent's turn, whose launch turns them off.
+   * `true` by default.
    * @throws Error when the agent isn't installed or its profile can't be used.
    */
   launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
-    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Says whether the provider is signed in when the agent can tell from its own files, or `null` when only the server can tell. With
@@ -14678,6 +15389,130 @@ export interface IAcpUsageReader {
 }
 
 /**
+ * An ACP terminal the agent asked for, read from its `terminal/create`.
+ */
+export declare class AcpTerminalLaunch {
+  /**
+   * The command to run.
+   */
+  public readonly executable: string;
+
+  /**
+   * Its arguments.
+   */
+  public readonly args: readonly string[];
+
+  /**
+   * The folder it runs in.
+   */
+  public readonly directory: string;
+
+  /**
+   * The chat's folder, where a terminal without a `cwd` runs.
+   */
+  public readonly folder: string;
+
+  /**
+   * The variables the agent adds to the turn's environment.
+   */
+  public readonly variables: Readonly<Record<string, string>>;
+
+  /**
+   * The most output it keeps, in bytes.
+   */
+  public readonly limit: number;
+
+  public constructor(executable: string, args: readonly string[], directory: string, folder: string, variables: Readonly<Record<string, string>>,
+    limit: number);
+
+  /**
+   * The command and its arguments, joined by spaces, with an empty argument or one that holds a space or a quote in double quotes, its own double quotes
+   * escaped with a backslash.
+   */
+  public get commandLine(): string;
+
+  /**
+   * Whether no argument needs quoting, so that the command line names this argument list alone. Only such a launch can run on an approved permission's
+   * command text.
+   */
+  public get isPlain(): boolean;
+
+  /**
+   * The variables the agent sets, each as `NAME=value`. A launch with any is always asked about, even for a command a permission approved.
+   */
+  public get assignments(): readonly string[];
+}
+
+/**
+ * The servers and the account a provider's session launched with, which a later wake on that session must not reach beyond.
+ */
+export declare class LaunchReach {
+  /**
+   * The launch's account, or `null` when the turn ran on its kind's usual provider, as `WakeTurn.provider` gives it.
+   */
+  public readonly providerId: string | null;
+  /**
+   * The API key the launch's account ran on, or `null` for its own sign-in or when the turn ran on its kind's usual provider.
+   */
+  public readonly apiKeyId: string | null;
+  /**
+   * The profile folder the launch's account ran in, or `null` for the default one or when the turn ran on its kind's usual provider.
+   */
+  public readonly profileDir: string | null;
+  /**
+   * The model server the launch's account talks to, or `null` for the provider's own.
+   */
+  public readonly serverAddress: string | null;
+  /**
+   * Whether the session started the MCP servers the provider's own settings list.
+   */
+  public readonly ownServers: boolean;
+  /**
+   * The definitions of the chat's shared MCP servers the session was given, as it was given them.
+   */
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
+
+  /**
+   * @param providerId The launch's account, or `null` when the turn ran on its kind's usual provider.
+   * @param apiKeyId The account's API key, or `null` for none.
+   * @param profileDir The account's profile folder, or `null` for the default one.
+   * @param serverAddress The account's model server, or `null` for the provider's own.
+   * @param ownServers Whether the session started the provider's own MCP servers.
+   * @param sharedServers The shared MCP server definitions the session was given; the reach keeps its own copy.
+   */
+  public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
+    sharedServers: readonly SharedMcpServerDefinition[]);
+
+  /**
+   * Reads what a turn's session launches with.
+   * @param request The turn.
+   * @param ownServers Whether the session starts the provider's own MCP servers.
+   * @returns The reach.
+   */
+  public static of(request: TurnRequest, ownServers: boolean): LaunchReach;
+
+  /**
+   * The note a wake stops with when it may no longer use what its session launched with, reading the wake's reach only when the launch is known.
+   * @param launched What the session launched with, or `undefined` when no launch is known, so the wake runs.
+   * @param wake The wake.
+   * @param log Where a failed read of the reach is written with its cause, or `null` for nowhere.
+   * @returns `CoreResources.wakeExceedsLaunch` when the wake's reach is known and {@link LaunchReach.exceeds} the launch,
+   * `CoreResources.wakeReachUnread` when reading the reach fails, so the wake never runs on a reach nobody checked, and `null` when it may run.
+   */
+  public static stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn, log: ILog | null): Promise<string | null>;
+
+  /**
+   * Whether a wake may no longer use what the session launched with: a read-only wake while the session has any MCP server, a shared
+   * server the session was given whose definition, compared as a whole, a fresh launch would no longer give, such as one now pointing to another
+   * address under the same name, or a wake for another account, key,
+   * profile or server address, or one whose provider keeps its own servers off when the session started them.
+   * @param reach What a fresh launch for the wake would reach now.
+   * @returns `true` when the wake must not run on the session.
+   */
+  public exceeds(reach: WakeReach): boolean;
+}
+
+/**
  * The process an ACP agent runs in.
  */
 export declare class AcpLaunch {
@@ -15011,6 +15846,8 @@ export declare class AcpAdapter implements IProviderAdapter {
    * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
   public readonly backgroundSubAgentsNote: string | null;
+  /** The agent's own `subAgentUnavailable`. A turn's `delegates` reaches the agent's launch and is part of a kept session's key. */
+  public readonly subAgentUnavailable: string | undefined;
 
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`.
@@ -15319,10 +16156,11 @@ export declare class GrokAgent implements IAcpAgent {
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @param _chatTurn Unused: Grok's servers don't follow the own-servers switch.
    * @param titleSession Whether it starts a title session; `false` by default.
+   * @param delegates Whether the turn may start Grok's own sub-agents; `false`, like a read-only mode, sets `GROK_SUBAGENTS` off. `true` by default.
    * @throws Error when Grok isn't installed.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, _chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, _chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Reads the servers Grok blocked through `GrokMcpBlockReader`, from the provider's Grok home.
@@ -15383,6 +16221,8 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: whether a general ACP agent has sub-agents of its own, and a switch for them, is unknown. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15552,10 +16392,12 @@ export declare class OpencodeAgent implements IAcpAgent {
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, the only launch whose rules ask for the person's own tools while the provider's own servers are on;
    * any other launch refuses them. `false` by default.
+   * @param _titleSession Unused.
+   * @param delegates Whether the chat agents may start OpenCode's own sub-agents, passed to `OpencodeEnvironment.build`; `true` by default.
    * @throws Error when OpenCode isn't installed.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, chatTurn?: boolean, _titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * The command the agent's turns start, found again on each call, or `null` when it isn't found.
@@ -15644,6 +16486,8 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15932,6 +16776,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -17837,7 +18683,8 @@ export declare class AcpTasks {
  * and `outputByteLimit` set to null count as absent, and a command that can't start exits with a null exit code. A terminal still running when a
  * tool call that shows it completes or fails, or when the turn is released, becomes a task: its output so far and from then on is the task's output,
  * and its end, once its output has closed, ends it, Stopped when TeamRun or the agent stopped it, Completed for exit code 0 and Failed otherwise.
- * A task's Stop ends the command as a kill does.
+ * A task's Stop ends the command as a kill does. A `terminal/create` starts nothing until `begin`'s authorize returns true for it; otherwise it is
+ * refused, as one for another session or outside the chat's folder is.
  */
 export declare class AcpTerminals {
   /**
@@ -17869,13 +18716,16 @@ export declare class AcpTerminals {
    * Answers requests for the session from now on, and calls settle when a command ends so the channel can tell it is idle; before, and for another session, requests are refused.
    * A task's start, its output while the start is still being taken, and its end reach the listener one at a time in that order; when the
    * listener fails the output or end a command's own events report, fail receives the error.
+   * @param authorize Decides whether a `terminal/create`, read and checked against the chat's folder, may start, given the request's id.
    */
-  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void): void;
+  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void,
+    authorize: (launch: AcpTerminalLaunch, requestId: string) => Promise<boolean>): void;
 
   /**
    * Answers one terminal request.
+   * @param id The request's JSON-RPC id, which names an approval it asks for.
    */
-  public request(method: string, params: JsonReader): Promise<JsonValue>;
+  public request(id: string, method: string, params: JsonReader): Promise<JsonValue>;
 
   /**
    * Notes a notification: a completed or failed tool call that shows a running terminal makes that terminal a task.
@@ -18263,6 +19113,18 @@ export declare class AcpTurn implements IAcpClientListener {
    * Whether the turn delivers its session's updates: from begin until finish.
    */
   public get isActive(): boolean;
+
+  /**
+   * Decides whether an ACP terminal may start. It never may outside an active turn, after the turn's signal aborted, or in a read-only chat.
+   * In the provider's allow-all mode outside planning it may. A permission ask for an `execute` call that the person approved in this turn
+   * lets one terminal start whose command line and folder match the call's command and its `cwd`, or the chat's folder when it gives none,
+   * exactly; any other is asked as a Command approval with a run and a don't-run option, and may start only when run is chosen while the
+   * turn is still active and the agent hasn't cancelled the request.
+   * @param id The request's JSON-RPC id.
+   * @param launch The terminal's command, folder and the chat's folder.
+   * @returns A promise of whether it may start; it rejects when asking fails.
+   */
+  public authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean>;
 
   /**
    * Starts delivery for the observed native session. A usage update's cost in US dollars is the reply's cost for a new session, and left

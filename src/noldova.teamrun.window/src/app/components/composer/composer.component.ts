@@ -43,7 +43,7 @@ import {
   ProviderAbility,
   type ProviderKind,
   type ProviderMode,
-  type ProviderModel,
+  ProviderModel,
   type ProviderSpeed,
   Resources as ProtocolResources,
   type Teammate,
@@ -146,7 +146,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
   ],
   providers: [ChatStoreService.provider, ComposerDefaultService.provider, ComposerDraftService, KeptComposerDraftService, ImageViewerService.provider],
   templateUrl: "./composer.component.html",
-  styleUrl: "./composer.component.css",
+  styleUrls: ["../column.css", "./composer.component.css"],
   host: {
     "[class.nol-teamrun-composer-fan-out]": "isFanOut()"
   }
@@ -464,7 +464,7 @@ export class ComposerComponent {
     this.defaultModelName = computed(() => {
       const thread = this.thread();
       return Object.isNull(thread) ? this.chosenDescriptor()?.defaultModelName ?? this.catalog().defaultModelName
-        : this.catalog().models.find(t => t.matches(thread.model))?.displayName ?? thread.model;
+        : this.catalog().models.find(t => t.matches(thread.model))?.displayName ?? ProviderModel.nameOf(thread.model);
     });
     this.defaultModelLabel = computed(() => this.defaultModelName() ?? Resources.providerDefaultModel);
     this.planNote = computed(() => {
@@ -518,7 +518,7 @@ export class ComposerComponent {
       const chosen = this.chosenModel();
       const fallback = this.defaultModelName();
       return Object.isNull(chosen) ? fallback : this.selectedModel()?.displayName
-        ?? (!Object.isNull(fallback) && this.catalog().knowsModels ? Resources.formatModelNotAvailable(fallback, chosen) : chosen);
+        ?? (!Object.isNull(fallback) && this.catalog().knowsModels ? Resources.formatModelNotAvailable(fallback, ProviderModel.nameOf(chosen)) : ProviderModel.nameOf(chosen));
     });
     this.who = computed(() => {
       const responder = this.responder();

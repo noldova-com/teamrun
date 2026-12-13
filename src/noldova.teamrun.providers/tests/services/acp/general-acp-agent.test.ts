@@ -30,6 +30,11 @@ export class GeneralAcpAgentTests {
   }
 
   @TestMethod
+  public refusesTeamRunSubAgentsSinceWhetherItHasSubAgentsOfItsOwnAndASwitchForThemIsUnknown(): void {
+    Assert.areEqual(Resources.acpSubAgentUnavailable, new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH).subAgentUnavailable);
+  }
+
+  @TestMethod
   public describesAKindThatSignsInAndOutThroughAcpAndResumesButCantFork(): void {
     const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
     const descriptor = agent.descriptor;

@@ -14,14 +14,19 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
   ApiKeyCreateParams,
+  Instruction,
+  InstructionEditParams,
+  InstructionKey,
+  InstructionKeyParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  ApiKeyVendor,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -186,6 +191,9 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ReportCommandMoveParams,
+  CommandMoveParams,
+  CommandMoveResult,
   ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
@@ -247,7 +255,9 @@ export declare enum ChangeEntity {
   /** An `Organization`'s id, name, folder and order, keyed by its id; its tree is in its departments and placements. */
   Organization = "Organization",
   /** An `ApiKey`'s name and vendor, keyed by its id; never its value. */
-  ApiKey = "ApiKey"
+  ApiKey = "ApiKey",
+  /** The person's edit of an instruction, as its `Instruction` JSON, keyed by its `InstructionKey`. */
+  InstructionEdit = "InstructionEdit"
 }
 
 /**
@@ -536,6 +546,11 @@ export interface IProviderAdapter {
    * past its read-only mode; absent when the general reason fits.
    */
   readonly explorerUnavailable?: string;
+  /**
+   * Why no TeamRun sub-agent runs on the provider, a sentence the person sees in the refusal, for a provider that can't turn its own
+   * sub-agents off for one turn, so a sub-agent there could start sub-agents of its own; absent where every sub-agent's turn has them off.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The line a teammate's instructions add on a provider whose own background sub-agents' results don't reach the chat after its turn, asking
@@ -874,14 +889,16 @@ export interface ISenderSends {
   describeSendAsync(params: MessageSendParams): Promise<SendAsk | null>;
 
   /**
-   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only when who the send starts still reads `starts`.
+   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only while the send is still bound as the ask the person
+   * allowed: the same chat and folder, the same responders on the same providers, accounts and modes, the same stop, and the same message.
    * It isn't a method, so nothing a client sends reaches it.
    * @param params The send, with its sender token.
-   * @param starts The Starts the person allowed, or `null` when `describeSendAsync` found nothing to ask.
+   * @param binding The `SendAsk.binding` of the ask the person allowed, or `null` when `describeSendAsync` found nothing to ask.
    * @returns The stored message and zero or more pending replies.
-   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when who the send starts no longer reads `starts`.
+   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when the send is no longer bound as `binding`, checked again inside
+   * the transaction that stores it.
    */
-  sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * Publishes `MessageSending` for a teammate's send that is starting: from the chat and teammate whose turn holds the send's
    * sender token, to the send's chat. Nothing is published for a send with no sender token, a turn that ended, or a turn no
@@ -927,12 +944,14 @@ export interface IOutsideMessages {
    * @param text The message.
    * @param label The name the outside session gave itself, as `MessageSender.allowsOutsideLabel` takes it.
    * @param chatId The chat's id, or `null` for the teammate's outside chat.
+   * @param revoked Aborts when the token the send came with is reset; once it has, the message isn't sent. Never by default.
    * @returns The message's handle: 16 random bytes, base64url. The last `Resources.outsideMessagesKept` handles are kept.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown teammate or chat, `ErrorCode.InvalidParams` for neither a teammate
    * nor a chat, a teammate that isn't the chat's member or a chat with no teammate that answers it, and `ErrorCode.Conflict` while the
-   * chat is still answering, or while a background task in it runs and the cap on an unrestricted mode would change the teammate's mode.
+   * chat is still answering, or while a background task in it runs and the cap on an unrestricted mode would change the teammate's mode, and
+   * `ErrorCode.Unauthorized` once `revoked` has aborted by the time the message would be sent.
    */
-  sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null): Promise<string>;
+  sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null, revoked?: AbortSignal): Promise<string>;
 
   /**
    * Reads where the reply to a message stands.
@@ -1063,6 +1082,22 @@ export interface ITurnListener {
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
 
   /**
+   * Reports that the provider will start a turn on its own in this session once it reads a background sub-agent's or task's end, so a sender
+   * who asked to be woken when this reply ends waits for that turn; called before the end itself is reported. Absent on a listener whose provider
+   * starts no such turn.
+   * @param taskId The sub-agent or task whose end the turn answers, or null when the provider can't name it.
+   */
+  onWakeOwed?(taskId: string | null): void;
+
+  /**
+   * Reports that the turn the provider said it would start once it read a background sub-agent's or task's end won't start: the session
+   * stopped or closed, or the provider dropped the end unread, so a sender waiting for that turn is woken now. Absent on a listener whose provider
+   * starts no such turn.
+   * @param taskId The sub-agent or task whose turn won't start, or null for every turn the session owed.
+   */
+  onWakeDropped?(taskId: string | null): void;
+
+  /**
    * Reports that the provider started a turn on its own in this reply's session, such as when one of its background tasks ended, so that
    * turn shows as a new reply from the same teammate, after this one.
    * @param wake What started the turn.
@@ -1088,6 +1123,17 @@ export interface ITurnListener {
    *   can't, such as when its turn just ended; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  /**
+   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload; absent on a
+   * listener that takes no move. The adapter withdraws it through `onCommandSettled` once the command ends or moved on its own.
+   * @param command The command's tool use id and its move.
+   */
+  onCommandMovable?(command: MovableCommand): void;
+  /**
+   * Withdraws the move of a command that ended or moved to the background; nothing for an unknown id.
+   * @param toolUseId The command's tool use id.
+   */
+  onCommandSettled?(toolUseId: string): void;
 
   /**
    * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
@@ -1934,6 +1980,15 @@ export interface IMessagesService {
    * @param transaction The transaction to work in, or none for its own.
    */
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
+   * update and no logged change.
+   * @param message The message.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether a stored message had its id and was replaced.
+   */
+  updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -2609,6 +2664,28 @@ export interface IChatEngine {
   cancelAsync(params: MessageIdParams): Promise<Message>;
 
   /**
+   * Moves one command a running reply waits on to the background, through the provider's move for it: the reply carries on, the command
+   * turns into a background task whose end wakes its teammate, and the reply notes "You moved the command to the background.".
+   * @param params The reply and the sequence of its command detail.
+   * @returns The reply as it is after the move.
+   * @throws ServiceException named `ErrorCode.NotFound` when the message does not exist, `ErrorCode.Conflict` when the reply isn't running or
+   * the detail isn't a command its provider offered to move, and `ErrorCode.ProviderError` with the reason when the provider refused.
+   */
+  moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+
+  /**
+   * Moves every command a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
+   * without asking the person; the reply notes each move with that teammate's name. It checks the turn and the report again before each
+   * move.
+   * @param params The moving turn's token, the report and the chat.
+   * @returns The commands that moved, the ones that had already ended and the ones the provider couldn't move, with their reasons.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, `ErrorCode.NotFound` when the report or the chat doesn't
+   * exist, `ErrorCode.InvalidParams` when the report isn't the teammate's direct report, and `ErrorCode.Conflict` when the report runs no
+   * reply in the chat or its reply waits on no command that can move.
+   */
+  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
+
+  /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
    * sends "Go ahead with the plan." to the same responder in its usual mode, as the person.
    * @param params The reply's id.
@@ -2772,6 +2849,19 @@ export interface IChatEngine {
   releaseProjectAsync(project: Project): Promise<void>;
 
   /**
+   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
+   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
+   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
+   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * `Resources.formatFolderNotReleased`, never thrown.
+   * @param chatId The conversation the change is for.
+   * @param change The change.
+   * @returns What the change returns.
+   * @throws Whatever the change throws, before any release.
+   */
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+
+  /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
    * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
    * @param project The project.
@@ -2888,8 +2978,8 @@ export interface IChatEngine {
    * @param params The turn's sender token, `explorer` or `helper`, the row's title and the brief.
    * @returns The running row, whose `toolUseId` is the sub-agent's id.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
-   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit`
-   * sub-agents.
+   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Unavailable` on a
+   * provider with a `subAgentUnavailable`, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -2935,6 +3025,13 @@ export interface ITurnToolSession extends IMcpToolHost {
    * The Noldova Desktop session's id, which its tool calls and permission requests name.
    */
   readonly id: string;
+
+  /**
+   * The names of the session's tools that the modules registering them declare as only reading. A turn in a read-only mode is offered only these,
+   * and a call of any other is refused with `Resources.readOnlyModeCode`, whatever the hint its listing carries.
+   * @returns The names, as the session lists them.
+   */
+  readTools(): readonly string[];
 
   /**
    * Ends the session; ending it again does nothing.
@@ -3289,9 +3386,25 @@ export declare class Resources {
    */
   public static readonly sendStartsSeparator: string;
   /**
+   * The label of a send card's row naming each responder's provider and mode.
+   */
+  public static readonly sendRespondersLabel: string;
+  /**
    * What a send's ask names when it starts the chat's default teammate.
    */
   public static readonly sendDefaultTeammate: string;
+  /**
+   * What a send's ask names as a responder's mode when neither the responder nor its provider names one.
+   */
+  public static readonly sendDefaultMode: string;
+  /**
+   * What a send's ask adds to a responder that plans for the person's approval before it changes anything.
+   */
+  public static readonly sendPlanFirst: string;
+  /**
+   * How many times a send asks the person before it gives up on a destination that keeps changing between the allow and the send.
+   */
+  public static readonly sendAskRounds: number;
   /**
    * What a send's ask says when it starts no one.
    */
@@ -3537,6 +3650,7 @@ export declare class Resources {
    * The error for an outside message that names neither a teammate nor a chat.
    */
   public static readonly outsideTeammateOrChatRequired: string;
+  public static readonly outsideSendRevoked: string;
   public static readonly outsideTitleField: string;
   public static readonly outsideProjectField: string;
   public static readonly outsideMainFolderField: string;
@@ -3586,6 +3700,11 @@ export declare class Resources {
   public static readonly deleteAcpAgent: string;
   /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
   public static readonly apiKeysMigrationId: string;
+  /**
+   * The removed API key digests migration's fixed id, and the table it creates: per removed key, its vendor, when it was removed and the digest of
+   * its whole value that hides it in text written while it was in use, never the value or any piece of it.
+   */
+  public static readonly removedApiKeyDigestsMigrationId: string;
   /** The reply panel indexes migration's fixed id: `20261210210000_ReplyPanelIndexes`. */
   public static readonly replyPanelIndexesMigrationId: string;
   /** Indexes a chat's messages with a `SubAgent` detail by sequence, so the SubAgents page reads them without scanning the chat. */
@@ -3614,6 +3733,64 @@ export declare class Resources {
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
+  public static readonly listedApprovalsIndexMigrationId: string;
+  /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
+  public static readonly isListedApproval: string;
+  /** The instruction edits migration's fixed id: `20261213090000_InstructionEdits`. */
+  public static readonly instructionEditsMigrationId: string;
+  /** The table of the person's instruction edits: `instructionEdits`. */
+  public static readonly instructionEditsTable: string;
+  /** Reads every instruction edit, by key. */
+  public static readonly selectInstructionEdits: string;
+  /** Saves an instruction edit, replacing the key's earlier one. */
+  public static readonly upsertInstructionEdit: string;
+  /** Removes an instruction edit. */
+  public static readonly deleteInstructionEdit: string;
+  /** An instruction edit's key column: `key`. */
+  public static readonly keyColumn: string;
+  /** Refusal of Keep mine with no key. */
+  public static readonly instructionKeepNeedsKey: string;
+  /** An instruction edit's base column: `baseText`. */
+  public static readonly baseTextColumn: string;
+  /** An instruction edit's time column: `editedAt`. */
+  public static readonly editedAtColumn: string;
+  /** No instruction edits: every instruction's default. */
+  public static readonly noInstructionEdits: ReadonlyMap<string, string>;
+  /** A `{name}` token in an instruction's text: braces around a name of no braces or line breaks. */
+  public static readonly instructionVariablePattern: RegExp;
+  /** The scratch folder's variable: `scratch folder`. */
+  public static readonly scratchFolderVariable: string;
+  /** The extra folders' variable: `folders`. */
+  public static readonly foldersVariable: string;
+  /** The app's command's variable: `command`. */
+  public static readonly commandVariable: string;
+  /** The variable of what a stopped reply wrote: `written`. */
+  public static readonly writtenVariable: string;
+  /** A teammate's name's variable: `teammate`. */
+  public static readonly teammateVariable: string;
+  /** A chat's title's variable: `chat title`. */
+  public static readonly chatTitleVariable: string;
+  /** A chat's id's variable: `chat id`. */
+  public static readonly chatIdVariable: string;
+  /** A chat's opening message's variable: `opening`. */
+  public static readonly openingVariable: string;
+  /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
+  public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
+  /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
+  public static readonly otherChatsCommandInstructions: readonly InstructionKey[];
+  /** The instructions that can't be edited: those that tell a teammate who really sent a message, or what it may not do. */
+  public static readonly lockedInstructions: ReadonlySet<InstructionKey>;
+  /** Each instruction's name on Settings › Instructions. */
+  public static readonly instructionNames: Readonly<Record<InstructionKey, string>>;
+  /** When each instruction is sent. */
+  public static readonly instructionTimes: Readonly<Record<InstructionKey, string>>;
+  /** Adds the chat of each approval's message to the approvals table. */
+  public static readonly addApprovalChat: string;
+  /** Fills each stored approval's chat from its message, leaving it null when the message is gone. */
+  public static readonly fillApprovalChats: string;
+  /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
+  public static readonly createListedApprovalsIndex: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -3621,14 +3798,52 @@ export declare class Resources {
   public static readonly insertApiKey: string;
   public static readonly updateApiKey: string;
   public static readonly deleteApiKey: string;
+  public static readonly removedApiKeyDigestsTable: string;
+  public static readonly insertRemovedApiKeyDigest: string;
+  public static readonly selectRemovedApiKeyDigests: string;
+  public static readonly removedAtColumn: string;
+  /** The shortest value whose removal keeps a digest; a shorter one keeps none, since its rolling hash or digest could be searched back to it. */
+  public static readonly minimumKeptDigestLength: number;
+  /** The rolling hash a removed key's digest keeps, the same as the one the Claude adapter's masks search text with. */
+  public static readonly keyDigestBase: number;
+  public static readonly keyDigestModulus: number;
+  public static readonly keyDigestAlgorithm: string;
+  public static readonly keyLengthField: string;
+  public static readonly keyRollingField: string;
+  public static readonly keyDigestField: string;
   public static readonly referenceColumn: string;
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
+  /** Refusal of an edit to a locked instruction, by its name. */
+  public static formatInstructionLocked(name: string): string;
+  /** Refusal of an instruction text that drops variables, which it names as `{name}`. */
+  public static formatInstructionVariablesMissing(variables: readonly string[]): string;
+  /** Refusal of an instruction text that names variables TeamRun doesn't fill in, with the ones it does. */
+  public static formatInstructionVariablesUnknown(unknown: readonly string[], variables: readonly string[]): string;
+  /** Refusal of Keep mine for an instruction with no edit, by its name. */
+  public static formatInstructionNotEdited(name: string): string;
+  /**
+   * An instruction's default text, with its variables as `{name}` tokens; a locked one TeamRun still builds in code, such as a sender line, is made by
+   * that code with its variables as tokens.
+   */
+  public static instructionDefaultOf(key: InstructionKey): string;
+  /**
+   * An instruction's text: the person's edit in `edits`, or the default, with each `{name}` token of a value in `values` replaced by it in one pass,
+   * so a value holding braces is never read as a token; a token with no value stays.
+   */
+  public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>, values?: ReadonlyMap<string, string>): string;
+  /** A variable as its token in an instruction's text: `{name}`. */
+  public static formatVariableToken(name: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyNotReadable(label: string): string;
+  /** The log line of a removed key with no saved value or too short a value, so no digest is kept to hide it; names the key, never a value. */
+  public static formatApiKeyDigestNotKept(label: string): string;
+  /** Why a key whose value the secret store can't give isn't removed; names the key, never the store's error. */
+  public static formatApiKeyNotRemoved(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -3767,6 +3982,13 @@ export declare class Resources {
   public static readonly selectLaterPlanReply: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
+  /** The node type colors migration's fixed id: `20261212220000_NodeTypeColors`. */
+  public static readonly nodeTypeColorsMigrationId: string;
+  /**
+   * Gives each node type without a color, stored and in the change feed, a palette color: in type order, the first palette colors no colored type of its organization
+   * uses, then the palette over again from its first color.
+   */
+  public static readonly addNodeTypeColors: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
   public static readonly insertDefaultOrganization: string;
   /** Copies the departments aside while the table is made again with its organization. */
@@ -4263,6 +4485,10 @@ export declare class Resources {
    */
   public static readonly taskIdParameterName: string;
   /**
+   * Parameter name of a command's tool use id.
+   */
+  public static readonly toolUseIdParameterName: string;
+  /**
    * Parameter name of a lasting work's key.
    */
   public static readonly keyParameterName: string;
@@ -4714,7 +4940,7 @@ export declare class Resources {
    */
   public static readonly deleteApprovalsByChat: string;
   /**
-   * Inserts an approval: `id`, `messageId`, `status`, `json`, `createdAt`, `updatedAt`.
+   * Inserts an approval with its message's chat: `id`, `messageId`, `messageId` again for the chat, `status`, `json`, `createdAt`, `updatedAt`.
    */
   public static readonly insertApproval: string;
   /**
@@ -4726,7 +4952,7 @@ export declare class Resources {
    */
   public static readonly selectApprovalsByChat: string;
   /**
-   * Selects the JSON of the pending approvals of a conversation's messages: `chatId`.
+   * Selects the JSON of a chat's pending approvals and questions stored after an approval, in stored order: `chatId`, the approval id or an empty string.
    */
   public static readonly selectListedApprovalsByChat: string;
   /**
@@ -4958,6 +5184,10 @@ export declare class Resources {
    */
   public static readonly wentAheadSource: string;
   /**
+   * The `source` of the note that tells a command of the reply moved to the background, and who moved it.
+   */
+  public static readonly commandMovedSource: string;
+  /**
    * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
    */
   public static readonly wentAheadNote: string;
@@ -4979,6 +5209,18 @@ export declare class Resources {
   public static readonly compactionField: string;
   /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
   public static readonly summaryAskedAtField: string;
+  /**
+   * The note on a background wake that a provider stopped before it ran, because its live session reaches servers or an account the wake's chat no
+   * longer allows: the chat turned read-only, its provider, API key, profile or server address changed, or a shared server it launched with is no
+   * longer given to it as it launched, because it was taken away, signed out, lost a value it needs or was edited. The session is closed, so the next
+   * message launches anew.
+   */
+  public static readonly wakeExceedsLaunch: string;
+  /**
+   * The note on a background wake that a provider stopped before it ran because reading what the wake may reach failed, so the provider couldn't
+   * tell whether its live session reaches more. The session is closed, so the next message launches anew.
+   */
+  public static readonly wakeReachUnread: string;
   /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
@@ -5590,9 +5832,10 @@ export declare class Resources {
    * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
    * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
    * which leaves it out.
+   * @param edits The person's instruction edits by key, which replace the defaults of the notes they name; none by default.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null, extraFolders?: readonly string[]): string;
+    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -5695,13 +5938,14 @@ export declare class Resources {
    * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
    * @param extraFolders The chat's extra folders that are present; none by default, which leaves their note out.
    */
-  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[]): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[],
+    edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
    * @param extraFolders The extra folders' paths.
    */
-  public static formatExtraFoldersNote(extraFolders: readonly string[]): string;
+  public static formatExtraFoldersNote(extraFolders: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
@@ -5709,13 +5953,20 @@ export declare class Resources {
    * the working folder.
    * @param scratch The scratch folder's path.
    */
-  public static formatScratchNote(scratch: string): string;
+  public static formatScratchNote(scratch: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The refusal of a sub-agent start that names an agent TeamRun can't run, which names the ones it can.
    * @param agent The agent the start named.
    */
   public static formatSubAgentUnavailable(agent: string): string;
+
+  /**
+   * The refusal of any sub-agent on a provider that can't turn its own sub-agents off for one turn, which names the provider and gives its reason.
+   * @param provider The provider's display name.
+   * @param reason The adapter's `subAgentUnavailable`.
+   */
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string;
 
   /**
    * The refusal of an Explorer on a provider with no read-only mode TeamRun can enforce, which names the provider and gives its reason.
@@ -6087,7 +6338,7 @@ export declare class Resources {
    * The line a continuation's prompt ends with: what the reply that stopped at a usage limit wrote, and that it goes on from there; or, when it
    * wrote nothing, `sustainStoppedBeforeWriting`.
    */
-  public static formatSustainContinued(written: string): string;
+  public static formatSustainContinued(written: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of a continuation's prompt when the reply that stopped at a usage limit wrote nothing.
@@ -6192,7 +6443,7 @@ export declare class Resources {
   /**
    * The prompt of TeamRun's own summary request: what to summarize for the teammate, then the chat before the compaction.
    */
-  public static formatOwnSummaryPrompt(history: string): string;
+  public static formatOwnSummaryPrompt(history: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The failure of a summary request that ended without a completed answer.
@@ -6383,6 +6634,56 @@ export declare class Resources {
    * Composes the message for a stop the provider refused, with its reason.
    */
   public static formatBackgroundTaskStopFailed(reason: string): string;
+
+  /**
+   * Composes the message for a move to the background the provider refused, with its reason.
+   */
+  public static formatCommandMoveFailed(reason: string): string;
+
+  /**
+   * Composes the message for a step that isn't a running command its provider can move to the background.
+   */
+  public static formatCommandNotMovable(messageId: string, sequence: number): string;
+
+  /**
+   * Composes the message for a step whose command had already ended when the move reached it.
+   */
+  public static formatCommandEnded(messageId: string, sequence: number): string;
+
+  /**
+   * Composes a command move result's entry for a command the provider couldn't move: "{command}: {reason}".
+   */
+  public static formatCommandMoveFailure(command: string, reason: string): string;
+
+  /**
+   * Composes the log line for a command step whose move offer couldn't be written to the reply.
+   */
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
+   */
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the message for a reply that waits on no command that can move to the background.
+   */
+  public static formatNoMovableCommand(messageId: string): string;
+
+  /**
+   * Composes the note of a command moved to the background: "{by} moved the command to the background.", "You" for the person.
+   */
+  public static formatCommandMoved(by: string | null): string;
+
+  /**
+   * Composes the message for a reply that isn't running.
+   */
+  public static formatReplyNotRunning(messageId: string): string;
+
+  /**
+   * Composes the message for a direct report that runs no reply in a chat.
+   */
+  public static formatNoReportReply(name: string, chatId: string): string;
 
   /**
    * Composes the log line for a stop the provider refused for a task of a teammate who left, with the task's id and the failure's kind, never
@@ -6604,6 +6905,11 @@ export declare class Resources {
   public static formatFolderNotAdded(path: string): string;
 
   /**
+   * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
+   */
+  public static formatFolderNotReleased(folderId: string, reason: string): string;
+
+  /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
    */
   public static formatFolderNotAbsolute(path: string): string;
@@ -6680,6 +6986,16 @@ export declare class Resources {
    * Composes a send's ask title, which names its chat.
    */
   public static formatSendMessageRequest(title: string): string;
+
+  /**
+   * Names a responder a send starts with the provider it runs on, its mode's name and, when it plans first, Plan first.
+   */
+  public static formatSendResponder(name: string, provider: string, mode: string, planFirst: boolean): string;
+
+  /**
+   * Names a provider as the Providers page does, its label then its kind, or the kind alone when the label is the kind's name.
+   */
+  public static formatSendProvider(label: string, kind: string): string;
 
   /**
    * Composes the conflict message for a conversation whose reply is still open.
@@ -7839,6 +8155,11 @@ export declare class TurnRequest {
    * leaves memory where the provider keeps it, such as a title's or a handover summary's. An adapter whose memory doesn't follow its profile ignores it.
    */
   public readonly memory: TurnMemory | null;
+  /**
+   * Whether the provider's own sub-agent tools stay on for the turn; `true` by default. A sub-agent's turn is `false`, so it starts no
+   * sub-agent of its own: each adapter turns its provider's delegation off at launch, or refuses its sub-agent call where it has no such switch.
+   */
+  public readonly delegates: boolean;
 
   /**
    * Initializes the request.
@@ -7864,6 +8185,7 @@ export declare class TurnRequest {
    * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
    * @param memory Where the teammate's memory is kept, or `null`, the default.
+   * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7888,7 +8210,8 @@ export declare class TurnRequest {
     compactsWhenIdle?: boolean,
     scratchDirectory?: string | null,
     extraDirectories?: readonly string[],
-    memory?: TurnMemory | null);
+    memory?: TurnMemory | null,
+    delegates?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -8183,15 +8506,15 @@ export declare class OutsideReply {
  */
 export declare class SendAllowance {
   /**
-   * Whose reply the send started when it was allowed, as `SendAsk.starts` read; the send goes ahead only while it still reads the same.
+   * The `SendAsk.binding` of the ask the person allowed; the send goes ahead only while it is still bound the same.
    */
-  public readonly starts: string | null;
+  public readonly binding: string | null;
 
   /**
    * Creates the allowance.
-   * @param starts Whose reply the allowed send starts.
+   * @param binding The binding of the allowed ask.
    */
-  public constructor(starts: string | null);
+  public constructor(binding: string | null);
 }
 
 /**
@@ -8218,6 +8541,16 @@ export declare class SendAsk {
    * The folder the chat's replies run in: its project's, its attached one or its own.
    */
   public readonly folder: string;
+  /**
+   * Each responder the send starts with the provider it runs on and its mode, one per line; empty when it starts none.
+   */
+  public readonly responders: string;
+  /**
+   * The SHA-256 digest that binds the ask: the chat and its folder; for the chat's default teammate and each teammate the send starts, the teammate,
+   * its provider kind, provider, account, mode and plan-first choice; whether the chain stops at its limit; and the digest of the message, with
+   * one digest per attachment only when the send has attachments.
+   */
+  public readonly binding: string;
 
   /**
    * Creates the ask.
@@ -8226,8 +8559,10 @@ export declare class SendAsk {
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
    * @param folder The folder the chat's replies run in.
+   * @param responders Each responder with its provider and mode.
+   * @param binding The digest that binds the ask.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string, responders: string, binding: string);
 }
 
 /**
@@ -8300,6 +8635,30 @@ export declare class TurnWake {
 }
 
 /**
+ * What a fresh launch for a background wake would reach now, which a provider compares with its live session before it runs the wake there.
+ */
+export declare class WakeReach {
+  /**
+   * Whether the wake reads only, because its member plans first or its mode is marked read-only: it may reach no shared server and none of
+   * the provider's own.
+   */
+  public readonly readOnly: boolean;
+
+  /**
+   * The provider a new message would use, with its own servers off when the wake reads only; `null` for the kind's usual one.
+   */
+  public readonly provider: Provider | null;
+
+  /**
+   * The definitions of the shared servers a fresh launch would give that provider and the wake's member now, assigned, signed in and with every
+   * value they need, as the launch would pass them, with no secret value; none when the wake reads only.
+   */
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
+
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]);
+}
+
+/**
  * Where a turn the provider began on its own reports. It keeps every report, approvals included, until its reply follows it, which happens
  * once the chat has no other reply open, and then passes them on in order.
  */
@@ -8325,8 +8684,18 @@ export declare class WakeTurn implements ITurnListener {
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
+   * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    */
-  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null);
+  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
+    reach?: () => Promise<WakeReach | null>);
+
+  /**
+   * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
+   * member reads only, and the shared servers assigned to that account and member. A provider reads it right before it runs the turn on a
+   * live session, after the turn's reply follows it, and stops the turn and retires the session when the session reaches more.
+   * @returns The reach, or `null` when it is unknown.
+   */
+  public reachAsync(): Promise<WakeReach | null>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
@@ -8398,6 +8767,10 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onRetrying(retry: TurnRetry | null): void;
   /** @inheritdoc */
+  public onCommandMovable(command: MovableCommand): void;
+  /** @inheritdoc */
+  public onCommandSettled(toolUseId: string): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -8418,6 +8791,10 @@ export declare class WakeTurn implements ITurnListener {
   public onTaskOutput(taskId: string, text: string): void;
   /** @inheritdoc */
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  /** @inheritdoc */
+  public onWakeOwed(taskId: string | null): void;
+  /** @inheritdoc */
+  public onWakeDropped(taskId: string | null): void;
   /**
    * Passes the wake to the reply's listener, or returns `null` before the reply follows the turn.
    * @param wake What started the next turn.
@@ -8484,6 +8861,29 @@ export declare class TurnStart {
    * @throws ArgumentException when a resumed session has no id or a non-null id is blank.
    */
   public constructor(nativeSessionId: string | null, resumedNativeSession: boolean, roleApplied?: RoleApplication | null);
+}
+
+/**
+ * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail.
+ */
+export declare class MovableCommand {
+  /**
+   * The `toolUseId` of the command's detail payload.
+   */
+  public readonly toolUseId: string;
+  /**
+   * Asks the provider to move the command to the background; resolves `false` when the provider found nothing to move, which drops the
+   * command, and rejects with the provider's reason when it refused, which keeps it.
+   */
+  public readonly move: () => Promise<boolean>;
+
+  /**
+   * Initializes the command.
+   * @param toolUseId The command's tool use id.
+   * @param move How to move it.
+   * @throws ArgumentException when `toolUseId` is blank.
+   */
+  public constructor(toolUseId: string, move: () => Promise<boolean>);
 }
 
 /**
@@ -8684,6 +9084,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The chats' scratch folders, under the data directory.
    */
   public readonly chatScratch: ChatScratchFolders;
+  /**
+   * The person's edits of the texts TeamRun adds for teammates, which a turn reads as it starts.
+   */
+  public readonly instructionEdits: InstructionEditStore;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
@@ -9617,6 +10021,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -10221,10 +10630,11 @@ export declare class SustainRouter {
   /**
    * @param limits The accounts' kept usage limits.
    * @param usages Reads every account's latest plan usage.
-   * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled.
+   * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled, reading inside the given transaction when one is given.
    * @param timer Tells the time a limit's reset is judged by.
    */
-  public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string) => Promise<boolean>, timer: ITimer);
+  public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>,
+    timer: ITimer);
 
   /**
    * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
@@ -10234,9 +10644,11 @@ export declare class SustainRouter {
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
    * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
-  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback>;
+  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left: the teammate's own while it has usage left and the chain hasn't tried it,
@@ -10245,16 +10657,19 @@ export declare class SustainRouter {
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
    * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param transaction The transaction to read in; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
-  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback | null>;
+  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback | null>;
 
   /**
    * Tells whether an account has no usage left now: its kept limit hasn't ended, or its plan is used up.
    * @param providerId The account's provider id.
+   * @param transaction The transaction to read in; none by default.
    * @returns Whether it is out.
    */
-  public isAccountOutAsync(providerId: string): Promise<boolean>;
+  public isAccountOutAsync(providerId: string, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Reads when an account's usage resets: its kept limit's reset, else the reset of its used-up plan windows.
@@ -10583,6 +10998,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
@@ -10998,6 +11414,14 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the release when it aborts.
+   * @throws {Error} When the module refuses the release, or the signal aborts it.
+   */
+  public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
 }
 
 /**
@@ -11259,6 +11683,83 @@ export declare class TitleModel {
 }
 
 /**
+ * One turn a provider said it will start on its own once it reads a background sub-agent's or task's end.
+ */
+export declare class OwedWake {
+  /** The reply whose sender waits for the turn. */
+  public readonly messageId: string;
+  /** The reply's chat. */
+  public readonly chatId: string;
+  /** The sub-agent or task whose end the turn answers, or null when the provider can't name it. */
+  public readonly taskId: string | null;
+
+  /**
+   * Initializes the mark.
+   * @param messageId The reply.
+   * @param chatId The reply's chat.
+   * @param taskId The sub-agent or task.
+   */
+  public constructor(messageId: string, chatId: string, taskId: string | null);
+}
+
+/**
+ * Holds the replies whose provider said it will start a turn on its own once it reads a background sub-agent's or task's end, so a sender
+ * waiting for such a reply is woken after that turn, not before it. A mark ends when the provider starts its turn, or says it won't start it.
+ */
+export declare class OwedWakes {
+  /**
+   * Initializes the marks.
+   * @param settle Settles the wakes watching a chat once a mark there is taken.
+   */
+  public constructor(settle: (chatId: string) => void);
+
+  /**
+   * Marks a reply whose provider will start a turn on its own once it reads a background sub-agent's or task's end, one mark per end.
+   * @param message The reply.
+   * @param taskId The sub-agent or task whose end the turn answers, or null when the provider can't name it.
+   */
+  public owe(message: Message, taskId: string | null): void;
+
+  /**
+   * Tells whether a reply still waits for the turn its provider said it would start.
+   * @param messageId The reply.
+   * @returns Whether the reply is marked.
+   */
+  public owes(messageId: string): boolean;
+
+  /**
+   * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
+   * @param chatId The chat.
+   * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
+   * @returns The replies' IDs.
+   */
+  public ownersOf(chatId: string, taskId: string | null): readonly string[];
+
+  /**
+   * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, and settles the chat's wakes. A null task takes every
+   * mark in the chat. A named task takes its own mark and every mark with no task, or every mark in the chat when there are neither, since the turn
+   * may answer any of them.
+   * @param chatId The chat.
+   * @param taskId The sub-agent or task.
+   */
+  public take(chatId: string, taskId: string | null): void;
+
+  /**
+   * Clears a chat's marks for a sub-agent or task once its provider said it won't start its turn for it, and settles the chat's wakes when it
+   * cleared any. A named task clears only its own mark, never another task's mark or a mark with no task, so a dropped turn for a task with no mark
+   * leaves every other owed turn holding its sender. A null task, which drops every turn the session owed, clears every mark in the chat.
+   * @param chatId The chat.
+   * @param taskId The sub-agent or task, or null for every turn the session owed.
+   */
+  public drop(chatId: string, taskId: string | null): void;
+
+  /**
+   * Clears every mark without settling, at shutdown.
+   */
+  public clear(): void;
+}
+
+/**
  * Names a new chat with a title from a model, in a background session with no tools, without ever holding or failing the chat's turn: the model the
  * setting chooses, then the chat's, and the first characters stay when both fail. A title the person set is never replaced.
  */
@@ -11346,6 +11847,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * error; none by default, when the error says the turn failed as any other.
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
+   * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
    */
   public constructor(
     message: Message,
@@ -11366,7 +11868,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     titles?: ChatTitles | null,
     steerable?: (() => Promise<void>) | null,
     account?: string | null,
-    chain?: string | null);
+    chain?: string | null,
+    owedWakes?: OwedWakes | null);
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -11565,6 +12068,22 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * @inheritdoc
+   * @remarks
+   * Marks the reply only once its turn has ended, since an end the provider reads during the turn is answered in that turn.
+   */
+  public onWakeOwed(taskId: string | null): void;
+
+  /**
+   * @inheritdoc
+   * @remarks
+   * Takes the chat's marks for that sub-agent or task and settles its wakes.
+   */
+  public onWakeDropped(taskId: string | null): void;
+
+  /**
+   * @inheritdoc
+   * @remarks
+   * Clears the chat's owed wakes once the turn started or was declined, so a sender waiting on them is woken when it should be.
    */
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
 
@@ -11588,6 +12107,43 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns `true` once the provider took it; `false` when the turn offers no steer, or its steer refused or failed, which is logged.
    */
   public steer(steer: TurnSteer): Promise<boolean>;
+
+  /**
+   * Keeps a command's move until it settles or moves; ignored after the run ends.
+   * @param command The command's tool use id and its move.
+   */
+  public onCommandMovable(command: MovableCommand): void;
+
+  /**
+   * Drops a command's move.
+   * @param toolUseId The command's tool use id.
+   */
+  public onCommandSettled(toolUseId: string): void;
+
+  /**
+   * Moves the command of a detail to the background and appends a note naming who moved it, with the `source` `commandMoved`, the
+   * `movedToolUseId` and the `byName`, to the reply as stored when the reply ended before the provider answered. The move takes the
+   * command's offer before it starts, so a second move of it at the same time is refused, and refuses on a stopped reply; a failed move
+   * offers it again unless the provider settled the command meanwhile or the reply stopped. A move the provider took stays taken when its
+   * note can't be saved: the note is kept in the reply only once it is saved, and the failure goes to the log.
+   * @param sequence The sequence of the command's detail.
+   * @param by The moving teammate's name, or `null` for the person.
+   * @returns The reply as the run holds it after the move.
+   * @throws ServiceException named `ErrorCode.Conflict` when the detail is no command with a move or its command had already ended, and
+   * `ErrorCode.ProviderError` with the reason when the move failed.
+   */
+  public moveCommandAsync(sequence: number, by: string | null): Promise<Message>;
+
+  /**
+   * Moves every command with a move to the background, in the order they were offered, noting each. Before each move it checks the mover
+   * again and takes that command's offer only then, so a command that ended, moved by another caller or whose reply ended meanwhile is
+   * left alone, and a failed move doesn't stop the others.
+   * @param by The moving teammate's name, or `null` for the person.
+   * @param allowAsync Checks the mover may still move, before each move; what it throws stops the remaining moves.
+   * @returns The commands that moved, the ones that had already ended and the ones whose move failed, named by their steps' first lines.
+   * @throws ServiceException named `ErrorCode.Conflict` when the reply has ended or offers none.
+   */
+  public moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult>;
 }
 
 /**
@@ -11766,7 +12322,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  public sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * @inheritdoc
    */
@@ -11784,7 +12340,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null): Promise<string>;
+  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null, revoked?: AbortSignal): Promise<string>;
 
   /**
    * @inheritdoc
@@ -11814,6 +12370,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * @inheritdoc
@@ -11904,6 +12470,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.releaseProjectAsync}.
    */
   public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.leaveFolderAsync}.
+   */
+  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.
@@ -12047,6 +12618,7 @@ export declare class RequestDispatcher {
    * @param acpAgents The added ACP agents' methods; without them the `AcpAgent` and `AcpLocalCommand` methods are unknown.
    * @param organization The organization's methods; without them `OrganizationList` and the `Department` methods are unknown.
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
+   * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -12069,7 +12641,8 @@ export declare class RequestDispatcher {
     acpAgents?: IAcpAgentsService | null,
     organization?: IOrganizationService | null,
     log?: ILog | null,
-    apiKeys?: IApiKeysService | null);
+    apiKeys?: IApiKeysService | null,
+    instructions?: IInstructionsService | null);
 
   /**
    * Answers one request; never throws.
@@ -13637,6 +14210,78 @@ export declare class CreatedPullRequestsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Adds each approval's chat, filled from its message, and indexes the approvals a chat lists by chat, so `ApprovalList` reads only that chat's rows.
+ */
+export declare class ListedApprovalsIndexMigration extends SqlMigration {
+  /**
+   * Uses the fixed listed approvals index migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `instructionEdits` table: the person's text for each edited instruction by key, the default it was edited from, and when.
+ */
+export declare class InstructionEditsMigration extends SqlMigration {
+  /**
+   * Uses the fixed instruction edits migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The person's text for an instruction, with the default it was edited from, so a later default can be told apart and its changes marked. */
+export declare class StoredInstructionEdit {
+  public readonly key: InstructionKey;
+  public readonly text: string;
+  public readonly baseText: string;
+  public readonly editedAt: string;
+  public constructor(key: InstructionKey, text: string, baseText: string, editedAt: string);
+}
+
+/** Reads the person's instruction edits; a turn reads them as it starts, so an edit reaches every teammate from its next turn. */
+export declare class InstructionEditStore {
+  public constructor(context: DatabaseContext);
+  /** The edits by key; a row whose key TeamRun no longer names is skipped. */
+  public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredInstructionEdit[]>;
+  /** The edited texts by key, locked ones left out, as `Resources.formatInstruction` takes them. */
+  public readTextsAsync(): Promise<ReadonlyMap<string, string>>;
+}
+
+/** Settings › Instructions: every text TeamRun adds for teammates, its default and the person's edit. */
+export interface IInstructionsService {
+  /** Every instruction, in `InstructionKey` order. */
+  listAsync(): Promise<readonly Instruction[]>;
+  /** Saves the person's text, refusing a locked instruction and a text that drops a variable or names one TeamRun doesn't fill in. */
+  editAsync(params: InstructionEditParams): Promise<Instruction>;
+  /** Brings back one instruction's default, or every one's. */
+  resetAsync(params: InstructionKeyParams): Promise<void>;
+  /** Keeps the person's text over a changed default. */
+  keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
+/**
+ * Keeps the person's instruction edits in the `instructionEdits` table and publishes `InstructionsChanged` after each change. One edit applies to every
+ * teammate; a text equal to the default removes the edit, and Keep mine sets its base to the current default.
+ */
+export declare class InstructionsService implements IInstructionsService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<readonly Instruction[]>;
+  public editAsync(params: InstructionEditParams): Promise<Instruction>;
+  public resetAsync(params: InstructionKeyParams): Promise<void>;
+  public keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -13648,6 +14293,41 @@ export declare class StoredApiKey {
   public get createdAt(): string;
   /** When the key was last renamed, or added. */
   public get updatedAt(): string;
+}
+
+/**
+ * What TeamRun keeps of a removed API key to hide it where it was quoted while in use: its whole value's length, rolling hash and SHA-256 digest,
+ * never the value or a digest of any piece of it; a cut-off piece of a removed key isn't hidden. `ApiKeysService` keeps one only for a value of at least
+ * `Resources.minimumKeptDigestLength` characters, since the rolling hash or digest of a shorter one could be searched back to it. Rows are kept for
+ * good, on this computer only, and aren't in the Changes feed.
+ */
+export declare class RemovedApiKeyDigest {
+  public readonly id: string;
+  public readonly vendor: ApiKeyVendor;
+  public readonly length: number;
+  public readonly rolling: number;
+  public readonly digest: string;
+  public readonly removedAt: string;
+  public constructor(id: string, vendor: ApiKeyVendor, length: number, rolling: number, digest: string, removedAt: string);
+  /**
+   * The digest of a key being removed.
+   * @param vendor The key's vendor.
+   * @param value The key's value, used only for the digest and not kept.
+   * @param removedAt When the key was removed.
+   */
+  public static of(vendor: ApiKeyVendor, value: string, removedAt: string): RemovedApiKeyDigest;
+  /** The digest as its row keeps it, with the length, rolling hash and digest in the row's JSON. */
+  public static fromJson(id: string, vendor: ApiKeyVendor, removedAt: string, value: unknown): RemovedApiKeyDigest;
+  /** The length, rolling hash and digest, for the row's JSON. */
+  public toJson(): JsonObject;
+}
+
+/** Creates the `removedApiKeyDigests` table: each removed key's digest id, vendor, digest JSON and removal time. */
+export declare class RemovedApiKeyDigestsMigration extends SqlMigration {
+  /** Uses the fixed removed API key digests migration id. */
+  public constructor();
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** An added ACP agent or local ACP command as the `acpAgents` table keeps it; only the catalog reads its JSON. */
@@ -13691,7 +14371,11 @@ export interface IApiKeysService {
   createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
   /** Renames a key. */
   renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
-  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  /**
+   * Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. It first reads the value to keep its
+   * `RemovedApiKeyDigest`, and refuses the removal, keeping the key and its providers, when the secret store can't give the value.
+   * @throws ServiceException named `ErrorCode.Unavailable` with `Resources.formatApiKeyNotRemoved` when the value can't be read.
+   */
   removeAsync(params: ApiKeyIdParams): Promise<void>;
   /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
   setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
@@ -13718,6 +14402,20 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The values of every stored key of the vendor, only to mask them where text written under an earlier key may quote one, never to hand one over.
+   * @param vendor The vendor whose keys are read; no other vendor's value is read.
+   * @returns The values, oldest key first, leaving out a key with no saved value on this computer.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value, which names the key and leaves out
+   * the secret store's own reason, which could quote a value.
+   */
+  readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  /**
+   * The digests of the vendor's removed keys, to keep hiding a removed key in text written while it was in use.
+   * @param vendor The vendor whose removed keys' digests are read.
+   * @returns The digests, oldest removal first.
+   */
+  readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
 
 /**
@@ -13736,6 +14434,8 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public readAsync(provider: Provider): Promise<string | null>;
   public readCurrentAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
 
 /**
@@ -13951,6 +14651,15 @@ export declare class PlacementNameOrderMigration extends SqlMigration {
   public constructor();
 
   /** Runs `Resources.numberPlacementsByName`. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Gives each node type without a color a palette color its organization's other types don't use yet, in the tables and the change feed. */
+export declare class NodeTypeColorsMigration extends SqlMigration {
+  /** Uses the fixed node type colors migration id. */
+  public constructor();
+
+  /** Runs `Resources.addNodeTypeColors`. */
   public override apply(builder: MigrationBuilder): void;
 }
 
@@ -14405,14 +15114,83 @@ export declare class SettingRefusal {
 }
 
 /**
+ * The provider and shared MCP servers a run launches with.
+ */
+export declare class LaunchServers {
+  /** The provider to launch on, with its own servers off for a read-only run, or `null` for none. */
+  public readonly provider: Provider | null;
+  /** The shared MCP servers, with their notes and values; none for a read-only run. */
+  public readonly shared: SharedMcpSelection;
+
+  /**
+   * @param provider The provider to launch on, or `null` for none.
+   * @param shared The shared MCP servers.
+   */
+  public constructor(provider: Provider | null, shared: SharedMcpSelection);
+}
+
+/**
+ * What a read-only run may launch with: a reply turn whose mode only reads or that plans first, a Helper such a turn starts, and every Explorer.
+ * Such a run gets no shared MCP servers, and its provider's own are turned off where its launch can; otherwise the provider's own Plan or
+ * read-only mode, which every read-only run is in, is trusted to keep them from changing things.
+ */
+export declare class ReadOnlyLaunch {
+  /**
+   * The one test of whether a run only reads, which both the launch and the TeamRun tools a turn is offered go by.
+   * @param mode The mode the run is in, or `null` for none.
+   * @param planning Whether the run plans first and its plan isn't approved yet.
+   * @returns `true` while it plans first, whatever its plan mode says, or when its mode is marked read-only.
+   */
+  public static readsOnly(mode: ProviderMode | null, planning: boolean): boolean;
+
+  /**
+   * Tells whether settings make a run read-only, by `readsOnly`.
+   * @param requested The settings the run starts with.
+   * @param adapter The adapter of their kind, whose modes say which only read.
+   * @returns `true` when they plan first, or their mode, or else the adapter's default mode, is one the adapter marks read-only.
+   */
+  public static isReadOnly(requested: RequestedSettings, adapter: IProviderAdapter): boolean;
+
+  /**
+   * The mode a turn's TeamRun tools go by: a planning turn in a plan mode not marked read-only gets a read-only copy of it, so it is offered and
+   * may call only the reads its launch was cut to.
+   * @param mode The turn's mode, or `null` for none.
+   * @param planning Whether the turn plans first and its plan isn't approved yet.
+   * @returns The read-only copy, keeping the mode's id, name and description, when `readsOnly` says it only reads and the mode isn't marked so;
+   * otherwise the mode itself.
+   */
+  public static toolModeOf(mode: ProviderMode | null, planning: boolean): ProviderMode | null;
+
+  /**
+   * The provider and shared MCP servers a run launches with, which every request builder takes from here: a read-only run gets its provider as a
+   * copy with its own servers off, or as it is when it is `null` or they are already off, and no shared servers, without selecting any; any other
+   * run gets the provider as it is and the servers the selection gives.
+   * @param readOnly Whether the run is read-only, as `isReadOnly` tells or `true` for an Explorer.
+   * @param provider The provider the run launches on: the parent's, or a named teammate's own.
+   * @param selectAsync Selects the shared servers for that provider, called only when the run isn't read-only.
+   * @returns The provider and the shared servers.
+   */
+  public static serversAsync(readOnly: boolean, provider: Provider | null,
+    selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
+
+  /**
+   * The provider a read-only run launches on, which `serversAsync` gives it and a background wake is checked against.
+   * @param provider The provider the run launches on, or `null` for the kind's usual one.
+   * @returns A copy with its own servers off, or the provider as it is when it is `null` or they are already off.
+   */
+  public static providerOf(provider: Provider | null): Provider | null;
+}
+
+/**
  * Builds capped participant context from existing message history without a stored read cursor.
  */
 export declare class ParticipantContext {
   /**
    * Uses the existing message paging boundary, the teammates for the names that mention tokens are written with, and the conversations
-   * for the title of the chat a message from another chat came from.
+   * for the title of the chat a message from another chat came from. The instruction edits, when given, replace the default texts of the
+   * omitted-context, continued and summary notes it writes.
    */
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService);
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null);
 
   /**
    * Returns the current question with intervening context, or a first-join transcript when the session is fresh. Each mention token in a

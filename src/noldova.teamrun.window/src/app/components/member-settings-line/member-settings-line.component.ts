@@ -9,6 +9,7 @@
 import { formatDate } from "@angular/common";
 import { Component, computed, inject, input, type InputSignal, LOCALE_ID, type Signal } from "@angular/core";
 import "@noldova/context.core";
+import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../resources";
 import type { MemberSettingsNote } from "../../models/member-settings-note";
@@ -16,7 +17,8 @@ import type { MemberSettingsNote } from "../../models/member-settings-note";
 @Component({
   selector: "nol-teamrun-member-settings-line",
   templateUrl: "./member-settings-line.component.html",
-  styleUrls: ["./member-settings-line.component.css"]
+  styleUrls: ["../column.css", "./member-settings-line.component.css"],
+  host: { class: "nol-teamrun-column" }
 })
 export class MemberSettingsLineComponent {
   public readonly note: InputSignal<MemberSettingsNote> = input.required<MemberSettingsNote>();
@@ -27,7 +29,7 @@ export class MemberSettingsLineComponent {
     const note = this.note();
     const values: string[] = [];
     if (!Object.isNull(note.model))
-      values.push(`${Resources.modelValueName} ${note.model}`);
+      values.push(`${Resources.modelValueName} ${ProviderModel.nameOf(note.model)}`);
     if (!Object.isNull(note.effort))
       values.push(`${Resources.effortValueName} ${note.effort}`);
     if (!Object.isNull(note.speed))

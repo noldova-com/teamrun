@@ -356,6 +356,7 @@ describe("ComposerComponent", () => {
     JSON.stringify(new ChatResponderParams(conversationId, responder, chosen, start).toJson());
 
   beforeEach(() => {
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     localStorage.removeItem(Resources.composerChoicesStorageKey);
     context = SampleData.createContext().answer(MethodName.MessagePage, () =>
       SampleData.page([SampleData.userMessage, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
@@ -368,6 +369,7 @@ describe("ComposerComponent", () => {
     ChatStoreService.release(context);
     ComposerDefaultService.release(context);
     localStorage.removeItem(Resources.composerChoicesStorageKey);
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
   it("opens one picker with the Model and Effort columns side by side and the provider below while no teammate answers, with no responder rows", async () => {
@@ -4011,7 +4013,8 @@ describe("ComposerComponent", () => {
 
   it("checks the effort the provider's configuration sets while none is chosen, as an unlisted row when the model doesn't list it, and tags the model's own default", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
-      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh"),
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh",
+        { xhigh: "Runs for hours." }),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low", "medium"], false, null, true, "medium", { xhigh: "Extra high" }, [], null, null, null, "xhigh")
     ]));
     await prepare();
@@ -4026,6 +4029,7 @@ describe("ComposerComponent", () => {
     await choose();
     expect([choice()?.effort ?? null, buttonLabel()]).toEqual([null, "Codex · GPT-5 · Extra high"]);
     expect([labels(), checked(), tags()]).toEqual([["Low", "High", "Extra high"], ["Extra high"], [null, Resources.recommendedEffortTag, null]]);
+    expect(rowsOf("efforts").map(t => t.querySelector(".nol-menu-item-description")?.textContent?.trim() ?? null)).toEqual([null, null, "Runs for hours."]);
     await close();
 
     await choose("GPT-5 Mini");
@@ -4075,6 +4079,25 @@ describe("ComposerComponent", () => {
     expect(labels()).toContain("Models could not be refreshed. Previously loaded choices are kept.");
     expect(labels()).toContain("gpt-5");
     expect(context.count(MethodName.ProviderModelCatalog)).toBe(2);
+  });
+
+  it("names a model whose id is a file path by its file name, listed or remembered, with a listed one's path in its tooltip", async () => {
+    const path = "/models/Qwen3-4B-Q4_K_M.gguf";
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true),
+      new ProviderModel(path, ProviderModel.nameOf(path), "", null, false, null, true)]));
+    await prepare();
+    remember(new ComposerSettings("codex", "/models/gone.gguf", null, SampleData.provider.id));
+    await render();
+    await ready();
+    expect(summary()).toContain("gone not available");
+
+    await choose();
+    const listed = Required.of(rowsOf("models").find(t => labelOf(t) === "Qwen3-4B-Q4_K_M"));
+    expect(rowsOf("models").map(labelOf)).toContain("gone (not in the current catalog)");
+    await userEvent.hover(listed);
+    await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(path));
+    await userEvent.unhover(listed);
+    await close();
   });
 
   it("drops a model list that answers after the provider changed", async () => {
@@ -6007,6 +6030,9 @@ describe("ComposerComponent", () => {
 
   describe.each(ThemeCase.every)("in $look", ({ mode, forcedColors }) => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
+    const avatarGap = (): number => space(3);
+    const columnSide = (): number => avatarGap() * 2 + AppearanceFixture.measureLook("avatar");
+    const centred = (width: number): number => Math.max(columnSide(), (width - AppearanceFixture.toPixels(Resources.columnWidth)) / 2);
     const usage = (id: string, teammateId: string | null, teammateName: string | null, used: number): Message => new Message(id, "c1", Number(id.slice(1)), MessageAuthor.Provider,
       "m1", MessageStatus.Completed, [], new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
         new ReplyUsage(1, 2, null, new ContextUsage(used, 100, null))), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
@@ -6233,9 +6259,9 @@ describe("ComposerComponent", () => {
       const style = getComputedStyle(card());
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-      AppearanceFixture.expectPixels(frame.left - form.left, Math.max(space(4) * 2, (form.width - AppearanceFixture.toPixels(55)) / 2));
+      AppearanceFixture.expectPixels(frame.left - form.left, centred(form.width));
       AppearanceFixture.expectPixels(form.right - frame.right, frame.left - form.left);
-      AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+      AppearanceFixture.expectPixels(frame.top - form.top, space(4));
       AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(6));
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), border());
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
@@ -6247,7 +6273,7 @@ describe("ComposerComponent", () => {
       expect(getComputedStyle(field()).borderTopStyle).toBe("none");
     });
 
-    it("insets the card in a panel a space-3 from the sides and bottom and a space-1 from the top, wide and folded tight alike", async () => {
+    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and folded tight alike", async () => {
       await prepare();
       await render();
       fixture.componentRef.setInput("inPanel", true);
@@ -6259,7 +6285,7 @@ describe("ComposerComponent", () => {
         const frame = box(card());
         AppearanceFixture.expectPixels(frame.left - form.left, space(3));
         AppearanceFixture.expectPixels(form.right - frame.right, space(3));
-        AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+        AppearanceFixture.expectPixels(frame.top - form.top, space(4));
         AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(3));
       };
 
@@ -6556,9 +6582,9 @@ describe("ComposerComponent", () => {
         const pickerShort = box(picker()).width - box(part(".nol-teamrun-composer-label", picker())).width + box(part(".nol-teamrun-composer-short", picker())).width;
         const chrome = box(card()).width - box(bar).width;
         const held = ends + box(access()).width + box(picker()).width + box(gauge).width + space(1) * 5 + chrome;
-        const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome + space(2) * 2;
+        const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome + avatarGap() * 2;
         const rem = (pixels: number): number => pixels / AppearanceFixture.toPixels(1);
-        return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1) + space(4) * 4), rem(held + space(4) * 4), rem(held + space(2) * 2),
+        return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1) + columnSide() * 2), rem(held + columnSide() * 2), rem(held + avatarGap() * 2),
           rem(short + box(gauge).width), rem(short + space(1) * 2 + space(6)),
           rem(short - accessMinimum + AppearanceFixture.measureLook("icon") + edges(access()) + space(1) * 2 + space(6))];
       };
@@ -6681,7 +6707,7 @@ describe("ComposerComponent", () => {
                   Object.isNull(risky()) !== warned]).toEqual([width, true, true, true, true, true, true, true, true, true]);
                 AppearanceFixture.expectPixels(box(Required.of(sendButton())).right, box(bar).right);
                 AppearanceFixture.expectPixels(box(card()).left - box(part("form")).left,
-                  level >= ComposerBar.tight ? space(2) : Math.max(space(4) * 2, (box(part("form")).width - AppearanceFixture.toPixels(55)) / 2));
+                  level >= ComposerBar.tight ? avatarGap() : centred(box(part("form")).width));
               }
               const steps = levels.slice(1).map((t, index) => t - Required.of(levels[index]));
               expect([levels, steps.every(t => t === 0 || t === 1)]).toEqual([levels, true]);

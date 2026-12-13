@@ -7,13 +7,15 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind, SharedMcpValues,
-  TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind,
+  SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools, WakeReach,
+  WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider,
   ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
@@ -27,8 +29,10 @@ import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-pr
 import { ChosenAppServerProgram } from "../../fixtures/chosen-app-server-program.fixture.js";
 import { CodexModelListRecording } from "../../fixtures/codex-model-list.recording.js";
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
+import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
@@ -38,6 +42,7 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
+import { ScriptedResponsesServer } from "../../fixtures/scripted-responses-server.fixture.js";
 import { TokenRecordingTurnListener } from "../../fixtures/token-recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
@@ -54,7 +59,15 @@ class ResumeNoteStoppingListener extends RecordingTurnListener {
 
 @TestClass
 export class CodexAdapterTests {
+  private static readonly unsetProviderFields: Readonly<Record<string, null | boolean>> = { model_catalog_url: null, usage_url: null, env_key: null,
+    env_key_instructions: null, experimental_bearer_token: null, auth: null, gateway_oauth: null, aws: null, project_id: null, location: null,
+    credential_file: null, capabilities: null, query_params: null, http_headers: null, env_http_headers: null, request_max_retries: null,
+    stream_max_retries: null, stream_idle_timeout_ms: null, websocket_connect_timeout_ms: null, requires_openai_auth: false, supports_websockets: false,
+    supports_standalone_web_search: false };
   private static readonly stopWaitsForTheWindow: string = "the row says can't, and making the Stop control and stop tool read it isn't built yet";
+  private static readonly persistentModels: string = JSON.stringify({ data: [
+    { model: "gpt-persist", hidden: false, displayName: "Persist", description: "Fixture", isDefault: true, defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "persistent" }] }], nextCursor: null });
   private static readonly configuredModels: string = JSON.stringify({ data: [
     { model: "gpt-5.6-sol", hidden: false, displayName: "Sol", description: "Fixture", isDefault: true, defaultReasoningEffort: "low",
       supportedReasoningEfforts: [{ reasoningEffort: "high" }, { reasoningEffort: "low" }] },
@@ -307,6 +320,24 @@ export class CodexAdapterTests {
     const config = (JSON.parse(String(answer)) as { thread: { config: Record<string, Record<string, unknown>> } }).thread.config;
     Assert.areEqual(JSON.stringify({ docs: { enabled: false }, notes: { enabled: false } }), JSON.stringify(config["mcp_servers"]));
     Assert.areEqual(false, config["features"]?.["apps"]);
+  }
+
+  @TestMethod
+  public async startsTheThreadOfATurnThatDelegatesNothingWithCodexsOwnSubAgentsOffAndLeavesThemOnOtherwise(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const asked = host.createRequest("echo");
+    const listener = new RecordingTurnListener();
+    await adapter.runTurn(new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null,
+      () => false, SharedMcpValues.none, null, false, null, false, null, [], null, false), listener, new AbortController().signal);
+    await adapter.runTurn(asked, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    const features = listener.texts.map(t => JSON.stringify((JSON.parse(String(t)) as { thread: { config: Record<string, unknown> } }).thread
+      .config["features"]));
+    Assert.areEqual(JSON.stringify([
+      JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false, multi_agent: false, multi_agent_v2: false }),
+      JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false })]), JSON.stringify(features));
   }
 
   @TestMethod
@@ -739,6 +770,72 @@ export class CodexAdapterTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       const expected = [{ type: "text", text: "attachments", text_elements: [] }, { type: "localImage", path: request.attachments[0]!.path }];
       Assert.areEqual(JSON.stringify(expected), listener.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async runsAPersistentTurnWithNoTimerArmedShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    try {
+      const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1 && listener.details.length === 2, running);
+      const pending = host.idleTimer.pendingWithin(host.timings.silenceLimit);
+      const taken = await offers[0]?.(new TurnSteer("Wrap up", []));
+      const result = await running;
+
+      Assert.areEqual(0, pending);
+      Assert.areEqual(true, taken);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify([[DetailKind.Note, "Waiting up to 5m 0s"],
+        [DetailKind.Text, JSON.stringify({ model: "gpt-persist", effort: "persistent" })]]),
+        JSON.stringify(listener.details.slice(0, 2).map(t => [t.kind, t.text])));
+      Assert.areEqual(true, listener.details[2]?.text.includes("Wrap up"));
+      Assert.areEqual(3, listener.details.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async asksForPersistentOnTurnStartWhenAThreadThatRanAnotherEffortTakesIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo", null, null, "gpt-persist", "medium"), new RecordingTurnListener(),
+        new AbortController().signal)).nativeSessionId);
+      const result = await adapter.runTurn(host.createRequest("collaboration", null, threadId, "gpt-persist", "persistent"), listener,
+        new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify({ effort: "persistent" }), JSON.stringify(JsonReader.parse(listener.texts.join("")).toJson()["turnSettings"]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async stopsAPersistentTurnThroughTurnInterrupt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    const controller = new AbortController();
+    try {
+      const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, controller.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 2, running);
+      controller.abort();
+      const result = await running;
+
+      Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     }
     finally {
       await adapter.shutdown();
@@ -4114,6 +4211,26 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsTheAppServerAgainForTheNextTurnAfterItOutgrewTheSizeLimitWhetherOrNotItsExitWasSeen(): Promise<void> {
+    for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
+      using host = new CodexTestHost();
+      const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
+      const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
+        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader);
+
+      const flooded = await adapter.runTurn(host.createRequest(prompt), new RecordingTurnListener(), new AbortController().signal);
+      const next = new RecordingTurnListener();
+      const result = await adapter.runTurn(host.createRequest("complete", null, flooded.nativeSessionId), next, new AbortController().signal);
+      await adapter.shutdown();
+
+      Assert.areEqual(Resources.appServerMessageTooLarge, flooded.error, prompt);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, `${prompt}: ${String(result.error)}`);
+      Assert.areEqual(0, next.texts.filter(t => t.includes("is not running")).length, JSON.stringify(next.texts));
+      Assert.areEqual(2, host.programs.started.length, prompt);
+    }
+  }
+
+  @TestMethod
   public async showsTheLastStreamedTextBeforeTheResultWhenTheAppServerExitsDuringTheTurn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
@@ -5194,7 +5311,8 @@ export class CodexAdapterTests {
     using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
-    const own = JSON.stringify({ env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" } });
+    const own = JSON.stringify({ ...CodexAdapterTests.unsetProviderFields, env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" },
+      supports_websockets: true });
     const cases: readonly NodeJS.ProcessEnv[] = [{ TEAMRUN_FAKE_CODEX_OWN_PROVIDER: own }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "openai" },
       { TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "managed" }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "" }];
     const results: string[] = [];
@@ -5213,11 +5331,87 @@ export class CodexAdapterTests {
       }
     }
 
-    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers"])}`,
+    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers", "supports_websockets"])}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("openai")}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("managed")}`, `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden(null)}`]),
     JSON.stringify(results));
     Assert.areEqual(JSON.stringify([0, 0, 0, 0]), JSON.stringify(texts));
+  }
+
+  @TestMethod
+  public async runsAModelServerTurnWhenCodexListsTheServerProvidersUnsetFieldsAsNullOrFalseAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_OWN_PROVIDER: JSON.stringify(CodexAdapterTests.unsetProviderFields) });
+    const listener = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("echo", provider), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Completed} null`, `${result.outcome} ${String(result.error)}`);
+      Assert.areEqual(1, listener.texts.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
+    using host = new CodexTestHost();
+    await using model = await ScriptedResponsesServer.start();
+    await using docs = await CountingMcpServer.start();
+    const firstEnded = Promise.withResolvers<void>();
+    model.answer = async (tools, conversation) => {
+      if (!conversation.includes("Start the helper") && !conversation.includes("Again")) {
+        await firstEnded.promise;
+        return [model.text("Helper done.")];
+      }
+      if (conversation.includes("call_write_"))
+        return [model.text("Wrote")];
+      if (conversation.includes(Resources.codexWakePrompt) && tools.includes("mcp__docs") && !conversation.includes("Again"))
+        return [model.call("mcp__docs", CountingMcpServer.TOOL, { text: "hello" })];
+      if (conversation.includes("call_spawn_agent_"))
+        return [model.text(conversation.includes("\"Started\"") ? "Done." : "Started")];
+      return [conversation.includes("Start the helper") ? model.call("multi_agent_v1", "spawn_agent", { message: "Answer: helper done." })
+        : model.text("Done.")];
+    };
+    const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
+    const provider = host.createProvider().withServerAddress(model.address);
+    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]));
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null,
+      () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+    const settings = new RequestedSettings("codex", "fake-model", null, null, null, false, null);
+    const diagnostic = (step: string) => (): string => `${step}: ${JSON.stringify([docs.methods, follower.texts])}`;
+    let first: TurnResult | null = null;
+    let reply: TurnResult | null = null;
+    let again: TurnResult | null = null;
+    try {
+      first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null, null, {}, false, null,
+        [definition]), listener, AbortSignal.timeout(20_000));
+      firstEnded.resolve();
+      reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
+      again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null, {}, false, null,
+        readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000));
+    }
+    finally {
+      firstEnded.resolve();
+      await adapter.shutdown();
+    }
+    const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
+    const woke = model.conversations.filter(t => t.includes("subagent_notification") && !t.includes("Again")).length;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
+    Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
+    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));
+    Assert.areEqual(readOnly, woke === 0, `the model got ${String(woke)} requests carrying the ended sub-agent before Again`);
+    Assert.areEqual(1, docs.count("initialize"), JSON.stringify(docs.methods));
   }
 
   @TestMethod
@@ -5245,6 +5439,10 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
+  }
+
+  private static realCodex(): string {
+    return createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js");
   }
 
   private static threadOf(listener: RecordingTurnListener): string {

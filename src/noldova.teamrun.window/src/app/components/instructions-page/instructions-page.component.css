@@ -1,0 +1,118 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+}
+
+.nol-teamrun-instructions-search {
+  inline-size: 14rem;
+}
+
+.nol-teamrun-instruction-title {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-height: var(--nol-button-height);
+}
+
+.nol-teamrun-instruction-name {
+  cursor: pointer;
+}
+
+.nol-teamrun-instruction-match {
+  background-color: var(--nol-selected);
+  color: inherit;
+}
+
+.nol-teamrun-instruction-marker,
+.nol-teamrun-instruction-changed-dot {
+  flex: none;
+  font-size: var(--nol-setting-marker);
+  font-variation-settings: "FILL" 1;
+}
+
+.nol-teamrun-instruction-marker {
+  color: var(--nol-accent);
+}
+
+.nol-teamrun-instruction-in-text {
+  display: block;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.nol-teamrun-instruction-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  min-height: var(--nol-button-height);
+  margin-inline-end: var(--nol-space-2);
+  white-space: nowrap;
+}
+
+.nol-teamrun-instruction-lock,
+.nol-teamrun-instruction-locked-note .material-symbols-rounded {
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
+}
+
+.nol-button.nol-button-text.nol-teamrun-instruction-changed {
+  color: var(--nol-warning);
+}
+
+.nol-teamrun-instruction-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nol-space-2);
+}
+
+.nol-teamrun-instruction-actions > * {
+  flex: none;
+}
+
+.nol-teamrun-instruction-open > td,
+.nol-teamrun-instruction-detail > td {
+  background-color: var(--nol-selected);
+}
+
+.nol-teamrun-instruction-open > td {
+  border-bottom-color: var(--nol-selected);
+}
+
+.nol-teamrun-instruction-detail > td {
+  max-width: 0;
+  padding-block: var(--nol-space-3);
+  white-space: normal;
+}
+
+.nol-teamrun-instruction-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+}
+
+.nol-teamrun-instruction-locked-note {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  margin: 0;
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-instruction-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-2);
+}
+
+.nol-teamrun-instructions-empty {
+  color: var(--nol-text-muted);
+}

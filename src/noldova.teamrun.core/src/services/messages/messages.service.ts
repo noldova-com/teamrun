@@ -334,6 +334,18 @@ export class MessagesService implements IMessagesService {
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, ChangeOperation.Update, json, transaction);
   }
 
+  public async updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.updateFoundAsync(message, t));
+    this.held = null;
+    this.writes++;
+    const json = JSON.stringify(message.toJson());
+    const found = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id])) > 0;
+    if (found && !MessagesService.openStatuses.includes(message.status))
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, ChangeOperation.Update, json, transaction);
+    return found;
+  }
+
   public async setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void> {
     await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.updateMessageCheckpoint, [checkpointId, messageId]));
   }

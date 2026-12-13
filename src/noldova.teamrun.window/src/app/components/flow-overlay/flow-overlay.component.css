@@ -24,7 +24,6 @@
   stroke-width: 2;
 }
 .writing {
-  opacity: 0.75;
   stroke-dasharray: 0 8;
   stroke-linecap: round;
   stroke-width: 3;

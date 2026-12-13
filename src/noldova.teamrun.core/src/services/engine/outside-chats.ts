@@ -12,7 +12,19 @@ import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
-import { ChatCreateParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageListParams, MessageStatus, type Teammate } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
+import {
+  ChatCreateParams,
+  DetailKind,
+  ErrorCode,
+  Event,
+  EventName,
+  type Message,
+  MessageAuthor,
+  MessageListParams,
+  MessageStatus,
+  type Teammate
+} from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { OutsideReplyState } from "../../enums/outside-reply-state.js";
@@ -43,7 +55,7 @@ export class OutsideChats {
     return Object.values(await this.readAsync(Resources.outsideChatsPreference, transaction)).includes(chatId);
   }
 
-  public async prepareAsync(teammate: Teammate): Promise<string> {
+  public async prepareAsync(teammate: Teammate, revoked: AbortSignal): Promise<string> {
     const opening = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<OutsideChatOpening> => {
       const chats = await this.readAsync(Resources.outsideChatsPreference, transaction);
       const known = chats[teammate.id];
@@ -51,6 +63,8 @@ export class OutsideChats {
         return new OutsideChatOpening(known, false);
       const chat = await this.chats.createAsync(new ChatCreateParams(null, Resources.formatOutsideChatTitle(teammate.name), teammate.id), transaction);
       await this.writeAsync(Resources.outsideChatsPreference, { ...chats, [teammate.id]: chat.id }, transaction);
+      if (revoked.aborted)
+        throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
       return new OutsideChatOpening(chat.id, true);
     });
     if (opening.made)

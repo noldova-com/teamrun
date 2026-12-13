@@ -7,5 +7,5 @@
  */
 
 :host {
-  --nol-teamrun-gutter-inset: calc(var(--nol-space-2) + var(--nol-avatar) + var(--nol-space-3));
+  --nol-teamrun-gutter-inset: 0px;
 }

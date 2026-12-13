@@ -109,7 +109,8 @@ export class CopilotAgent implements IAcpAgent {
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null = null,
-    environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
+    environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false, _titleSession: boolean = false,
+    delegates: boolean = true): AcpLaunch {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.copilotNotFound);
@@ -122,6 +123,8 @@ export class CopilotAgent implements IAcpAgent {
     }
     if (!Object.isNullOrUndefined(requested?.effort))
       args.push(Resources.copilotEffortArgument, requested.effort);
+    if (!delegates)
+      args.push(...Resources.copilotDelegationOffArguments);
     const allowed = (approvedTools ?? []).filter(t => Resources.approvedToolNamePattern.test(t));
     if (allowed.length > 0)
       args.push(Resources.formatCopilotAllowedTools(ProtocolResources.mcpServerName, allowed));

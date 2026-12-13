@@ -132,6 +132,14 @@ describe("ModelCatalog", () => {
     expect([listed.defaultEffortOf("a"), listed.defaultEffortOf("b"), listed.defaultEffortOf("missing")]).toEqual(["medium", null, null]);
   });
 
+  it("gives a level's note from the model's list, and none for a level without one or a model not listed", () => {
+    const listed = new ModelCatalog([new ProviderModel("a", "A", "", ["low", "persistent"], true, null, null, "low", {}, [], null, null, null, null,
+      { persistent: "Runs for hours." })], 1, false);
+
+    expect([listed.effortNote("a", "persistent"), listed.effortNote("a", "low"), listed.effortNote("missing", "persistent")])
+      .toEqual(["Runs for hours.", null, null]);
+  });
+
   it("selects the effort the provider's configuration sets, listed or not, over the model's default, which stays the default", () => {
     const listed = new ModelCatalog([
       new ProviderModel("a", "A", "", ["low", "medium", "xhigh"], true, null, null, "medium", { xhigh: "Extra" }, [], null, null, null, "xhigh"),

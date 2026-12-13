@@ -9,7 +9,7 @@
 import type { SDKTaskNotificationMessage, SDKTaskStartedMessage, SDKTaskUpdatedMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, MovableCommand, NodeTimer, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
@@ -63,22 +63,26 @@ export class ClaudeTasks {
   public async handleStartedAsync(message: SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void> {
     if (message.task_type !== Resources.claudeShellTaskType)
       return;
-    if (message.is_backgrounded === true)
+    if (message.is_backgrounded === true) {
       await this.startAsync(message, query, listener);
-    else
-      this.foreground.set(message.task_id, new ForegroundClaudeTask(message, listener));
+      return;
+    }
+    this.foreground.set(message.task_id, new ForegroundClaudeTask(message, listener));
+    const toolUseId = message.tool_use_id;
+    if (Object.isString(toolUseId))
+      listener.onCommandMovable?.(new MovableCommand(toolUseId, () => query.backgroundTasks(toolUseId)));
   }
 
   public async handleUpdatedAsync(message: SDKTaskUpdatedMessage, query: IClaudeQuery): Promise<void> {
     const started = this.foreground.get(message.task_id);
     if (Object.isUndefined(started) || message.patch.is_backgrounded !== true)
       return;
-    this.foreground.delete(message.task_id);
+    this.settle(message.task_id);
     await this.startAsync(started.message, query, started.listener);
   }
 
   public async handleNotificationAsync(message: SDKTaskNotificationMessage): Promise<TurnWake> {
-    this.foreground.delete(message.task_id);
+    this.settle(message.task_id);
     const task = this.running.get(message.task_id);
     if (Object.isUndefined(task))
       return new TurnWake(message.task_id, null);
@@ -91,6 +95,7 @@ export class ClaudeTasks {
       if (output.length > 0)
         task.listener.onTaskOutput(message.task_id, output);
     }
+    task.listener.onWakeOwed?.(message.task_id);
     await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Resources.claudeTaskStatuses[message.status]));
     return new TurnWake(message.task_id, task.command, false, task.description);
   }
@@ -112,6 +117,16 @@ export class ClaudeTasks {
       catch (error) {
         log?.write(Resources.formatClaudeTaskEndUnrecorded(taskId, FailureDescriber.describe(error)));
       }
+  }
+
+  private settle(taskId: string): void {
+    const started = this.foreground.get(taskId);
+    if (Object.isUndefined(started))
+      return;
+    this.foreground.delete(taskId);
+    const toolUseId = started.message.tool_use_id;
+    if (Object.isString(toolUseId))
+      started.listener.onCommandSettled?.(toolUseId);
   }
 
   private async startAsync(message: SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void> {
