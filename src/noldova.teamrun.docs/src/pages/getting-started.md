@@ -29,7 +29,7 @@ Then:
   TeamRun fills in a name for it, such as Personal or Work, which you can change.
   Choose **Add and sign in**, or **Add** for some kinds, such as Claude Code: TeamRun installs the provider's tool when it installs that kind itself, or shows the provider's own install command and runs it in a terminal below the panel.
 
-![Add provider with Codex picked, its filled-in name Personal, Skip for now and Continue](/screenshots/getting-started-add-provider.png)
+![Add provider with Codex picked, its filled-in name Personal, and Add and sign in](/screenshots/getting-started-add-provider.png)
 
 You can add more providers at any time, even two of one kind, such as a Personal and a Work Codex.
 Later, **Add a provider** in the composer and **Manage providers** in Settings open this same tab.

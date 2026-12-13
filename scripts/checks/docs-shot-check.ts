@@ -26,7 +26,7 @@ export class DocsShotCheck implements ICheck {
   private static readonly SHOT_EXTENSION: string = ".png";
   private static readonly DARK_SUFFIX: string = "-dark";
   private static readonly LINK: RegExp = /\(\/screenshots\/([^)\s]+?)\.png\)/gu;
-  private static readonly TAKEN: RegExp = /DocsShot\.take(?:Row)?Async\((?:[^,"()]+,\s*)?"([^"]+)"/gu;
+  private static readonly TAKEN: RegExp = /DocsShot\.take(?:Row|From)?Async\((?:[^,"()]+,\s*)?"([^"]+)"/gu;
   private static readonly LINE_SEPARATOR: string = "\n";
 
   private readonly root: string;
