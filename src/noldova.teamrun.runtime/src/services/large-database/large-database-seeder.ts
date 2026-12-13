@@ -15,7 +15,7 @@ import { type DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desk
 import { ApprovalsService, AttachmentStore, ChatsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService }
   from "@noldova/teamrun.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, ChatCreateParams, type Message, PageAuthor, ProjectOpenParams }
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, ChatCreateParams, type Message, ProjectOpenParams }
   from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../../exceptions/runtime-part.exception.js";
@@ -24,12 +24,11 @@ import { TemplateChat } from "../../models/large-database/template-chat.js";
 import { Resources } from "../../resources.js";
 import { HostedMigrations } from "../hosted-migrations.js";
 import { ModuleDatabaseProvider } from "../module-database-provider.js";
-import { PageFiles } from "../pages/page-files.js";
-import { PagesStore } from "../pages/pages-store.js";
 import { StressChatProject } from "../stress-chat/stress-chat-project.js";
 import { StressChatResources } from "../stress-chat/stress-chat-resources.js";
 import { ChatCopier } from "./chat-copier.js";
 import { LargeChatComposer } from "./large-chat-composer.js";
+import { LargeDatabasePages } from "./large-database-pages.js";
 import { LargeDatabaseResources } from "./large-database-resources.js";
 
 export class LargeDatabaseSeeder {
@@ -83,7 +82,7 @@ export class LargeDatabaseSeeder {
     const drafts = new DraftsService(context, attachments, this.output);
     const chats = new ChatsService(context, drafts);
     const projects = new ProjectsService(context, chats, drafts, null, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), this.output);
-    const pages = new PagesStore(context.database.connection, new PageFiles(folder), { write: t => { this.output.write(t); } });
+    const pages = new LargeDatabasePages(context.database.connection, folder, chats, this.output);
     const templates: TemplateChat[] = [];
     for (const shape of this.shapes)
       for (let index = 0; index < shape.chats; index++) {
@@ -95,9 +94,8 @@ export class LargeDatabaseSeeder {
         const chat = await chats.createAsync(new ChatCreateParams(project.id, LargeDatabaseResources.formatTitle(shape.pairs, String.empty).trim()));
         const mark = chat.id.slice(-LargeDatabaseResources.markLength);
         await LargeDatabaseSeeder.writeMessagesAsync(context, new LargeChatComposer(chat.id, mark, root, saved).compose(shape.pairs, day), mark);
-        const author = new PageAuthor(null, StressChatResources.atlasName);
-        const page = await pages.showAsync(chat.id, root, author, LargeDatabaseResources.pageFileName, LargeDatabaseResources.pageTitle, null, null, () => undefined);
-        templates.push(new TemplateChat(shape.interval, mark, page.id.slice(-LargeDatabaseResources.markLength), copier.rangesSince(earlier)));
+        const pageId = await pages.showAsync(chat.id, root);
+        templates.push(new TemplateChat(shape.interval, mark, pageId.slice(-LargeDatabaseResources.markLength), copier.rangesSince(earlier)));
       }
     return templates;
   }

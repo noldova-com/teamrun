@@ -38,6 +38,11 @@ export class LargeDatabaseResources {
   public static readonly selectColumns: string = "SELECT name, type, pk FROM pragma_table_info(?)";
   public static readonly selectSize: string = "SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()";
   public static readonly pageFileName: string = "page.html";
+  public static readonly showPageTool: string = "teamrun_show_page";
+  public static readonly pathArgument: string = "path";
+  public static readonly titleArgument: string = "title";
+  public static readonly idField: string = "id";
+  public static readonly pageDeadlineMilliseconds: number = 30_000;
   public static readonly pageTitle: string = "Synthetic report";
   public static readonly pageRows: number = 1000;
   public static readonly attachmentInterval: number = 25;
