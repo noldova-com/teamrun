@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
-import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
@@ -126,12 +126,13 @@ export class ReplyTurns {
       ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
+    const edits = await this.context.instructionEdits.readTextsAsync();
     const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
       : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
-        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued));
+        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
       : Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs)
-        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued));
+        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
@@ -173,11 +174,11 @@ export class ReplyTurns {
         const scratch = this.context.chatScratch.prepare(reply.chatId);
         const extras = await this.extraFoldersOfAsync(chat, folder.path);
         const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-          adapter.backgroundSubAgentsNote ?? null, scratch, extras);
+          adapter.backgroundSubAgentsNote ?? null, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const awaited = !compacts && await this.isAwaitedAsync(reply);
         const told = (text: string): string => {
-          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
+          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
         };
         await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,

@@ -157,7 +157,7 @@ export class ClaudeTurn {
   }
 
   public async finishAsync(): Promise<void> {
-    await this.stream.flushAsync();
+    await this.stream.flushAsync(true);
     await this.leaving;
     await this.deliverNotesAsync();
     this.settle(TurnOutcome.Failed, Resources.claudeNoResult);

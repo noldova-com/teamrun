@@ -37,6 +37,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   QuestionAsk,
+  RemovedApiKeyDigest,
   SessionCarry,
   SessionCompaction,
   SharedMcpFailure,
@@ -1944,10 +1945,11 @@ export declare class DeltaStream {
 
   /**
    * Reports every pending item now, after the reports already started, one at a time in order; a report the interval started runs the same way.
+   * @param final Settle unfinished items with the final mask and release their accumulated text. Defaults to false.
    * @returns When every report started so far has returned.
    * @throws The first failure of the listener since the last call, a report the interval started included; the reports after it still run.
    */
-  public flushAsync(): Promise<void>;
+  public flushAsync(final?: boolean): Promise<void>;
 
   /**
    * Drops an item's accumulated text.
@@ -4867,6 +4869,13 @@ export declare class Resources {
   public static readonly codexCompactedMarker: string;
   public static readonly codexPayloadField: string;
   public static readonly compactionPayload: JsonObject;
+
+  /**
+   * Why a Claude Code turn or sign-in check starts nothing when a stored Anthropic key can't be read: without the key there's no mask to hide it
+   * in what Claude Code shows, so nothing starts rather than show it unmasked.
+   * @param reason The key store's message, which names the key and leaves out the store's own error.
+   */
+  public static formatClaudeStoredKeyUnreadable(reason: string): string;
 
   /**
    * The failure of a compact summary whose content isn't a string.
@@ -8094,6 +8103,33 @@ export declare class Resources {
   public static formatClaudePlanModeStayed(error: string): string;
 
   /**
+   * Formats the note for a wake reply stopped because Claude Code didn't switch from a mode other than plan mode to the mode the wake runs in.
+   * @param mode The mode the wake runs in.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
+   * so the reply starts a new Claude Code in its mode, resuming the same conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat, with background tasks still running, TeamRun ended because Claude Code didn't switch from a mode
+   * other than plan mode to the reply's mode, so the tasks ended with it and the reply starts a new Claude Code in its mode, resuming the same
+   * conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
+
+  /**
    * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
@@ -9238,9 +9274,10 @@ export declare class ClaudeKeyHandoff {
 export declare class SecretMask {
   /**
    * Initializes the mask.
-   * @param secret The secret; only its length, rolling hash and the digests of it and its long enough starts and ends are kept.
+   * @param secret The secret, of which only its length, rolling hash and the digests of it and its long enough starts and ends are kept;
+   * or a removed key's digest, which finds only the whole key, so a cut-off piece of it isn't hidden.
    */
-  public constructor(secret: string);
+  public constructor(secret: string | RemovedApiKeyDigest);
 
   /** The fewest characters of a piece of the secret the mask finds at a text's start or end. */
   public get shortestPiece(): number;
@@ -9285,6 +9322,14 @@ export declare class SecretMask {
 }
 
 /**
+ * Identifies the task output of one original Claude turn and its wakes.
+ */
+export declare class ClaudeOutputScope {
+  /** A unique weak map key for this turn. */
+  public readonly key: symbol;
+}
+
+/**
  * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
  * lines, notes, failure texts and the errors it rethrows.
  */
@@ -9304,6 +9349,8 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
 
   /**
    * Keeps the mask of a key, once per key. `ClaudeKeyHandoffs` keeps each key's mask as soon as it reads the key, before anything else runs.
+   * A mask of the same key that hides shorter pieces replaces the kept one, so a key added back after its removal hides its cut-off pieces again,
+   * though the removed key's whole-only mask was kept first.
    * @param mask The key's mask.
    */
   public keep(mask: SecretMask): void;
@@ -9331,25 +9378,28 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * its last whitespace or line break, since a key has none, and never cutting through a whole key; masked. A later report of the whole text
    * settles it. The text as it is while no key is kept.
    * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
    * @returns What may be shown of it.
    */
-  public holdBack(text: string): string;
+  public holdBack(text: string, final?: boolean): string;
 
   /**
    * Gives what may be shown of a task's next output: the part held back from its last output and this one, less what `holdBack` would hold
    * back, which waits for the next output or the task's end.
    * @param taskId The task.
    * @param text The new output.
+   * @param scope The identity shared by one turn and its wakes.
    * @returns The masked output to show now, possibly empty.
    */
-  public outputOf(taskId: string, text: string): string;
+  public outputOf(taskId: string, text: string, scope: ClaudeOutputScope): string;
 
   /**
    * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
    * @param taskId The task.
+   * @param scope The same identity passed to `outputOf`.
    * @returns The rest, or an empty string.
    */
-  public endOutput(taskId: string): string;
+  public endOutput(taskId: string, scope: ClaudeOutputScope): string;
 
   /**
    * Tells whether masking leaves the text as it is.
@@ -9434,8 +9484,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    * Initializes the listener.
    * @param listener The listener it passes everything to.
    * @param diagnostics The diagnostics whose keys it hides.
+   * @param outputScope The originating turn's output scope for a wake. A new turn gets a fresh scope by default.
    */
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
 
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
@@ -9537,6 +9588,8 @@ export declare class ClaudeKeyHandoffs {
   /**
    * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
    * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
+   * Whether or not the provider has a key, it also keeps a mask for every stored Anthropic key, so the process's output hides a key it meets
+   * that isn't its own, and throws as `keepStoredMasksAsync` does when the stored keys can't be read.
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
@@ -9545,11 +9598,21 @@ export declare class ClaudeKeyHandoffs {
   public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
 
   /**
-   * Reads the provider's key only to keep its mask, as reading a compaction summary after a restart needs before any key was handed over.
-   * @param provider The provider; nothing is read for `null` or a provider without a key.
-   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the key can't be read.
+   * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
+   * before its provider moved to another key or to its own sign-in, and after a restart no key was handed over yet.
+   * @param provider The provider whose summary is read; a provider with a key and no key store to read it from is refused rather than read unmasked.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
+   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
-  public keepMaskAsync(provider: Provider | null): Promise<void>;
+  public keepMasksAsync(provider: Provider | null): Promise<void>;
+
+  /**
+   * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
+   * hand no key over, so a key added since the chat opened, or a key a fresh adapter hasn't read yet, is hidden too.
+   * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
+   * Any other failure is thrown as it is.
+   */
+  public keepStoredMasksAsync(): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -9974,9 +10037,10 @@ export interface IStreamHold {
   /**
    * Gives the part of a text so far that may be shown now; a later report of the whole text settles the rest.
    * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
    * @returns What may be shown of it.
    */
-  holdBack(text: string): string;
+  holdBack(text: string, final?: boolean): string;
 }
 
 /**
@@ -10178,6 +10242,9 @@ export declare class ClaudeChat {
    * @param streamInterval How often a wake reply's streamed text is reported, in milliseconds.
    * @param wakeGrace How long an idle query stays open after a task ended, for the turn its end may start, in milliseconds.
    * @param onClosed Called once, when the query closes.
+   * @param refreshMasks Reads the stored keys again for the masks the chat's diagnostics keep, awaited as each wake begins, before any of its output is
+   * handled: a wake Claude Code starts itself, a wake for ended tasks and an idle compaction. A key stored since the chat's last turn is then hidden in
+   * the wake too. When it fails, the wake fails with its message and sends nothing, and a wake Claude Code started is interrupted.
    * @param tasks The query's shell tasks; by default they follow output files every {@link Resources.taskOutputFollowInterval} milliseconds.
    * @param plan The session's to-do list, which a query that resumes the session takes over; a new one by default.
    * @param subAgents The query's sub-agents; a new set by default.
@@ -10199,9 +10266,10 @@ export declare class ClaudeChat {
    * listener decides goes first: the chat stays open for it, and a wake given meanwhile ends interrupted without sending `/compact`. A wake the
    * listener fails to give is logged, and the chat closes at the idle limit.
    */
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
-    plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
-    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number);
+  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+    refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
+    silenceLimit?: number, idleLimit?: number);
 
   /**
    * The settings the query was started with.
@@ -10338,12 +10406,14 @@ export declare class ClaudeChat {
 
   /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
-   * @param mode The mode, or `null` for nothing.
-   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, so the turn may still run in plan
-   * mode.
-   * @returns When the query is in the mode, or the note was made.
+   * @param mode The mode.
+   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
+   * mode or `mode`, so the turn may still run in plan mode.
+   * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
+   * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
+   * turn in this chat.
    */
-  public ensureMode(mode: PermissionMode | null, listener: ITurnListener): Promise<void>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;
