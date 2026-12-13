@@ -5202,6 +5202,18 @@ export declare class Resources {
   /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
   public static readonly summaryAskedAtField: string;
   /**
+   * The note on a background wake that a provider stopped before it ran, because its live session reaches servers or an account the wake's chat no
+   * longer allows: the chat turned read-only, its provider, API key, profile or server address changed, or a shared server it launched with is no
+   * longer given to it as it launched, because it was taken away, signed out, lost a value it needs or was edited. The session is closed, so the next
+   * message launches anew.
+   */
+  public static readonly wakeExceedsLaunch: string;
+  /**
+   * The note on a background wake that a provider stopped before it ran because reading what the wake may reach failed, so the provider couldn't
+   * tell whether its live session reaches more. The session is closed, so the next message launches anew.
+   */
+  public static readonly wakeReachUnread: string;
+  /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
   public static readonly idleCompactionNote: string;
@@ -8599,6 +8611,30 @@ export declare class TurnWake {
 }
 
 /**
+ * What a fresh launch for a background wake would reach now, which a provider compares with its live session before it runs the wake there.
+ */
+export declare class WakeReach {
+  /**
+   * Whether the wake reads only, because its member plans first or its mode is marked read-only: it may reach no shared server and none of
+   * the provider's own.
+   */
+  public readonly readOnly: boolean;
+
+  /**
+   * The provider a new message would use, with its own servers off when the wake reads only; `null` for the kind's usual one.
+   */
+  public readonly provider: Provider | null;
+
+  /**
+   * The definitions of the shared servers a fresh launch would give that provider and the wake's member now, assigned, signed in and with every
+   * value they need, as the launch would pass them, with no secret value; none when the wake reads only.
+   */
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
+
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]);
+}
+
+/**
  * Where a turn the provider began on its own reports. It keeps every report, approvals included, until its reply follows it, which happens
  * once the chat has no other reply open, and then passes them on in order.
  */
@@ -8624,8 +8660,18 @@ export declare class WakeTurn implements ITurnListener {
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
+   * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    */
-  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null);
+  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
+    reach?: () => Promise<WakeReach | null>);
+
+  /**
+   * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
+   * member reads only, and the shared servers assigned to that account and member. A provider reads it right before it runs the turn on a
+   * live session, after the turn's reply follows it, and stops the turn and retires the session when the session reaches more.
+   * @returns The reach, or `null` when it is unknown.
+   */
+  public reachAsync(): Promise<WakeReach | null>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
@@ -15094,6 +15140,12 @@ export declare class ReadOnlyLaunch {
   public static serversAsync(readOnly: boolean, provider: Provider | null,
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
 
+  /**
+   * The provider a read-only run launches on, which `serversAsync` gives it and a background wake is checked against.
+   * @param provider The provider the run launches on, or `null` for the kind's usual one.
+   * @returns A copy with its own servers off, or the provider as it is when it is `null` or they are already off.
+   */
+  public static providerOf(provider: Provider | null): Provider | null;
 }
 
 /**

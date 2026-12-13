@@ -10,7 +10,7 @@ import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
@@ -762,6 +762,39 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async stopsTheWakeForATaskThatEndedAfterItsReplysLastRequestWithANoteWhenItMovedToAnotherAccountAndSendsClaudeNothing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-533", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskStarted("s-533", "check", "tool-1", true, "Run the checks"),
+      SdkMessages.taskNotification("s-533", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-533", "Started")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const follower = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(false, host.createProvider(), [])));
+    const woken = first.wakeTurn.follow(follower, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      const ended = await woken;
+
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.areEqual(CoreResources.wakeExceedsLaunch, follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+      Assert.isTrue(log.lines.includes(Resources.formatClaudeWakeExceedsLaunch("s-533")), log.lines.join("\n"));
+      Assert.areEqual(1, query.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async endsUnsentTheWakeForATaskThatEndedAfterItsReplysLastRequestWhenATurnTakesTheChatFirst(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -794,6 +827,57 @@ export class ClaudeChatTests {
       const next = adapter.runTurn(host.createRequest("Next", null, "s-527"), second, new AbortController().signal);
       await Wait.until(() => query.inputs.length === 2, "The next turn did not reach the chat.");
       held.resolve(wake);
+      const ended = await woken;
+      gate.open();
+      const result = await next;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Interrupted]), JSON.stringify([result.outcome, ended.outcome]));
+      Assert.areEqual(JSON.stringify(["Next", ""]), JSON.stringify([second.texts.join("|"), reply.texts.join("|")]));
+      Assert.areEqual(2, query.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async endsUnsentTheWakeForATaskThatEndedAfterItsReplysLastRequestWhenATurnTakesTheChatWhileItsReachIsRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-528", "none", null, []),
+      SdkMessages.taskStarted("s-528", "check", undefined, true, "npm run check"),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Check is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-528", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-528", "Check is running")),
+      new WaitForInputStep(),
+      gate,
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Next")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-528", "Next")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const held = Promise.withResolvers<WakeTurn | null>();
+    first.heldWake = held.promise;
+    const asked = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<WakeReach | null>();
+    const wake = new WakeTurn({}, false, undefined, null, () => {
+      asked.resolve();
+      return read.promise;
+    });
+    const woken = wake.follow(reply, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      await Wait.until(() => first.wakes.length === 1, "The chat did not ask for a wake.");
+      held.resolve(wake);
+      await asked.promise;
+      const next = adapter.runTurn(host.createRequest("Next", null, "s-528"), second, new AbortController().signal);
+      await Wait.until(() => query.inputs.length === 2, "The next turn did not reach the chat.");
+      read.resolve(new WakeReach(false, null, []));
       const ended = await woken;
       gate.open();
       const result = await next;
