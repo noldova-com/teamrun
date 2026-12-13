@@ -10,8 +10,8 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources, TurnOutcome, TurnResult,
-  TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
+  TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
   MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request, SenderEnvironment,
@@ -416,6 +416,32 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async stopsAReplyInsteadOfSteeringAMessageIntoItWhenItsTeammatesModeIsLoweredAfterTheSteersCheck(): Promise<void> {
+    const { steers, texts } = await ModeGatePathsTests.steerAsync(false, true);
+
+    Assert.areEqual(0, steers.length);
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
+  public async checksAToolsAskWithoutACardAgainWhenTheTeammatesModeIsLoweredAfterItsCheck(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.unrestrictedModes = ["edit"];
+    await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const read = new PermissionAsk("notes.readItem", "Read the note Groceries", { module: "notes", subject: "item-1", risk: "Medium", details: [] }, false);
+    const allowed = await host.engine.askPermissionAsync("session-1", "notes", read, new AbortController().signal);
+    const granting = ModeGatePathsTests.lowerAfterTheCheck(host, chat, bob);
+
+    const answer = await host.engine.askPermissionAsync("session-1", "notes", read, new AbortController().signal).finally(() => granting.mock.restore());
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${PermissionAnswer.AllowedOnce} ${PermissionAnswer.Denied}`, `${allowed} ${answer}`);
+    Assert.areEqual(0, host.listener.count(EventName.ApprovalCreated));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
   @TestData("teamrun.addChatFolder", "teamrun")
   @TestData("browser.click", "browser")
   @TestData("terminal.write", "terminal")
@@ -680,7 +706,17 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
   }
 
-  private static async steerAsync(lowers: boolean = false): Promise<{ steers: readonly string[]; texts: readonly string[] }> {
+  private static lowerAfterTheCheck(host: CoreHost, chat: Chat, bob: Teammate): ReturnType<typeof mock.method> {
+    const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync", async function (this: ReplyRun): Promise<ModeGateVerdict> {
+      granting.mock.restore();
+      const generation = this.modeGeneration;
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+      return new ModeGateVerdict(null, false, generation);
+    });
+    return granting;
+  }
+
+  private static async steerAsync(lowers: boolean = false, late: boolean = false): Promise<{ steers: readonly string[]; texts: readonly string[] }> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
     const held = Promise.withResolvers<void>();
@@ -697,10 +733,12 @@ export class ModeGatePathsTests {
     await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
     if (lowers)
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    const granting = late ? ModeGatePathsTests.lowerAfterTheCheck(host, chat, bob) : null;
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Bob also this", null, null, [], [bob.id]),
       MessageDelivery.Steer));
     await host.until("the steer or the stop", async () => steers.length === 1
-      || (await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)), host.runs());
+      || (await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)), host.runs())
+      .finally(() => granting?.mock.restore());
     held.resolve();
     await host.engine.waitForIdle();
     return { steers, texts: await ModeGatePathsTests.textsAsync(host, chat) };

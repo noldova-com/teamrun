@@ -155,7 +155,7 @@ export class PermissionAsks {
     const payload = PermissionPayload.fromJson(ask.payload);
     const reason = PermissionAsks.unrestrictedReasonOf(ask, payload);
     if (Object.isNull(reason))
-      return PermissionAnswer.AllowedOnce;
+      return turn.run.modeGeneration === verdict.generation ? PermissionAnswer.AllowedOnce : await this.askPermissionAsync(session, module, ask, signal);
     const explained = new PermissionPayload(payload.module, payload.subject, payload.risk,
       [...payload.details, new PermissionDetail(Resources.unrestrictedAskReasonLabel, PermissionDetailKind.Text, reason)], payload.served);
     return await turn.run.onPermissionRequested(new PermissionAsk(ask.action, ask.title, explained.toJson(), ask.remembersInChat, ask.allowAlwaysLabel,
