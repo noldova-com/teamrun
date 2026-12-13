@@ -49,8 +49,10 @@ test("the teammates page's shots: the Teammates tab with four teammates, Edit te
   await teammates.getByRole("button", { name: `Edit ${DocsTeam.REVIEWER}`, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(DocsTeam.REVIEWER);
-  if (!Object.isNull(DocsShot.folder))
-    await expect(dialog.getByText("Teammate", { exact: true })).toBeInViewport({ ratio: 1 });
+  const heading = dialog.getByText("Teammate", { exact: true });
+  if (Object.isNull(DocsShot.folder))
+    await heading.scrollIntoViewIfNeeded();
+  await expect(heading).toBeInViewport({ ratio: 1 });
   await DocsShot.takeAsync(page, "teammates-dialog", dialog);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
