@@ -4652,12 +4652,29 @@ export class Resources {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }
 
-  public static formatWakeStillApproves(kind: string): string {
-    return `${kind} was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from ${kind}'s next reply.`;
+  public static formatWakeStoppedForLaunchMode(kind: string): string {
+    return `${kind} was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before it ran `
+      + `any tool. Your next message starts ${kind} again in the chat's current mode.`;
   }
 
-  public static formatWakeModeKept(kind: string, reason: string): string {
-    return `${kind} couldn't switch this reply to the chat's current mode, so it runs in the mode it had: ${reason}`;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string {
+    return `${kind} couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts ${kind} `
+      + `again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForPlanFirst(kind: string): string {
+    return `Plan first was turned on while ${kind} switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool. `
+      + `Your next message starts ${kind} again in plan mode.`;
+  }
+
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string {
+    return `TeamRun couldn't read whether this chat plans first once ${kind} switched this reply's mode, so it stopped the reply before it ran any tool. `
+      + `Your next message starts ${kind} again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string {
+    return `${kind} offers TeamRun no way to check its tools in this session, which the mode ${mode} needs, so TeamRun stopped this reply before it ran `
+      + `any tool.`;
   }
 
   public static formatWakeBeganInEarlierMode(kind: string): string {

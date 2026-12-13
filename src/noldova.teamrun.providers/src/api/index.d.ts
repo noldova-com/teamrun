@@ -7584,19 +7584,48 @@ export declare class Resources {
    */
   public static formatPlanUnread(provider: string, error: string): string;
   /**
-   * Notes on a woken reply that the provider, started to approve its own tools, keeps doing so in this reply.
+   * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the chat's mode or Plan
+   * first now asks for less; the session is closed, so the next message starts the provider again.
    * @param kind The provider's display name.
-   * @returns Such as "Grok was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from
-   * Grok's next reply.".
+   * @returns Such as "Grok was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before
+   * it ran any tool. Your next message starts Grok again in the chat's current mode.".
    */
-  public static formatWakeStillApproves(kind: string): string;
+  public static formatWakeStoppedForLaunchMode(kind: string): string;
   /**
-   * Notes on a woken reply that the provider refused the switch to the chat's current mode.
+   * Notes on a woken reply that the provider refused the switch to the chat's current mode, so TeamRun stopped it and refused its tools; the session is
+   * closed, so the next message starts the provider again.
    * @param kind The provider's display name.
    * @param reason Why it refused.
-   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so it runs in the mode it had: Mode refused".
+   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts Grok
+   * again in the chat's current mode. Mode refused".
    */
-  public static formatWakeModeKept(kind: string, reason: string): string;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string;
+  /**
+   * Notes on a woken reply that Plan first was turned on while the provider switched it to the mode the chat had when it woke, so TeamRun stopped it
+   * before any tool; the session is closed, so the next message starts the provider again.
+   * @param kind The provider's display name.
+   * @returns Such as "Plan first was turned on while Grok switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool.
+   * Your next message starts Grok again in plan mode.".
+   */
+  public static formatWakeStoppedForPlanFirst(kind: string): string;
+  /**
+   * Notes on a woken reply that TeamRun couldn't read whether its chat plans first once the provider switched the reply's mode, so it stopped the reply
+   * before any tool; the session is closed, so the next message starts the provider again.
+   * @param kind The provider's display name.
+   * @param reason Why the read failed.
+   * @returns Such as "TeamRun couldn't read whether this chat plans first once Grok switched this reply's mode, so it stopped the reply before it ran any
+   * tool. Your next message starts Grok again in the chat's current mode. The database is locked.".
+   */
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string;
+  /**
+   * Notes on a woken reply whose chat's mode only reads that the provider's session offers no hook through which TeamRun checks its tools, so TeamRun
+   * stopped the reply before any tool, as it refuses a turn launched in that mode.
+   * @param kind The provider's display name.
+   * @param mode The mode's name.
+   * @returns Such as "Grok offers TeamRun no way to check its tools in this session, which the mode Ask needs, so TeamRun stopped this reply before it ran
+   * any tool.".
+   */
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string;
   /**
    * Notes on a woken reply whose chat's mode differs from its session's that the steps before the switch may have run in the earlier mode.
    * @param kind The provider's display name.
@@ -9401,6 +9430,13 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * @returns A copy of the value without a kept key.
    */
   public hideValue(value: JsonValue): JsonValue;
+
+  /**
+   * Hides every kept key in a tool's structured report, as `hideValue` does, before anything cuts its text, so a key across a cut never shows in part.
+   * @param report The report; `null` for none.
+   * @returns A copy of the report without a kept key, or `null`.
+   */
+  public hideReport(report: JsonObject | null): JsonObject | null;
 
   /** Whether a key is kept, so text is masked. */
   public get isHiding(): boolean;
@@ -18940,10 +18976,12 @@ export declare class AcpTurn implements IAcpClientListener {
   public restartAfterCancel(): void;
 
   /**
-   * Holds the end of a woken turn until a switch of its session's mode settles.
-   * @param settled Settles, never rejecting, once the switch is answered or given up.
+   * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,
+   * so each hook is denied with it and each ask is cancelled.
+   * @param settled Settles, never rejecting, once the switch is answered or given up: `null` when the session is in the wake's mode, or why the turn
+   *   was stopped.
    */
-  public switchingMode(settled: Promise<void>): void;
+  public switchingMode(settled: Promise<string | null>): void;
 
   /**
    * Runs an action once the turn's mode switch settles, at once when there is none.
