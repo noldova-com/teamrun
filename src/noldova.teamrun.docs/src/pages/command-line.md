@@ -59,37 +59,30 @@ teamrun teamrun list-messages c41a --before 40 --limit 10
 
 ### Long outputs
 
-The text view of `list-messages` shows hints for shortened message text and for lists or fields cut from a step.
-The hints use internal command IDs.
-Replace the ID with the matching command below and keep the arguments that follow it.
+The text view of `list-messages` shortens long values and ends each with a hint in brackets.
+The hint holds the exact command that reads the rest, which you can copy and run.
 
-| ID in the hint | Command to run | Starting position |
+| Hint for | Command it names | Starting position |
 |---|---|---|
-| `teamrun.readContent` | `teamrun teamrun read-content` | Character offset in the text |
-| `teamrun.readCut` | `teamrun teamrun read-cut` | Entry offset in the list or set of fields |
+| Shortened message text or tool output | `teamrun teamrun read-content` | Character offset in the text |
+| A list or set of fields cut from a step | `teamrun teamrun read-cut` | Entry offset in the list or set of fields |
 
-For example, a hint that reads `teamrun.readContent m1 '$."text"' --detail 0` gives you this command.
+For example, a reply whose command printed a long output lists like this.
 
-```sh
-teamrun teamrun read-content m1 '$."text"' --detail 0
+```text
+#4 Codex (Completed): Ran the tests. [detail 3 shows the start of the 400,000 characters at $."payload"."shellOutput"; read them with teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3]
 ```
 
-Use the next offset the result gives you as `--offset` to continue.
-If a list entry contains shortened text, `read-cut` gives you another `teamrun.readContent` hint.
-
-The text view leaves out tool output.
-To look for a clipped output in chat `c41a`, run `teamrun teamrun list-messages c41a --json`.
-In `messages`, find the message's `id` and look through its `details`.
-If the output appears in a detail's `clips` list, use that entry's `path` as the second argument to `read-content`.
-Pass the detail's `sequence` as `--detail`.
-For example, if message `m1` has a clip at `$."payload"."shellOutput"` in detail 3, use this command.
+Run the command in the hint to read the output from its start.
 
 ```sh
 teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3
 ```
 
-This works only for values stored in the message.
-If the listing omits the detail, it gives you no path for it.
+Use the next offset the result gives you as `--offset` to continue.
+If a list entry contains shortened text, `read-cut` gives you another `read-content` command.
+The path is in single quotes, which both a POSIX shell, such as Bash or zsh, and PowerShell read as written.
+Only a single quote inside a path differs: on macOS and Linux it appears as `'\''` for a POSIX shell, and on Windows twice, as `''`, for PowerShell.
 
 ## Send a message
 

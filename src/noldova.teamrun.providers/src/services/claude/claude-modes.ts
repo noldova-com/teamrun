@@ -29,6 +29,7 @@ export class ClaudeModes {
   }
 
   public static of(requested: string | null): PermissionMode {
-    return (ClaudeModes.all.find(t => t.id === requested)?.id ?? Resources.acceptEditsPermissionMode) as PermissionMode;
+    const id = Object.isNull(requested) ? Resources.acceptEditsPermissionMode : requested;
+    return (ClaudeModes.all.find(t => t.id === id)?.id ?? Resources.defaultPermissionMode) as PermissionMode;
   }
 }
