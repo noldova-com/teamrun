@@ -212,6 +212,46 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async letsOnlyTheHelperThatLeftItsApprovedPlanBeAllowedWhileItsParentAndAnotherHelperStillPlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const plan = host.adapter.approvalAsk;
+    Assert.isNotNull(plan);
+    host.adapter.approvalAsk = null;
+    const chosen: string[] = [];
+    let helpers = 0;
+    host.adapter.holdTurn = async request => {
+      const listener = host.adapter.lastListener;
+      Assert.isNotNull(listener);
+      const token = SenderEnvironment.read(request.environment);
+      if (!Object.isNull(token)) {
+        for (const description of ["First", "Second"]) {
+          await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", description, "Fix them."));
+          await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+        }
+        chosen.push(`parent ${await listener.onApprovalRequested(ModeGatePathsTests.ask(true))}`);
+        return;
+      }
+      helpers += 1;
+      if (helpers === 1) {
+        await listener.onApprovalRequested(plan);
+        if (await listener.onPlanLeavingAsync?.() === true)
+          listener.onPlanLeft?.();
+      }
+      chosen.push(`helper ${String(helpers)} ${await listener.onApprovalRequested(ModeGatePathsTests.ask(true))}`);
+    };
+    let decided = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.engine.decideAsync(new ApprovalDecideParams(decided.id, "yes"));
+    for (let i = 0; i < 3; i++) {
+      decided = await ModeGatePathsTests.nextPendingAsync(host, chat, decided);
+      await host.engine.decideAsync(new ApprovalDecideParams(decided.id, "yes"));
+    }
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("helper 1 yes|helper 2 no|parent no", chosen.join("|"));
+  }
+
+  @TestMethod
   public async keepsCheckingAsksAsWhileItPlansWhenItsProviderFailsToLeaveAnApprovedPlan(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);

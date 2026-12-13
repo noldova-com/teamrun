@@ -151,6 +151,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
+  private readonly helpersLeftPlan: Set<string> = new Set();
+  private readonly helperApprovals: Map<string, string> = new Map();
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
@@ -334,33 +336,37 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return await this.gate.passAsync(this.itemOf(path, gated));
   }
 
-  public async grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict> {
+  public async grantVerdictAsync(path: ModeGatePath, helper: string | null = null): Promise<ModeGateVerdict> {
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return new ModeGateVerdict(null, false);
-    return await ReplyRun.settledAsync(this.gate, this.itemOf(path, gated));
+    return await ReplyRun.settledAsync(this.gate, this.itemOf(path, gated, helper));
   }
 
   public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
     const gated = this.gated;
     return await this.grantVerdictAsync(Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision
-      : this.gate.decisionPathOf(gated.kind, approval.nativeKind));
+      : this.gate.decisionPathOf(gated.kind, approval.nativeKind), this.helperApprovals.get(approval.id) ?? null);
   }
 
-  public async onPlanLeavingAsync(): Promise<boolean> {
-    const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit);
+  public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
+    const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
     if (Object.isNull(verdict.refusal))
       return true;
     this.stopRefused(verdict.refusal);
     return false;
   }
 
-  public onPlanLeft(): void {
-    this.leftPlan = true;
+  public onPlanLeft(helper: string | null = null): void {
+    if (Object.isNull(helper))
+      this.leftPlan = true;
+    else
+      this.helpersLeftPlan.add(helper);
   }
 
-  private itemOf(path: ModeGatePath, gated: ModeGateItem): ModeGateItem {
-    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !this.leftPlan, this.leftPlan);
+  private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
+    const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !left, left);
   }
 
   public get modeGeneration(): string {
@@ -461,10 +467,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       : new Event(EventName.ReplyRetrying, new ReplyRetryingPayload(this.message.id, retry.attempt, retry.maximum, retry.reason).toJson()));
   }
 
-  public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
+  public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
       ApprovalStatus.Pending, null, ReplyRun.now(), null);
+    if (!Object.isNull(helper))
+      this.helperApprovals.set(approval.id, helper);
     return (await this.awaitDecisionAsync(approval, signal)).optionId;
   }
 

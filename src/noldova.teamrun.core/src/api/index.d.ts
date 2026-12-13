@@ -12119,9 +12119,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Checks an ask or a send of the run against its gate: whether the run's mode still passes, and whether its teammate's mode lets anything be
    * allowed at all.
    * @param path Where the check comes from.
+   * @param helper The id of the helper whose turn asks, or `null` (the default) for the reply's own turn, whose plan the check reads.
    * @returns The verdict; an empty one when the run has no gate or hasn't reached its gate yet.
    */
-  public grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict>;
+  public grantVerdictAsync(path: ModeGatePath, helper?: string | null): Promise<ModeGateVerdict>;
 
   /**
    * Checks a decision allowing an approval card against the gate: a plan's card by the turn's working mode, any other as a grant.
@@ -12130,11 +12131,18 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    */
   public decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict>;
 
-  /** @inheritdoc */
-  public onPlanLeavingAsync(): Promise<boolean>;
+  /**
+   * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it.
+   * @param helper The id of the helper whose turn leaves it, or `null` (the default) for the reply's own turn.
+   * @returns Whether the turn may leave.
+   */
+  public onPlanLeavingAsync(helper?: string | null): Promise<boolean>;
 
-  /** @inheritdoc */
-  public onPlanLeft(): void;
+  /**
+   * Notes that a turn left its plan mode.
+   * @param helper The id of the helper whose turn left it, or `null` (the default) for the reply's own turn.
+   */
+  public onPlanLeft(helper?: string | null): void;
 
   /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
@@ -12224,9 +12232,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onTitleAsync(title: string): Promise<void>;
 
   /**
-   * @inheritdoc
+   * Asks the person to decide, as the turn listener does.
+   * @param ask The ask.
+   * @param signal Withdraws the card when it aborts.
+   * @param helper The id of the helper whose turn asks, or `null` (the default) for the reply's own turn; the decision is checked by that turn's plan.
+   * @returns The chosen option's id.
    */
-  public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
+  public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper?: string | null): Promise<string>;
 
   /**
    * @inheritdoc
