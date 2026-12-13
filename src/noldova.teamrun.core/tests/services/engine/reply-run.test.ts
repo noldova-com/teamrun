@@ -393,8 +393,8 @@ export class ReplyRunTests {
     const restricted = await ReplyRunTests.gatedAsync(host, "restricted", [false, true]);
     const allowed = await ReplyRunTests.gatedAsync(host, "allowed", [false, false]);
 
-    Assert.areEqual(JSON.stringify([0, 0, MessageStatus.Completed, true]), JSON.stringify(restricted));
-    Assert.areEqual(JSON.stringify([1, 0, MessageStatus.Completed, false]), JSON.stringify(allowed));
+    Assert.areEqual(JSON.stringify(new GatedStart(0, 0, MessageStatus.Completed, true, true)), JSON.stringify(restricted));
+    Assert.areEqual(JSON.stringify(new GatedStart(1, 0, MessageStatus.Completed, false, false)), JSON.stringify(allowed));
   }
 
   @TestMethod
@@ -1043,7 +1043,7 @@ export class ReplyRunTests {
     Assert.isTrue(existsSync(join(folder, "later.txt")));
   }
 
-  private static async gatedAsync(host: CoreHost, name: string, looks: readonly boolean[]): Promise<readonly unknown[]> {
+  private static async gatedAsync(host: CoreHost, name: string, looks: readonly boolean[]): Promise<GatedStart> {
     const project = await host.openProjectAsync(name);
     const chat = await host.createChatAsync(project);
     const reply = new Message(`${name}-reply`, chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
@@ -1057,8 +1057,9 @@ export class ReplyRunTests {
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, name, ReplyRunTests.requested, null));
 
     const stored = await host.messages.findAsync(reply.id);
-    return [host.adapter.requests.length - before, gate.looksLeft, stored?.status,
-      stored?.details.some(t => t.text === Resources.planFirstBeforeLaunch) === true];
+    Assert.isNotNull(stored);
+    return new GatedStart(host.adapter.requests.length - before, gate.looksLeft, stored.status,
+      stored.details.some(t => t.text === Resources.planFirstBeforeLaunch), run.isRefused);
   }
 
   private static questions(subAgent: string | null = null): QuestionAsk {
@@ -2806,5 +2807,21 @@ export class ReplyRunTests {
       writeFileSync(join(path, name), content);
     }
     return path;
+  }
+}
+
+class GatedStart {
+  public readonly launches: number;
+  public readonly looksLeft: number;
+  public readonly status: MessageStatus;
+  public readonly noted: boolean;
+  public readonly refused: boolean;
+
+  public constructor(launches: number, looksLeft: number, status: MessageStatus, noted: boolean, refused: boolean) {
+    this.launches = launches;
+    this.looksLeft = looksLeft;
+    this.status = status;
+    this.noted = noted;
+    this.refused = refused;
   }
 }

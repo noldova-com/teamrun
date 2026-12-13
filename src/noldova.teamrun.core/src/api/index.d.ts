@@ -11703,6 +11703,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public noteAllOutAsync(entries: string): Promise<void>;
 
   /**
+   * Whether its launch gate refused the start, so no provider turn ran.
+   */
+  public get isRefused(): boolean;
+
+  /**
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;

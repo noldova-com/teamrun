@@ -107,6 +107,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly movingCommands: Set<string> = new Set();
   private readonly settledCommands: Set<string> = new Set();
   private launchGate: ILaunchGate | null = null;
+  private refused = false;
   private startGate: ILaunchGate | null = null;
   private readonly movedCommands: Set<string> = new Set();
   private message: Message;
@@ -199,6 +200,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.restateFailureAsync();
   }
 
+  public get isRefused(): boolean {
+    return this.refused;
+  }
+
   public get isSteerable(): boolean {
     return !Object.isNull(this.steerTo);
   }
@@ -220,6 +225,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       while (!restricted && !Object.isNull(gate) && !gate.isCurrent())
         restricted = await gate.restrictsAsync();
       if (restricted) {
+        this.refused = true;
         await this.appendDetailAsync(DetailKind.Note, Resources.planFirstBeforeLaunch, null);
         await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
         return;
