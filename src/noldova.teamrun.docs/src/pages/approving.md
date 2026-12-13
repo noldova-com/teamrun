@@ -200,6 +200,8 @@ A task is named by what it's for, as the teammate described it or as its step in
 A task with no description is named by its command.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
+![The Background tasks panel: npm run build under Finished, and under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command](/screenshots/approving-background-tasks.png)
+
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
 

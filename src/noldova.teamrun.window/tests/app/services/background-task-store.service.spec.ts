@@ -98,6 +98,34 @@ describe("BackgroundTaskStoreService", () => {
     expect([updated, cleared, tasks.tasksOf("c1")]).toEqual([[["t1", null], ["t2", "ready on 3000"], ["t3", ""]], [["t2", "t3"], 0], []]);
   });
 
+  it("marks a moved reply's next new running command for its chat once per move, even in a chat not listed, and no other task", async () => {
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    const arrivals = [
+      new BackgroundTask("t5", "c1", "r1", "codex", "make", BackgroundTaskStatus.Completed, null, at, null, "", null),
+      new BackgroundTask("t6", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", "s2"),
+      new BackgroundTask("t2", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
+      new BackgroundTask("t7", "c1", "r9", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
+      new BackgroundTask("t8", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
+      new BackgroundTask("t9", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
+      new BackgroundTask("t10", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
+      new BackgroundTask("t11", "c2", "r3", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null)
+    ];
+    const taken: (string | null)[] = [];
+
+    tasks.expectMove("r1");
+    tasks.expectMove("r1");
+    tasks.expectMove("r3");
+    for (const task of arrivals) {
+      context.emit(EventName.BackgroundTaskUpdated, task.toJson());
+      taken.push(tasks.takeMoved(task.chatId));
+    }
+    tasks.expectMove("r4");
+
+    expect([taken, tasks.takeMoved("c1"), tasks.tasksOf("c2"), tasks.forgetMove("r4"), tasks.forgetMove("r4"), tasks.forgetMove("r1")])
+      .toEqual([[null, null, null, null, "t8", "t9", null, "t11"], null, [], true, false, false]);
+  });
+
   it("replaces a stopped task, reads a task's output into it, and keeps a stop's, a read's and a clear's failure", async () => {
     const stopped = new BackgroundTask("t2", "c1", "r1", "codex", "npm run dev", BackgroundTaskStatus.Stopped, null, at, at, "ready");
     const read = new BackgroundTask("t1", "c1", "r1", "codex", "npm test", BackgroundTaskStatus.Completed, 0, at, at, "passed");

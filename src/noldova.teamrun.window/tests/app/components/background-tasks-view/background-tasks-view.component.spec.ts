@@ -34,6 +34,7 @@ import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -903,7 +904,32 @@ describe("BackgroundTasksViewComponent", () => {
 
     expect(host.scrollTop).toBeGreaterThan(0);
     expect(row("tail -f log").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
-    expect(store.takeMovedCommand("r1")).toBe(false);
+    expect(BackgroundTaskStoreService.of(context).takeMoved(SampleData.conversation.id)).toBeNull();
+  });
+
+  it("keeps the scroll place for a later task of a reply whose command moved while the panel showed another chat", async () => {
+    const host = await createScrollingAsync();
+    const store = ChatStoreService.of(context);
+    const reply = SampleData.wake("r1", SampleData.conversation.id, 1, "Run it");
+    await startAsync("n0", "watch", 0);
+    host.scrollTop = 0;
+    await settle();
+    await store.conversationInView("c2");
+    store.conversationOutOfView(SampleData.conversation.id);
+    await settle();
+
+    context.answer(MethodName.MessageCommandMove, () => null);
+    expect(await store.moveCommand(reply, 1)).toBe(true);
+    context.emit(EventName.BackgroundTaskUpdated, task("n1", "lint", BackgroundTaskStatus.Running, null, 1, null).toJson());
+    await store.conversationInView(SampleData.conversation.id);
+    store.conversationOutOfView("c2");
+    await Wait.until(() => expect(titles(running()).at(-1)).toBe("lint"));
+    await settle();
+    host.scrollTop = 0;
+    await settle();
+    await startAsync("n2", "serve", 2);
+
+    expect(host.scrollTop).toBe(0);
   });
 
   it("names a task by what it is for, with its command on hover over its row and in its details, and a task with no description by its command", async () => {
@@ -911,17 +937,9 @@ describe("BackgroundTasksViewComponent", () => {
       BackgroundTaskStatus.Running, null, at(-3), null, "", null, false, "File the browser issues");
     tasks.push(described, task("t8", "npm run lint", BackgroundTaskStatus.Running, null, -2, null));
     await create();
-    const hovered = async (target: Element): Promise<string | null> => {
-      await userEvent.hover(target);
-      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
-      const shown = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
-      await userEvent.unhover(target);
-      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
-      return shown;
-    };
 
     expect(titles(running()).slice(-2)).toEqual(["File the browser issues", "npm run lint"]);
-    expect(await hovered(one(".nol-tool-call-toggle", row("File the browser issues")))).toBe(described.command);
+    expect(await HoverTooltip.readAsync(one(".nol-tool-call-toggle", row("File the browser issues")))).toBe(described.command);
     one<HTMLElement>(".nol-tool-call-toggle", row("File the browser issues")).click();
     await settle();
     expect(row("File the browser issues").querySelector(".nol-tool-call-input")?.textContent).toContain("mk(){ printf");

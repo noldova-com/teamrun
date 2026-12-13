@@ -105,7 +105,7 @@ export class BackgroundTasksViewComponent {
       if (this.running().length + (isOpen ? this.shownFinished().length : 0) > 0 && this.host.isConnected)
         this.follower.follow(this.host);
     });
-    afterRenderEffect(() => this.showStarted(this.running()));
+    afterRenderEffect(() => this.showStarted(this.conversationId(), this.running()));
   }
 
   protected see(): void {
@@ -180,7 +180,8 @@ export class BackgroundTasksViewComponent {
     this.tasks.retry(conversationId);
   }
 
-  private showStarted(running: readonly BackgroundTask[]): void {
+  private showStarted(conversationId: string | null, running: readonly BackgroundTask[]): void {
+    const moved = Object.isNull(conversationId) ? null : this.tasks.takeMoved(conversationId);
     const seen = this.seenRunning;
     if (Object.isNull(seen)) {
       this.seenRunning = new Set(running.map(t => t.id));
@@ -189,8 +190,8 @@ export class BackgroundTasksViewComponent {
     const started = running.filter(t => !seen.has(t.id));
     for (const task of started)
       seen.add(task.id);
-    const moved = started.filter(t => this.store.takeMovedCommand(t.messageId));
-    for (const row of moved.slice(-1).flatMap(t => [...this.host.querySelectorAll<HTMLElement>(`[${Resources.taskIdAttribute}="${t.id}"]`)]))
+    const selectors = started.filter(t => t.id === moved).map(t => `[${Resources.taskIdAttribute}="${t.id}"]`);
+    for (const row of selectors.flatMap(t => [...this.host.querySelectorAll<HTMLElement>(t)]))
       row.scrollIntoView({ block: Resources.taskScrollBlock });
   }
 
