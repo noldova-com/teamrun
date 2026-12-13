@@ -34,7 +34,11 @@ export class PageServerTests {
   private static readonly stageScriptTag: RegExp = /<script src="\/canvas-stage\.js" nonce="([^"]*)" defer><\/script><\/head>/gu;
   private static readonly policy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; "
     + "form-action 'none'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; "
-    + "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:";
+    + "style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com "
+    + "https://fonts.gstatic.com; "
+    + "font-src data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com; "
+    + "img-src data: blob:; media-src data: blob:";
+  private static readonly cdns: readonly string[] = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
 
   @TestMethod
   public async servesTheCurrentVersionAndAKeptOneAtTheirAddressesUnderTheSandboxPolicyWithoutCaching(): Promise<void> {
@@ -56,6 +60,27 @@ export class PageServerTests {
         Assert.areEqual("text/html; charset=utf-8", answer.headers["content-type"]);
         Assert.areEqual(PageServerTests.policy, answer.headers["content-security-policy"]);
         Assert.areEqual("nosniff,no-referrer,no-store", [answer.headers["x-content-type-options"], answer.headers["referrer-policy"], answer.headers["cache-control"]].join(","));
+      }
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async servesAPolicyThatLetsAPageLoadItsStylesAndFontsFromEveryCdnItsInstructionsName(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/kit/dist/kit.css\">");
+    const id = await harness.showAsync();
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const answer = await PagesServing.getAsync((await PageServerTests.openAsync(serving, id, null)).address);
+      const policy = String(answer.headers["content-security-policy"]).split("; ");
+
+      for (const name of ["script-src", "style-src", "font-src"]) {
+        const sources = policy.filter(t => t.startsWith(`${name} `)).join(" ").split(" ");
+        Assert.areEqual(`${name} ${PageServerTests.cdns.join(" ")}`, `${name} ${PageServerTests.cdns.filter(t => sources.includes(t)).join(" ")}`);
       }
     }
     finally {

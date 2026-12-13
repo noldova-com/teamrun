@@ -88,12 +88,12 @@ export class PagesResources {
   public static readonly notFoundStatus: number = 404;
   public static readonly methodNotAllowedStatus: number = 405;
   public static readonly serverErrorStatus: number = 500;
-  public static readonly sourceOrigins: readonly string[] = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com",
-    "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
+  public static readonly libraryOrigins: readonly string[] = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
+  public static readonly sourceOrigins: readonly string[] = [...PagesResources.libraryOrigins, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
   public static readonly contentSecurityPolicy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; "
     + "base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; "
-    + "script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; "
-    + "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:";
+    + `script-src 'unsafe-inline' ${PagesResources.libraryOrigins.join(" ")}; style-src 'unsafe-inline' ${PagesResources.sourceOrigins.join(" ")}; `
+    + `font-src data: ${PagesResources.sourceOrigins.join(" ")}; img-src data: blob:; media-src data: blob:`;
   public static readonly refusalHeaders: Readonly<Record<string, string>> = {
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"
   };
