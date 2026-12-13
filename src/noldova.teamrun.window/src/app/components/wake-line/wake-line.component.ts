@@ -34,8 +34,8 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
   imports: [FileMenuComponent, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
-  styleUrls: ["../fold-line.css", "./wake-line.component.css"],
-  host: { "[class.nol-teamrun-wake-line-alone]": "alone()" }
+  styleUrls: ["../column.css", "../fold-line.css", "./wake-line.component.css"],
+  host: { "[class.nol-teamrun-wake-line-alone]": "alone()", "[class.nol-teamrun-column]": "alone()" }
 })
 export class WakeLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);

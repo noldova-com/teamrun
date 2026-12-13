@@ -33,6 +33,9 @@
     "@noldova/teamrun.protocol": "__VERSION__",
     "@noldova/teamrun.services": "__VERSION__"
   },
+  "devDependencies": {
+    "@openai/codex": "0.177.4"
+  },
   "peerDependencies": {
     "@noldova/context.collections": ">=0.0.20 <0.1.0",
     "@noldova/context.core": ">=0.0.20 <0.1.0",
