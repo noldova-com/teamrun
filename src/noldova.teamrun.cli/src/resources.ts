@@ -33,6 +33,13 @@ export class Resources {
   public static readonly approvalsCommand: string = "teamrun.listApprovals";
   public static readonly readCutCommand: string = "teamrun.readCut";
   public static readonly readContentCommand: string = "teamrun.readContent";
+  public static readonly commandLine: string = "teamrun teamrun";
+  public static readonly readCutName: string = "read-cut";
+  public static readonly readContentName: string = "read-content";
+  public static readonly shellQuote: string = "'";
+  public static readonly shellQuoteInside: string = "'\\''";
+  public static readonly powerShellQuoteInside: string = "''";
+  public static readonly windowsPlatform: string = "win32";
   public static readonly providersCommand: string = "teamrun.listProviders";
   public static readonly checkProviderCommand: string = "teamrun.checkProvider";
   public static readonly addProviderCommand: string = "teamrun.addProvider";
@@ -266,9 +273,9 @@ export class Resources {
     return `${author}:`;
   }
 
-  public static formatReplyClipped(messageId: string, sequence: number, clip: ContentClip): string {
+  public static formatReplyClipped(messageId: string, sequence: number, clip: ContentClip, powerShell: boolean): string {
     return `[The reply's text is cut to its start; it has ${clip.length.toLocaleString("en-US")} characters. `
-      + `Read them with ${Resources.formatReadContent(messageId, sequence, clip.path)}.]`;
+      + `Read them with ${Resources.formatReadContent(messageId, sequence, clip.path, powerShell)}.]`;
   }
 
   public static formatStopFailed(error: unknown): string {
@@ -283,13 +290,31 @@ export class Resources {
     return count === 1 ? "Chat ended after 1 message." : `Chat ended after ${count.toLocaleString("en-US")} messages.`;
   }
 
-  public static formatClippedText(text: string, messageId: string, sequence: number, clip: ContentClip): string {
+  public static formatClippedText(text: string, messageId: string, sequence: number, clip: ContentClip, powerShell: boolean): string {
     return `${text} [showing the first ${text.length.toLocaleString("en-US")} of ${clip.length.toLocaleString("en-US")} characters of detail ${String(sequence)}; `
-      + `read the rest with ${Resources.formatReadContent(messageId, sequence, clip.path)}]`;
+      + `read the rest with ${Resources.formatReadContent(messageId, sequence, clip.path, powerShell)}]`;
   }
 
-  public static formatReadContent(messageId: string, sequence: number, path: string): string {
-    return `teamrun.readContent ${messageId} '${path}' --detail ${String(sequence)}`;
+  public static formatReadContent(messageId: string, sequence: number, path: string, powerShell: boolean): string {
+    return Resources.formatReadCommand(Resources.readContentName, messageId, sequence, path, powerShell);
+  }
+
+  public static formatReadCut(messageId: string, sequence: number, path: string, powerShell: boolean): string {
+    return Resources.formatReadCommand(Resources.readCutName, messageId, sequence, path, powerShell);
+  }
+
+  public static formatShellArgument(value: string, powerShell: boolean): string {
+    const inside = powerShell ? Resources.powerShellQuoteInside : Resources.shellQuoteInside;
+    return `${Resources.shellQuote}${value.replaceAll(Resources.shellQuote, inside)}${Resources.shellQuote}`;
+  }
+
+  public static formatClipNote(messageId: string, sequence: number, clip: ContentClip, powerShell: boolean): string {
+    return `[detail ${String(sequence)} shows the start of the ${clip.length.toLocaleString("en-US")} characters at ${clip.path}; `
+      + `read them with ${Resources.formatReadContent(messageId, sequence, clip.path, powerShell)}]`;
+  }
+
+  private static formatReadCommand(name: string, messageId: string, sequence: number, path: string, powerShell: boolean): string {
+    return `${Resources.commandLine} ${name} ${messageId} ${Resources.formatShellArgument(path, powerShell)} --detail ${String(sequence)}`;
   }
 
   public static formatContentRange(range: ContentRange, offset: number): string {
@@ -297,14 +322,14 @@ export class Resources {
     return `${range.text}\n[characters ${offset.toLocaleString("en-US")} to ${range.next.toLocaleString("en-US")}. ${next}]`;
   }
 
-  public static formatCutNote(messageId: string, sequence: number, cut: ContentClip): string {
+  public static formatCutNote(messageId: string, sequence: number, cut: ContentClip, powerShell: boolean): string {
     return `[detail ${String(sequence)} shows the first entries of the ${cut.length.toLocaleString("en-US")} at ${cut.path}; `
-      + `read them with teamrun.readCut ${messageId} '${cut.path}' --detail ${String(sequence)}]`;
+      + `read them with ${Resources.formatReadCut(messageId, sequence, cut.path, powerShell)}]`;
   }
 
-  public static formatCutRange(range: CutRange, offset: number, messageId: string, sequence: number): string {
-    const clipped = range.clips.length === 0 ? String.empty
-      : ` Its long strings show their first characters; read them with ${range.clips.map(t => Resources.formatReadContent(messageId, sequence, t.path)).join(Resources.listSeparator)}.`;
+  public static formatCutRange(range: CutRange, offset: number, messageId: string, sequence: number, powerShell: boolean): string {
+    const reads = range.clips.map(t => Resources.formatReadContent(messageId, sequence, t.path, powerShell)).join(Resources.listSeparator);
+    const clipped = range.clips.length === 0 ? String.empty : ` Its long strings show their first characters; read them with ${reads}.`;
     const next = range.isEnd ? "This is the end." : `Read on with --offset ${String(range.next)}.`;
     return `${JSON.stringify(range.value)}\n[entries ${offset.toLocaleString("en-US")} to ${(range.next - 1).toLocaleString("en-US")}.${clipped} ${next}]`;
   }

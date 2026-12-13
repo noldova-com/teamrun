@@ -82,6 +82,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   public readonly defaultMode: string = Resources.acceptEditsPermissionMode;
   public readonly explorerMode: string = Resources.planPermissionMode;
   public readonly planMode: string = Resources.planPermissionMode;
+  public readonly planExitKind: string = Resources.claudeExitPlanModeTool;
   private readonly commands: CommandSource;
   private readonly baseEnvironment: NodeJS.ProcessEnv;
   private kind: ProviderKind;

@@ -261,6 +261,61 @@ export declare enum ChangeEntity {
 }
 
 /**
+ * Where a mode reaches {@link ModeGate}: each point where a provider is about to use a mode, and the push that re-checks running replies once a
+ * teammate's mode is lowered.
+ */
+export declare enum ModeGatePath {
+  /**
+   * Right before a reply's turn reaches its provider.
+   */
+  TurnStart = "TurnStart",
+  /**
+   * When Plan first is turned on or off for a running or prepared reply.
+   */
+  PlanFirstToggle = "PlanFirstToggle",
+  /**
+   * Right before a provider leaves its plan mode for the working mode, or switches its mode on its own.
+   */
+  PlanExit = "PlanExit",
+  /**
+   * At a provider's last point before a wake it starts on its own uses its mode.
+   */
+  Wake = "Wake",
+  /**
+   * Right before a reply resumes a wake.
+   */
+  WakeFollow = "WakeFollow",
+  /**
+   * When the person allows an ask, before the decision is saved.
+   */
+  ApprovalDecision = "ApprovalDecision",
+  /**
+   * Right before a turn that Sustain moved to another provider reaches it.
+   */
+  MovedTurn = "MovedTurn",
+  /**
+   * When a sub-agent launches, asks or is re-checked.
+   */
+  SubAgent = "SubAgent",
+  /**
+   * When a teammate's mode or provider changes, for each of its replies a provider is running.
+   */
+  Push = "Push",
+  /**
+   * Right before a message is steered into a running turn.
+   */
+  Steer = "Steer",
+  /**
+   * When a provider's tool asks TeamRun for permission, whether or not a card is shown.
+   */
+  Grant = "Grant",
+  /**
+   * When a reply sends a message to another chat, as it asks and again as the send is saved.
+   */
+  Send = "Send"
+}
+
+/**
  * How a provider's turn ended, as the adapter reports it.
  */
 export declare enum TurnOutcome {
@@ -571,6 +626,12 @@ export interface IProviderAdapter {
   readonly planMode?: string | null;
 
   /**
+   * The native kind of the approval card that approves a plan and leaves `planMode`, such as Claude Code's `ExitPlanMode`; absent or `null` when
+   * no card does. Approving one is checked against the teammate's own mode by the turn's working mode, not refused as a grant while planning.
+   */
+  readonly planExitKind?: string | null;
+
+  /**
    * Checks whether the provider's profile is signed in and reports what the harness says about it.
    * @param provider The provider to check.
    * @returns The check's outcome.
@@ -767,6 +828,14 @@ export interface IProviderAdapter {
    * @returns The prompt.
    */
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
+
+  /**
+   * Stops the programs the adapter keeps for one provider, including one still starting, so none outlives a credential the provider no longer
+   * uses; `ProvidersService` calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes,
+   * and logs a failure by the provider's kind and id only.
+   * @param provider The provider as it was before the change.
+   */
+  releaseProviderAsync?(provider: Provider): Promise<void>;
 
   /**
    * Stops the adapter's background processes.
@@ -1150,6 +1219,20 @@ export interface ITurnListener {
    * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
    */
   onRetrying?(retry: TurnRetry | null): void;
+
+  /**
+   * Asks, right before the provider leaves its plan mode for the turn's working mode after the person approved the plan, whether it still may.
+   * It only checks: the turn keeps planning until `onPlanLeft` confirms the provider left. Absent on a listener that doesn't check, and a
+   * provider then keeps planning.
+   * @returns `true` to leave plan mode; `false` when the teammate's own mode no longer allows the working mode, and the turn is stopped.
+   */
+  onPlanLeavingAsync?(): Promise<boolean>;
+
+  /**
+   * Confirms that the provider left its plan mode for the turn's working mode, so later asks are checked by that mode; never called when the
+   * switch failed or timed out. Absent on a listener that doesn't track it.
+   */
+  onPlanLeft?(): void;
 }
 
 /**
@@ -2862,6 +2945,23 @@ export interface IChatEngine {
   planFirstAsync(chatId: string): Promise<void>;
 
   /**
+   * Tells {@link ModeGate} that a teammate's mode, or a chat's Plan first, is changing or has changed, so a check that read the settings before the
+   * change runs again.
+   * @param teammateId The teammate whose mode or provider changes, or `null` for a change of the whole chat.
+   * @param chatId The chat whose member mode or Plan first changes, or `null` for every chat.
+   */
+  modeChanged(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
+   * its stop note.
+   * @param teammateId The teammate whose mode or provider changed.
+   * @param chatId The chat whose member mode changed, or `null` for every chat.
+   * @returns When every such reply is checked.
+   */
+  regateAsync(teammateId: string, chatId: string | null): Promise<void>;
+
+  /**
    * Decides a pending approval by one of its options, records it, publishes `ApprovalUpdated`, and
    * lets the waiting turn continue. A `Question` approval's Answer carries the answers; the turn gets
    * them all, and the record keeps only the answers to questions that aren't secret. A question posted
@@ -3037,11 +3137,18 @@ export interface IChatEngine {
    * and TeamRun denies every approval it asks for, with a note under its row.
    * Its row is a running `SubAgent` detail in the turn's reply and a background task with the row's id, so the Sub-agents card's Stop
    * and the reply's Stop end it; its details go under the row, its text as notes, and its approvals ask in the reply, naming the row.
-   * @param params The turn's sender token, `explorer` or `helper`, the row's title and the brief.
+   * A Helper with a teammate is that teammate of the chat instead, the row's type its name: on its own provider, model, effort, role and
+   * memory, with its own team MCP servers, in a fresh session TeamRun doesn't keep for it, and in its own mode when that is no higher than the
+   * turn's, on the hand-off ladder, a mode TeamRun doesn't know counting as unrestricted for it and as read-only for the turn; otherwise in the
+   * highest of its provider's modes no higher than the turn's, which the row names with `mode` and its own mode with `cappedFrom`. Its
+   * approvals name the teammate, the mode and the capped mode too.
+   * @param params The turn's sender token, `explorer` or `helper`, the row's title, the brief and the teammate, if any.
    * @returns The running row, whose `toolUseId` is the sub-agent's id.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
-   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Unavailable` on a
-   * provider with a `subAgentUnavailable`, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
+   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason, or `explorer`
+   * with a teammate, or a teammate that is the turn's own, or one whose provider has no mode low enough; `NotFound` for a teammate name no teammate
+   * of the chat has; `Unavailable` for a teammate whose provider is off, signed out or not installed, or on a provider with a `subAgentUnavailable`,
+   * the teammate's own for a teammate, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -3405,6 +3512,10 @@ export declare class Resources {
    */
   public static readonly sendFolderLabel: string;
   /**
+   * The name a hand-off's card, or a teammate sub-agent's row, gives a mode when none was chosen and its provider has no default.
+   */
+  public static readonly handOffModeUnknown: string;
+  /**
    * The name a hand-off's card gives a mode its provider doesn't list, such as a registry ACP agent's before its first session.
    * @param mode The mode's id.
    */
@@ -3537,6 +3648,14 @@ export declare class Resources {
    * How many sub-agents one reply runs at once: 4.
    */
   public static readonly subAgentLimit: number;
+  /**
+   * The refusal of a sub-agent start that names the starting turn's own teammate.
+   */
+  public static readonly subAgentTeammateIsSelf: string;
+  /**
+   * The refusal of an Explorer start that names a teammate.
+   */
+  public static readonly subAgentTeammateExplorer: string;
   /**
    * How many background commands one chat runs at once: 4.
    */
@@ -5729,6 +5848,16 @@ export declare class Resources {
   public static readonly sharedImagesByteLimit: number;
   public static readonly imageDataField: string;
   public static readonly subAgentField: string;
+  /** The payload field of a teammate sub-agent's approval naming the teammate. */
+  public static readonly subAgentTeammateField: string;
+  /** The payload field of a teammate sub-agent's approval naming the mode it runs in. */
+  public static readonly subAgentModeField: string;
+  /** The payload field of a teammate sub-agent's approval naming its own mode when TeamRun capped it to a lower one. */
+  public static readonly subAgentCappedFromField: string;
+  /** The payload field of a teammate sub-agent's approval keeping the sub-agent its provider named, under TeamRun's own names. */
+  public static readonly subAgentNativeField: string;
+  /** The payload field of a teammate sub-agent's approval keeping a payload its provider gave that isn't an object, under TeamRun's own names. */
+  public static readonly subAgentPayloadField: string;
   /** The payload field of a posted question's approval naming the provider's id its answer replies to. */
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
@@ -6060,6 +6189,32 @@ export declare class Resources {
   public static formatSubAgentUnavailable(agent: string): string;
 
   /**
+   * The failure of a teammate sub-agent whose provider, mode or ceiling changed while TeamRun set it up, its account question, extra folders and memory.
+   * @param name The teammate's name.
+   */
+  public static formatSubAgentTeammateChanged(name: string): string;
+
+  /**
+   * The refusal of a sub-agent start that names a teammate the chat doesn't have.
+   * @param name The name the start gave.
+   */
+  public static formatSubAgentTeammateNotFound(name: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent whose provider is off, signed out or not installed.
+   * @param name The teammate's name.
+   */
+  public static formatSubAgentTeammateUnavailable(name: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent whose own mode is above the starting turn's and whose provider has no mode at or below it.
+   * @param name The teammate's name.
+   * @param own The name of the teammate's own mode.
+   * @param parent The name of the starting turn's mode.
+   */
+  public static formatSubAgentModeTooHigh(name: string, own: string, parent: string): string;
+
+  /**
    * The refusal of any sub-agent on a provider that can't turn its own sub-agents off for one turn, which names the provider and gives its reason.
    * @param provider The provider's display name.
    * @param reason The adapter's `subAgentUnavailable`.
@@ -6078,6 +6233,28 @@ export declare class Resources {
    * @param summary The approval's summary.
    */
   public static formatExplorerDenied(summary: string): string;
+
+  /**
+   * The note under a teammate sub-agent's row for an approval TeamRun denied, as it would go past the mode the sub-agent runs in.
+   * @param name The teammate's name.
+   * @param mode The name of the mode it runs in.
+   * @param summary The approval's summary.
+   */
+  public static formatTeammateSubAgentDenied(name: string, mode: string, summary: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent that would have to run read-only on a provider with no read-only mode TeamRun can enforce.
+   * @param name The teammate's name.
+   * @param provider The provider's display name.
+   * @param reason The provider's own reason, as the adapter's `explorerUnavailable` gives it, or `null` for the general one.
+   */
+  public static formatSubAgentTeammateReadOnly(name: string, provider: string, reason: string | null): string;
+
+  /**
+   * The note under a sub-agent's row once Plan first, turned on for its reply, stopped it, as it didn't only read.
+   * @param description The sub-agent's description.
+   */
+  public static formatSubAgentStoppedByCeiling(description: string): string;
 
   /**
    * The refusal of a sub-agent start for a reply that already runs the most sub-agents.
@@ -6148,6 +6325,16 @@ export declare class Resources {
    * Composes the log line for a sub-agent whose end couldn't be saved.
    */
   public static formatSubAgentNotSaved(subAgentId: string, reason: string): string;
+
+  /**
+   * Composes the log line for a sub-agent that Plan first stopped but whose note saying so couldn't be saved.
+   */
+  public static formatSubAgentNoteNotSaved(subAgentId: string, reason: string): string;
+
+  /**
+   * Composes the note on a reply whose sub-agent started a background command that Plan first couldn't stop, which says how to stop it.
+   */
+  public static formatSubAgentTaskNotStopped(description: string, command: string, reason: string): string;
 
   /**
    * Composes the log line for a sub-agent whose stop failed, logged so the other stops go on.
@@ -6601,6 +6788,54 @@ export declare class Resources {
   public static formatSustainResetTime(resetsAt: string, now: Date): string;
 
   /**
+   * An entry in `formatSustainAllOut` that Sustain skipped because none of its modes stays within the teammate's own.
+   * @param account The entry's account, as `formatStoppedAccount` names it.
+   * @param teammate The teammate's name.
+   * @returns The text.
+   */
+  public static formatSustainEntryModeUnkept(account: string, teammate: string): string;
+
+  /**
+   * The answer of a reply refused because the kind it would run on has no mode within the teammate's own mode.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The text.
+   */
+  public static formatModeCeilingUnkept(teammate: string, kind: string): string;
+
+  /**
+   * The answer of a reply refused because the mode prepared for it on another kind no longer stays within the teammate's own mode, which changed since.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatModeCeilingChanged(teammate: string, kind: string): string;
+
+  /**
+   * Why an ask or a send wasn't allowed: its teammate's own mode only reads.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatGrantReadOnly(teammate: string, kind: string): string;
+
+  /**
+   * Why an ask or a send wasn't allowed: its teammate plans first and its plan isn't approved yet.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatGrantWhilePlanning(teammate: string, kind: string): string;
+
+  /**
+   * The answer of a reply refused because Plan first was turned on for its teammate after the reply was prepared to run without it.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatPlanFirstTurnedOn(teammate: string, kind: string): string;
+
+  /**
    * An entry in `formatSustainAllOut` that the reply's chain already tried and whose limit has ended since.
    */
   public static formatSustainEntryTried(account: string): string;
@@ -6862,6 +7097,12 @@ export declare class Resources {
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
+   * Composes the log line for an adapter that failed to stop a provider's programs after the provider changed, with its kind, its provider and the
+   * failure's kind.
+   */
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
+
+  /**
    * Composes the log line for a found profile folder whose sign-in check failed, with its kind and the failure's kind only.
    */
   public static formatFoundProfileCheckFailed(kind: string, failureKind: string): string;
@@ -6959,6 +7200,16 @@ export declare class Resources {
    * Composes the message refusing a sign-in check, a sign-in or a send on a disabled provider.
    */
   public static formatProviderDisabled(label: string): string;
+
+  /**
+   * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
+   */
+  public static formatStillSignedIn(label: string): string;
+
+  /**
+   * Composes the message of a keyed provider's sign-out whose check of the profile without the key failed or couldn't read it; the key stays in use.
+   */
+  public static formatSignOutUnverified(label: string): string;
 
   /**
    * Composes the checkpoints id of a folder attached to a chat, from a hash of its path, so every chat attached to one folder shares its
@@ -8798,9 +9049,10 @@ export declare class WakeTurn implements ITurnListener {
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
    * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
+   * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
-    reach?: () => Promise<WakeReach | null>);
+    reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -8809,6 +9061,13 @@ export declare class WakeTurn implements ITurnListener {
    * @returns The reach, or `null` when it is unknown.
    */
   public reachAsync(): Promise<WakeReach | null>;
+
+  /**
+   * Reads whether the reply's member plans first now, which may differ from `planFirst` once the chat changed it after the turn began, so a provider
+   * can check it again right before it lets the turn's tools run.
+   * @returns Whether the member plans first now.
+   */
+  public plansFirstNowAsync(): Promise<boolean>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
@@ -8885,6 +9144,10 @@ export declare class WakeTurn implements ITurnListener {
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
+  /** Passes the check on to the listener the wake runs under, once it has one; `false` when that listener doesn't check. */
+  public onPlanLeavingAsync(): Promise<boolean>;
+  /** @inheritdoc */
+  public onPlanLeft(): void;
 
   /**
    * @inheritdoc
@@ -10793,10 +11056,12 @@ export declare class SustainRouter {
 
   /**
    * Tells whether a teammate can't go on: its own account is out and Sustain is off or has no usable fallback with usage left.
+   * A fallback that can't keep the teammate's mode in the chat counts as none.
    * @param teammate The teammate.
+   * @param unkept The providers of the fallbacks that can't keep the teammate's mode in the chat.
    * @returns Whether it is out.
    */
-  public isOutAsync(teammate: Teammate): Promise<boolean>;
+  public isOutAsync(teammate: Teammate, unkept?: ReadonlySet<string>): Promise<boolean>;
 
 }
 
@@ -11961,6 +12226,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
+   * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
    */
   public constructor(
     message: Message,
@@ -11982,7 +12248,18 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     steerable?: (() => Promise<void>) | null,
     account?: string | null,
     chain?: string | null,
-    owedWakes?: OwedWakes | null);
+    owedWakes?: OwedWakes | null,
+    ceiling?: ModeCeiling);
+
+  /**
+   * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
+   */
+  public readonly ceiling: ModeCeiling;
+
+  /**
+   * The settings the reply's turn launched with, on the provider it runs on, which after a Sustain move is not the one its message names.
+   */
+  public get requested(): RequestedSettings;
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -12039,6 +12316,78 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param wake The turn.
    */
   public followAsync(wake: WakeTurn): Promise<void>;
+
+  /**
+   * The reply's id.
+   */
+  public get messageId(): string;
+
+  /**
+   * Whether the run's turn or wake has reached its provider.
+   */
+  public get isDispatched(): boolean;
+
+  /**
+   * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
+   * A refusal there ends the reply stopped, with the refusal as its note, and cancels a refused wake.
+   * @param gate The gate.
+   */
+  public guardMode(gate: ModeGate): void;
+
+  /**
+   * Checks the mode the run's provider uses against its gate again.
+   * @param path Where the check comes from.
+   * @returns The refusal, or `null` when the mode passes or the run has no gate or hasn't reached its gate yet.
+   */
+  public modeRefusalAsync(path: ModeGatePath): Promise<string | null>;
+
+  /**
+   * Checks an ask or a send of the run against its gate: whether the run's mode still passes, and whether its teammate's mode lets anything be
+   * allowed at all.
+   * @param path Where the check comes from.
+   * @param helper The id of the helper whose turn asks, or `null` (the default) for the reply's own turn, whose plan the check reads.
+   * @returns The verdict; an empty one when the run has no gate or hasn't reached its gate yet.
+   */
+  public grantVerdictAsync(path: ModeGatePath, helper?: string | null): Promise<ModeGateVerdict>;
+
+  /**
+   * Checks a decision allowing an approval card against the gate: a plan's card by the turn's working mode, any other as a grant.
+   * @param approval The card.
+   * @returns The verdict, with no refusal when the run has no gate.
+   */
+  public decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict>;
+
+  /**
+   * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it.
+   * @param helper The id of the helper whose turn leaves it, or `null` (the default) for the reply's own turn.
+   * @returns Whether the turn may leave.
+   */
+  public onPlanLeavingAsync(helper?: string | null): Promise<boolean>;
+
+  /**
+   * Notes that a turn left its plan mode.
+   * @param helper The id of the helper whose turn left it, or `null` (the default) for the reply's own turn.
+   */
+  public onPlanLeft(helper?: string | null): void;
+
+  /**
+   * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
+   */
+  public get modeGeneration(): string;
+
+  /**
+   * Checks that the run may send a message to another chat, and stops the run when its own mode no longer passes.
+   * @param chatId The chat the message goes to.
+   * @returns The gate's version the check passed at, to compare as the send is saved.
+   * @throws {ServiceException} `Unauthorized` with the refusal when the gate refuses the send.
+   */
+  public requireSendAsync(chatId: string): Promise<string>;
+
+  /**
+   * Stops the run's turn because its gate refused its mode, with the refusal as its stop note.
+   * @param refusal The refusal.
+   */
+  public stopRefused(refusal: string): void;
 
   /**
    * Keeps why a module stopped the turn, for the note the reply ends with once its turn is cancelled.
@@ -12109,9 +12458,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onTitleAsync(title: string): Promise<void>;
 
   /**
-   * @inheritdoc
+   * Asks the person to decide, as the turn listener does.
+   * @param ask The ask.
+   * @param signal Withdraws the card when it aborts.
+   * @param helper The id of the helper whose turn asks, or `null` (the default) for the reply's own turn; the decision is checked by that turn's plan.
+   * @returns The chosen option's id.
    */
-  public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
+  public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper?: string | null): Promise<string>;
 
   /**
    * @inheritdoc
@@ -12170,6 +12523,15 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns A promise that settles once a failed turn's error, restated for the plan use, is stored.
    */
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+
+  /**
+   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
+   * @param kind The sub-agent's provider kind.
+   * @param providerId The sub-agent's provider.
+   * @param windows The windows, each under the provider's own name.
+   * @param readAt When the read began, as ISO 8601.
+   */
+  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void;
 
   /**
    * @inheritdoc
@@ -12571,7 +12933,17 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public modeChanged(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
   public restrict(chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public regateAsync(teammateId: string, chatId: string | null): Promise<void>;
 
   /**
    * @inheritdoc
@@ -13618,6 +13990,85 @@ export declare class SharedMcpFailure {
 }
 
 /**
+ * Told when a reply's mode ceiling drops, so a running sub-agent can move down with it.
+ */
+export interface ICeilingWatcher {
+  /**
+   * Called once each time the ceiling drops.
+   */
+  onCeilingLowered(): void;
+}
+
+/**
+ * The highest mode a turn's sub-agents may run in, on the hand-off ladder: read-only 0, asks before edits 1, edits unasked 2, unrestricted 3. It is fixed
+ * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's own plan approval
+ * lifts it.
+ */
+export declare class ModeCeiling {
+  /**
+   * Creates a ceiling.
+   * @param work The level of the mode the turn works in.
+   * @param workName The name of that mode.
+   * @param planName The name of the provider's plan mode, or `null` when it has none, so Plan first never lowers the ceiling.
+   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its plan is approved; `false` by default.
+   */
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean);
+
+  /**
+   * The ceiling's level now: read-only while the turn plans, else its work mode's.
+   */
+  public get level(): number;
+
+  /**
+   * Whether the turn plans now, which holds the ceiling at read-only until its plan is approved.
+   */
+  public get isPlanning(): boolean;
+
+  /**
+   * The name of the mode at the ceiling now.
+   */
+  public get name(): string;
+
+  /**
+   * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
+   * none of the adapters is, is read-only.
+   * @param adapters The registered provider kinds.
+   * @param requested The settings the turn launched with.
+   */
+  public static of(adapters: readonly IProviderAdapter[], requested: RequestedSettings): ModeCeiling;
+
+  /**
+   * A read-only ceiling, for a turn whose settings TeamRun can't read.
+   */
+  public static readOnly(): ModeCeiling;
+
+  /**
+   * The name a mode shows in sub-agent rows and refusals.
+   * @param mode The mode, or `null` when the provider doesn't list it.
+   * @param id The mode's id, or `null` when none was chosen.
+   */
+  public static nameOf(mode: ProviderMode | null, id: string | null): string;
+
+  /**
+   * Lowers the ceiling to planning when Plan first is turned on during the turn, and tells each watcher; nothing when the provider has no plan mode or
+   * the turn already plans.
+   */
+  public planFirst(): void;
+
+  /**
+   * Tells the watcher each time the ceiling drops.
+   * @param watcher The watcher.
+   */
+  public watch(watcher: ICeilingWatcher): void;
+
+  /**
+   * Stops telling the watcher.
+   * @param watcher The watcher.
+   */
+  public unwatch(watcher: ICeilingWatcher): void;
+}
+
+/**
  * The shared MCP server failures each chat has noted since TeamRun started, so a chat notes each one once.
  */
 export declare class ReportedSharedMcpFailures {
@@ -14558,6 +15009,14 @@ export interface IProviderApiKeys {
    */
   readAsync(provider: Provider): Promise<string | null>;
   /**
+   * The value, read only while the provider's stored row is still the one asked for: enabled, on the same key, profile folder and server address.
+   * An adapter reads the key it hands to a program with it, under its own lock, right before it hands it over, so a provider turned off, moved to
+   * another key or folder, or deleted since the adapter was asked gets no key.
+   * @returns The value, or `null` when the provider runs on its own sign-in or its stored row has changed or is gone.
+   * @throws ServiceException as `readAsync` does.
+   */
+  readCurrentAsync(provider: Provider): Promise<string | null>;
+  /**
    * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
@@ -14592,6 +15051,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
+  public readCurrentAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
   public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
   public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
@@ -15286,6 +15746,207 @@ export declare class LaunchServers {
    * @param shared The shared MCP servers.
    */
   public constructor(provider: Provider | null, shared: SharedMcpSelection);
+}
+
+/**
+ * The one place that decides whether a mode may run: every point where a provider is about to use a mode asks it, with the exact mode it will use.
+ */
+export declare class ModeGate {
+  /**
+   * Creates the gate.
+   * @param adapterOf Gives the adapter of a kind.
+   * @param ceilingOfAsync Gives the ceiling the item's teammate allows now, or `null` when the item has no teammate.
+   */
+  public constructor(adapterOf: (kind: string) => IProviderAdapter, ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>);
+
+  /**
+   * Checks an item's mode against its teammate's ceiling now.
+   * A mode the kind doesn't list is refused, an item that should plan first and doesn't is refused, and the kind's plan mode always passes.
+   * @param item The item.
+   * @returns The refusal, or `null` when the mode passes.
+   */
+  public passAsync(item: ModeGateItem): Promise<string | null>;
+
+  /**
+   * Gives the path a decision on an approval card goes through: `PlanExit` for the kind's `planExitKind` card, `ApprovalDecision` for any other.
+   * @param kind The kind running the turn.
+   * @param nativeKind The card's native kind.
+   * @returns The path.
+   */
+  public decisionPathOf(kind: string, nativeKind: string): ModeGatePath;
+
+  /**
+   * Checks an item like {@link ModeGate.passAsync}, and for an ask or a send also refuses, without stopping the run, when the teammate's mode only reads.
+   * A check that read the settings while they changed runs again.
+   * @param item The item.
+   * @returns The verdict.
+   */
+  public verdictAsync(item: ModeGateItem): Promise<ModeGateVerdict>;
+
+  /**
+   * Notes that a teammate's mode, or a chat's, changes, so checks that read the settings before it run again.
+   * @param teammateId The teammate, or `null` for a change of the whole chat.
+   * @param chatId The chat, or `null` for every chat.
+   */
+  public changed(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * The version of an item's teammate and chat, which changes with every change {@link ModeGate.changed} notes.
+   * @param item The item.
+   * @returns The version.
+   */
+  public generationOf(item: ModeGateItem): string;
+}
+
+/**
+ * What {@link ModeGate} decides for an item.
+ */
+export declare class ModeGateVerdict {
+  /**
+   * The refusal, or `null` when the item passes.
+   */
+  public readonly refusal: string | null;
+  /**
+   * Whether the refusal stops the run, rather than only the ask or send.
+   */
+  public readonly stops: boolean;
+  /**
+   * The generation of the teammate's and chat's modes the check read, or empty when nothing was checked.
+   */
+  public readonly generation: string;
+
+  /**
+   * Creates the verdict.
+   * @param refusal The refusal, or `null` when the item passes.
+   * @param stops Whether the refusal stops the run.
+   * @param generation The generation the check read, or empty when nothing was checked.
+   */
+  public constructor(refusal: string | null, stops: boolean, generation?: string);
+}
+
+/**
+ * What {@link ModeGate} checks: the reply, the kind that will run it and the exact mode that kind will use.
+ */
+export declare class ModeGateItem {
+  /**
+   * Where the check comes from.
+   */
+  public readonly path: ModeGatePath;
+  /**
+   * The reply.
+   */
+  public readonly reply: Message;
+  /**
+   * The kind that will run it.
+   */
+  public readonly kind: string;
+  /**
+   * The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
+   */
+  public readonly mode: string | null;
+  /**
+   * Whether the reply plans first.
+   */
+  public readonly planning: boolean;
+  /**
+   * Whether the reply planned first and has left its plan mode since the person approved the plan; Plan first then no longer refuses it.
+   */
+  public readonly leftPlan: boolean;
+
+  /**
+   * Creates the item.
+   * @param path Where the check comes from.
+   * @param reply The reply.
+   * @param kind The kind that will run it.
+   * @param mode The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
+   * @param planning Whether the reply plans first.
+   * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
+   */
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean);
+}
+
+/**
+ * What a teammate allows now, for {@link ModeGate}.
+ */
+export declare class ModeGateCeiling {
+  /**
+   * The teammate's name, for the refusal.
+   */
+  public readonly teammate: string;
+  /**
+   * The level of the teammate's own mode now.
+   */
+  public readonly level: number;
+  /**
+   * Whether the chat plans first for the teammate on the item's kind.
+   */
+  public readonly plansFirst: boolean;
+  /**
+   * The teammate's own kind, or null when TeamRun no longer has it.
+   */
+  public readonly ownKind: string | null;
+  /**
+   * The mode the teammate runs in on its own kind now.
+   */
+  public readonly ownMode: string | null;
+
+  /**
+   * Creates the ceiling.
+   * @param teammate The teammate's name.
+   * @param level The level of the teammate's own mode now.
+   * @param plansFirst Whether the chat plans first for the teammate on the item's kind.
+   * @param ownKind The teammate's own kind, or null when TeamRun no longer has it.
+   * @param ownMode The mode the teammate runs in on its own kind now.
+   */
+  public constructor(teammate: string, level: number, plansFirst: boolean, ownKind: string | null, ownMode: string | null);
+}
+
+/**
+ * How far a mode lets a run go, by the levels the hand-off check uses: read-only, asks before edits, edits unasked and unrestricted.
+ * It also translates a teammate's mode to another kind's mode for a Sustain fallback, by what the mode allows and never by its id.
+ */
+export declare class ModeLevels {
+  /**
+   * The level of a mode by its marks.
+   * @param mode The mode, or `null` when there is none.
+   * @param unknown The level for no mode, or for a mode with none of the marks.
+   * @returns The level.
+   */
+  public static of(mode: ProviderMode | null, unknown: number): number;
+
+  /**
+   * The mode with the highest level at or under a level, counting a mode with none of the marks as unrestricted.
+   * @param modes The modes to choose from.
+   * @param level The highest level allowed.
+   * @returns The first such mode, or `null` when none is at or under the level.
+   */
+  public static highestUpTo(modes: readonly ProviderMode[], level: number): ProviderMode | null;
+
+  /**
+   * The level of an adapter's mode; a mode with none of the marks asks before edits.
+   * @param adapter The adapter whose modes the id names.
+   * @param id The mode, or `null` for the adapter's default.
+   * @returns The level, or read-only when the adapter doesn't list the mode.
+   */
+  public static levelOf(adapter: IProviderAdapter, id: string | null): number;
+
+  /**
+   * The mode of another kind that stays within a ceiling: one at the highest level at or under it, the adapter's default first.
+   * The adapter's plan mode is never chosen.
+   * @param adapter The adapter of the kind to run on.
+   * @param ceiling The highest level the run may have.
+   * @returns The mode's id, or `null` when none stays within the ceiling.
+   */
+  public static translate(adapter: IProviderAdapter, ceiling: number): string | null;
+
+  /**
+   * Whether a mode is one the adapter lists, isn't its plan mode, and stays within a ceiling.
+   * @param adapter The adapter whose modes the id names.
+   * @param id The mode, or `null` for the adapter's default.
+   * @param ceiling The highest level the run may have.
+   * @returns Whether the mode may run.
+   */
+  public static allows(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean;
 }
 
 /**

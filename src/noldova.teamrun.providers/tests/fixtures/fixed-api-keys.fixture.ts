@@ -34,6 +34,10 @@ export class FixedApiKeys implements IProviderApiKeys {
     return this.stored;
   }
 
+  public readCurrentAsync(provider: Provider): Promise<string | null> {
+    return provider.enabled ? this.readAsync(provider) : Promise.resolve(null);
+  }
+
   public readLabelAsync(provider: Provider): Promise<string | null> {
     return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : FixedApiKeys.label);
   }

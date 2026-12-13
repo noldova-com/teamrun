@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, TaskEnd, TaskStart, type TurnRequest } from "@noldova/teamrun.core";
 import {
   BackgroundTaskStatus,
@@ -20,8 +20,10 @@ import {
   ChatIdParams,
   ChatMoveParams,
   ErrorCode,
+  type Message,
+  MessageAuthor,
+  MessageListParams,
   MessageSendParams,
-  MessageStatus,
   MethodName,
   Request,
   RequestedSettings,
@@ -30,7 +32,6 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
-import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class RunningWorkTests {
@@ -68,8 +69,20 @@ export class RunningWorkTests {
   }
 
   @TestMethod
-  public async refusesADetachWhileAHelperRunsNamingItAndDetachesOnceItEnds(): Promise<void> {
+  @TestData("free")
+  @TestData("held")
+  public async refusesADetachWhileAHelperRunsNamingItAndDetachesOnceItEndsAfterTheParentEndedEvenWhileItsEndIsStillBeingWritten(end: string): Promise<void> {
     await using host = await CoreHost.createAsync();
+    const writing = Promise.withResolvers<void>();
+    const written = Promise.withResolvers<void>();
+    const endAsync = host.tasks.endAsync.bind(host.tasks);
+    host.tasks.endAsync = async (messageId: string, ended: TaskEnd): Promise<void> => {
+      if (end === "held") {
+        writing.resolve();
+        await written.promise;
+      }
+      await endAsync(messageId, ended);
+    };
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = RunningWorkTests.folder(host, "site");
     Assert.isFalse((await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, site).toJson())).hasErrors);
@@ -95,11 +108,11 @@ export class RunningWorkTests {
 
     const refused = await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
     release();
-    await host.until("the reply the helper's end woke", async () => {
-      const outlines = await host.messages.listOutlinesAsync(chat.id, null);
-      const last = outlines.length < 4 ? null : await host.messages.findAsync(Listed.at(outlines, 3).id);
-      return last?.status === MessageStatus.Completed;
-    });
+    if (end === "held")
+      await writing.promise;
+    written.resolve();
+    await host.until("the helper's end and the wake reply it starts", async () => (await host.tasks.listAsync(new ChatIdParams(chat.id)))
+      .every(t => t.status !== BackgroundTaskStatus.Running) && RunningWorkTests.allEnded(await host.messages.listAsync(new MessageListParams(chat.id, null))));
     await host.engine.waitForIdle();
     const detached = await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
 
@@ -132,6 +145,11 @@ export class RunningWorkTests {
       JSON.stringify(refused));
     Assert.isFalse(attached.hasErrors);
     Assert.areEqual(site, (await host.chats.findAsync(chat.id))?.attachedFolder);
+  }
+
+  private static allEnded(messages: readonly Message[]): boolean {
+    const replies = messages.filter(t => t.author === MessageAuthor.Provider);
+    return replies.length >= 2 && replies.every(t => !Object.isNull(t.endedAt));
   }
 
   private static folder(host: CoreHost, name: string): string {

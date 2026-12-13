@@ -15,6 +15,7 @@ import { PermissionEffect, PermissionRisk, PermissionScope, PermissionStatus } f
 
 import { ApprovalAnswer } from "../../../src/app/models/approval-answer";
 import { ApprovalPermission } from "../../../src/app/models/approval-permission";
+import { UnseenCharacters } from "../../../src/app/models/unseen-characters";
 import { ProviderAsk } from "../../fixtures/provider-ask.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
@@ -92,6 +93,21 @@ describe("ApprovalPermission", () => {
     expect(ApprovalPermission.subAgentOf(new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which platform?", { subAgent: "Explore the parser" },
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null,
       [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)]))).toBe("Explore the parser");
+  });
+
+  it("says which teammate sub-agent asks, the mode it runs in, and that TeamRun capped it below its own mode, escaped", () => {
+    const zero = String.fromCodePoint(0x200b);
+    const asked = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Command, "exec", "Run rm a.txt", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const own = asked({ subAgent: "Check the tests", subAgentTeammate: "Dana", subAgentMode: "Ask before edits" });
+    const capped = asked({ subAgent: "Fix the parser", subAgentTeammate: `Eve${zero}`, subAgentMode: "Ask before edits", subAgentCappedFrom: "Bypass permissions" });
+    const modeless = asked({ subAgent: "Fix the parser", subAgentTeammate: "Eve" });
+
+    expect([own, capped, modeless].map(t => ApprovalPermission.toRequest(t, "Alice", null, "Codex").description)).toEqual([
+      "Dana, a sub-agent working on Check the tests, asks in Ask before edits.",
+      `Eve${UnseenCharacters.escape(zero)}, a sub-agent working on Fix the parser, asks. Capped at Ask before edits, below its own mode, Bypass permissions.`,
+      "Fix the parser asks"
+    ]);
   });
 
   it("says why Claude Code asks from a provider request's payload, escaped, and nothing for an empty or unreadable reason", () => {
