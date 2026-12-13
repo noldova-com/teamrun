@@ -31,7 +31,9 @@ export class WrittenImageReader {
   }
 
   public shownPathsOf(message: Message, rootPath: string): readonly string[] {
-    const own = message.details.filter(t => !WrittenImageReader.isWorkingTree(t));
+    const failed = new Set(message.details.filter(t => WrittenImageReader.isFailed(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
+    const own = message.details.filter(t => !WrittenImageReader.isWorkingTree(t) && !WrittenImageReader.isFailed(t)
+      && !failed.has(WrittenImageReader.toolUseIdOf(t) ?? String.empty));
     const keys = new Set([...new FileChangeReader().editsIn(own).map(t => t.path), ...own.flatMap(t => WrittenImageReader.filesOf(t))]
       .map(t => WrittenImageReader.normalize(t, rootPath)));
     return this.pathsOf(message, rootPath).filter(t => keys.has(WrittenImageReader.normalize(t, rootPath)));
@@ -114,9 +116,22 @@ export class WrittenImageReader {
     return WrittenImageReader.isJsonObject(detail.payload) && detail.payload[Resources.sourceField] === Resources.workingTreeSource;
   }
 
+  private static isFailed(detail: MessageDetail): boolean {
+    const payload = detail.payload;
+    if (!WrittenImageReader.isJsonObject(payload))
+      return false;
+    const status = payload[Resources.statusField];
+    return payload[Resources.deniedField] === true || payload[Resources.isErrorField] === true || (Object.isString(status) && status !== Resources.completedStatus);
+  }
+
   private static filesOf(detail: MessageDetail): string[] {
-    const files = WrittenImageReader.isJsonObject(detail.payload) && detail.kind === DetailKind.FileChange ? detail.payload[Resources.filesField] : null;
-    return Array.isArray(files) ? files.filter((t): t is string => Object.isString(t)) : [];
+    const payload = detail.payload;
+    if (!WrittenImageReader.isJsonObject(payload) || detail.kind !== DetailKind.FileChange)
+      return [];
+    const files = payload[Resources.filesField];
+    const input = payload[Resources.inputField] ?? null;
+    const path = WrittenImageReader.isJsonObject(input) ? input[Resources.pathField] : null;
+    return [...Array.isArray(files) ? files : [], path ?? null].filter((t): t is string => Object.isString(t));
   }
 
   private static isToolStep(detail: MessageDetail): boolean {

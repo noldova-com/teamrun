@@ -333,6 +333,7 @@ export class Resources {
   public static readonly methodField: string = "method";
   public static readonly messageField: string = "message";
   public static readonly statusField: string = "status";
+  public static readonly completedStatus: string = "completed";
   public static readonly infoField: string = "info";
   public static readonly argumentsField: string = "arguments";
   public static readonly payloadPath: string = "$.payload";

@@ -619,7 +619,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
   });
 
-  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, and shows no card when they are all it changed", async () => {
+  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, but an image among them, and shows no card when they are all it changed", async () => {
     const changed = (changes: readonly Record<string, string | boolean>[]): MessageDetail[] => [
       detail(0, DetailKind.Command, "> npx prettier -w src.ts > build.log", { tool: "Bash", writes: ["src.ts", "build.log"], unnamedWrites: ["."],
         outputWrites: ["build.log"] }),
@@ -642,12 +642,16 @@ describe("HistoryMessageComponent", () => {
     const withLog = await card();
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([{ ...source, commandOutput: false }, log])));
     const markedFalse = await card();
+    const plot = { path: "D:\\repo\\plot.png", kind: "add", diff: "", commandOutput: true };
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log, plot])));
+    const withPlot = [(await card())[1], element().querySelectorAll("nol-teamrun-image-preview").length];
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log])));
     await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
 
     const title = Resources.formatActivitySummary(TestBed.inject(FormatterService).fileChangeParts(["update"]));
     expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1-1"], ["src.ts"]]);
     expect([withLog, markedFalse]).toEqual([alone, alone]);
+    expect(withPlot).toEqual([["plot.png"], 0]);
     expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
   });
 

@@ -314,7 +314,11 @@ export class HistoryMessageComponent implements OnInit {
     const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
   });
-  protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
+  protected readonly edits: Signal<readonly FileEdit[]> = computed(() => {
+    const reader = new FileChangeReader();
+    const message = this.message();
+    return [...reader.editedFilesOf(message), ...reader.commandOutputsOf(message).filter(t => ProtocolResources.writtenImagePathPattern.test(t.path))];
+  });
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
     if (t.kind === DetailKind.Plan && t.clips.length > 0)
       return [new ClippedNote(t.sequence, Resources.clippedPlanNote)];
