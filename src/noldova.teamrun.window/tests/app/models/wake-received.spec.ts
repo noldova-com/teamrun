@@ -20,4 +20,11 @@ describe("WakeReceived", () => {
     expect([new WakeReceived("c1", replies, "Stopped", task), new WakeReceived(null, [], null, null)].map(t => [t.chatId, t.replies, t.end, t.task]))
       .toEqual([["c1", replies, "Stopped", task], [null, [], null, null]]);
   });
+
+  it("names the replies whose text holds a phrase, whatever its case, or every reply when none or no phrase does", () => {
+    const received = new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Completed, "The login fix is in."), new WakeReply("Carol", MessageStatus.Failed, null),
+      new WakeReply("Dave", MessageStatus.Completed, "The tests pass after the fix.")], null, null);
+
+    expect(["  TESTS pass ", "fix", "deploy", "  ", null].map(t => received.repliesHolding(t))).toEqual([[2], [0, 2], [0, 1, 2], [0, 1, 2], [0, 1, 2]]);
+  });
 });

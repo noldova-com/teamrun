@@ -847,7 +847,7 @@ describe("ActivityBlockComponent", () => {
           AppearanceFixture.expectPixels(box(row).top - box(rows[index - 1]!).bottom, space(1));
       }
       AppearanceFixture.expectPixels(box(element.querySelector(".summary")!).top - box(element).top, space(2));
-      AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2) + space(1) / 2);
+      AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2));
       const command = rows[1]!.querySelector(".step-title")!;
       const summary = element.querySelector(".summary")!;
       AppearanceFixture.expectPixels(parseFloat(getComputedStyle(command).fontSize), AppearanceFixture.measureLook("text-code"));

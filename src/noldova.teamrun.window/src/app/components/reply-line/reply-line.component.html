@@ -1,0 +1,41 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<p class="sent-line reply-line" [id]="labelId()">
+  <button type="button" class="sent-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" (click)="toggle()"><span class="fold-text">{{ label() }}</span></button>
+  @if (chat(); as shown) {
+    <button type="button" class="sent-chat" (click)="open(shown)"><span class="fold-text">{{ chatLabelOf(shown) }}</span></button>
+  } @else if (received().chatId !== null) {
+    <span class="sent-chat-gone">{{ resources.sentChatGone }}</span>
+  }
+  <button type="button" class="sent-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row
+    (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
+  <time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time>
+</p>
+@if (isOpen()) {
+  <div class="sent-text" role="region" [attr.aria-label]="label()">
+    @if (outcome(); as text) {
+      <p class="reply-outcome">{{ text }}</p>
+    }
+    @for (part of texts(); track $index) {
+      <nol-markdown-view class="sent-markdown" [text]="linked(part.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+        [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+      @if (clippedNoteOf(part); as clip) {
+        <p class="clipped-note nol-teamrun-note-line" role="status">
+          <span class="nol-teamrun-note-line-text">{{ clippedStateOf(clip.sequence) === loading ? resources.loadingRestLabel : clip.text }}</span>
+          @if (clippedStateOf(clip.sequence) === failed) {
+            <button type="button" nol-button class="clipped-retry" [variant]="textVariant" [size]="compact" (click)="retryClipped(clip.sequence)">{{ resources.retryLabel }}</button>
+          }
+        </p>
+      }
+    }
+  </div>
+}
+@for (note of notes(); track $index) {
+  <p class="reply-note">{{ note }}</p>
+}
