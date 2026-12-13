@@ -35,7 +35,7 @@ export class OwedWakes {
   }
 
   public drop(chatId: string, taskId: string | null): void {
-    this.release(chatId, this.matching(chatId, taskId));
+    this.release(chatId, this.owed.filter(t => t.chatId === chatId && (Object.isNull(taskId) || t.taskId === taskId)));
   }
 
   public clear(): void {
