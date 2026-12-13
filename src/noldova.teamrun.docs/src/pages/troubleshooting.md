@@ -74,6 +74,8 @@ That rewrite can leave TeamRun to make its search index again, which it does in 
 Try the search again in a few minutes; chats are still found by their title meanwhile.
 If the disk is full, free some space and search again, and TeamRun carries on where it stopped.
 
+![The search for Trail notes: the chat is found, and a Messages row says messages can't be searched right now and why](/screenshots/troubleshooting-search-not-ready.png)
+
 **The file is still large after a restart.**
 When you quit TeamRun before the file shrank, or while a tool was reading the database, the next start carries on.
 **Help › Open log folder** shows what each start did.
