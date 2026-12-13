@@ -42,22 +42,22 @@ nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-lin
   padding-block-start: var(--nol-space-1);
 }
 
-:host ::ng-deep .nol-virtual-list-slot:has(nol-teamrun-history-message.ends-folded) + .nol-virtual-list-slot .nol-virtual-list-row > :is(nol-teamrun-reply-line:not(.nol-teamrun-reply-line-grouped), nol-teamrun-source-group-line):first-child {
+:is(nol-teamrun-reply-line, nol-teamrun-source-group-line).after-folded {
   padding-block-start: var(--nol-space-1);
 }
 
-:host ::ng-deep .nol-virtual-list-slot:has(.nol-virtual-list-row > :is(nol-teamrun-reply-line, nol-teamrun-wake-line, nol-teamrun-history-message.ends-folded)) + .nol-virtual-list-slot .nol-virtual-list-row > nol-teamrun-history-message:not(.after-source) {
+nol-teamrun-history-message.after-line {
   padding-block-start: var(--nol-teamrun-message-end);
 }
 
-:host ::ng-deep .nol-virtual-list-row > nol-teamrun-history-message.after-source {
+nol-teamrun-history-message.after-source {
   padding-block-start: var(--nol-space-1);
 }
 
-:host ::ng-deep .nol-virtual-list-row > nol-teamrun-history-message.after-source.from-person {
+nol-teamrun-history-message.after-source.from-person {
   padding-block-start: var(--nol-teamrun-message-end);
 }
 
-:host ::ng-deep .nol-virtual-list-row > nol-teamrun-history-message.after-source.empty-reply-shown {
+nol-teamrun-history-message.after-source.empty-reply-shown {
   padding-block-start: var(--nol-space-2);
 }

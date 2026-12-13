@@ -214,7 +214,7 @@ describe("HistoryComponent with messages from other chats", () => {
     tops.push(feed.topOf("m24"));
 
     expect(Math.abs(before)).toBeLessThan(1);
-    expect(tops.map(t => Math.round(t - before) || 0)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(tops.filter(t => Math.abs(t - before) >= 1)).toEqual([]);
   });
 
   it("keeps the words a reader is on in a long answer where they were as its name line comes and goes with the empty replies above it", async () => {

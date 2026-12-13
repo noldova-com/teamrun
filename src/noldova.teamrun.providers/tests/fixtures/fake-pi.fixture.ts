@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,8 @@ export class FakePi {
       return;
     }
     if (args[0] === "auth") {
-      this.record({ argv: args, agentDir: process.env["PI_CODING_AGENT_DIR"] ?? null });
+      const key = this.keyOf(args[3] ?? "");
+      this.record({ argv: args, agentDir: process.env["PI_CODING_AGENT_DIR"] ?? null, ...Object.isNull(key) ? {} : { key } });
       const answer = process.env["TEAMRUN_FAKE_PI_AUTH"] ?? "ready";
       if (answer === "hang") {
         setInterval(() => undefined, 60_000);
@@ -62,7 +64,8 @@ export class FakePi {
     }
     this.record({ argv: args, cwd: process.cwd(), agentDir: process.env["PI_CODING_AGENT_DIR"] ?? null, mode: process.env["TEAMRUN_PI_MODE"] ?? null,
       extra: process.env["TEAMRUN_FAKE_PI_EXTRA"] ?? null, toolsUrl: process.env["TEAMRUN_PI_TOOLS_URL"] ?? null,
-      toolsToken: process.env["TEAMRUN_PI_TOOLS_TOKEN"] ?? null, sharedServers: process.env["TEAMRUN_PI_SHARED_SERVERS"] ?? null });
+      toolsToken: process.env["TEAMRUN_PI_TOOLS_TOKEN"] ?? null, sharedServers: process.env["TEAMRUN_PI_SHARED_SERVERS"] ?? null,
+      ...Object.keys(this.auth()).length === 0 ? {} : { credentials: Object.keys(this.auth()) } });
     const session = args.indexOf("--session");
     this.sessionFile = args.includes("--no-session") ? null : session >= 0 ? args[session + 1] ?? String.empty : this.newSession([]);
     if (!args.includes("--no-extensions"))
@@ -331,6 +334,26 @@ export class FakePi {
 
   private entries(): string[] {
     return !Object.isNull(this.sessionFile) && existsSync(this.sessionFile) ? JSON.parse(readFileSync(this.sessionFile, "utf8")) as string[] : [];
+  }
+
+  private auth(): Json {
+    const folder = process.env["PI_CODING_AGENT_DIR"];
+    const file = Object.isUndefined(folder) ? null : join(folder, "auth.json");
+    return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
+  }
+
+  private keyOf(provider: string): string | null {
+    const entry = this.auth()[provider] as Json | undefined;
+    const key = entry?.["key"];
+    if (!Object.isString(key) || !key.startsWith("!"))
+      return null;
+    try {
+      const shell = process.platform === "win32" ? "C:\\Program Files\\Git\\bin\\bash.exe" : undefined;
+      return execSync(key.slice(1), { encoding: "utf8", shell, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    }
+    catch {
+      return null;
+    }
   }
 
   private settings(): Json {

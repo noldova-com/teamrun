@@ -15,14 +15,14 @@ import { Resources } from "../resources.js";
 
 export class ApiKey {
   public readonly id: string;
-  public readonly vendor: ApiKeyVendor;
+  public readonly vendor: ApiKeyVendor | null;
   public readonly label: string;
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
-  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string) {
+  public constructor(id: string, vendor: ApiKeyVendor | null, label: string, createdAt: string, updatedAt: string) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
-    if (!Object.values(ApiKeyVendor).includes(vendor))
+    if (!Object.isNull(vendor) && !Object.values(ApiKeyVendor).includes(vendor))
       throw new ArgumentException(Resources.invalidApiKeyVendor, Resources.vendorField);
     ArgumentException.throwIfNullOrWhitespace(label, Resources.labelField);
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
@@ -37,9 +37,14 @@ export class ApiKey {
 
   public static fromJson(value: unknown, path?: string): ApiKey {
     const reader = JsonReader.fromValue(value, path);
-    return new ApiKey(reader.readNonBlankString(Resources.idField), reader.readOneOf(Resources.vendorField, Object.values(ApiKeyVendor)),
+    return new ApiKey(reader.readNonBlankString(Resources.idField), ApiKey.vendorOf(reader.readNullableString(Resources.vendorField)),
       reader.readNonBlankString(Resources.labelField), reader.readNonBlankString(Resources.createdAtField),
       reader.readNonBlankString(Resources.updatedAtField));
+  }
+
+  public static vendorOf(name: string | null): ApiKeyVendor | null {
+    const vendor = Object.values(ApiKeyVendor).find(t => t === name);
+    return Object.isUndefined(vendor) ? null : vendor;
   }
 
   public toJson(): JsonObject {

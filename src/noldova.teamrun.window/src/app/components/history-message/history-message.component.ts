@@ -77,7 +77,8 @@ import {
   SpinnerComponent,
   ToolCallOutputState,
   ToolCallStatus,
-  TooltipDirective
+  TooltipDirective,
+  VirtualRowEndDirective
 } from "@noldova/ui.components.angular";
 
 import { ChatAction } from "../../enums/chat-action";
@@ -159,13 +160,13 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
-    ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
+    ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, VirtualRowEndDirective, WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
-    "[class.ends-folded]": "endsFolded()", "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()",
-    "[class.empty-reply-shown]": "isEmptyReply()", "(focusin)": "followApproval()"
+    "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
+    "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../gutter-inset.css", "../fold-line.css", "./history-message.component.css"]
@@ -674,6 +675,20 @@ export class HistoryMessageComponent implements OnInit {
     return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
   protected readonly footerless: Signal<boolean> = computed(() => this.endsFolded());
+  protected readonly rowEnd: Signal<string | null> = computed(() => Object.isNull(this.replyRow()) && this.endsFolded() ? Resources.foldedRowEnd : null);
+  private readonly afterOpenSent: Signal<ReadonlySet<string>> = computed(() => {
+    const lines = this.lineOpens();
+    const sent = new Set(this.sentMessages().map(t => Resources.formatSentSlot(t.sequence)));
+    const spaced = new Set<string>();
+    let previous: string | null = null;
+    for (const block of this.blocks()) {
+      const id = block instanceof MessageSlot ? block.id : null;
+      if (!Object.isNull(id) && !Object.isNull(previous) && sent.has(previous) && lines.get(previous) === true)
+        spaced.add(id);
+      previous = id;
+    }
+    return spaced;
+  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => {
     return this.isOwnWords() || this.isGroupActive() ? null : this.copyTextOf(this.message());
@@ -792,6 +807,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected areStepsGrowing(): boolean {
     return this.isActive() && this.segments().at(-1)?.kind === SegmentKind.Activity;
+  }
+
+  protected gapOf(slot: string): string | null {
+    return this.afterOpenSent().has(slot) ? Resources.openSentAttachedGap : null;
   }
 
   protected errorSlotOf(segment: ReplySegment): string {

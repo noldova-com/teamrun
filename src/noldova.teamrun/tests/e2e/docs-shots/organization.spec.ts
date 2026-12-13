@@ -43,13 +43,14 @@ test("the organization pages' shots: the tree, the Explorer, the canvas controls
     await expect(fields).toBeHidden();
 
     const details = page.locator("nol-teamrun-organization-details");
-    const showDetailsAsync = async (): Promise<void> => {
-      await page.mouse.move(0, 0);
-      await view.getByRole("group", { name: DocsTeam.BUILDER, exact: true }).first().hover();
-      await expect(details).toBeVisible({ timeout: 60_000 });
-    };
-    await DocsShot.takeAsync(page, "organization-details", details, showDetailsAsync);
+    const shown = details.locator(".details").filter({ hasText: DocsTeam.BUILDER });
     await page.mouse.move(0, 0);
+    const builder = view.getByRole("group", { name: DocsTeam.BUILDER, exact: true }).first();
+    await builder.focus();
+    await builder.press("Space");
+    await expect(shown).toBeVisible({ timeout: 60_000 });
+    await DocsShot.takeAsync(page, "organization-details", shown);
+    await page.keyboard.press("Escape");
     await expect(details).toBeHidden({ timeout: 60_000 });
 
     const messages = view.getByRole("complementary", { name: "Messages", exact: true });

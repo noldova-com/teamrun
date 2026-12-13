@@ -129,13 +129,17 @@ For a project whose path is longer than 200 characters, Claude Code ends the fol
 
 ## API keys
 
-Open **Settings › API keys** to manage keys by vendor.
+Open **Settings › API keys** to manage keys by vendor, Anthropic or OpenAI.
 Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll recognise, enter the **Key** and choose **Add key**.
-For [Claude Code](providers.md#claude-code), choose Anthropic.
+For [Claude Code](providers.md#claude-code), choose Anthropic; for [Codex](providers.md#codex), OpenAI; [Pi](providers.md#pi) takes either.
 
 Above the form, the page lists each key by name with its value hidden and shows which providers use it.
 TeamRun keeps the value in your system's secret store.
 You can rename a key or remove it.
+A key saved under a vendor TeamRun no longer offers, such as Google, stays in the list as "Not used: TeamRun no longer offers this vendor", with only **Remove**, and no provider can use it.
+
+![Settings › API keys: an Anthropic key used by a provider, and a Google key marked as not used with only Remove](/screenshots/settings-api-keys-dropped.png)
+
 Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
 If your system's secret store is locked, removal is refused; unlock it and remove the key again.
 

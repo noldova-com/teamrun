@@ -14,7 +14,8 @@ import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition, VirtualRowDirective
+  ButtonComponent, ButtonVariant, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition, VirtualRowDirective,
+  VirtualRowEndDirective
 } from "@noldova/ui.components.angular";
 
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
@@ -51,7 +52,8 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 @Component({
   selector: "nol-teamrun-history",
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
-    SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, WakeLineComponent],
+    SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
+    WakeLineComponent],
   providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
   styleUrls: ["../column.css", "./history.component.css"]

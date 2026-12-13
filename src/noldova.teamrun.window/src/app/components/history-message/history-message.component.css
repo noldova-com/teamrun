@@ -389,10 +389,6 @@ span.sender-place {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
 
-:host ::ng-deep .nol-message-part:has(.sent-text) + .nol-message-part-attached {
-  margin-block-start: var(--nol-space-2);
-}
-
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
   padding-top: var(--nol-message-block-gap);
 }

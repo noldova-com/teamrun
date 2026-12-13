@@ -137,6 +137,6 @@ export class ClaudeTasks {
     const stop = (): Promise<void> => query.stopTask(message.task_id);
     const description = String.isNullOrWhitespace(message.description) || message.description === shown ? null : message.description;
     this.running.set(message.task_id, new RunningClaudeTask(shown, description, message.tool_use_id, stop, listener));
-    await listener.onTaskStartedAsync(new TaskStart(message.task_id, shown, stop));
+    await listener.onTaskStartedAsync(new TaskStart(message.task_id, shown, stop, null, true, description));
   }
 }

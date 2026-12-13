@@ -71,7 +71,7 @@ import type { QuestionAsk } from "../../models/question-ask.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../../models/task-end.js";
-import type { TaskStart } from "../../models/task-start.js";
+import { TaskStart } from "../../models/task-start.js";
 import type { ToolCallPermission } from "../../models/tool-call-permission.js";
 import type { ToolCallRecord } from "../../models/tool-call-record.js";
 import { TurnDetail } from "../../models/turn-detail.js";
@@ -153,6 +153,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
+  private leaveGrant: number;
+  private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
@@ -186,6 +188,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     ceiling: ModeCeiling = ModeCeiling.readOnly()) {
     this.message = message;
     this.ceiling = ceiling;
+    this.leaveGrant = ceiling.grantLeave();
     this.chain = chain;
     this.owedWakes = owedWakes;
     this.provenance = provenance;
@@ -361,11 +364,20 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
+    const grant = this.ceiling.grantLeave();
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
-    if (Object.isNull(verdict.refusal))
+    if (Object.isNull(verdict.refusal)) {
+      if (Object.isNull(helper))
+        this.leaveGrant = grant;
       return true;
+    }
     this.stopRefused(verdict.refusal);
     return false;
+  }
+
+  public onPlanReturned(): void {
+    this.returnedToPlan = true;
+    this.leftPlan = false;
   }
 
   public onPlanLeft(helper: string | null = null): void {
@@ -383,7 +395,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
     const tracked = Object.isNull(helper) ? undefined : this.helpers.get(helper);
     const planner = Object.isUndefined(tracked) ? null : tracked.planner;
-    const planning = Object.isNull(planner) ? gated.planning : planner.planning;
+    const planning = Object.isNull(planner) ? gated.planning || (Object.isNull(helper) && this.returnedToPlan) : planner.planning;
     return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, planning && !left, left, planner);
   }
 
@@ -564,6 +576,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
     this.planUsage?.record(this.provenance.requested.kind, this.provenance.providerId, windows, readAt);
     await this.notePlanAfterFailureAsync();
+  }
+
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    this.ceiling.leavePlan(mode, this.leaveGrant);
+    return Promise.resolve();
   }
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
@@ -1146,7 +1163,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     this.windows.start(`${Resources.taskWindowPrefix}${start.taskId}`, at);
     if (start.hasOwnStop && !Object.isNull(this.tasks))
-      await this.tasks.startAsync(this.message.chatId, this.message.id, this.provenance.requested.kind, start, this.message.teammateId);
+      await this.tasks.startAsync(this.message.chatId, this.message.id, this.provenance.requested.kind, this.describedStartOf(start), this.message.teammateId);
   }
 
   private async saveMemberSessionAsync(): Promise<void> {
@@ -1500,6 +1517,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private commandStepOf(toolUseId: string): MessageDetail | undefined {
     return this.message.details.find(t => t.kind === DetailKind.Command && ReplyRun.isJsonObject(t.payload)
       && t.payload[ProtocolResources.toolUseIdField] === toolUseId);
+  }
+
+  private describedStartOf(start: TaskStart): TaskStart {
+    if (!Object.isNull(start.description))
+      return start;
+    const payload = this.commandStepOf(start.taskId)?.payload;
+    const title = ReplyRun.isJsonObject(payload) ? payload[ProtocolResources.titleField] : undefined;
+    return !Object.isString(title) || String.isNullOrWhitespace(title) || MessageDetail.repeatsCommand(title, start.command) ? start
+      : new TaskStart(start.taskId, start.command, start.stop, start.subAgentId, start.hasOwnStop, title.trim());
   }
 
   private commandNameOf(toolUseId: string): string {

@@ -188,7 +188,8 @@ export class FakeAcpAgent {
       }
       else if (value["id"] === "grok-plan-left" && !Object.isNull(this.planLeftPrompt)) {
         this.planLeftAnswer = value["result"] ?? value["error"] ?? null;
-        this.update({ sessionUpdate: "current_mode_update", currentModeId: "default" });
+        const reported = process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_MODE"] ?? "default";
+        this.update({ sessionUpdate: "current_mode_update", ...reported === "none" ? {} : { currentModeId: reported } });
         if (this.planLeftEndsFirst) {
           this.endPlanLeft(this.planLeftPrompt, "end_turn");
           return;

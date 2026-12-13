@@ -34,7 +34,11 @@ export class PageServerTests {
   private static readonly stageScriptTag: RegExp = /<script src="\/canvas-stage\.js" nonce="([^"]*)" defer><\/script><\/head>/gu;
   private static readonly policy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; "
     + "form-action 'none'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; "
-    + "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:";
+    + "style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com "
+    + "https://fonts.gstatic.com; "
+    + "font-src data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com; "
+    + "img-src data: blob:; media-src data: blob:";
+  private static readonly host: RegExp = /\b(?:[a-z0-9-]+\.)+(?:com|net)\b/gu;
 
   @TestMethod
   public async servesTheCurrentVersionAndAKeptOneAtTheirAddressesUnderTheSandboxPolicyWithoutCaching(): Promise<void> {
@@ -57,6 +61,35 @@ export class PageServerTests {
         Assert.areEqual(PageServerTests.policy, answer.headers["content-security-policy"]);
         Assert.areEqual("nosniff,no-referrer,no-store", [answer.headers["x-content-type-options"], answer.headers["referrer-policy"], answer.headers["cache-control"]].join(","));
       }
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async servesAPolicyThatLetsAPageLoadItsScriptsStylesAndFontsFromEverySourceThePageAndArtboardInstructionsName(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/kit/dist/kit.css\">");
+    const id = await harness.showAsync();
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const answer = await PagesServing.getAsync((await PageServerTests.openAsync(serving, id, null)).address);
+      const policy = String(answer.headers["content-security-policy"]).split("; ").map(t => t.split(" "));
+      const scripts = policy.filter(t => t[0] === "script-src").flat().filter(t => t.startsWith("https://"));
+      const styles = policy.filter(t => t[0] === "style-src").flat();
+      const fonts = policy.filter(t => t[0] === "font-src").flat();
+      const instructions = Pages.tools.filter(t => t.name === PagesHarness.show || t.name === PageServerTests.add).map(t => t.description);
+
+      Assert.areEqual(2, instructions.length);
+      for (const instruction of instructions) {
+        const named = [...instruction.matchAll(PageServerTests.host)].map(t => `https://${t[0]}`);
+        Assert.isTrue(named.length > 0 && instruction.includes("Google Fonts"), instruction);
+        Assert.areEqual(scripts.join(" "), named.join(" "));
+        Assert.areEqual(named.join(" "), named.filter(t => styles.includes(t) && fonts.includes(t)).join(" "));
+      }
+      Assert.isTrue(styles.includes("https://fonts.googleapis.com") && fonts.includes("https://fonts.gstatic.com"), policy.join("; "));
     }
     finally {
       await harness.pages.closeAsync();
