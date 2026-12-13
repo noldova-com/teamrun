@@ -13,6 +13,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import type { RepositoryFiles } from "../repository/repository-files.ts";
+import { FoundDocsShot } from "./found-docs-shot.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
 
 export class DocsShotCheck implements ICheck {
@@ -44,25 +45,26 @@ export class DocsShotCheck implements ICheck {
     const taken = new Map<string, string>();
     const specs = files.filter(t => [DocsShotCheck.SPECS, DocsShotCheck.WINDOW_SPECS].some(s => t.startsWith(s)) && t.endsWith(DocsShotCheck.SPEC_EXTENSION));
     for (const file of specs)
-      for (const [name, line] of DocsShotCheck.find(await this.readAsync(file), DocsShotCheck.TAKEN))
-        if (taken.has(name))
-          findings.push(`${file}:${line}: takes the docs shot "${name}" again, which ${taken.get(name)} already takes; give each shot one spec.`);
+      for (const found of DocsShotCheck.find(await this.readAsync(file), DocsShotCheck.TAKEN))
+        if (taken.has(found.name))
+          findings.push(`${file}:${found.line}: takes the docs shot "${found.name}" again, which ${taken.get(found.name)} already takes; `
+            + "give each shot one spec.");
         else
-          taken.set(name, `${file}:${line}`);
+          taken.set(found.name, `${file}:${found.line}`);
     const linked = new Set<string>();
     const shots = new Set(files.filter(t => t.startsWith(DocsShotCheck.SCREENSHOTS)).map(t => t.slice(DocsShotCheck.SCREENSHOTS.length)));
     for (const file of files.filter(t => t.startsWith(DocsShotCheck.PAGES) && t.endsWith(DocsShotCheck.MARKDOWN_EXTENSION)))
-      for (const [link, line] of DocsShotCheck.find(await this.readAsync(file), DocsShotCheck.LINK)) {
+      for (const { name: link, line } of DocsShotCheck.find(await this.readAsync(file), DocsShotCheck.LINK)) {
         const name = link.endsWith(DocsShotCheck.DARK_SUFFIX) ? link.slice(0, -DocsShotCheck.DARK_SUFFIX.length) : link;
         linked.add(name);
         if (!taken.has(name))
           findings.push(`${file}:${line}: shows the screenshot "${link}${DocsShotCheck.SHOT_EXTENSION}", `
             + `which no spec in ${DocsShotCheck.SPECS} or ${DocsShotCheck.WINDOW_SPECS} takes; `
-            + `take it with DocsShot.takeAsync(page, "${name}") or DocsShot.takeAsync("${name}", element) and run npm run docs:shots or docs:shots:window.`);
+            + `take it with DocsShot.takeAsync(page, "${name}") or DocsShot.takeAsync("${name}", element) and run npm run docs:shots.`);
         for (const shot of [name, `${name}${DocsShotCheck.DARK_SUFFIX}`].map(t => `${t}${DocsShotCheck.SHOT_EXTENSION}`))
           if (taken.has(name) && !shots.has(shot))
             findings.push(`${file}:${line}: shows "${name}", but ${DocsShotCheck.SCREENSHOTS}${shot} is missing; `
-              + "run npm run docs:shots or docs:shots:window and commit what it makes.");
+              + "run npm run docs:shots and commit what it makes.");
       }
     for (const shot of [...shots].sort())
       if (!linked.has(DocsShotCheck.nameOf(shot)))
@@ -85,10 +87,10 @@ export class DocsShotCheck implements ICheck {
     return name.endsWith(DocsShotCheck.DARK_SUFFIX) ? name.slice(0, -DocsShotCheck.DARK_SUFFIX.length) : name;
   }
 
-  private static find(text: string, pattern: RegExp): readonly (readonly [string, number])[] {
-    const found: [string, number][] = [];
+  private static find(text: string, pattern: RegExp): readonly FoundDocsShot[] {
+    const found: FoundDocsShot[] = [];
     for (const match of text.matchAll(pattern))
-      found.push([match[1] ?? String.empty, text.slice(0, match.index).split(DocsShotCheck.LINE_SEPARATOR).length]);
+      found.push(new FoundDocsShot(match[1] ?? String.empty, text.slice(0, match.index).split(DocsShotCheck.LINE_SEPARATOR).length));
     return found;
   }
 }

@@ -10,6 +10,8 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { commands, page } from "vitest/browser";
 
+import { DocsLook } from "./docs-look.fixture.js";
+
 declare module "vitest/browser" {
   interface BrowserCommands {
     teamrunDocsShots: () => Promise<string | null>;
@@ -20,22 +22,25 @@ export class DocsShot {
   public static readonly DARK_SUFFIX: string = "-dark";
   public static readonly EXTENSION: string = ".png";
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-  private static readonly LOOKS: readonly (readonly [ThemeMode, string])[] = [[ThemeMode.Light, String.empty], [ThemeMode.Dark, DocsShot.DARK_SUFFIX]];
+  private static readonly LOOKS: readonly DocsLook[] = [new DocsLook(ThemeMode.Light, "light", String.empty),
+    new DocsLook(ThemeMode.Dark, "dark", DocsShot.DARK_SUFFIX)];
 
   public static async takeAsync(name: string, element: HTMLElement): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     const folder = await commands.teamrunDocsShots();
-    for (const [mode, suffix] of DocsShot.LOOKS) {
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      await DocsShot.framesAsync();
+    for (const look of DocsShot.LOOKS) {
+      AppearanceFixture.apply(DefaultTheme.theme, look.mode);
+      await DocsShot.drawnAsync(look);
       const shot = Object.isNull(folder)
         ? await page.screenshot({ element, save: false })
-        : await page.screenshot({ element, path: `${folder}/${name}${suffix}${DocsShot.EXTENSION}` });
-      expect(shot.length, `${name} in ${mode}`).toBeGreaterThan(0);
+        : await page.screenshot({ element, path: `${folder}/${name}${look.suffix}${DocsShot.EXTENSION}` });
+      expect(shot.length, `${name} in ${look.mode}`).toBeGreaterThan(0);
     }
   }
 
-  private static framesAsync(): Promise<void> {
-    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  private static async drawnAsync(look: DocsLook): Promise<void> {
+    await expect.poll(() => getComputedStyle(document.documentElement).colorScheme, { message: `the page drawn in ${look.mode}` }).toBe(look.scheme);
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
   }
 }

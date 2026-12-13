@@ -38,7 +38,12 @@ export class DocsShot {
         .toBe(look === "dark");
       if (!Object.isNull(showAsync))
         await showAsync();
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), { message: `the window drawn in ${look}` })
+        .toBe(look);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
+      });
       const shot = Object.isNull(target)
         ? await page.screenshot({ animations: "disabled", caret: "hide" })
         : await target.screenshot({ animations: "disabled", caret: "hide" });
