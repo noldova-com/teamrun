@@ -876,6 +876,29 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  public async endsTheWakeAsFailedAndLogsWhyWhenTheReplyRefusesToRecordAStepBeforeTheWakeTurnRuns(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.refusedDetail = Resources.codexSenderRefused;
+    listener.wakeTurn = new WakeTurn({}, false, () => false);
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    try {
+      const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [],
+        null, null, SenderEnvironment.of("first-turn")), listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const ended = await wake;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The listener refused the detail."]), JSON.stringify([ended.outcome, ended.error]));
+      Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
+      Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The listener refused the detail.")));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async wakesTheChatOnceATurnOnItsParentThreadEndsWhenTheSubAgentEndsDuringThatTurnsFinalAnswer(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));
