@@ -2586,7 +2586,7 @@ describe("HistoryMessageComponent", () => {
     expect(SessionResets.sessionsOf(context)).toEqual(["s1", null]);
   });
 
-  it("hides Start a new session on a failed reply once a later reply or a reset follows it in its teammate's session", async () => {
+  it("hides Start a new session on a failed reply once a later reply, even one that recorded no session or model, or a reset follows it", async () => {
     const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
       { action: ReplyAction.NewSession, nativeSessionId: "s1" });
     const failed = (teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
@@ -2595,8 +2595,8 @@ describe("HistoryMessageComponent", () => {
     render(failed("alice"));
     expect(element().querySelector(".start-new-session")).not.toBeNull();
 
-    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Completed, [], SampleData.provenance,
-      SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], "alice", "Alice").toJson());
+    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], null,
+      SampleData.timestamp, null, SampleData.timestamp, [], "alice", "Alice").toJson());
     await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
 
     await show(failed(null));
