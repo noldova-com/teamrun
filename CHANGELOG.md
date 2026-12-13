@@ -7,6 +7,105 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.25
+
+### Added
+
+- **A file's menu on its chip everywhere:** right-click a file's chip in the **Activity** panel, or in the row that says what came back when work wakes the chat, for **Open** and the system's folder item, as in a reply's text (#1067).
+  A chip in replies that came back from another chat names and opens the file in that chat's folder.
+  **Open** finds a file whose link has an encoded space, such as `My%20Plan.md`, or is a local `file:` link.
+- **Settings › Instructions** lists the texts TeamRun adds to what each teammate receives, with when each is sent and whether it's Default, Edited or Locked (#1097).
+  Open a text to read it, **Edit** it for every teammate from their next turn, **Reset** one, or **Reset all edits**; a text keeps the variables TeamRun fills in, such as `{scratch folder}`.
+  When a new version changes the default of a text you edited, its row says **default changed** and shows your text beside the new default, to keep yours or take the new one.
+- **Unit colours:** each unit type has a colour, and a unit takes its type's colour unless you give it its own in the unit editor's new **Color** row; its first swatch, named for the type, such as **Team's color**, takes it away again (#1156).
+  A new type starts on the standard colour your types use least, and you can still choose another or **None**.
+  Types that had no colour each get a standard one when you update, so your chart tells them apart.
+  A type with a colour and no icon shows a plain shape in its colour.
+  Teammates can set or clear a unit's own colour with `teamrun_update_unit`.
+  Messages moving in the organization now take the colour of the unit they come from first, and of the one they go to only when the sender has none.
+  A message still being written is drawn at full strength, so its dots stand out from the chart in every colour, light or dark.
+
+### Changed
+
+- **Tidier organization cards:** a teammate's status dot lines up with its activity row, and the chat's name stays on one line, ending in `…` when it doesn't fit (#1155).
+  The last message shows as plain text, without Markdown marks, code fences or list markers.
+  A folder that isn't a Git repository reads **No Git repository**.
+  The files line folds into a count and the first two names, such as `20 files · NOTE.md, 1080.md, +18`, and with more than two files it opens to list them all.
+- **Worked for at a reply's top:** with Show only a reply's last text on, a finished reply keeps its **Worked for** line at its top, where its **Working** line was, so its steps open right under the line you click, above its last text (#1190).
+  The reply's footer keeps only its actions.
+  With it off, a working reply's live step now sits right under its last steps line, and its **Working for** line comes after it, last before the actions, where **Worked for** lands once it ends.
+  A reply with no text and a single step names that step, such as "Claude Code compacted its context.", instead of "No text".
+- **A reply from another chat** shows as one small muted line, such as **From Bob · Operations ›**, with its time and no avatar, instead of a full message row (#1191).
+  It opens to the reply in the same muted text as an opened **To** line, and follows **Messages from other chats**.
+  A search hit inside it opens it first.
+- **Opening a reply's Plan card** shows the plan in place and no longer opens the Plans view in the side dock (#1219).
+- **Noldova Desktop 0.0.51:** TeamRun ships Noldova Desktop 0.0.51, up from 0.0.49 (#1212, #1220).
+  A program TeamRun starts, such as a teammate's command, checks once more right before it starts whether it was cancelled or an update is being prepared.
+  A start cancelled at that moment no longer starts the program and then stops it.
+- **A calmer chat on ui-components 0.0.82:** TeamRun ships ui-components 0.0.82, up from 0.0.76 (#1086, #1209, #1225).
+  Messages use line height 1.5, with one even gap between a message's name, its text and its muted lines.
+  Icons are drawn lighter.
+  A running tool call shows its spinner alone, and nothing in its header moves when it opens.
+  Pill tabs are a little narrower.
+  Dragging a long chat's scrollbar to the end no longer moves the rows when you let go.
+  The message box reads "Describe the work…", and the send button's tooltip says Enter sends and Shift+Enter adds a line.
+- **Git 0.0.47:** TeamRun ships git 0.0.47, up from 0.0.46 (#1233).
+  A new or deleted file's diff shows its one side from the first frame, instead of two panes for a moment.
+  A pull request's checks show a spinner while running and a hollow circle while queued, with each state named beside its glyph.
+  A file row in the Git panel shows its name as a tooltip only while it's cut short.
+  The Git panels' right edge lines up with the content under the dock's tabs.
+
+### Fixed
+
+- **Background work after a reply:** a reply whose Claude Code agents go on in the background after it ends now counts them in its header beside its running tasks, such as `1 task, 2 agents running` (#1107).
+  Once they end, a line says how long the work went on after the reply.
+  A reply no longer reads Completed while its agents still add steps.
+  Its live step stays in place, can be opened, and says it's waiting while it waits.
+  TeamRun's own sub-agents still running after the reply count in the same chip.
+- **Checkpoint watchers stop with their folder's last chat:** deleting a project's last chat, moving it out, or detaching a folder no other chat uses now stops that folder's file watcher instead of leaving it running until TeamRun quits (#1116).
+  The folder's checkpoints stay.
+- **A teammate's send goes only where you allowed it:** a teammate's message to another chat is sent only while everything the card showed when you allowed it stays the same (#1124).
+  That is the chat, its folder, who it starts, the provider, account and mode each of them runs on, and the message.
+  The card names each provider as the Providers page does, each mode by its name with Plan first, and the folder where its links lead.
+  If any of that changes before the send, a new card asks you again.
+- **Long messages from other chats** show loading progress under each preview when opened (#1160).
+  If loading fails, choose **Retry** to read beyond the preview.
+- **A dropped Grok turn no longer wakes the sender early:** when a Grok background task's promised prompt doesn't come in time, TeamRun now stops waiting only for that task, so a sender still waiting on another task's follow-up turn is woken after that turn, not before it (#1163).
+- **Moving a command to the background** reports a missing note to the manager if the reply disappears before TeamRun can save it (#1167).
+- **Claude Code background tasks** keep their output in the chat that started them, even when another chat uses the same task ID (#1172).
+- **A stopped reply keeps its last word:** stopping a Claude Code reply that uses an API key now keeps the last word of the text received so far (#1173).
+- **Codex after a message-size failure:** the next message to a Codex teammate whose app-server outgrew the message size limit starts a new app-server, instead of failing with "The Codex app-server is not running" until the app restarts (#1236).
+- **Codex on a model server:** a Codex teammate whose account uses a model server runs its turns, instead of failing every turn with "The Codex profile has its own "teamrun-server" provider…" when Codex lists that provider's unset settings, as Codex 0.177 does (#1247).
+  TeamRun still refuses a turn when the profile gives that provider a key, headers or another setting that could reach the server.
+
+### Security
+
+- **API keys stay out of reach of Claude Code's commands on Linux and macOS:** a Claude Code provider that signs in with an API key now gets it once, through a pipe, when Claude Code starts, so a command or hook Claude Code runs can no longer ask for it again (#837).
+  Windows, and Claude Code before the version that reads the key this way, keep the key helper, and the provider says so, with how to update outside Windows.
+  Either way the person's own Claude Code settings can no longer send the key to another server, and Claude Code's error output and failed replies show the key as hidden.
+  When an administrator's Claude Code policy runs a policy helper, TeamRun doesn't hand over the key and says to use the profile's own sign-in or ask the administrator.
+- **A cleared mode holds for wakes:** a wake reply whose chat or teammate is back on the provider's default mode now runs in that default, Accept edits for Claude Code and Default for Codex (#1122).
+  Before, it ran in the Bypass permissions or Full Access its session held while a background task ran.
+  When Claude Code won't leave a mode other than Plan, TeamRun stops the wake and ends that Claude Code at once, even when it ignores the stop, and sends it nothing more.
+  A message to that chat restarts Claude Code in its own mode and resumes the conversation.
+  A message sent while that Claude Code is still ending waits for it to end and starts a new one.
+  When ending it also ends background tasks, such as a dev server, the message's note says so.
+- **A background wake no longer runs on servers or an account its chat may no longer use:** when a sub-agent or shell task ends and wakes a Claude Code or Codex chat, TeamRun first checks that chat's live session against what a new launch would get (#1123).
+  If the chat turned read-only while the session still has MCP servers, or the chat moved to another account, key or profile, or turned its own servers off, the wake stops before any tool runs and says why.
+  The session is retired, so the chat's next message starts the teammate again with only what it may use now.
+- **Compaction summaries hide every stored Claude key:** when a Claude Code session moves to another provider, TeamRun now hides every Anthropic API key it keeps in the session's last compaction summary, not only the provider's current key (#1170).
+  A summary that quotes a key the session used before its provider moved to another key or to its own sign-in no longer carries that key into the next session.
+  When a key can't be read from the secret store, TeamRun moves the session without its summary.
+- **A removed Claude key stays hidden:** when an Anthropic API key is removed in Settings, TeamRun now keeps only its length and two digests of the whole key, never the key or any piece of it, and still hides that key wherever Claude Code shows it in full, such as in a session's compaction summary, after a restart too (#1184).
+  A piece of a removed key that a text cuts off at its end or start isn't hidden, since hiding a piece would mean keeping digests of the key's pieces, and those would let someone rebuild the key.
+  When the secret store can't give the key's value, such as while it's locked, TeamRun refuses to remove the key, keeping it and its providers, so that it never stops hiding it.
+  A key shorter than 20 characters keeps no digests, since short ones could be searched back to the key, and isn't hidden once removed.
+  The digests are kept for good, on this computer only, and aren't shared with your other devices.
+  When the same key is added again, its cut-off pieces are hidden again too.
+- **Claude Code hides every stored key in its replies:** a Claude Code reply now hides every Anthropic API key TeamRun keeps, not only the key its provider runs on, even on the provider's own sign-in, so a key it reads from a file shows as hidden (#1199).
+  A key added while a chat is open is hidden in the chat's next reply and in a reply a background task's end starts; a provider with a server address hides the stored keys too, and a sign-in check hides them in what it saves about the account or the failure.
+  When TeamRun can't read a stored key, the reply fails with a note naming the key and asking to check it in Settings instead of running without hiding it.
+
 ## 0.0.24
 
 ### Added

@@ -1133,7 +1133,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async checkExisting(key: string, existing: Promise<AppServerClient>, provider: Provider | null, executable: ProcessCommand): Promise<void> {
     const client = await existing;
-    if (this.keepingOwnServers.has(existing) !== CodexAdapter.keepsOwnServers(provider) && this.clients.get(key) === existing) {
+    if ((!client.isAlive || this.keepingOwnServers.has(existing) !== CodexAdapter.keepsOwnServers(provider)) && this.clients.get(key) === existing) {
       this.clients.delete(key);
       this.retire(client);
       return;
@@ -1409,7 +1409,8 @@ export class CodexAdapter implements IProviderAdapter {
     if (chosen !== Resources.codexServerProviderId)
       throw new Error(Resources.formatCodexProviderOverridden(chosen));
     const entry = config.readObject(Resources.codexModelProvidersSetting).readObject(Resources.codexServerProviderId);
-    const extra = Object.keys(entry.toJson()).filter(t => !Resources.codexServerProviderFields.includes(t));
+    const extra = Object.entries(entry.toJson())
+      .filter(([name, value]) => !Resources.codexServerProviderFields.includes(name) && value !== null && value !== false).map(([name]) => name);
     if (extra.length > 0)
       throw new Error(Resources.formatCodexServerProviderTaken(extra));
   }

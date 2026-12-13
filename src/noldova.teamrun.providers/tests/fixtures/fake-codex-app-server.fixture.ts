@@ -746,6 +746,10 @@ export class FakeCodexAppServer {
     }
     if (params["collaborationMode"] !== undefined)
       this.collaborations.set(threadId, params["collaborationMode"]);
+    if (scenario === "floodOnStart") {
+      process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
+      return;
+    }
     if (scenario === "attachments" || scenario === "role-payload") {
       this.respond(id, { turn: { id: turnId } });
       this.notify("item/completed", { threadId, turnId, item: { id: "input", type: "agentMessage",
