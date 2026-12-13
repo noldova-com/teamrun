@@ -2152,10 +2152,11 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const ended: SubAgent[] = [];
-    const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended, async () => {
+    ChildRunsTests.atSecondSelect(host, async () => {
       await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
       host.engine.restrict(chat.id);
     });
+    const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(ended.map(t => t.status)));
     Assert.areEqual(JSON.stringify(["Check"]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
@@ -2163,14 +2164,77 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async stopsAHelperBeforeItLaunchesWhenPlanFirstIsSavedButNotYetRaisedWhileItsSharedServersAreChosen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ended: SubAgent[] = [];
+    ChildRunsTests.atSecondSelect(host, async () => {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    });
+    const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
+
+    Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(ended.map(t => t.status)));
+    Assert.areEqual(JSON.stringify(["Check"]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Fix it")));
+  }
+
+  @TestMethod
+  public async stopsAHelperRightBeforeItsProviderCallWhenPlanFirstTurnsOnAfterItsSettingsWereCheckedAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ended: SubAgent[] = [];
+    let armed = false;
+    ChildRunsTests.atSecondSelect(host, () => {
+      armed = true;
+      return Promise.resolve();
+    });
+    const read = host.context.instructionEdits.readTextsAsync.bind(host.context.instructionEdits);
+    host.context.instructionEdits.readTextsAsync = async () => {
+      if (armed) {
+        armed = false;
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        host.engine.restrict(chat.id);
+      }
+      return await read();
+    };
+    const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
+
+    Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(ended.map(t => t.status)));
+    Assert.areEqual(JSON.stringify(["Check"]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Fix it")));
+  }
+
+  @TestMethod
+  public async stopsATeammateBeforeItLaunchesWhenPlanFirstIsSavedButNotYetRaisedWhileItsSharedServersAreChosen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    other.planMode = "plan";
+    other.sharedServerUnavailable = () => null;
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    ChildRunsTests.atSecondSelect(host, async () => {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    });
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    const row = await ChildRunsTests.rowOfAsync(host, reply);
+    Assert.areEqual(SubAgentStatus.Stopped, row.status);
+    Assert.areEqual(0, other.requests.length);
+  }
+
+  @TestMethod
   public async launchesAHelperAsItReadWhenAChangeWhileItsSharedServersAreChosenRestrictsNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const ended: SubAgent[] = [];
-    await ChildRunsTests.helperRestrictedAsync(host, chat, ended, () => {
+    ChildRunsTests.atSecondSelect(host, () => {
       host.engine.restrict(chat.id);
       return Promise.resolve();
     });
+    await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Completed]), JSON.stringify(ended.map(t => t.status)));
     Assert.areEqual(JSON.stringify(["Check", "Fix it."]), JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
@@ -3302,9 +3366,7 @@ export class ChildRunsTests {
     return stored.details.some(t => t.kind === DetailKind.Note && t.text === text);
   }
 
-  private static async helperRestrictedAsync(host: CoreHost, chat: Chat, ended: SubAgent[], change: () => Promise<void>): Promise<Message> {
-    ChildRunsTests.ladder(host, "edits");
-    host.adapter.planMode = "plan";
+  private static atSecondSelect(host: CoreHost, change: () => Promise<void>): void {
     let selects = 0;
     const select = host.sharedServers.selectAsync.bind(host.sharedServers);
     host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
@@ -3313,6 +3375,11 @@ export class ChildRunsTests {
         await change();
       return await select(chosen, teammateId, folder, consent);
     };
+  }
+
+  private static async helperRestrictedAsync(host: CoreHost, chat: Chat, ended: SubAgent[]): Promise<Message> {
+    ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
     host.adapter.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))

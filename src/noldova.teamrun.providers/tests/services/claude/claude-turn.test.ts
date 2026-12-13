@@ -12,7 +12,8 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
-import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues }
+  from "@noldova/teamrun.providers";
 
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -732,6 +733,40 @@ export class ClaudeTurnTests {
     const write = listener.details.filter(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`]), JSON.stringify(write.map(t => t.text)));
     Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async hidesAKeyAcrossTheCutOfATerminalReportAndAKeyThatOnlyDecodingAResultShows(): Promise<void> {
+    const value = "placeholder-anthropic-value-0123456789abcdef";
+    const tail = value.slice(-20);
+    const diagnostics = new ClaudeDiagnostics();
+    diagnostics.keep(new SecretMask(value));
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, new ClaudeTasks(), undefined, new ClaudePlan(), new ClaudeSubAgents(),
+      null, null, undefined, new TerminalSecrets(), null, null, diagnostics);
+    const output = `${"x".repeat(100)}${value}${"y".repeat(Resources.maximumCommandOutputLength - tail.length)}`;
+    const ran = SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "done")]);
+    ran.tool_use_result = { content: [{ type: "text", text: "done" }],
+      structuredContent: { terminal_id: "t1", name: "Build", shell_name: "Bash", status: "Exited", exit_code: 0, output } };
+    const encoded = [...value].map(t => `${t}\0`).join("");
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "mcp__teamrun__terminal_run",
+        { terminal_id: "t1", command: "npm run build" }), SdkMessages.toolUse("tu-2", "Read", { file_path: "notes.txt" })], "claude-opus-5"),
+      ran,
+      SdkMessages.user("33333333-3333-3333-3333-333333333333", [SdkMessages.toolResult("tu-2", `printed ${encoded}`)]),
+      SdkMessages.success("s-9", "Done.")
+    ]);
+
+    await TurnFeed.consume(turn, query);
+
+    const shown = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
+    const run = listener.details.filter(t => t.providerItemId === "11111111-1111-1111-1111-111111111111:0").at(-1);
+    const read = listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
+    Assert.isFalse(shown.includes(tail), shown);
+    const hidden = output.replace(value, Resources.hiddenProcessSecret);
+    Assert.areEqual(`$ npm run build\n${Resources.ellipsis}${hidden.slice(-Resources.maximumCommandOutputLength)}\n(exit 0)`, run?.text);
+    Assert.areEqual(`printed ${Resources.hiddenProcessSecret}`, read?.text);
   }
 
   @TestMethod

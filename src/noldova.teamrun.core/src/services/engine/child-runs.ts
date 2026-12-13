@@ -177,10 +177,11 @@ export class ChildRuns {
       if (!reads)
         child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
       const restricted = await child.restrictedAsync();
-      if (!restricted && !Object.isNull(now))
-        ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling));
-      else if (!restricted && !isExplorer)
-        await this.requireHelperUnchangedAsync(turn, parent, type, requested);
+      const plansFirst = restricted ? false
+        : !Object.isNull(now) ? ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling))
+          : !isExplorer && await this.requireHelperUnchangedAsync(turn, parent, type, requested);
+      if (plansFirst)
+        child.planFirst();
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
         Resources.formatSubAgentInstructions(instructions, scratch, extras, await this.context.instructionEdits.readTextsAsync()),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false);
@@ -492,11 +493,12 @@ export class ChildRuns {
     return await this.handedAsync(message, teammate, lower ? ceiling.level : handed.ceiling, lower ? ceiling.name : handed.ceilingName);
   }
 
-  private async requireHelperUnchangedAsync(turn: ReplyWork, parent: ReplyRun, type: string, prepared: RequestedSettings): Promise<void> {
+  private async requireHelperUnchangedAsync(turn: ReplyWork, parent: ReplyRun, type: string, prepared: RequestedSettings): Promise<boolean> {
     const started = await this.currentRequestedAsync(turn.message, parent.requested);
     const current = ChildRuns.cappedOf(started, this.registry.get(started.kind), parent.ceiling, parent.requested);
-    if (current.kind !== prepared.kind || current.mode !== prepared.mode || current.planFirst !== prepared.planFirst)
+    if (current.kind !== prepared.kind || current.mode !== prepared.mode || (prepared.planFirst && !current.planFirst))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentTeammateChanged(type), [turn.message.id]);
+    return current.planFirst && !prepared.planFirst;
   }
 
   private async teammateNamedAsync(chatId: string, name: string): Promise<Teammate> {
@@ -514,10 +516,11 @@ export class ChildRuns {
         Resources.formatSubAgentOnProviderUnavailable(adapter.descriptor.displayName, adapter.subAgentUnavailable), [adapter.descriptor.id]);
   }
 
-  private static requireUnchanged(prepared: HandedTeammate, current: HandedTeammate): void {
+  private static requireUnchanged(prepared: HandedTeammate, current: HandedTeammate): boolean {
     if (current.provider.id !== prepared.provider.id || current.requested.kind !== prepared.requested.kind || current.requested.mode !== prepared.requested.mode
-      || current.requested.planFirst !== prepared.requested.planFirst || current.level !== prepared.level)
+      || (prepared.requested.planFirst && !current.requested.planFirst) || current.level !== prepared.level)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentTeammateChanged(prepared.teammate.name), [prepared.teammate.id]);
+    return current.requested.planFirst && !prepared.requested.planFirst;
   }
 
   private static cappedOf(started: RequestedSettings, adapter: IProviderAdapter, ceiling: ModeCeiling, own: RequestedSettings): RequestedSettings {

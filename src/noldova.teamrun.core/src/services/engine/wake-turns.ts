@@ -134,8 +134,9 @@ export class WakeTurns {
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
-    const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId),
-      t => this.adoptSender(t, token), requested.mode, () => this.wakeReachAsync(source, provenance));
+    const plansFirst = (): Promise<boolean> => this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
+    const turn = new WakeTurn(SenderEnvironment.of(token), await plansFirst(), t => this.adoptSender(t, token), requested.mode,
+      () => this.wakeReachAsync(source, provenance), plansFirst);
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;

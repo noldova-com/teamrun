@@ -2972,6 +2972,41 @@ describe("HistoryMessageComponent", () => {
     expect(shown()).not.toContain("c-gone");
   });
 
+  it("leaves Copy out of a reply with no text, as one that failed before it wrote anything, its footer and work line in place, stats closed up on its gap",
+    async () => {
+      const command = detail(0, DetailKind.Command, "> npm test\nok", { tool: "Bash" });
+      const replies = [
+        SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [command, detail(1, DetailKind.Text, "Done.")]),
+        SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [command])
+      ];
+      const copies: boolean[] = [];
+      const footers: number[][] = [];
+      const works: number[][] = [];
+      const firsts: number[][] = [];
+      const gaps: number[] = [];
+      for (const reply of replies) {
+        render(reply);
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const row = one("nol-message").getBoundingClientRect();
+        const footer = one(".nol-message-footer").getBoundingClientRect();
+        const work = one(".footer-work").getBoundingClientRect();
+        const first = one(".nol-message-footer button").getBoundingClientRect();
+        gaps.push(Number.parseFloat(getComputedStyle(one(".nol-message-actions")).marginInlineStart));
+        copies.push(element().querySelector(".nol-message-copy") !== null);
+        footers.push([footer.height, footer.left - row.left]);
+        works.push([work.left - footer.left, work.top - footer.top, work.width]);
+        firsts.push([first.left - footer.left, first.top - footer.top]);
+      }
+
+      expect(copies).toEqual([true, false]);
+      expect(one(".nol-message-footer button").classList.contains("stats-button")).toBe(true);
+      expect(footers[1]).toEqual(footers[0]);
+      expect(works[1]).toEqual(works[0]);
+      expect(firsts[1]).toEqual([(firsts[0]?.[0] ?? 0) - (gaps[0] ?? 0), firsts[0]?.[1]]);
+      expect([footers[0]?.[0], gaps[0]].map(t => (t ?? 0) > 0)).toEqual([true, true]);
+    });
+
   it("says a session that couldn't be resumed as a note about the chat, above the reply, and keeps it out of its Activity", async () => {
     const note = "The native session could not be resumed, so a fresh one was started: Invalid params";
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -3849,9 +3884,9 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
-    new RewindCase("a reply", SampleData.withStatus(SampleData.reply, MessageStatus.Completed)),
-    new RewindCase("TeamRun's own message", new Message("m7", "c1", 6, MessageAuthor.TeamRun, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
-      SampleData.timestamp))
+    new RewindCase("a reply", SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.")])),
+    new RewindCase("TeamRun's own message", new Message("m7", "c1", 6, MessageAuthor.TeamRun, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "Moved.")], null,
+      SampleData.timestamp, null, SampleData.timestamp))
   ])("offers no Rewind on $kind", ({ message }) => {
     render(message);
 
