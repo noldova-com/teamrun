@@ -50,6 +50,11 @@ class ResumeNoteStoppingListener extends RecordingTurnListener {
 
 @TestClass
 export class CodexAdapterTests {
+  private static readonly unsetProviderFields: Readonly<Record<string, null | boolean>> = { model_catalog_url: null, usage_url: null, env_key: null,
+    env_key_instructions: null, experimental_bearer_token: null, auth: null, gateway_oauth: null, aws: null, project_id: null, location: null,
+    credential_file: null, capabilities: null, query_params: null, http_headers: null, env_http_headers: null, request_max_retries: null,
+    stream_max_retries: null, stream_idle_timeout_ms: null, websocket_connect_timeout_ms: null, requires_openai_auth: false, supports_websockets: false,
+    supports_standalone_web_search: false };
   private static readonly stopWaitsForTheWindow: string = "the row says can't, and making the Stop control and stop tool read it isn't built yet";
   private static readonly persistentModels: string = JSON.stringify({ data: [
     { model: "gpt-persist", hidden: false, displayName: "Persist", description: "Fixture", isDefault: true, defaultReasoningEffort: "medium",
@@ -4374,7 +4379,8 @@ export class CodexAdapterTests {
     using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
-    const own = JSON.stringify({ env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" } });
+    const own = JSON.stringify({ ...CodexAdapterTests.unsetProviderFields, env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" },
+      supports_websockets: true });
     const cases: readonly NodeJS.ProcessEnv[] = [{ TEAMRUN_FAKE_CODEX_OWN_PROVIDER: own }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "openai" },
       { TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "managed" }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "" }];
     const results: string[] = [];
@@ -4393,11 +4399,29 @@ export class CodexAdapterTests {
       }
     }
 
-    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers"])}`,
+    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers", "supports_websockets"])}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("openai")}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("managed")}`, `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden(null)}`]),
     JSON.stringify(results));
     Assert.areEqual(JSON.stringify([0, 0, 0, 0]), JSON.stringify(texts));
+  }
+
+  @TestMethod
+  public async runsAModelServerTurnWhenCodexListsTheServerProvidersUnsetFieldsAsNullOrFalseAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_OWN_PROVIDER: JSON.stringify(CodexAdapterTests.unsetProviderFields) });
+    const listener = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("echo", provider), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Completed} null`, `${result.outcome} ${String(result.error)}`);
+      Assert.areEqual(1, listener.texts.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
