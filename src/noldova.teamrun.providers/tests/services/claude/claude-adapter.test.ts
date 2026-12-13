@@ -1706,7 +1706,10 @@ export class ClaudeAdapterTests {
         };
       }
       await adapter.runTurn(start, listener, new AbortController().signal);
-      decided ??= ask(owner === "a sub-agent" ? "agent-1" : undefined);
+      if (recorded)
+        Assert.isFalse(Object.isUndefined(decided), "The turn never reported its plan usage while it finished.");
+      else
+        decided = ask(owner === "a sub-agent" ? "agent-1" : undefined);
       gate.open();
       if (owner === "a turn that ends first")
         await adapter.runTurn(new TurnRequest(null, host.directory.path, "Again", new RequestedSettings("claude", null, null), "s-gate", [], null, null, {},

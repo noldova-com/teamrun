@@ -3369,6 +3369,49 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async sendsNoCompactionWhenItsIdleWakeIsStoppedWhileItReadsTheStoredKeys(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const reading = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-4", "none", null, []),
+      new StampedStep(SdkMessages.cached("s-4", "Done", 4000, 0)),
+      new WaitForCloseStep()
+    ]);
+    query.contextUsageResult = ClaudeChatTests.context(160_000);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const stop = new AbortController();
+    first.wakeTurn = new WakeTurn({});
+    let ended = false;
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), stop.signal).finally(() => {
+      ended = true;
+    });
+
+    try {
+      await adapter.runTurn(ClaudeChatTests.idleRequest(host, true), first, new AbortController().signal);
+      await ClaudeChatTests.waitingToCompact(host);
+      keys.holding = reading;
+      host.idleTimer.advance(Resources.idleCompactionDelay);
+      await Wait.until(() => keys.held === 1, "The compaction never read the stored keys.");
+      stop.abort();
+      reading.open();
+      await Wait.until(() => ended || query.inputs.length > 1, "The stopped compaction neither ended nor sent a prompt.");
+      Assert.areEqual(1, query.inputs.length, JSON.stringify(query.inputs.at(-1)));
+      const compacted = await woken;
+
+      Assert.areEqual(TurnOutcome.Interrupted, compacted.outcome);
+    }
+    finally {
+      reading.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   @TestData(0, 4000, 160_000, true)
   @TestData(4000, 0, 149_999, true)
   @TestData(4000, 0, 160_000, false)

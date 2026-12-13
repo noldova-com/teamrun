@@ -29,7 +29,7 @@ export class ServerReply {
 
   public static portOf(server: Server): number {
     const address = server.address();
-    if (Object.isNull(address) || typeof address === "string")
+    if (Object.isNull(address) || Object.isString(address))
       throw new Error("The test server is not listening on a port.");
     return address.port;
   }

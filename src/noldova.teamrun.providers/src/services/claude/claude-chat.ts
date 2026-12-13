@@ -984,7 +984,8 @@ export class ClaudeChat {
     }
     this.keepOpen();
     this.waking = true;
-    if (!await this.refreshedAsync(this.beginWake(wake, null))) {
+    const turn = this.beginWake(wake, null);
+    if (!await this.refreshedAsync(turn) || !this.isOpenWake(turn)) {
       await this.closeStepAsync(this.endWakeAsync(null));
       this.waking = false;
       this.denyUnadmitted();
