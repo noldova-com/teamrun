@@ -12,7 +12,7 @@ The **ACP agents** dialog lists the registry's agents for your computer, with **
 Under them, **Local ACP commands** lists the commands you added.
 **Done** closes it.
 
-![The ACP agents dialog: search, registry agents with About and Add, and the Local ACP command button](/screenshots/acp-agents-dialog.png)
+![The ACP agents dialog: search, a registry agent with Add, and the Local ACP command button](/screenshots/acp-agents-dialog.png)
 
 TeamRun keeps a copy of the registry's list and fetches it again at most once an hour, so the list shows offline too, and says so when it is old.
 The list leaves out the providers TeamRun runs itself, such as Claude Code or Codex.

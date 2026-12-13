@@ -45,6 +45,6 @@ test("the providers page's Codex shots: the Persistent effort's note in the Mode
   if (await reply.getByText(CodexPersistent.WAIT).count() === 0)
     await folded.click();
   await expect(reply.getByText(CodexPersistent.WAIT).first()).toBeVisible({ timeout: 60_000 });
-  await DocsShot.takeAsync(page, "providers-codex-waiting", reply);
+  await DocsShot.takeRowAsync(page, "providers-codex-waiting", reply);
   expect(app.unexpectedFailures).toEqual([]);
 });
