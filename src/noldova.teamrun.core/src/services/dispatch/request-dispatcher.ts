@@ -25,6 +25,7 @@ import {
   ChatPlanFirstParams,
   TeammateCreateParams,
   TeammateUpdateParams,
+  type Teammate,
   TeammateIdParams,
   TeammatePlaceParams,
   SharedMcpProviderSetParams,
@@ -164,7 +165,7 @@ export class RequestDispatcher {
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
-    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
+    MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
   ]);
   private readonly events: IEventSink | null;
   private readonly kinds: IProviderKindsService;
@@ -275,18 +276,19 @@ export class RequestDispatcher {
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
         if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return (await this.teammates.updateAsync(params)).toJson();
+          return this.narrowedLaunches(params, await this.teammates.updateAsync(params)).toJson();
         const next = params.applyTo(current, current.updatedAt);
         if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
           await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        return (await this.teammates.updateAsync(params, current)).toJson();
+        return this.narrowedLaunches(params, await this.teammates.updateAsync(params, current)).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
         const departed = await this.teammates.deleteAsync(params);
+        this.engine.cancelTeammateLaunches(params.teammateId);
         if (!Object.isNull(this.organization))
           for (const organizationId of departed)
             await this.publishOrganizationAsync(this.organization, organizationId);
@@ -719,6 +721,12 @@ export class RequestDispatcher {
     const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, null, new ChatMemberSettings(model, effort, speed));
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal.reason, [refusal.field]);
+  }
+
+  private narrowedLaunches(params: TeammateUpdateParams, updated: Teammate): Teammate {
+    if (!Object.isUndefined(params.mode))
+      this.engine.cancelTeammateLaunches(params.teammateId);
+    return updated;
   }
 
   private async requireContextWindow(providerId: string, model: string | null, contextWindow: number | null): Promise<void> {

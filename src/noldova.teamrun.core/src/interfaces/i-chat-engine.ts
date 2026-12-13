@@ -86,6 +86,7 @@ export interface IChatEngine {
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
   cancelCommandLaunches(chatId: string | null): void;
+  cancelTeammateLaunches(teammateId: string): void;
   planFirstAsync(chatId: string): Promise<void>;
   decideAsync(params: ApprovalDecideParams): Promise<Approval>;
   rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;

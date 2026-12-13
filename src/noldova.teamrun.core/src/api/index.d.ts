@@ -2798,9 +2798,16 @@ export interface IChatEngine {
    * Cancels the spawns of background commands still on their way to starting, after a change that can narrow what a reply may do, such as its
    * mode, its teammate's settings or Plan first; a command already spawned keeps running. The command's own last checks run before its start,
    * so this covers the wait the process starter has between that start and the spawn.
-   * @param chatId The chat whose starts the change reaches, or `null` for a change that reaches every chat, such as a teammate's.
+   * @param chatId The chat whose starts the change reaches, or `null` for a change that reaches every chat, such as the default teammate's.
    */
   cancelCommandLaunches(chatId: string | null): void;
+
+  /**
+   * Cancels the spawns of background commands a teammate's replies still have on their way to starting, after a change to the teammate's mode
+   * or its removal; the starts of other teammates and of the default teammate stay open.
+   * @param teammateId The teammate whose starts the change reaches.
+   */
+  cancelTeammateLaunches(teammateId: string): void;
 
   /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
@@ -12335,6 +12342,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelCommandLaunches(chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public cancelTeammateLaunches(teammateId: string): void;
 
   /**
    * @inheritdoc

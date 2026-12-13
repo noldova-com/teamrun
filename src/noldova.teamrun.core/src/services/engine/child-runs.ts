@@ -275,6 +275,11 @@ export class ChildRuns {
       run.cancelLaunch();
   }
 
+  public cancelTeammateLaunches(teammateId: string): void {
+    for (const run of [...this.startingCommands, ...this.commands.values()].filter(t => t.turn.message.teammateId === teammateId))
+      run.cancelLaunch();
+  }
+
   private requireCommandRoom(chatId: string): void {
     if ([...this.commands.values(), ...this.startingCommands].filter(t => t.chatId === chatId && t.isRunning).length >= Resources.commandLimit)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandLimitReached(Resources.commandLimit), [chatId]);

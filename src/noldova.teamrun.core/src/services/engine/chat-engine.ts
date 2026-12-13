@@ -881,6 +881,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.childRuns.cancelLaunches(chatId);
   }
 
+  public cancelTeammateLaunches(teammateId: string): void {
+    this.childRuns.cancelTeammateLaunches(teammateId);
+  }
+
   public async planFirstAsync(chatId: string): Promise<void> {
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
