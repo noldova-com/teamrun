@@ -13615,7 +13615,8 @@ export declare class ProviderMcpServerList {
 
 /**
  * The context windows a provider lets a teammate choose for a model: its preset sizes, and the bounds any chosen size keeps to, in tokens.
- * Claude takes 100K up to the window the SDK reports for the model, or up to 1M until a reply reports one.
+ * A bound is set only when the provider reports it: with no reported maximum, any size is taken and the provider decides when a turn runs.
+ * Claude takes 100K up to the window the SDK reports for the model, with no maximum until a reply reports one.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -13623,22 +13624,22 @@ export declare class ProviderMcpServerList {
 export declare class ProviderContextWindows {
   /** The preset sizes offered by name, such as 200K, each within the bounds. */
   public readonly presets: readonly number[];
-  /** The smallest size a teammate can choose. */
-  public readonly minimum: number;
-  /** The largest size a teammate can choose. */
-  public readonly maximum: number;
-  /** Whether the model reported its own window, so `maximum` names it; until it has, `maximum` is the provider's ceiling. */
+  /** The smallest size a teammate can choose, or `null` for none. */
+  public readonly minimum: number | null;
+  /** The largest size a teammate can choose, or `null` when the provider reports none, so the provider decides. */
+  public readonly maximum: number | null;
+  /** Whether the model reported its own window, so `maximum` names it. */
   public readonly reported: boolean;
 
   /**
    * Initializes a model's context windows.
    * @param presets The preset sizes, in tokens.
-   * @param minimum The smallest size, in tokens.
-   * @param maximum The largest size, in tokens.
+   * @param minimum The smallest size, in tokens, or `null` for none.
+   * @param maximum The largest size, in tokens, or `null` for none.
    * @param reported Whether the model reported its own window.
    * @throws ArgumentException when a size isn't a positive whole number, the maximum is below the minimum, or a preset repeats or lies outside them.
    */
-  public constructor(presets: readonly number[], minimum: number, maximum: number, reported: boolean);
+  public constructor(presets: readonly number[], minimum: number | null, maximum: number | null, reported: boolean);
 
   /**
    * Reads a model's context windows from untrusted JSON.
@@ -13671,7 +13672,7 @@ export declare class ProviderContextWindows {
   public static parse(text: string): number | null;
 
   /**
-   * Whether a teammate can choose a size: a size within the bounds.
+   * Whether a teammate can choose a size: a size within the bounds that are set.
    * @param tokens The size in tokens.
    * @returns Whether it is allowed.
    */

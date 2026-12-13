@@ -2820,7 +2820,13 @@ export class Resources {
     return `${label} (disabled)`;
   }
 
-  public static formatContextWindowBounds(minimum: string, maximum: string): string {
+  public static formatContextWindowBounds(minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(minimum) && Object.isNull(maximum))
+      return "Type any size, with K or M after it; the provider decides what it takes.";
+    if (Object.isNull(maximum))
+      return `Type a size of ${minimum} or more, with K or M after it.`;
+    if (Object.isNull(minimum))
+      return `Type a size up to ${maximum}, with K or M after it.`;
     return `Type a size from ${minimum} to ${maximum}, with K or M after it.`;
   }
 

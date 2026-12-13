@@ -7,7 +7,7 @@
  */
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
@@ -79,6 +79,21 @@ export class TeammatesCommandTests {
     Assert.areEqual(JSON.stringify(["a1", "a2", "a3", "a4"]),
       JSON.stringify(context.payloadsOf("teamrun.providerModelCatalog").map(t => ProviderListModelsParams.fromJson(t).providerId)));
     Assert.isTrue(result.text.includes("t4  Dana"));
+  }
+
+  @TestMethod
+  @TestData(null, null, "the model allows any size")
+  @TestData(100000, null, "the model allows 100K or more")
+  @TestData(null, 1000000, "the model allows up to 1M")
+  public async namesOnlyTheBoundsTheProviderReportsForATeammatesModel(minimum: number | null, maximum: number | null, named: string): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const windows = new ProviderContextWindows([], minimum, maximum, false);
+    const model = new ProviderModel("gpt-5", "GPT-5", "", null, false, null, null, null, {}, [], null, windows);
+    context.answer("teamrun.providerModelCatalog", () => new ProviderModelList([model], true).toJson());
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.isTrue(result.text.includes(`  context window: the provider's own, ${named}\n`), result.text);
   }
 
   @TestMethod

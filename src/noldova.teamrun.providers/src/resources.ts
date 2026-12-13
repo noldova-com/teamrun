@@ -453,7 +453,6 @@ export class Resources {
   public static readonly codexTierNotServedReason: string = "tier_not_served";
   public static readonly codexModelContextWindowSetting: string = "model_context_window";
   public static readonly codexContextWindowMinimum: number = 64_000;
-  public static readonly codexUnreportedContextWindow: number = 128_000;
   public static readonly codexContextWindowPresets: readonly number[] = [128_000, 256_000, 500_000];
   public static readonly codexUsableWindowShare: number = 0.95;
   public static readonly codexWindowRounding: number = 1_000;

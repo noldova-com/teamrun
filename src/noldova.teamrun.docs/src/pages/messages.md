@@ -49,9 +49,15 @@ Next to the picker, a gauge such as `Context 64%` shows how full the teammate's 
 
 In a teammate's dialog, **Context window** chooses when a long chat is summarised, on providers that let you choose:
 
-- **Claude Code:** 200K, 400K or 1M, or any size from 100K up to the model's window.
-- **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
+- **Claude Code:** 200K, 400K or 1M, or any size from 100K up to the model's window once a reply has reported it, and up to 1M before that.
+- **Codex:** 128K, 256K or 500K, the model's own window once a reply has reported it, or any size from 64K.
+  Codex names no limit to TeamRun, so Codex decides: it lowers a size above the model's maximum to that maximum.
+- **Local models:** any size the model server reports it can take, or any size from 2K when it reports none.
 - **Default** uses the model's own window.
+
+When the provider doesn't name a limit, TeamRun takes any size you type from the provider's minimum, and the hint under the size says so.
+Other providers, such as GitHub Copilot, Grok and ACP agents, have no setting TeamRun could pass a window to, so their teammates' dialogs show no **Context window**.
+If the provider refuses the size when the teammate replies, the reply shows the provider's own error.
 
 For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
 If the reply still gets a smaller window, a note at the end of the reply tells you what limited it.

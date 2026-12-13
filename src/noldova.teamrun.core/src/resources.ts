@@ -3170,7 +3170,11 @@ export class Resources {
     return `The model ${model} isn't one ${kind} lists.`;
   }
 
-  public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string {
+  public static formatContextWindowOutOfBounds(tokens: number, minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(maximum))
+      return `A context window of ${tokens} tokens is below what this model takes, ${minimum} or more.`;
+    if (Object.isNull(minimum))
+      return `A context window of ${tokens} tokens is above what this model takes, up to ${maximum}.`;
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
   }
 

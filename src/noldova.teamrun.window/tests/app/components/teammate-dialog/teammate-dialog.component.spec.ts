@@ -700,6 +700,26 @@ describe("TeammateDialogComponent", () => {
     expect(stored().contextWindow).toBe(150_500);
   });
 
+  it("takes any custom size for a model whose provider reports no bounds, saying the provider decides, and refuses only text that is no size", async () => {
+    await create(new TeammateFixture(SampleData.createContext()).alice, t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gpt-5", "gpt-5", "Fixture", ["medium", "high"], true, null, true, null, {}, [], null,
+        new ProviderContextWindows([128_000, 256_000, 500_000], null, null, false))])));
+    await choose("context-window", "custom");
+    const size = field<HTMLInputElement>(".nol-teamrun-context-window-size");
+
+    expect(windowHint()).toBe(`${Resources.formatContextWindowBounds(null, null)} ${Resources.contextWindowNextMessage}`);
+    await type(".nol-teamrun-context-window-size", "a lot");
+    expect([size.getAttribute("aria-invalid"), save().disabled]).toEqual(["true", true]);
+    await type(".nol-teamrun-context-window-size", "900K");
+    expect([size.getAttribute("aria-invalid"), save().disabled]).toEqual([null, false]);
+    await type(".nol-teamrun-context-window-size", "400K");
+    await submit();
+
+    expect(stored().contextWindow).toBe(400_000);
+    expect([Resources.formatContextWindowBounds("100K", null), Resources.formatContextWindowBounds(null, "1M")])
+      .toEqual(["Type a size of 100K or more, with K or M after it.", "Type a size up to 1M, with K or M after it."]);
+  });
+
   it("shows a saved size that is no preset as Custom… with its size, starts Custom… from a chosen preset, and clears the size with Default", async () => {
     await create(windowed(150_000), withWindows({ "gpt-5": 1_000_000 }));
 
