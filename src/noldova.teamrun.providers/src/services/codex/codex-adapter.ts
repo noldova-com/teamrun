@@ -1133,7 +1133,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async checkExisting(key: string, existing: Promise<AppServerClient>, provider: Provider | null, executable: ProcessCommand): Promise<void> {
     const client = await existing;
-    if (this.keepingOwnServers.has(existing) !== CodexAdapter.keepsOwnServers(provider) && this.clients.get(key) === existing) {
+    if ((!client.isAlive || this.keepingOwnServers.has(existing) !== CodexAdapter.keepsOwnServers(provider)) && this.clients.get(key) === existing) {
       this.clients.delete(key);
       this.retire(client);
       return;
