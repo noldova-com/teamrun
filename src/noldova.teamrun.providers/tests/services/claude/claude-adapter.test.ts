@@ -4295,6 +4295,40 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async deniesAToolCallClaudeStartsOnItsOwnForAWakeStoppedWhileItsModeSwitchIsPendingEvenWhenTheSwitchThenSucceeds(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const switching = new GateStep();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-held", "none", null, []),
+      SdkMessages.taskStarted("s-held", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-held", "Started")), gate,
+      SdkMessages.taskNotification("s-held", "server", "completed", host.directory.resolve("missing.output")), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false);
+    const stop = new AbortController();
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), stop.signal);
+
+    await adapter.runTurn(new TurnRequest(null, host.directory.path, "Start", new RequestedSettings("claude", null, null, null, Resources.bypassPermissionMode),
+      null, [], null, null), listener, new AbortController().signal);
+    query.permissionModeGate = switching;
+    gate.open();
+    await Wait.until(() => query.permissionModeAsks > 0, "the wake's mode switch never started");
+    const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-held",
+      transcript_path: String.empty, cwd: host.directory.path, tool_name: "Edit", tool_input: { file_path: "server.ts" }, tool_use_id: "tu-held" },
+    "tu-held", { signal: new AbortController().signal });
+    stop.abort();
+    switching.open();
+    const answer = await decided;
+    await adapter.shutdown();
+    await Wait.within(woken, 5000, () => "the stopped wake never ended");
+
+    Assert.areEqual(Resources.acceptEditsPermissionMode, query.permissionModes.join(","));
+    Assert.isTrue(JSON.stringify(answer).includes(Resources.claudeUnownedToolDenied), JSON.stringify(answer));
+  }
+
+  @TestMethod
   public async returnsAnOpenQueryOfANamedSessionToPlanAtOnceSoAWakeWhoseFirstActIsAnEditClaudeAllowsWithoutAskingRunsInPlan(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

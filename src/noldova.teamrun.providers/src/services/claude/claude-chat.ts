@@ -701,8 +701,15 @@ export class ClaudeChat {
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
-    this.admit();
+    if (this.isOpenWake(turn))
+      this.admit();
+    else
+      this.denyUnadmitted();
     return true;
+  }
+
+  private isOpenWake(turn: ClaudeTurn): boolean {
+    return !Object.isNull(this.waker) && this.waker.turn === turn && !turn.isInterrupted;
   }
 
   private async refreshedAsync(turn: ClaudeTurn): Promise<boolean> {
@@ -1055,6 +1062,8 @@ export class ClaudeChat {
     wake.onInterrupt(() => {
       turn.markInterrupted();
       const current = this.waker?.turn === turn;
+      if (current && !this.admitted)
+        this.denyUnadmitted();
       if (current && this.unstarted.isRunning)
         this.endUnstartedWake(null);
       else if (current && this.idleReported)
