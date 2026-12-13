@@ -27,6 +27,7 @@ export class MuseAgent extends GeneralAcpAgent {
   public override readonly logsOut: boolean = false;
   public override readonly compacts: boolean = true;
   public override readonly backgroundSubAgentsNote: string | null = null;
+  public override readonly subAgentUnavailable: string | undefined = undefined;
   public override readonly sharedServerTransports: readonly SharedMcpTransport[] = [SharedMcpTransport.Stdio, SharedMcpTransport.Http];
 
   private readonly ownFolders: readonly string[];

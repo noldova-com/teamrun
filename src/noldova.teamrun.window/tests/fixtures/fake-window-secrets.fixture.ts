@@ -8,30 +8,34 @@
 
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { type IWindowSecrets, RuntimeRequestException } from "@noldova/desktop.window";
+import { RuntimeRequestException } from "@noldova/desktop.window";
+import { FakeWindowSecrets as DesktopWindowSecrets } from "@noldova/desktop.window/testing";
 
-export class FakeWindowSecrets implements IWindowSecrets {
+export class FakeWindowSecrets extends DesktopWindowSecrets {
   public readonly values: Map<string, string> = new Map();
   public readonly removed: string[] = [];
   public refusal: string | null = null;
   public removalRefusal: string | null = null;
 
-  public saveAsync(name: string, value: string): Promise<void> {
+  public constructor() {
+    super();
+    this.answer("saveAsync", (name, value) => this.save(name, value));
+    this.answer("removeAsync", name => this.remove(name));
+    this.answer("isSetAsync", name => Promise.resolve(this.values.has(name)));
+  }
+
+  private save(name: string, value: string): Promise<void> {
     if (!Object.isNull(this.refusal))
       return Promise.reject(new RuntimeRequestException(FailureCode.Unavailable, this.refusal));
     this.values.set(name, value);
     return Promise.resolve();
   }
 
-  public removeAsync(name: string): Promise<void> {
+  private remove(name: string): Promise<void> {
     if (!Object.isNull(this.removalRefusal))
       return Promise.reject(new RuntimeRequestException(FailureCode.Unavailable, this.removalRefusal));
     this.removed.push(name);
     this.values.delete(name);
     return Promise.resolve();
-  }
-
-  public isSetAsync(name: string): Promise<boolean> {
-    return Promise.resolve(this.values.has(name));
   }
 }

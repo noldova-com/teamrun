@@ -97,6 +97,10 @@ export class ModelCatalog {
     return Object.isNull(level) ? Resources.formatEffort(null) : listed?.effortNames[level] ?? Resources.formatEffort(level);
   }
 
+  public effortNote(model: string | null, effort: string): string | null {
+    return this.modelOf(model)?.effortNotes[effort] ?? null;
+  }
+
   public resolveModel(model: string | null): string | null {
     return Object.isNull(model) || !Object.isUndefined(this.modelOf(model)) ? model : null;
   }

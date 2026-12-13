@@ -188,6 +188,19 @@ describe("OrganizationViewComponent", () => {
   const end = async (selector: string): Promise<void> => {
     one(`.nol-teamrun-flow-overlay ${selector}`).dispatchEvent(new AnimationEvent("animationend"));
   };
+  const swatches = ["blue", "teal", "green", "amber", "orange", "red", "magenta", "purple"];
+  const opaque = (view: Element | null): string => {
+    const paint = Object.isNull(view) ? "rgb(0, 0, 0)" : getComputedStyle(view).backgroundColor;
+    return Object.isNull(view) || !/^rgba\(.*, 0\)$|^transparent$/u.test(paint) ? paint : opaque(view.parentElement);
+  };
+  const channels = (color: string): number[] => (color.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(t => Number(t));
+  const writingContrast = (): number => {
+    const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .writing"));
+    const background = opaque(one(".chart .tree"));
+    const opacity = Number.parseFloat(dots.opacity);
+    const seen = channels(dots.stroke).map((t, i) => Math.round(t * opacity + (channels(background).at(i) ?? 0) * (1 - opacity)));
+    return AppearanceFixture.contrast(`rgb(${seen.join(", ")})`, background);
+  };
   const holdFlows = (): void => {
     TestBed.overrideProvider(ClockService, { useValue: new FakeClock(Date.parse("2026-09-10T08:05:00.000Z")) });
     const still = document.createElement("style");
@@ -552,6 +565,15 @@ describe("OrganizationViewComponent", () => {
     });
   });
 
+  it("says the last thing a teammate said as plain text, without the Markdown it was written in", async () => {
+    await create(context => context
+      .answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Last: true } }))
+      .answer(MethodName.TeammateLastReplyList, () => [new TeammateLastReply("alice", "c1", "r0", "**Development**\n- Ran `npm test` on [Linux](https://example.com)",
+        SampleData.timestamp).toJson()]));
+
+    await Wait.until(() => expect(one(".last", card("Alice")).textContent).toBe("Development\nRan npm test on Linux"));
+  });
+
   it("lets a card choose its own fields over every card's, until it or every card's choice is cleared", async () => {
     await create(context => context.answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Model: true } })));
     const tune = (name: string): HTMLElement => one(".tune", card(name));
@@ -604,8 +626,8 @@ describe("OrganizationViewComponent", () => {
     await create();
     await flow(asked, answer("r0", asked, "nobody", MessageStatus.Pending), answer("r1", asked, "bob", MessageStatus.Pending));
     await Wait.until(() => expect(routes()).toEqual(["route writing"]));
-    const faint = getComputedStyle(one(".nol-teamrun-flow-overlay path"));
-    expect([Number.parseFloat(faint.opacity) < 1, faint.strokeLinecap, faint.animationIterationCount]).toEqual([true, "round", "infinite"]);
+    const dotted = getComputedStyle(one(".nol-teamrun-flow-overlay path"));
+    expect([Number.parseFloat(dotted.opacity), dotted.strokeLinecap, dotted.animationIterationCount]).toEqual([1, "round", "infinite"]);
     await flow(answer("r1", asked, "bob", MessageStatus.Running));
     await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .pulse").length]).toEqual([["route sent", "route writing"], 1]));
     await end(".pulse");
@@ -642,19 +664,33 @@ describe("OrganizationViewComponent", () => {
     await create();
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
     await Wait.until(() => expect(routes()).toEqual(["route writing"]));
-    const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .writing"));
-    const opaque = (view: Element | null): string => {
-      const paint = Object.isNull(view) ? "rgb(0, 0, 0)" : getComputedStyle(view).backgroundColor;
-      return Object.isNull(view) || !/^rgba\(.*, 0\)$|^transparent$/u.test(paint) ? paint : opaque(view.parentElement);
-    };
-    const background = opaque(one(".chart .tree"));
-    const channels = (color: string): number[] => (color.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(t => Number(t));
-    const opacity = Number.parseFloat(dots.opacity);
-    const seen = channels(dots.stroke).map((t, i) => Math.round(t * opacity + (channels(background).at(i) ?? 0) * (1 - opacity)));
 
-    expect(dots.stroke).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "accent"));
-    expect(AppearanceFixture.contrast(`rgb(${seen.join(", ")})`, background)).toBeGreaterThanOrEqual(3);
+    expect(getComputedStyle(one(".nol-teamrun-flow-overlay .writing")).stroke).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "accent"));
+    expect(writingContrast()).toBeGreaterThanOrEqual(3);
   });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark].flatMap(t => swatches.map((u): [ThemeMode, string] => [t, u])))(
+    "draws a message being written in the default theme's %s mode from a unit whose own color is %s at 3:1 or more against the Tree's background", async (mode, swatch) => {
+      holdFlows();
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await create(() => {
+        organization = new Organization("my-organization", "My organization", null, 0, SampleData.timestamp, SampleData.timestamp,
+          [SampleData.departmentType, new NodeType("team", "Team", "groups", "teal", SampleData.timestamp, SampleData.timestamp)],
+          sample.departments.map(t => t.id === "design" ? new Department("design", "Design", "team", OrganizationParent.person, "alice", 0, "c", "u", swatch)
+            : t),
+          sample.placements);
+      });
+      await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
+      await Wait.until(() => expect(routes()).toEqual(["route writing"]));
+      const probe = document.createElement("span");
+      probe.style.color = `var(--nol-swatch-${swatch})`;
+      element().append(probe);
+      const own = getComputedStyle(probe).color;
+      probe.remove();
+
+      expect(getComputedStyle(one(".nol-teamrun-flow-overlay .writing")).stroke).toBe(own);
+      expect(writingContrast()).toBeGreaterThanOrEqual(3);
+    });
 
   it("draws a teammate's send from its start to the teammate of the Organization chat it goes to, from its card up to the middle of its head's edge above it, and none to a chat with no Organization teammate or one the window doesn't know", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
@@ -1595,7 +1631,7 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(document.querySelector("nol-dialog")).toBeNull());
 
       expect([first, offered, chosen, made, asked]).toEqual(["Department", ["Department", "New type…"], "Team",
-        [{ organizationId: "my-organization", name: "Team", icon: null, color: null }],
+        [{ organizationId: "my-organization", name: "Team", icon: null, color: "blue" }],
         [new RecordedRequest(MethodName.DepartmentCreate, { organizationId: "my-organization", name: "Craft", typeId: "team", parent: { kind: "Person", id: null }, leaderId: null })]]);
     });
 
@@ -1821,8 +1857,43 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(dot.getBoundingClientRect().top + dot.getBoundingClientRect().height / 2, icon.getBoundingClientRect().top + icon.getBoundingClientRect().height / 2);
         AppearanceFixture.expectPixels(dot.getBoundingClientRect().left + dot.getBoundingClientRect().width / 2, icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2);
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(text).fontSize), AppearanceFixture.measureLook("text-panel"));
-        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-code"));
-        expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).overflowWrap]).toEqual(["nowrap", "break-word"]);
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-panel"));
+        expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).whiteSpace]).toEqual(["nowrap", "nowrap"]);
+      });
+    });
+
+    it("lines a card's status up with its activity row, dot over dot and label over text, keeps a long chat name on one line ending in an ellipsis,"
+      + " with the time in the card's own figures under it", async () => {
+      const name = "Organization · A working chat whose name is far too long for the card";
+      await create(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id
+        ? [new Chat("c1", "p1", name, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
+      await ChatStoreService.of(context).conversationInView("c1");
+      context.emit(EventName.MessageCreated, new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null, [], "alice", "alice").toJson());
+      await Wait.until(() => expect(one(".now-text", card("Alice")).textContent).toBe(name));
+
+      await Wait.until(() => {
+        const alice = card("Alice");
+        const bob = card("Bob");
+        const text = one(".now-text", alice);
+        const lasted = one(".now-for", alice);
+        const dot = one(".status .dot", alice).getBoundingClientRect();
+        const nowDot = one(".now-dot .dot", alice).getBoundingClientRect();
+        const idleDot = one(".status .dot", bob).getBoundingClientRect();
+        const idleIcon = one(".now-icon", bob).getBoundingClientRect();
+        const style = getComputedStyle(alice);
+        const right = alice.getBoundingClientRect().right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth);
+        AppearanceFixture.expectPixels(dot.left + dot.width / 2, nowDot.left + nowDot.width / 2);
+        AppearanceFixture.expectPixels(one(".status .label", alice).getBoundingClientRect().left, text.getBoundingClientRect().left);
+        AppearanceFixture.expectPixels(idleDot.left + idleDot.width / 2, idleIcon.left + idleIcon.width / 2);
+        AppearanceFixture.expectPixels(one(".status .label", bob).getBoundingClientRect().left, one(".now-text", bob).getBoundingClientRect().left);
+        AppearanceFixture.expectPixels(text.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(text).lineHeight));
+        AppearanceFixture.expectPixels(text.getBoundingClientRect().right, right);
+        AppearanceFixture.expectPixels(lasted.getBoundingClientRect().left, text.getBoundingClientRect().left);
+        expect(lasted.getBoundingClientRect().top).toBeGreaterThanOrEqual(text.getBoundingClientRect().bottom - 1);
+        expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+        expect([text.title, getComputedStyle(text).textOverflow, getComputedStyle(lasted).fontFamily, getComputedStyle(lasted).fontVariantNumeric])
+          .toEqual([name, "ellipsis", getComputedStyle(text).fontFamily, "tabular-nums"]);
       });
     });
 

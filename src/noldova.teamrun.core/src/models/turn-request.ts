@@ -37,6 +37,7 @@ export class TurnRequest {
   public readonly scratchDirectory: string | null;
   public readonly extraDirectories: readonly string[];
   public readonly memory: TurnMemory | null;
+  public readonly delegates: boolean;
   private readonly senderAdopter: (token: string) => boolean;
 
   public constructor(
@@ -61,7 +62,8 @@ export class TurnRequest {
     compactsWhenIdle: boolean = false,
     scratchDirectory: string | null = null,
     extraDirectories: readonly string[] = [],
-    memory: TurnMemory | null = null) {
+    memory: TurnMemory | null = null,
+    delegates: boolean = true) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
     if (!Object.isNull(resumeNativeSessionId))
@@ -101,6 +103,7 @@ export class TurnRequest {
     this.scratchDirectory = scratchDirectory;
     this.extraDirectories = [...extraDirectories];
     this.memory = memory;
+    this.delegates = delegates;
   }
 
   public adoptSender(token: string): boolean {
@@ -110,7 +113,7 @@ export class TurnRequest {
   public withRequested(requested: RequestedSettings): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
-      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory);
+      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates);
   }
 
   public withoutImages(): TurnRequest {
@@ -120,6 +123,6 @@ export class TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, Resources.formatImagesLeftOut(this.prompt, images), this.requested, this.resumeNativeSessionId,
       this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images),
       this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
-      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory);
+      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates);
   }
 }

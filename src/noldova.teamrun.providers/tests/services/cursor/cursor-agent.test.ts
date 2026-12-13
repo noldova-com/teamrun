@@ -23,6 +23,13 @@ export class CursorAgentTests {
   }
 
   @TestMethod
+  public refusesTeamRunSubAgentsSinceNoLaunchTurnsItsOwnSubAgentsOff(): void {
+    using directory = new TemporaryDirectory();
+    const agent = new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual"));
+    Assert.areEqual(Resources.acpSubAgentUnavailable, agent.subAgentUnavailable);
+  }
+
+  @TestMethod
   public readsTheRefusalsCursorSendsAsItsAnswerInPlaceOfAnError(): void {
     using directory = new TemporaryDirectory();
     const agent = new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual"));

@@ -11,9 +11,10 @@ import {
   type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
+  ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
   type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
   TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
@@ -72,6 +73,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly changedFiles: InputSignal<readonly FileChangeSummary[] | null> = input<readonly FileChangeSummary[] | null>(null);
   public readonly compact: InputSignal<boolean> = input(false);
   public readonly hasSummary: InputSignal<boolean> = input(true);
+  public readonly commandFont: InputSignal<boolean> = input(true);
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);
@@ -94,10 +96,14 @@ export class ActivityBlockComponent implements OnInit {
   public readonly runStates: InputSignal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = input<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>>(new Map());
   public readonly terminalOwner: InputSignal<string | null> = input<string | null>(null);
   public readonly shellRun: OutputEmitterRef<IShellRunAt> = output<IShellRunAt>();
+  public readonly movesCommands: InputSignal<boolean> = input(false);
+  public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
+  public readonly commandMove: OutputEmitterRef<number> = output<number>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly smallButton: ButtonSize = ButtonSize.Compact;
   protected readonly subAgentSteps: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.SubAgent).map(t => String(t.detail.sequence))));
   protected readonly summary: Signal<string> = computed(() => this.formatter.activitySummary(this.entries(), this.changedFiles()));
@@ -126,6 +132,13 @@ export class ActivityBlockComponent implements OnInit {
     const page = this.formatter.pageOf(this.message(), Number(t.id));
     return Object.isNull(page) ? [] : [[t.id, page] as const];
   })));
+  protected readonly movableSteps: Signal<ReadonlySet<string>> = computed(() => {
+    if (!this.movesCommands())
+      return new Set();
+    const commands = new Set(this.entries().filter(t => t.detail.kind === DetailKind.Command && ActivityBlockComponent.isMovable(t.detail.payload))
+      .map(t => String(t.detail.sequence)));
+    return new Set(this.calls().filter(t => t.status === ToolCallStatus.Running && commands.has(t.id)).map(t => t.id));
+  });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
     const calls = new Map(this.calls().map(t => [t.id, t]));
     return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text));
@@ -183,8 +196,18 @@ export class ActivityBlockComponent implements OnInit {
     return this.showsAll(sequence) ? body : body.split(Resources.lineSeparator).slice(0, Resources.previewLineCount).join(Resources.lineSeparator);
   }
 
+  protected keyOf(sequence: number): string {
+    return String(sequence);
+  }
+
   protected sequenceOf(id: string): number {
     return Number(id);
+  }
+
+  protected moveClicked(key: string): void {
+    const sequence = this.sequenceOf(key);
+    if (!this.movingSteps().has(sequence))
+      this.commandMove.emit(sequence);
   }
 
   protected linked(text: string): string {
@@ -276,6 +299,14 @@ export class ActivityBlockComponent implements OnInit {
         this.texts.delete(sequence);
       }
     this.frame.update(t => t + 1);
+  }
+
+  private static isMovable(payload: JsonValue): boolean {
+    return ActivityBlockComponent.isJsonObject(payload) && payload[Resources.movableField] === true;
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
   private static treeOf(call: ToolCall): readonly ToolCall[] {

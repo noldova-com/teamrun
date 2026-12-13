@@ -63,6 +63,7 @@ The tables below have every ability: read down your provider's column.
 | A background sub-agent outlives its turn | Works | Works | Works | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
 | Stop one sub-agent | Can't | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | Follow and stop background commands | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works |
+| Move a running command to the background | Can't | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | TeamRun's explorer sub-agent | Can't | Works | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works | Can't | Not built yet |
 | Generated images in the reply | Works | Can't | Works | Can't | Not checked yet | Works | Can't | Works | Can't | Not checked yet | Works |
 | TeamRun's tools in a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |

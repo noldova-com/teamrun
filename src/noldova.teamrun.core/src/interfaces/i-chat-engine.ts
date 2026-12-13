@@ -14,6 +14,9 @@ import type {
   ChatMember,
   ChatCreateParams,
   OrganizationReportParams,
+  ReportCommandMoveParams,
+  CommandMoveParams,
+  CommandMoveResult,
   OrganizationChat,
   Project,
   AttachmentContent,
@@ -70,6 +73,8 @@ export interface IChatEngine {
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
   sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
+  moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
@@ -80,12 +85,15 @@ export interface IChatEngine {
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
+  restrict(chatId: string | null): void;
+  restrictionEpochOf(chatId: string): number;
   planFirstAsync(chatId: string): Promise<void>;
   decideAsync(params: ApprovalDecideParams): Promise<Approval>;
   rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
   rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(chatId: string): Promise<void>;
   releaseProjectAsync(project: Project): Promise<void>;
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
   countProjectCheckpointsAsync(project: Project): Promise<number | null>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;

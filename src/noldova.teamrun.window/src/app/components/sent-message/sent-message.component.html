@@ -8,9 +8,9 @@ LICENSE file in the root directory of this source tree.
 
 <p class="sent-line">
   <button type="button" class="sent-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" [attr.aria-label]="toggleLabel()"
-    (click)="toggle()">{{ label() }}</button>
+    (click)="toggle()"><span class="fold-text">{{ label() }}</span></button>
   @if (chat(); as shown) {
-    <button type="button" class="sent-chat" (click)="open(shown)">{{ chatLabelOf(shown) }}</button>
+    <button type="button" class="sent-chat" (click)="open(shown)"><span class="fold-text">{{ chatLabelOf(shown) }}</span></button>
   } @else if (sent().chatId !== null) {
     <span class="sent-chat-gone">{{ resources.sentChatGone }}</span>
   }
@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
     (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
 </p>
 @if (isOpen()) {
-  <div class="sent-text" role="region" [attr.aria-label]="resources.sentRegionLabel">
+  <div class="sent-text" role="region" [attr.aria-label]="sent().isReply ? label() : resources.sentRegionLabel">
     <nol-markdown-view class="sent-markdown" [text]="linked(sent().text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
       (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
   </div>

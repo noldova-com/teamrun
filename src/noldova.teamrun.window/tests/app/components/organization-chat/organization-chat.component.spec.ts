@@ -31,6 +31,8 @@ import { OrganizationScope } from "../../../../src/app/services/organization-sco
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -129,6 +131,7 @@ describe("OrganizationChatComponent", () => {
   };
 
   beforeEach(() => {
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     globalThis.localStorage.removeItem(Resources.keptComposerDraftsStorageKey);
     kept = [];
     opened = [];
@@ -148,6 +151,7 @@ describe("OrganizationChatComponent", () => {
     await fixture?.whenStable();
     OrganizationStoreService.release(context);
     ChatStoreService.release(context);
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
   it("shows the teammate's own Organization chat with the chat's history and a composer answered by that teammate, opening none", async () => {
@@ -644,6 +648,35 @@ describe("OrganizationChatComponent", () => {
 
     expect([described[0] === described[1], described[0]?.startsWith(Resources.composerReachIdPrefix), reach(), box()?.hasAttribute("aria-describedby")])
       .toEqual([true, true, null, false]);
+  });
+
+  it.each([
+    { reply: "a finished reply's footer row", status: MessageStatus.Completed, look: "the fixture theme", mode: ThemeMode.Light },
+    { reply: "a finished reply's footer row", status: MessageStatus.Completed, look: "dark", mode: ThemeMode.Dark },
+    { reply: "a running reply's row with Stop", status: MessageStatus.Running, look: "the fixture theme", mode: ThemeMode.Light },
+    { reply: "a running reply's row with Stop", status: MessageStatus.Running, look: "dark", mode: ThemeMode.Dark }
+  ])("leaves a space step between $reply, the thread's last row, and its composer's top edge, in $look", async ({ status, mode }) => {
+    AppearanceFixture.apply(FixtureTheme.theme, mode);
+    try {
+      const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
+      const reply = new Message("r1", "org-alice", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
+      pages = new Map([["org-alice", [SampleData.userMessage, reply]]]);
+      running = status === MessageStatus.Running ? [reply] : [];
+      kept = [chatOf("alice")];
+      await create(OrganizationTarget.teammate("alice"));
+      await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
+      const gap = (): number => {
+        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
+        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
+          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+      };
+
+      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+    }
+    finally {
+      AppearanceFixture.reset();
+    }
   });
 
   it("lists a group's recipients above its composer, which ends the panel with its card a space-3 in from the sides and bottom under the count in muted small text", async () => {

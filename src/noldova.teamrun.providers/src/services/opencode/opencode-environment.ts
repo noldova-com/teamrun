@@ -14,12 +14,13 @@ import { AcpEnvironment } from "../acp/acp-environment.js";
 
 export class OpencodeEnvironment {
   public static build(base: NodeJS.ProcessEnv, dataFolder: string, added: boolean, mode: string | null = null, approvedTools: readonly string[] = [],
-    ownTools: boolean = false, serversOff: readonly string[] | null = null): NodeJS.ProcessEnv {
+    ownTools: boolean = false, serversOff: readonly string[] | null = null, delegates: boolean = true): NodeJS.ProcessEnv {
     const environment = AcpEnvironment.copy(base, added ? Resources.opencodeAddedExcludedEnvironment : Resources.opencodeExcludedEnvironment);
     const server = ProtocolResources.mcpServerName;
     const approved = approvedTools.filter(t => Resources.approvedToolNamePattern.test(t));
     const allowAll = mode === Resources.opencodeAllowAllMode ? Resources.opencodeAllowAllRules(server, ownTools, false) : null;
-    const chat = allowAll ?? Resources.opencodeAskRules(server, approved, mode === Resources.opencodePlanMode);
+    const chat = { ...allowAll ?? Resources.opencodeAskRules(server, approved, mode === Resources.opencodePlanMode),
+      ...delegates ? {} : { [Resources.opencodeTaskTool]: Resources.opencodeDenyRule } };
     const subAgents = allowAll ?? Resources.opencodeSubAgentRules(server, approved);
     const others = allowAll === null ? Resources.opencodeRefuseRules(server, approved, ownTools) : Resources.opencodeAllowAllRules(server, ownTools, true);
     const own = OpencodeEnvironment.objectOf(environment[Resources.opencodePermissionVariable]);

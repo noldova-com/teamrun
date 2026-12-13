@@ -190,6 +190,8 @@ class CanvasFrames {
 
   public static readonly ZOOMS: readonly string[] = ["100%", "200%"];
 
+  public static readonly REACHED: string = "every move reaches an artboard";
+
   public static readonly PREPARE_STAGE: string = `(() => {
     if (!Array.isArray(globalThis.stageSeen)) {
       globalThis.stageSeen = [];
@@ -208,8 +210,8 @@ class CanvasFrames {
 
   public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
     if (plan.target === "iframe")
-      await expect.poll(() => CanvasFrames.reachesArtboardAsync(app), { message: "a move at the press point reaches the artboard, not the stage",
-        ...TeamRunApp.pollOf(5_000) }).toBe(true);
+      await expect.poll(() => CanvasFrames.artboardReachAsync(app), { message: `${plan.name}: a move at the press point reaches the artboard, not the stage`,
+        ...TeamRunApp.pollOf(5_000) }).toBe(CanvasFrames.REACHED);
     const results = await app.electronApp.evaluate(async ({ webContents },
       [stage, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction, prepare, measure]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
@@ -288,27 +290,45 @@ class CanvasFrames {
     return results.map(t => new StageDrag(t));
   }
 
-  public static async reachesArtboardAsync(app: TeamRunApp): Promise<boolean> {
-    return app.electronApp.evaluate(async ({ webContents }, [stage, prepare, measure]) => {
+  public static async artboardReachAsync(app: TeamRunApp): Promise<string> {
+    return app.electronApp.evaluate(async ({ webContents }, [stage, prepare, measure, reached]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
-      const reached: boolean[] = [];
+      const missed: string[] = [];
       for (const view of views) {
         if (!view.debugger.isAttached())
           view.debugger.attach("1.3");
         const input = view.debugger;
+        const scrolledFrom: string = await view.executeJavaScript("scrollX + ',' + scrollY");
         await view.executeJavaScript(String(prepare));
+        await view.executeJavaScript("globalThis.stageFrameDrawn = false; requestAnimationFrame(() => { globalThis.stageFrameDrawn = true; });");
         await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
+        const ratio: number = await view.executeJavaScript("globalThis.stageSeen[globalThis.stageSeen.length - 1][2] / 10");
         const start: Record<string, number> = await view.executeJavaScript(String(measure));
         const artboards = view.mainFrame.framesInSubtree.filter(t => t !== view.mainFrame);
         await Promise.all(artboards.map(t => t.executeJavaScript("if (globalThis.artboardMoves === undefined) "
           + "addEventListener('pointermove', () => { globalThis.artboardMoves++; }, true); globalThis.artboardMoves = 0;")));
         await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: Number(start["x"]), y: Number(start["y"]) });
         const moves: unknown[] = await Promise.all(artboards.map(t => t.executeJavaScript("globalThis.artboardMoves")));
-        const isStageHit: boolean = await view.executeJavaScript("globalThis.stageSeen.splice(0).some(t => t[0] === 'pointermove')");
-        reached.push(!isStageHit && moves.some(t => Number(t) > 0));
+        const page: Record<string, string | number> = await view.executeJavaScript(`(() => {
+          const hit = document.elementFromPoint(${String(Number(start["x"]) * ratio)}, ${String(Number(start["y"]) * ratio)});
+          return {
+            stageMoves: globalThis.stageSeen.splice(0).filter(t => t[0] === "pointermove").length,
+            classes: document.documentElement.className,
+            scroll: scrollX + "," + scrollY,
+            frame: globalThis.stageFrameDrawn ? "drawn" : "not drawn",
+            hit: hit === null ? "nothing" : hit.tagName.toLowerCase(),
+            visibility: document.visibilityState,
+            focus: document.hasFocus() ? "focused" : "not focused"
+          };
+        })()`);
+        if (Number(page["stageMoves"]) > 0 || !moves.some(t => Number(t) > 0))
+          missed.push([`press point ${String(start["x"])},${String(start["y"])} hits ${String(page["hit"])}`,
+            `artboard moves [${moves.map(String).join(",")}]`, `stage moves ${String(page["stageMoves"])}`,
+            `stage classes "${String(page["classes"])}"`, `scroll ${scrolledFrom} to ${String(page["scroll"])}`,
+            `frame ${String(page["frame"])}`, `${String(page["visibility"])}, ${String(page["focus"])}`].join("; "));
       }
-      return reached.every(t => t);
-    }, [CanvasFrames.STAGE, CanvasFrames.PREPARE_STAGE, CanvasFrames.startScriptOf("iframe")]);
+      return missed.length === 0 ? String(reached) : missed.join(" | ");
+    }, [CanvasFrames.STAGE, CanvasFrames.PREPARE_STAGE, CanvasFrames.startScriptOf("iframe"), CanvasFrames.REACHED]);
   }
 
   public static startScriptOf(target: string): string {

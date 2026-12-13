@@ -16,6 +16,8 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.CommandMoveParams);
+    Assert.isDefined(api.ReportCommandMoveParams);
     Assert.isDefined(api.AcpAgentIdParams);
     Assert.isDefined(api.AcpAgentListing);
     Assert.isDefined(api.AcpLocalCommandAddParams);
@@ -76,6 +78,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.NameOrder);
     Assert.isDefined(api.TextCut);
     Assert.isDefined(api.ProfileFolderName);
+    Assert.isDefined(api.ClaudeKeyGate);
     Assert.isDefined(api.ProfileFolderPath);
     Assert.isDefined(api.DiscoveredProfile);
     Assert.isDefined(api.ProviderProfileDiscoverParams);
@@ -187,6 +190,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WrittenImageReadParams);
     Assert.isDefined(api.LinkedFolderListParams);
     Assert.isDefined(api.LinkedPaths);
+    Assert.isDefined(api.CommandMoveResult);
     Assert.isDefined(api.LinkedFileReadParams);
     Assert.isDefined(api.LinkedFile);
     Assert.isDefined(api.Draft);

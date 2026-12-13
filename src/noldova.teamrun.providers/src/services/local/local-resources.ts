@@ -42,12 +42,15 @@ export class LocalResources {
   public static readonly windowPresets: readonly number[] = [8192, 16384, 32768, 65536, 131072, 262144];
   public static readonly checkTimeout: number = 5000;
   public static readonly leftoverTimeout: number = 15000;
+  public static readonly icaclsExecutable: string = "icacls";
+  public static readonly posixShell: string = "/bin/sh";
   public static readonly serverFlags: readonly string[] = ["--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on",
     "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--no-webui", "--no-slots"];
   public static readonly serverThreads: number = 8;
   public static readonly checkpointStep: number = 1024;
   public static readonly healthInterval: number = 250;
   public static readonly startTimeout: number = 180000;
+  public static readonly commandTimeout: number = 120000;
   public static readonly probeTimeout: number = 1500;
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
@@ -214,6 +217,14 @@ export class LocalResources {
 
   public static formatOwnerOnly(user: string): string {
     return `${user}:(OI)(CI)F`;
+  }
+
+  public static formatCommandStopped(limit: number): string {
+    return `[stopped after ${String(limit / 1000)} s, the longest a command may run]`;
+  }
+
+  public static formatKeyFolderUnguarded(output: string): string {
+    return `icacls couldn't keep llama-server's key folder to the person alone: ${output}`;
   }
 
   public static formatSessionUnknown(file: string): string {

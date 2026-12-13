@@ -12,12 +12,14 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
-import { ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, TerminalSecrets, UsageValues } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues }
+  from "@noldova/teamrun.providers";
 
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { TurnFeed } from "../../fixtures/turn-feed.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class ClaudeTurnTests {
@@ -64,6 +66,50 @@ export class ClaudeTurnTests {
     Assert.areEqual(1, offered);
     Assert.areEqual(TurnOutcome.Completed, turn.outcome);
     Assert.areEqual(0, listener.planUsages.length);
+  }
+
+  @TestMethod
+  public async settlesAnInterruptedStreamAfterTheTimerWithoutRepeatingCompletedBlocks(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const diagnostics = new ClaudeDiagnostics();
+    diagnostics.keep(new SecretMask("placeholder-for-stream-masking"));
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1, diagnostics));
+    const query = new FakeClaudeQuery([]);
+    const id = "33333333-3333-3333-3333-333333333333";
+    await turn.handle(SdkMessages.messageStart("s-3", id), query);
+    await turn.handle(SdkMessages.thinkingDelta("s-3", id, 0, "Thinking"), query);
+    await turn.handle(SdkMessages.assistant(id, [SdkMessages.thinking("Finished")], "claude-opus-5"), query);
+    await turn.handle(SdkMessages.textDelta("s-3", id, 1, "short text"), query);
+    await Wait.until(() => listener.details.some(t => t.text === "short "), "The timer never reported the visible prefix.");
+
+    turn.markInterrupted();
+    await turn.finishAsync();
+    await turn.finishAsync();
+
+    Assert.areEqual(TurnOutcome.Interrupted, turn.outcome);
+    Assert.areEqual(JSON.stringify(["Finished", "short ", "short text"]), JSON.stringify(listener.details.map(t => t.text)));
+    Assert.areEqual("s-3:stream1:1", listener.details.at(-1)?.providerItemId);
+  }
+
+  @TestMethod
+  public async settlesPendingTextAndReasoningWithTheMaskAloneOnInterruption(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const diagnostics = new ClaudeDiagnostics();
+    const marker = "placeholder-for-stream-masking";
+    diagnostics.keep(new SecretMask(marker));
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 60_000, diagnostics));
+    const query = new FakeClaudeQuery([]);
+    const id = "33333333-3333-3333-3333-333333333333";
+    await turn.handle(SdkMessages.messageStart("s-3", id), query);
+    await turn.handle(SdkMessages.thinkingDelta("s-3", id, 0, "Idea"), query);
+    await turn.handle(SdkMessages.textDelta("s-3", id, 1, marker.slice(0, 10)), query);
+    await turn.handle(SdkMessages.textDelta("s-3", id, 1, marker.slice(10) + " done"), query);
+
+    turn.markInterrupted();
+    await turn.finishAsync();
+
+    Assert.areEqual(JSON.stringify([[DetailKind.Reasoning, "Idea"], [DetailKind.Text, Resources.hiddenProcessSecret + " done"]]),
+      JSON.stringify(listener.details.map(t => [t.kind, t.text])));
   }
 
   @TestMethod
@@ -690,6 +736,40 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async hidesAKeyAcrossTheCutOfATerminalReportAndAKeyThatOnlyDecodingAResultShows(): Promise<void> {
+    const value = "placeholder-anthropic-value-0123456789abcdef";
+    const tail = value.slice(-20);
+    const diagnostics = new ClaudeDiagnostics();
+    diagnostics.keep(new SecretMask(value));
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, new ClaudeTasks(), undefined, new ClaudePlan(), new ClaudeSubAgents(),
+      null, null, undefined, new TerminalSecrets(), null, null, diagnostics);
+    const output = `${"x".repeat(100)}${value}${"y".repeat(Resources.maximumCommandOutputLength - tail.length)}`;
+    const ran = SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "done")]);
+    ran.tool_use_result = { content: [{ type: "text", text: "done" }],
+      structuredContent: { terminal_id: "t1", name: "Build", shell_name: "Bash", status: "Exited", exit_code: 0, output } };
+    const encoded = [...value].map(t => `${t}\0`).join("");
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "mcp__teamrun__terminal_run",
+        { terminal_id: "t1", command: "npm run build" }), SdkMessages.toolUse("tu-2", "Read", { file_path: "notes.txt" })], "claude-opus-5"),
+      ran,
+      SdkMessages.user("33333333-3333-3333-3333-333333333333", [SdkMessages.toolResult("tu-2", `printed ${encoded}`)]),
+      SdkMessages.success("s-9", "Done.")
+    ]);
+
+    await TurnFeed.consume(turn, query);
+
+    const shown = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
+    const run = listener.details.filter(t => t.providerItemId === "11111111-1111-1111-1111-111111111111:0").at(-1);
+    const read = listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
+    Assert.isFalse(shown.includes(tail), shown);
+    const hidden = output.replace(value, Resources.hiddenProcessSecret);
+    Assert.areEqual(`$ npm run build\n${Resources.ellipsis}${hidden.slice(-Resources.maximumCommandOutputLength)}\n(exit 0)`, run?.text);
+    Assert.areEqual(`printed ${Resources.hiddenProcessSecret}`, read?.text);
+  }
+
+  @TestMethod
   public async showsTerminalsRunAndWriteCallsAsCommandStepsSentAgainWithTheirResult(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("deny");
@@ -723,7 +803,7 @@ export class ClaudeTurnTests {
       exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
     Assert.areEqual("$ y\\r\nDenied by the TeamRun user.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
-    Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", servedTool: "terminal_list", servedInput: {} }),
+    Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),
       JSON.stringify(listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.payload));
     Assert.areEqual(1, listener.details.filter(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-3\"") && t.text === "[]").length);
     Assert.isFalse(listener.details.some(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-1\"") && t.kind === DetailKind.Note));

@@ -124,6 +124,18 @@ describe("ApprovalPermission", () => {
     expect(ApprovalPermission.toRequest(whole, "Alice", null, "Codex").details).toBe("Bash: ls\nKind: Bash");
   });
 
+  it("shows a cut terminal card's whole command, its folder and its variables from its input, and falls back as before without them", () => {
+    const command = `node -e ${"a".repeat(600)}`;
+    const payloads: readonly JsonValue[] = [{ command, cwd: "/w", env: { NODE_OPTIONS: "--require=./x.js", PATH: "/tmp" } }, { command, cwd: "/w" },
+      { command }, null];
+    const cards = payloads.map((t, i) => new Approval(`ap${String(i + 1)}`, "m2", ApprovalKind.Command, "execute", `${command.slice(0, 499)}…`, t,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null));
+
+    expect(cards.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Agent").details)).toEqual([
+      `${command} in /w with NODE_OPTIONS=--require=./x.js, PATH=/tmp\nKind: execute`, `${command} in /w\nKind: execute`,
+      `${command}\nKind: execute`, `${command.slice(0, 499)}…\nKind: execute`]);
+  });
+
   it("escapes unseen characters in a provider's summary and command, the sub-agent's name, a permission's title and the chat title under it", () => {
     const flip = String.fromCodePoint(0x202e);
     const zero = String.fromCodePoint(0x200b);

@@ -33,6 +33,16 @@ export class ProviderModelTests {
   }
 
   @TestMethod
+  public namesAModelWhoseIdIsAnAbsoluteFilePathByItsFileNameWithoutItsExtension(): void {
+    const ids = ["/models/Qwen3-4B-Q4_K_M.gguf", "C:\\models\\Qwen3-4B-Q4_K_M.gguf", "D:/models/Model.SAFETENSORS", "\\\\server\\share\\Llama", "/models/.gguf",
+      "/models/Qwen2.5-7B-Instruct", "/models/Qwen2.5-7B-Instruct/", "/srv/phi-3.onnx", "/", "Qwen/Qwen3-4B", "models/Qwen3.gguf", "qwen3:4b"];
+
+    Assert.areEqual(["Qwen3-4B-Q4_K_M", "Qwen3-4B-Q4_K_M", "Model", "Llama", ".gguf", "Qwen2.5-7B-Instruct", "Qwen2.5-7B-Instruct", "phi-3", "/", "Qwen/Qwen3-4B",
+      "models/Qwen3.gguf", "qwen3:4b"].join("|"), ids.map(t => ProviderModel.nameOf(t)).join("|"));
+    Assert.areEqual("true,true,true,true,true,true,true,true,true,false,false,false", ids.map(t => new ProviderModel(t, ProviderModel.nameOf(t), "", null, false, null, null).isFile).join(","));
+  }
+
+  @TestMethod
   public rejectsInvalidMetadataAtTheBoundary(): void {
     const valid = new ProviderModel("id", "Label", "", [], false, null, false).toJson();
     Assert.throws(() => new ProviderModel(" ", "Label", "", [], false, null, null), ArgumentException);
@@ -129,6 +139,24 @@ export class ProviderModelTests {
     Assert.areEqual("$.unavailableReason", Assert.throws(() => ProviderModel.fromJson({ ...plain.toJson(), unavailableReason: 3 }), JsonException).path);
     Assert.areEqual("unavailableReason", Assert.throws(() => new ProviderModel("id", "Label", "", null, false, null, null, null, {}, [], null, null, " "),
       ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public keepsEffortNotesThroughJsonWritesNoneWhenEmptyAndRefusesABlankNoteOrOneForALevelNotListed(): void {
+    const model = new ProviderModel("astra", "Astra", "", ["medium", "persistent"], true, null, null, "medium", {}, [], null, null, null, null,
+      { persistent: "Runs for hours." });
+    const plain = new ProviderModel("id", "Label", "", ["low"], false, null, null, "low");
+
+    Assert.areEqual("Runs for hours.", ProviderModel.fromJson(model.toJson()).effortNotes["persistent"]);
+    Assert.isFalse(Object.hasOwn(plain.toJson(), "effortNotes"));
+    Assert.areEqual(0, Object.keys(ProviderModel.fromJson(plain.toJson()).effortNotes).length);
+    Assert.areEqual("$.effortNotes.low", Assert.throws(() => ProviderModel.fromJson({ ...plain.toJson(), effortNotes: { low: 1 } }), JsonException).path);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", ["low"], false, null, null, null, {}, [], null, null, null, null,
+      { low: " " }), ArgumentException).parameterName);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", ["low"], false, null, null, null, {}, [], null, null, null, null,
+      { max: "Max" }), ArgumentException).parameterName);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", null, false, null, null, null, {}, [], null, null, null, null,
+      { low: "Low" }), ArgumentException).parameterName);
   }
 
   @TestMethod

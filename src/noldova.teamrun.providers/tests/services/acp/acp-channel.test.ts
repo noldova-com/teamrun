@@ -144,7 +144,7 @@ export class AcpChannelTests {
     const reply = new RecordingTurnListener();
     person.wakeTurn = new WakeTurn({});
     const woken = person.wakeTurn.follow(reply, new AbortController().signal);
-    const switched = Promise.withResolvers<void>();
+    const switched = Promise.withResolvers<string | null>();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", person, new AbortController().signal, 1);
     const channel = AcpChannelTests.channel(turn, person, [], undefined, t => {
       const wake = new AcpTurn("agent", "Agent", "Agent tool", t, new AbortController().signal, 1);
@@ -163,7 +163,7 @@ export class AcpChannelTests {
     await AcpChannelTests.chunkAsync(channel, "woken", { _meta: { promptId: "task-completed-t" } });
     await AcpChannelTests.updateAsync(channel, "turn_completed", { prompt_id: "task-completed-t" });
     const switching = channel.isIdle;
-    switched.resolve();
+    switched.resolve(null);
     const result = await woken;
     await idle;
 

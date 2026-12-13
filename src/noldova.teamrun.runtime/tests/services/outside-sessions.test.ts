@@ -436,6 +436,25 @@ export class OutsideSessionsTests {
   }
 
   @TestMethod
+  public async refusesASendTheOldTokenLetInThatHadNotSentWhenTheTokenIsResetAndForgetsHandlesOnlyOnceItHasEnded(): Promise<void> {
+    await using rig = await Rig.onAsync();
+    const held = Promise.withResolvers<void>();
+    rig.outside.held = held.promise;
+
+    const sending = rig.sessions.callMcpToolAsync(new McpToolCallParams(rig.token, Resources.outsideSendTool, { chat_id: "c1", text: "Hi" }));
+    await Rig.turnsUntilAsync(() => rig.outside.entered === 1);
+    const reset = rig.sessions.resetAsync();
+    await Rig.turnsUntilAsync(() => !rig.sessions.acceptsSessionToken(rig.token));
+    await new Promise<void>(resolve => setImmediate(() => resolve()));
+    const forgottenWhileSending = rig.outside.forgets;
+    held.resolve();
+    const [answer] = await Promise.all([sending, reset]);
+
+    Assert.areEqual(JSON.stringify([McpServer.toolError("The token was reset."), 0, 0, 1]),
+      JSON.stringify([answer, rig.outside.sent.length, forgottenWhileSending, rig.outside.forgets]));
+  }
+
+  @TestMethod
   public async waitsForEveryReplyToEndWakingOnEachEventAndAnswersAtOnceWhenAllHaveEndedOrNoWaitIsAsked(): Promise<void> {
     await using rig = await Rig.onAsync();
     rig.outside.replies.set("m1", new OutsideReply("m1", OutsideReplyState.Working));
@@ -691,6 +710,8 @@ class FakeOutside implements IOutsideMessages {
   public forgets: number = 0;
   public reads: number = 0;
   public onRead: () => void = () => undefined;
+  public held: Promise<void> = Promise.resolve();
+  public entered: number = 0;
 
   public async listOutsideAsync(): Promise<readonly JsonObject[]> {
     return [{ id: "t1", name: "Alice", provider: "codex", model: null, state: "idle" }];
@@ -700,11 +721,16 @@ class FakeOutside implements IOutsideMessages {
     return [{ id: "c1", title: "Release plan", project: "alpha", teammate: { id: "t1", name: "Alice" }, teammates: [{ id: "t1", name: "Alice" }], state: "idle" }];
   }
 
-  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null): Promise<string> {
+  public async sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null,
+    revoked: AbortSignal = new AbortController().signal): Promise<string> {
     if (!Object.isNull(this.failure))
-      return Promise.reject(this.failure);
+      throw this.failure;
+    this.entered++;
+    await this.held;
+    if (revoked.aborted)
+      throw new ServiceException(ErrorCode.Unauthorized, "The token was reset.");
     this.sent.push({ teammateId, text, label, chatId });
-    return Promise.resolve(`m${this.sent.length}`);
+    return `m${this.sent.length}`;
   }
 
   public async readOutsideAsync(messageId: string): Promise<OutsideReply> {

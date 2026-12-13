@@ -458,6 +458,8 @@ describe("ConversationMembersComponent", () => {
         .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
           new MenuRow(Resources.formatEffort("standard"), "true"), new MenuRow("Fast", "false"), new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
       expect(ChatSettingsMenu.groupLabels()).toEqual([Resources.chatModelGroupLabel, Resources.chatEffortGroupLabel, Resources.chatSpeedGroupLabel]);
+      expect(ChatSettingsMenu.rows().slice(2, 4).map(t => t.querySelector(".nol-menu-item-description")?.textContent?.trim() ?? null))
+        .toEqual([null, "Runs long."]);
       expect([ChatSettingsMenu.separator() !== null, ChatSettingsMenu.useOwn().getAttribute("aria-disabled")]).toEqual([true, "true"]);
     });
 
