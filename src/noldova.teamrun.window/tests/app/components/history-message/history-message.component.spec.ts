@@ -781,7 +781,7 @@ describe("HistoryMessageComponent", () => {
       await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
       await Wait.until(() => expect(order()).toEqual(["Listed the folder"]));
       expect([blockTexts(), textOf(".activity-step-title")]).toEqual([[], "Now the edit."]);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(box("nol-teamrun-activity-block").bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
       expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
       const before = box("nol-teamrun-activity-block");
       const gapBefore = lineGap();
@@ -794,7 +794,7 @@ describe("HistoryMessageComponent", () => {
 
       expect([shownTexts(), textOf(".activity-step-title")]).toEqual([[], "Edited a.ts"]);
       expect(after.height).toBeGreaterThan(before.height);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(after.bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
       expect(card.bottom).toBeLessThanOrEqual(box(".activity-line").top + 0.5);
       AppearanceFixture.expectPixels(after.top - before.top, card.height + lineGap() - gapBefore);
 
@@ -803,7 +803,7 @@ describe("HistoryMessageComponent", () => {
       await frames(() => textOf(".activity-step-title") === "Done.");
       expect([shownTexts(), textOf(".activity-step-title")]).toEqual([[], "Done."]);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, after.top);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(box("nol-teamrun-activity-block").bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);
@@ -1290,6 +1290,7 @@ describe("HistoryMessageComponent", () => {
 
     it("draws the running step as the list's next row, in its size and at its gap, and leaves a step in its place as it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const test = detail(2, DetailKind.Command, "> npm test", { tool: "Bash", title: "Run the tests" });
       const pwd = detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" });
       const make = detail(4, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets" });
       const rows = new StepRows(element);
@@ -1298,14 +1299,15 @@ describe("HistoryMessageComponent", () => {
       await frames(() => stepTitle() === "Listed the folder");
       const first = rows.boxOf(StepRows.running);
 
-      await show(running(ls, edit, pwd));
+      await show(running(ls, test, pwd));
       await frames(() => stepTitle() === "Check the working folder");
-      const [listed, edited, live] = [rows.boxOf(StepRows.listed), rows.boxOf(StepRows.listed, 1), rows.boxOf(StepRows.running)];
+      const [listed, tested, live] = [rows.boxOf(StepRows.listed), rows.boxOf(StepRows.listed, 1), rows.boxOf(StepRows.running)];
       AppearanceFixture.expectPixels(listed.top, first.top);
       expect(rows.lookOf(StepRows.running)).toEqual(rows.lookOf(StepRows.listed));
-      AppearanceFixture.expectPixels(live.top - edited.bottom, edited.top - listed.bottom);
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(one(".step-title")).fontSize), parseFloat(getComputedStyle(one(".activity-toggle")).fontSize));
+      AppearanceFixture.expectPixels(live.top - tested.bottom, tested.top - listed.bottom);
 
-      await show(running(ls, edit, pwd, make));
+      await show(running(ls, test, pwd, make));
       await frames(() => stepTitle() === "Build all targets");
       const ended = rows.boxOf(StepRows.listed, 2);
       AppearanceFixture.expectPixels(ended.top, live.top);
@@ -6079,7 +6081,7 @@ describe("HistoryMessageComponent", () => {
       expect(opened.top - line().bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       AppearanceFixture.expectPixels(opened.left, start.left);
       expect([...one("nol-teamrun-activity-block").querySelectorAll(".step-title")].map(t => t.textContent?.trim())).toEqual(["Listed the folder"]);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(opened.bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
       expect([...one("nol-teamrun-activity-block").querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim())).toEqual(["Listed the folder"]);

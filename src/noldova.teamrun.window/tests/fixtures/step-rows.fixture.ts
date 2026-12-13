@@ -23,6 +23,10 @@ export class StepRows {
     return this.rowOf(selector, index).getBoundingClientRect();
   }
 
+  public isRunningUnderList(): boolean {
+    return this.boxOf(StepRows.running).top >= this.boxOf(StepRows.listed, -1).bottom - 0.5;
+  }
+
   public lookOf(selector: string): readonly (string | number)[] {
     const row = this.rowOf(selector, 0);
     const box = row.getBoundingClientRect();
@@ -34,6 +38,6 @@ export class StepRows {
   }
 
   private rowOf(selector: string, index: number): Element {
-    return Required.of(this.element().querySelectorAll(selector)[index]);
+    return Required.of([...this.element().querySelectorAll(selector)].at(index));
   }
 }
