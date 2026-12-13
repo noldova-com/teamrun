@@ -1856,6 +1856,16 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async waitsAtShutdownForTheReplacementsFailedStopWhenTheRetiredServersStopFailedFirstAndStopsBothAsync(): Promise<void> {
+    await CodexAdapterTests.releaseRetiredAndReplacementWithOneStopHeldAsync(2);
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForTheRetiredServersFailedStopWhenTheReplacementsStopFailedFirstAndStopsBothAsync(): Promise<void> {
+    await CodexAdapterTests.releaseRetiredAndReplacementWithOneStopHeldAsync(1);
+  }
+
+  @TestMethod
   public async describesItselfAndChecksSignIn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();
@@ -5238,6 +5248,39 @@ export class CodexAdapterTests {
     finally {
       await adapter.shutdown();
     }
+  }
+
+  private static async releaseRetiredAndReplacementWithOneStopHeldAsync(heldStop: number): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
+    const held = Promise.withResolvers<void>();
+    starter.holds.set(heldStop, held.promise);
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    const keyed = host.createProvider().withApiKey("k1");
+    await adapter.checkSignIn(keyed);
+    host.idleTimer.advance(Resources.idleLimit);
+    await Wait.until(() => log.lines.includes(Resources.formatCodexStopFailed("Error")), "The idle stop did not fail.");
+    await adapter.checkSignIn(keyed);
+    const releasing = adapter.releaseProviderAsync(keyed);
+    await Wait.until(() => starter.stopsAsked === 3, "The release's stops did not begin.");
+    let shut = false;
+    const shutting = adapter.shutdown().then(() => {
+      shut = true;
+    });
+    await Wait.delay(100);
+    const shutBeforeTheHeldStopEnded = shut;
+    held.resolve();
+    await Assert.throwsAsync(() => releasing, Error);
+    await shutting;
+
+    Assert.isFalse(shutBeforeTheHeldStopEnded);
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(5, starter.stopsAsked);
+    Assert.areEqual(0, adapter.clientCount);
+    await host.programs.endedAt(2);
   }
 
   private static commandRequest(host: CodexTestHost, command: string, resume: string | null, provider: Provider | null = null): TurnRequest {

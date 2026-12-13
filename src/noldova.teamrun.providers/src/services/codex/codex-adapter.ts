@@ -743,7 +743,10 @@ export class CodexAdapter implements IProviderAdapter {
     for (const result of settled)
       if (result.status === Resources.fulfilledStatus)
         released.add(result.value);
-    await Promise.all([...released].map(t => this.stopReleasedAsync(t)));
+    const stops = await Promise.allSettled([...released].map(t => this.stopReleasedAsync(t)));
+    for (const stop of stops)
+      if (stop.status === Resources.rejectedStatus)
+        throw stop.reason;
   }
 
   private async stopReleasedAsync(client: AppServerClient): Promise<void> {
