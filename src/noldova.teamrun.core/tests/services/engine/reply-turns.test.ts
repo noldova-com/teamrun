@@ -15,7 +15,7 @@ import { AbilityCell, AbilitySource, AttachmentInput, type Chat, type ChatMember
   ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, MentionToken, Message, MessageListParams, MessageSendParams, type MessageSendResult,
   MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind,
   RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams, SharedMcpServerDefinition, SharedMcpTransport, type Teammate,
-  TeammateCreateParams } from "@noldova/teamrun.protocol";
+  TeammateCreateParams, InstructionKey } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -30,14 +30,15 @@ export class ReplyTurnsTests {
     const settings = new RequestedSettings("fake", null, null);
     await host.engine.sendAsync(new MessageSendParams(chat.id, "keeps them", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    host.adapter.backgroundSubAgentsNote = "Wait for your sub-agents.";
+    host.adapter.backgroundSubAgentsNote = InstructionKey.SubAgentsCopilot;
     await host.engine.sendAsync(new MessageSendParams(chat.id, "ends them", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     const firstInstructions = Listed.at(host.adapter.requests, 0).instructions;
     Assert.isNotNull(firstInstructions);
-    Assert.isFalse(firstInstructions.includes("Wait for your sub-agents."));
-    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}\nWait for your sub-agents.`) === true);
+    const note = Resources.instructionDefaultOf(InstructionKey.SubAgentsCopilot);
+    Assert.isFalse(firstInstructions.includes(note));
+    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}\n${note}`) === true);
   }
 
   @TestMethod

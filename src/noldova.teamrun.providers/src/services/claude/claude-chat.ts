@@ -14,7 +14,7 @@ import type { PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage,
 import "@noldova/context.core";
 import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
   TurnWake, type WakeTurn } from "@noldova/teamrun.core";
-import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
@@ -92,6 +92,7 @@ export class ClaudeChat {
   private readonly timer: ITimer;
   private compaction: Deadline | null = null;
   private compactsWhenIdle: boolean = false;
+  private instructionEdits: ReadonlyMap<string, string> = CoreResources.noInstructionEdits;
   private compactable: ITurnListener | null = null;
   private compactBy: number = 0;
   private stopping: Promise<void> | null = null;
@@ -153,6 +154,10 @@ export class ClaudeChat {
 
   public allowIdleCompaction(allowed: boolean): void {
     this.compactsWhenIdle = allowed;
+  }
+
+  public useInstructionEdits(edits: ReadonlyMap<string, string>): void {
+    this.instructionEdits = edits;
   }
 
   public get isRunningTasks(): boolean {
@@ -627,7 +632,8 @@ export class ClaudeChat {
       this.failEndedWake(error);
       return;
     }
-    const prompt = ended.map(t => Resources.formatClaudeTaskEndedPrompt(t.shown, t.notification.status, t.notification.output_file))
+    const prompt = ended.map(t => CoreResources.formatInstruction(InstructionKey.ClaudeTaskEnded, this.instructionEdits, new Map([
+      [CoreResources.taskVariable, t.shown], [CoreResources.statusVariable, t.notification.status], [CoreResources.outputFileVariable, t.notification.output_file]])))
       .join(Resources.lineSeparator);
     this.send(ClaudePrompt.of(prompt, [], randomUUID()));
   }

@@ -40,6 +40,7 @@ import { RoleApplication,
   AuthStatus,
   DetailKind,
   ForkedSession,
+  InstructionKey,
   ObservedSettings,
   OwnMcpServer,
   OwnMcpServerState,
@@ -156,6 +157,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly leftKeys: Map<string, Set<string>> = new Map();
   private readonly keepingOwnServers: WeakSet<Promise<AppServerClient>> = new WeakSet();
   private readonly reaches: Map<string, LaunchReach> = new Map<string, LaunchReach>();
+  private readonly instructionEdits: Map<string, ReadonlyMap<string, string>> = new Map<string, ReadonlyMap<string, string>>();
   private readonly totals: Map<string, TokenTotals> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly planningThreads: Set<string> = new Set();
@@ -554,6 +556,7 @@ export class CodexAdapter implements IProviderAdapter {
     const held = resumes ? resumed : null;
     if (Object.isNull(held))
       this.reaches.set(turn.threadId, LaunchReach.of(request, CodexAdapter.keepsOwnServers(request.provider)));
+    this.instructionEdits.set(turn.threadId, request.instructionEdits);
     const changes = Object.isNull(held) || Object.isNull(input) || !Object.isNull(review) ? null : await this.changesFor(client, held, requested, request.workingDirectory);
     return this.runTurnOnThread(client, turn, listener, input, before, signal, () => grant.revoke(), grant.connection?.token ?? null,
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
@@ -956,7 +959,8 @@ export class CodexAdapter implements IProviderAdapter {
       if (!await this.beginWakeAsync(client, parent, target, held, starts, signal))
         return;
       const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval));
-      target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
+      target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(CoreResources.formatInstruction(InstructionKey.CodexWake,
+        this.instructionEdits.get(parent.threadId) ?? CoreResources.noInstructionEdits))],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
         target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
     }
@@ -1093,6 +1097,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.holds.get(client)!.delete(threadId);
     this.turnStarts.delete(threadId);
     this.reaches.delete(threadId);
+    this.instructionEdits.delete(threadId);
     await this.release(client, threadId, held.reload);
     for (const revoke of held.revokes)
       revoke();

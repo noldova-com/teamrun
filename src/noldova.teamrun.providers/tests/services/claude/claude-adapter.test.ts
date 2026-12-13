@@ -108,7 +108,7 @@ export class ClaudeAdapterTests {
     Assert.isTrue(offOptions?.strictMcpConfig ?? false);
     Assert.areEqual("mcp__*", offOptions?.disallowedTools?.join(","));
     Assert.areEqual("[]", offServers);
-    Assert.areEqual(JSON.stringify({ behavior: "deny", message: Resources.claudeOtherMcpToolDenied }), JSON.stringify(denied.result));
+    Assert.areEqual(JSON.stringify({ behavior: "deny", message: CoreResources.claudeOtherMcpToolDenied }), JSON.stringify(denied.result));
     Assert.isFalse(onOptions?.strictMcpConfig ?? true);
     Assert.areEqual("user", onOptions?.settingSources?.join(","));
     Assert.areEqual(0, onOptions?.disallowedTools?.length);

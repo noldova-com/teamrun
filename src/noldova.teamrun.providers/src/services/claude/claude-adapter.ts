@@ -662,6 +662,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
       try {
         chat.allowIdleCompaction(request.compactsWhenIdle);
+        chat.useInstructionEdits(request.instructionEdits);
         started = true;
         await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => {
           graceTimer ??= setTimeout(() => chat.abort.abort(), this.timings.abortGrace);
@@ -1054,7 +1055,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (server === ProtocolResources.mcpServerName && !Object.isNull(request.tools) && await ClaudeAdapter.runsWithoutAskingAsync(request.tools, toolName, permission.signal))
           return { behavior: Resources.allowBehavior, updatedInput: input };
         if (server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server))
-          return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
+          return { behavior: Resources.denyBehavior, message: CoreResources.claudeOtherMcpToolDenied };
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,

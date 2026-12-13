@@ -11,9 +11,9 @@ import { once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
-import { type ForkRequest, type IProviderAdapter, type ITurnListener, type SessionCompaction, SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
+import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITurnListener, type SessionCompaction, SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart } from "@noldova/teamrun.core";
-import { AuthStatus, ForkedSession, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
+import { AuthStatus, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -97,7 +97,7 @@ export class LocalAdapter implements IProviderAdapter {
       await running;
     signal.throwIfAborted();
     const file = join(this.sessionsFolder(compaction.provider), `${compaction.nativeSessionId}.json`);
-    LocalSession.compact(file, compaction.summary, compaction.keptTokens);
+    LocalSession.compact(file, compaction.summary, compaction.keptTokens, CoreResources.formatInstruction(InstructionKey.LocalSummary, compaction.instructionEdits));
   }
 
   private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {

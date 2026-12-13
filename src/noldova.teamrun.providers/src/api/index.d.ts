@@ -62,7 +62,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
-import type { MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
+import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
  * How a shell quotes its words and joins its commands.
@@ -5622,19 +5622,10 @@ export declare class Resources {
   /** Why Codex runs no Explorer sub-agent, which the refusal of one gives the person. */
   public static readonly codexExplorerUnavailable: string;
   /**
-   * The prompt of the turn TeamRun starts on a Codex thread when a background sub-agent of an ended turn ends, since Codex keeps the sub-agent's
-   * result for the thread's next turn and starts none itself.
-   */
-  public static readonly codexWakePrompt: string;
-  /**
    * Why no TeamRun sub-agent runs on an ACP agent with sub-agents of its own and no switch to turn them off for one turn: Antigravity, Cursor and a
    * general ACP agent.
    */
   public static readonly acpSubAgentUnavailable: string;
-  /** The line the instructions of an ACP agent whose tasks TeamRun doesn't follow add: its background sub-agents end with its turn, so it waits for them. */
-  public static readonly acpBackgroundSubAgentsNote: string;
-  /** Tells Copilot its background sub-agents keep its turn open until they end, since its ACP prompt answers only then, and that a stop ends them. */
-  public static readonly copilotBackgroundSubAgentsNote: string;
   /** The id of Codex's Default preset, which TeamRun runs Codex in by default: the workspace-write sandbox, asking on request. */
   public static readonly codexDefaultMode: string;
   /** The name of `codexDefaultMode`: Default. */
@@ -6372,7 +6363,6 @@ export declare class Resources {
   public static readonly structuredContentField: string;
   public static readonly argumentsField: string;
   public static readonly claudeOwnServersNotSet: string;
-  public static readonly claudeOtherMcpToolDenied: string;
   /** The note on a Claude wake whose tools refused the chat's kept token. */
   public static readonly claudeWakeToolsRefused: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because its tools refused the chat's kept token. */
@@ -6842,7 +6832,11 @@ export declare class Resources {
 
   public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
 
-  public static formatRolePrompt(instructions: string | null, prompt: string): string;
+  /**
+   * The role wrapper for a provider that takes the role inside the message: the person's edit of it, or the default, with the role, or the
+   * no-role line when there is none, and the message filled in.
+   */
+  public static formatRolePrompt(instructions: string | null, prompt: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Explains the native sign-in required for the dedicated profile.
@@ -7967,15 +7961,6 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
-
-  /**
-   * The message TeamRun sends Claude Code for a background task that ended after a turn's last request.
-   * @param shown The task's description, or its command or id.
-   * @param status How the task ended.
-   * @param outputFile Where the task's output is.
-   * @returns The text.
-   */
-  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string;
 
   /**
    * The log line for a Claude chat that asks for a wake for background tasks that ended after its turn's last request.
@@ -10380,6 +10365,11 @@ export declare class ClaudeChat {
    * @param allowed Whether idle compaction is allowed.
    */
   public allowIdleCompaction(allowed: boolean): void;
+  /**
+   * Keeps the person's edits of the texts TeamRun adds, from the turn's request, for the prompt the chat sends when a background task ends.
+   * @param edits The edits, as `Resources.formatInstruction` takes them.
+   */
+  public useInstructionEdits(edits: ReadonlyMap<string, string>): void;
 
   /**
    * Whether a background task or sub-agent, or a task Claude still lists as running in the background, runs in the chat after its turns, which holds its session.
@@ -13709,7 +13699,7 @@ export declare class PiAdapter implements IProviderAdapter {
   /** `true`: TeamRun's extension adds TeamRun's MCP server to a turn's Pi through `pi.registerMcpServer`, with the turn's tools token. */
   public readonly takesTeamRunTools: boolean;
   /** `null`: Pi has no sub-agents of its own. */
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
 
   /**
    * Creates the adapter.
@@ -14436,7 +14426,7 @@ export declare class CopilotAgent implements IAcpAgent {
   /** Copilot's `Info:` lines, which its `--available-tools` adds to the session's text. */
   public readonly titleSessionNotice: RegExp;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -14742,7 +14732,7 @@ export interface IAcpAgent {
    * turn the agent starts on its own when one ends.
    */
   readonly followsTasks: boolean;
-  readonly backgroundSubAgentsNote: string | null;
+  readonly backgroundSubAgentsNote: InstructionKey | null;
   /**
    * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
    * turns them off when it delegates nothing, or one without them.
@@ -15699,10 +15689,10 @@ export declare class AcpAdapter implements IProviderAdapter {
    */
   public readonly planMode: string | null;
   /**
-   * The agent's own `backgroundSubAgentsNote`, what its teammates' instructions say of background sub-agents past the turn, or `null` when they
-   * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
+   * The agent's own `backgroundSubAgentsNote`, the instruction its teammates' instructions add on background sub-agents past the turn, or `null`
+   * when they need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** The agent's own `subAgentUnavailable`. A turn's `delegates` reaches the agent's launch and is part of a kept session's key. */
   public readonly subAgentUnavailable: string | undefined;
 
@@ -15977,7 +15967,7 @@ export declare class GrokAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16077,7 +16067,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: whether a general ACP agent has sub-agents of its own, and a switch for them, is unknown. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -16215,7 +16205,7 @@ export declare class OpencodeAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16342,7 +16332,7 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -16500,7 +16490,7 @@ export declare class FxAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16632,7 +16622,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;

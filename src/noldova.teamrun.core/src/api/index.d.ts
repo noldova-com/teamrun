@@ -556,7 +556,7 @@ export interface IProviderAdapter {
    * The line a teammate's instructions add on a provider whose own background sub-agents' results don't reach the chat after its turn, asking
    * it to wait for each one's result before its turn ends; absent or `null` when they run on and wake the chat, as Claude's do.
    */
-  readonly backgroundSubAgentsNote?: string | null;
+  readonly backgroundSubAgentsNote?: InstructionKey | null;
 
   /**
    * Whether the adapter gives its turns TeamRun's tools when the engine serves them. A turn's instructions name the tools only then, and name the command line otherwise;
@@ -3767,12 +3767,75 @@ export declare class Resources {
   public static readonly chatIdVariable: string;
   /** A chat's opening message's variable: `opening`. */
   public static readonly openingVariable: string;
+  /** The teammate's role's variable in the role wrapper: `role`. */
+  public static readonly roleVariable: string;
+  /** The message's variable in the role wrapper: `message`. */
+  public static readonly messageVariable: string;
+  /** A Claude background task's variable: `task`. */
+  public static readonly taskVariable: string;
+  /** A Claude background task's status's variable: `status`. */
+  public static readonly statusVariable: string;
+  /** A Claude background task's output file's variable: `output file`. */
+  public static readonly outputFileVariable: string;
+  /** A chat's title and id's variable: `chat`. */
+  public static readonly chatVariable: string;
+  /** A sub-agent's or command's description's variable: `description`. */
+  public static readonly descriptionVariable: string;
+  /** A sub-agent's id's variable: `sub-agent`. */
+  public static readonly subAgentVariable: string;
+  /** A background command's id's variable: `command id`. */
+  public static readonly commandIdVariable: string;
+  /** How a sub-agent or command ended: `ending`. */
+  public static readonly endingVariable: string;
+  /** A summary's variable: `summary`. */
+  public static readonly summaryVariable: string;
+  /** The messages a handover leaves out: `messages`. */
+  public static readonly messagesVariable: string;
+  /** The bytes a handover cuts from a summary: `bytes`. */
+  public static readonly bytesVariable: string;
+  /** A teammate's place in an organization: `place`. */
+  public static readonly placeVariable: string;
+  /** A teammate's manager: `manager`. */
+  public static readonly managerVariable: string;
+  /** The sentence on a teammate's reports: `reports`. */
+  public static readonly reportsVariable: string;
+  /** A provider's question, quoted: `question`. */
+  public static readonly questionVariable: string;
+  /** The person's answer: `answer`. */
+  public static readonly answerVariable: string;
+  /** The images left out: `images`. */
+  public static readonly imagesVariable: string;
+  /** The stopped commands, one per line: `commands`. */
+  public static readonly commandsVariable: string;
+  /** A provider's kind: `provider`. */
+  public static readonly providerVariable: string;
+  /** An outside session's name for itself: `label`. */
+  public static readonly labelVariable: string;
+  /** An outside message's own id: `message id`. */
+  public static readonly messageIdVariable: string;
+  /** A refused tool: `tool`. */
+  public static readonly toolVariable: string;
+  /** A chat's mode: `mode`. */
+  public static readonly modeVariable: string;
+  /** A limit: `limit`. */
+  public static readonly limitVariable: string;
+  /** A refused sub-agent's name: `name`. */
+  public static readonly nameVariable: string;
   /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
   /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
   public static readonly otherChatsCommandInstructions: readonly InstructionKey[];
   /** The instructions that can't be edited: those that tell a teammate who really sent a message, or what it may not do. */
   public static readonly lockedInstructions: ReadonlySet<InstructionKey>;
+  /** Claude's refusal of an MCP tool TeamRun doesn't let it use; a locked instruction. */
+  public static readonly claudeOtherMcpToolDenied: string;
+  /** The line telling a teammate its reply goes back to the outside session that sent the message; a locked instruction. */
+  public static readonly outsideAnswerNote: string;
+  /**
+   * The first words an edit must keep, by instruction: a lost wake's, which the window reads, and a sender's, such as the Organization view's or
+   * TeamRun's own.
+   */
+  public static readonly instructionLockedStarts: ReadonlyMap<InstructionKey, string>;
   /** Each instruction's name on Settings › Instructions. */
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>>;
   /** When each instruction is sent. */
@@ -3814,6 +3877,8 @@ export declare class Resources {
   public static formatInstructionVariablesMissing(variables: readonly string[]): string;
   /** Refusal of an instruction text that names variables TeamRun doesn't fill in, with the ones it does. */
   public static formatInstructionVariablesUnknown(unknown: readonly string[], variables: readonly string[]): string;
+  /** Refusal of an instruction text that drops its locked first words, which it names. */
+  public static formatInstructionStartLocked(start: string): string;
   /** Refusal of Keep mine for an instruction with no edit, by its name. */
   public static formatInstructionNotEdited(name: string): string;
   /**
@@ -3823,7 +3888,7 @@ export declare class Resources {
   public static instructionDefaultOf(key: InstructionKey): string;
   /**
    * An instruction's text: the person's edit in `edits`, or the default, with each `{name}` token of a value in `values` replaced by it in one pass,
-   * so a value holding braces is never read as a token; a token with no value stays.
+   * so a value holding braces is never read as a token; a token with no value stays. A locked instruction is always its default.
    */
   public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>, values?: ReadonlyMap<string, string>): string;
   /** A variable as its token in an instruction's text: `{name}`. */
@@ -5729,7 +5794,7 @@ export declare class Resources {
    * @param reports Who reports to the teammate, as `Organization.managerOf` decides it: each department one of them leads, with its leader,
    * each department with no leader with those of them in it, and each of the others by name; none says that no one does.
    */
-  public static formatOrganizationRole(place: string, manager: string, reports: readonly string[]): string;
+  public static formatOrganizationRole(place: string, manager: string, reports: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Names a department that reports to a teammate, with its leader.
@@ -5885,7 +5950,15 @@ export declare class Resources {
    * @param status The sub-agent's status as it ended.
    * @param summary The sub-agent's summary, or `null` when it ended without one.
    */
-  public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null): string;
+  public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null, edits?: ReadonlyMap<string, string>): string;
+  /** The first line of a wake after work sent to another chat ended, from the person's edit of it or the default. */
+  public static formatWakeHeader(title: string, chatId: string, edits?: ReadonlyMap<string, string>): string;
+  /** A wake for work sent to another chat that a restart lost, the `count` pieces of it when more than one; the edit applies to one. */
+  public static formatWakeLost(title: string, chatId: string, count?: number, edits?: ReadonlyMap<string, string>): string;
+  /** A wake for work sent to a chat that was deleted, the `count` pieces of it when more than one; the edit applies to one. */
+  public static formatWakeChatDeleted(chatId: string, count?: number, edits?: ReadonlyMap<string, string>): string;
+  /** A wake for a sub-agent that a restart lost. */
+  public static formatSubAgentWakeLost(subAgentId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The refusal of a background command for a chat that already runs the most commands.
@@ -5905,7 +5978,7 @@ export declare class Resources {
    * there, so it doesn't wait for their wakes.
    * @param lines One `formatStoppedCommand` line per command.
    */
-  public static formatStoppedCommands(lines: readonly string[]): string;
+  public static formatStoppedCommands(lines: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of the message that wakes a chat whose background command ended: the command, its error, signal or exit code, and its
@@ -5915,13 +5988,13 @@ export declare class Resources {
    * @param exit How it ended.
    * @param lastLines Its last lines, or an empty string when it wrote none.
    */
-  public static formatCommandWake(description: string, commandId: string, exit: CommandExit, lastLines: string): string;
+  public static formatCommandWake(description: string, commandId: string, exit: CommandExit, lastLines: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of the message that wakes a chat whose background command was still running when TeamRun stopped.
    * @param commandId The command's background task id.
    */
-  public static formatCommandWakeLost(commandId: string): string;
+  public static formatCommandWakeLost(commandId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has
@@ -6061,7 +6134,7 @@ export declare class Resources {
    * @param joining Whether the teammate starts a new session in the chat.
    * @param transcript The messages it hasn't seen.
    */
-  public static formatParticipantContext(name: string | null, joining: boolean, transcript: string): string;
+  public static formatParticipantContext(name: string | null, joining: boolean, transcript: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Missing teammate diagnostic.
@@ -6385,7 +6458,7 @@ export declare class Resources {
   /**
    * The line that ends a handover which left messages out, naming them and how the teammate reads them.
    */
-  public static formatHandoverLeftOut(ranges: readonly string[], chatId: string): string;
+  public static formatHandoverLeftOut(ranges: readonly string[], chatId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * What a handover carried: the chat's first message, by its author when it has one.
@@ -6425,12 +6498,12 @@ export declare class Resources {
   /**
    * The compaction summary in a handover, under a line saying it is the session's own summary of the chat before the messages after it.
    */
-  public static formatHandoverSummary(summary: string): string;
+  public static formatHandoverSummary(summary: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The line in place of the middle of a compaction summary a handover cut to fit.
    */
-  public static formatHandoverSummaryCut(left: number): string;
+  public static formatHandoverSummaryCut(left: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The prompt of TeamRun's own summary request: what to summarize for the teammate, then the chat before the compaction.
@@ -6446,7 +6519,7 @@ export declare class Resources {
    * The log line when TeamRun's own summary couldn't be written, so the handover takes the chat from its beginning.
    */
   public static formatOwnSummaryFailed(providerId: string, reason: string): string;
-  public static formatOwnCompactionSummary(summary: string): string;
+  public static formatOwnCompactionSummary(summary: string, edits?: ReadonlyMap<string, string>): string;
   public static formatOwnCompaction(name: string | null): string;
   public static formatOwnCompactionFailed(name: string | null, reason: string): string;
   public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
@@ -6563,7 +6636,7 @@ export declare class Resources {
    * @param names JSON-encoded names of the images left out.
    * @returns The prompt and the line.
    */
-  public static formatImagesLeftOut(prompt: string, names: readonly string[]): string;
+  public static formatImagesLeftOut(prompt: string, names: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
@@ -6776,7 +6849,7 @@ export declare class Resources {
    * @param answer The answer.
    * @returns The message text.
    */
-  public static formatQuestionReply(question: string, answer: string): string;
+  public static formatQuestionReply(question: string, answer: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Composes the conflict message for a message that is not a running reply.
@@ -7241,7 +7314,7 @@ export declare class Resources {
    * Composes the prompt of the first message after a rewind: the kept transcript, then the message, said by the user or sent from another chat.
    * @param fromPerson Whether the person wrote the message, rather than a teammate of another chat.
    */
-  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean): string;
+  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Composes the text of the file-change detail read from the working tree.
@@ -8136,6 +8209,11 @@ export declare class TurnRequest {
    * sub-agent of its own: each adapter turns its provider's delegation off at launch, or refuses its sub-agent call where it has no such switch.
    */
   public readonly delegates: boolean;
+  /**
+   * The person's edits of the texts TeamRun adds, by `InstructionKey`, locked ones left out, as `Resources.formatInstruction` takes them;
+   * none by default. An adapter builds the texts it adds itself, such as a wake prompt or the role wrapper, with them.
+   */
+  public readonly instructionEdits: ReadonlyMap<string, string>;
 
   /**
    * Initializes the request.
@@ -8162,6 +8240,7 @@ export declare class TurnRequest {
    * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
+   * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -8187,7 +8266,8 @@ export declare class TurnRequest {
     scratchDirectory?: string | null,
     extraDirectories?: readonly string[],
     memory?: TurnMemory | null,
-    delegates?: boolean);
+    delegates?: boolean,
+    instructionEdits?: ReadonlyMap<string, string>);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -8369,6 +8449,10 @@ export declare class SessionCompaction {
    * How many tokens of the latest turns stay whole after the summary.
    */
   public readonly keptTokens: number;
+  /**
+   * The person's edits of the texts TeamRun adds, as `Resources.formatInstruction` takes them, for the marker a provider puts before the summary.
+   */
+  public readonly instructionEdits: ReadonlyMap<string, string>;
 
   /**
    * Creates a compaction request.
@@ -8377,10 +8461,12 @@ export declare class SessionCompaction {
    * @param workingDirectory The project folder the session works in.
    * @param summary The whole text put in for the earlier turns.
    * @param keptTokens How many tokens of the latest turns stay whole; a whole number, 0 or more.
+   * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
    * @throws ArgumentException When the session id, folder or summary is blank.
    * @throws ArgumentOutOfRangeException When `keptTokens` is negative or not a whole number.
    */
-  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number);
+  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number,
+    instructionEdits?: ReadonlyMap<string, string>);
 }
 
 /**
@@ -10575,7 +10661,8 @@ export declare class Handover {
    * @param summary The session's compaction summary, or null for none.
    * @returns The history and the turns it keeps, the summarized turns not among them, or null when even the left-out line doesn't fit.
    */
-  public static choose(chatId: string, turns: readonly HandoverTurn[], budget: number, summary?: HandoverSummary | null): HandoverHistory | null;
+  public static choose(chatId: string, turns: readonly HandoverTurn[], budget: number, summary?: HandoverSummary | null,
+    edits?: ReadonlyMap<string, string>): HandoverHistory | null;
 
   /**
    * What a history carried, one line each: the messages whole when it kept them all; else the first message when kept, the summary by its author
@@ -14231,7 +14318,7 @@ export declare class InstructionEditStore {
   /** The edits by key; a row whose key TeamRun no longer names is skipped. */
   public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredInstructionEdit[]>;
   /** The edited texts by key, locked ones left out, as `Resources.formatInstruction` takes them. */
-  public readTextsAsync(): Promise<ReadonlyMap<string, string>>;
+  public readTextsAsync(transaction?: SqlTransaction): Promise<ReadonlyMap<string, string>>;
 }
 
 /** Settings › Instructions: every text TeamRun adds for teammates, its default and the person's edit. */

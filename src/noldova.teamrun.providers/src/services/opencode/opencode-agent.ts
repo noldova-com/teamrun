@@ -12,7 +12,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ProfileSearch, type SharedMcpRefusal } from "@noldova/teamrun.core";
-import { type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { InstructionKey, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
@@ -64,7 +64,7 @@ export class OpencodeAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [SharedMcpTransport.Stdio, SharedMcpTransport.Http];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
-  public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = InstructionKey.SubAgentsAcp;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = true;
   public readonly usage: IAcpUsageReader | null = null;

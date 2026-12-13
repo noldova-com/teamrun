@@ -8,7 +8,7 @@
 
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { type ProfileSearch, SharedMcpRefusal } from "@noldova/teamrun.core";
-import { type Provider, ProviderKind, type ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { InstructionKey, type Provider, ProviderKind, type ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
 import {
   AcpLaunch,
   type AcpMcpTool,
@@ -24,8 +24,7 @@ import {
   type IAcpSignOutReader,
   type IAcpToDoReader,
   type IAcpUsageReader,
-  type ProcessCommand,
-  Resources
+  type ProcessCommand
 } from "@noldova/teamrun.providers";
 
 export class TestAcpAgent implements IAcpAgent {
@@ -59,7 +58,7 @@ export class TestAcpAgent implements IAcpAgent {
   public sharedServerRefusal: SharedMcpRefusal | null = null;
   public ownServerNames: readonly string[] = [];
   public readonly followsTasks: boolean = false;
-  public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = InstructionKey.SubAgentsAcp;
   public subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null = null;
   public awaitsTeamRunTools: boolean = false;

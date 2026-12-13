@@ -172,5 +172,36 @@ export class InstructionsServiceTests {
     await host.engine.waitForIdle();
 
     Assert.isTrue(Listed.at(host.adapter.requests, 0).instructions?.startsWith("Keep a plan.\n") ?? false);
+    Assert.areEqual("Keep a plan.", Listed.at(host.adapter.requests, 0).instructionEdits.get(InstructionKey.Plan));
+  }
+
+  @TestMethod
+  public async refusesAnEditThatChangesALockedStartAndKeepsOneThatAddsAfterIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = InstructionsServiceTests.service(host);
+    const start = Resources.instructionLockedStarts.get(InstructionKey.WakeLost) ?? String.empty;
+
+    const changed = await Assert.throwsAsync(() => service.editAsync(new InstructionEditParams(InstructionKey.WakeLost, "Lost: {chat}.")), ServiceException);
+    const kept = await service.editAsync(new InstructionEditParams(InstructionKey.WakeLost, `${start}{chat} ended; ask there again.`));
+
+    Assert.areEqual(ErrorCode.InvalidParams, changed.info.name);
+    Assert.areEqual("Keep the text's first words, \"TeamRun restarted before the work you sent to chat\", as they are: they tell a teammate who sent it, "
+      + "or TeamRun reads them.", changed.message);
+    Assert.areEqual(`${start}{chat} ended; ask there again.`, kept.text);
+    Assert.isFalse(kept.locked);
+    Assert.areEqual(`${start}"Docs" (c1) ended; ask there again.`, Resources.formatWakeLost("Docs", "c1", 1, await host.context.instructionEdits.readTextsAsync()));
+  }
+
+  @TestMethod
+  public async listsTheLockedTextsTeamRunAddsAroundAMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const listed = await InstructionsServiceTests.service(host).listAsync();
+    const locked = (key: InstructionKey): boolean => Listed.at(listed.filter(t => t.key === key), 0).locked;
+
+    Assert.isTrue([InstructionKey.Attachments, InstructionKey.ResumedChat, InstructionKey.DefaultSender, InstructionKey.OutsideSender,
+      InstructionKey.TeamRunSender, InstructionKey.ReadOnlyRefused, InstructionKey.ClaudeMcpRefused, InstructionKey.SubAgentLimit].every(locked));
+    Assert.isFalse([InstructionKey.WakeChat, InstructionKey.CodexWake, InstructionKey.RolePrompt, InstructionKey.Stopped, InstructionKey.OrganizationRole,
+      InstructionKey.PlanApproved, InstructionKey.QuestionReply, InstructionKey.ImagesLeftOut].some(locked));
   }
 }

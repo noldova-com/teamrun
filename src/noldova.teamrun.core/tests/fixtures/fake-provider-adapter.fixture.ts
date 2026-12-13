@@ -33,7 +33,7 @@ import {
   UsageLimit
 } from "@noldova/teamrun.core";
 import { AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider, ProviderIdentity, ProviderKind, ProviderContextWindows, ProviderMode, ProviderModel, ProviderModelList,
-  ProviderProfile, type ProviderSignInCommand, ProviderSpeed }
+  ProviderProfile, type ProviderSignInCommand, ProviderSpeed, type InstructionKey }
   from "@noldova/teamrun.protocol";
 import { AbilityCell, AbilitySource, type ApiKeyVendor, type OwnMcpServer, ProviderAbilities, ProviderAbility, type ReplyAction, type ReplyUsage,
   RoleApplication, type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
@@ -88,7 +88,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public explorerMode?: string;
   public explorerUnavailable?: string;
   public subAgentUnavailable?: string;
-  public backgroundSubAgentsNote?: string | null;
+  public backgroundSubAgentsNote?: InstructionKey | null;
   public planMode: string | null = null;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;

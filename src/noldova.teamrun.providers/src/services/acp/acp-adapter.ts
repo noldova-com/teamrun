@@ -14,7 +14,7 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
   SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult, type TurnSteer, type TurnTools, type WakeTurn }
   from "@noldova/teamrun.core";
-import { RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
+import { type InstructionKey, RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
   ProviderIdentity, type ProviderKind, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
   SenderEnvironment, type SharedMcpServerDefinition, type ProviderSignInCommand } from "@noldova/teamrun.protocol";
 
@@ -133,7 +133,7 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.planMode ?? null;
   }
 
-  public get backgroundSubAgentsNote(): string | null {
+  public get backgroundSubAgentsNote(): InstructionKey | null {
     return this.agent.backgroundSubAgentsNote;
   }
 
@@ -516,7 +516,7 @@ export class AcpAdapter implements IProviderAdapter {
       }
       const instructions = listed ? request.instructions : request.instructionsWithoutTools ?? request.instructions;
       const role = [home, instructions].filter((t): t is string => !Object.isNull(t)).join(Resources.lineSeparator + Resources.lineSeparator);
-      const opening = request.compacts ? CoreResources.compactCommand : command ?? Resources.formatRolePrompt(role.length === 0 ? null : role, text);
+      const opening = request.compacts ? CoreResources.compactCommand : command ?? Resources.formatRolePrompt(role.length === 0 ? null : role, text, request.instructionEdits);
       turn.noteSent(opening);
       turn.watchRefusals(t => this.agent.readRefusal?.(t) ?? null);
       if (request.isolated)

@@ -46,6 +46,7 @@ export class ParticipantContext {
 
   public async createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked: boolean = false, handOffs: readonly Message[] = []): Promise<string> {
     const teammates = await this.teammatesAsync();
+    const edits = await this.editsAsync();
     const titles = await this.titlesAsync([sent, ...handOffs]);
     const lines = new Map<number, string>();
     const recipients = new Map<string, (string | null)[]>();
@@ -86,7 +87,7 @@ export class ParticipantContext {
         if (!Object.isNull(summary)) {
           covered = summary;
           coveredBy = message;
-          const text = Resources.formatOwnCompactionSummary(summary.text);
+          const text = Resources.formatOwnCompactionSummary(summary.text, edits);
           lines.set(summary.through, text);
           remaining = Math.max(0, remaining - text.length - Resources.transcriptSeparator.length);
           continue;
@@ -143,13 +144,13 @@ export class ParticipantContext {
     if (Object.isNull(reply.teammateId) && lines.size === 0)
       return asked;
     const ordered = (): string => [...lines].sort((a, b) => a[0] - b[0]).map(t => t[1]).join(Resources.transcriptSeparator);
-    const omission = omitted ? Resources.formatInstruction(InstructionKey.Omitted, await this.editsAsync()) + Resources.transcriptSeparator : String.empty;
+    const omission = omitted ? Resources.formatInstruction(InstructionKey.Omitted, edits) + Resources.transcriptSeparator : String.empty;
     if (Object.isNull(reply.teammateId) && Object.isNull(nativeSessionId))
-      return Resources.formatTranscriptPreamble(omission + ordered(), asked, Object.isNull(sent.sender));
+      return Resources.formatTranscriptPreamble(omission + ordered(), asked, Object.isNull(sent.sender), edits);
     lines.set(sent.sequence, this.prefixOf(sent, titles, [], false, true) + text);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const transcript = omission + ordered();
-    const opening = transcript.length === 0 ? [] : [Resources.formatParticipantContext(reply.teammateName, Object.isNull(nativeSessionId), transcript)];
+    const opening = transcript.length === 0 ? [] : [Resources.formatParticipantContext(reply.teammateName, Object.isNull(nativeSessionId), transcript, edits)];
     return [...opening, ...closes].join(Resources.transcriptSeparator);
   }
 
@@ -157,6 +158,7 @@ export class ParticipantContext {
     instructions: string | null, summary: ChatSummary | null = null): Promise<HandoverPrompt | null> {
     const chat = await this.chatBeforeAsync(reply, continued);
     const teammates = await this.teammatesAsync();
+    const edits = await this.editsAsync();
     const titles = await this.titlesAsync([...chat, sent]);
     const all = this.turnsOf(reply, sent.id, chat, teammates, titles);
     const text = this.askedTextOf(sent, reply, teammates);
@@ -165,18 +167,19 @@ export class ParticipantContext {
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const turns = all.filter(t => lines.has(t.sequence));
     const written = Object.isNull(continued) ? []
-      : [Resources.formatSustainContinued(this.handoverTextOf(continued, false, teammates), await this.editsAsync())];
-    const opening = Resources.formatParticipantContext(reply.teammateName, true, lines.has(sent.sequence) ? Resources.transcriptSeparator + asked : String.empty);
+      : [Resources.formatSustainContinued(this.handoverTextOf(continued, false, teammates), edits)];
+    const opening = Resources.formatParticipantContext(reply.teammateName, true, lines.has(sent.sequence) ? Resources.transcriptSeparator + asked : String.empty,
+      edits);
     const after = [...closes, ...written].map(t => Resources.transcriptSeparator + t);
     const budget = Handover.budgetOf(windowTokens, [instructions, opening, ...after].filter(t => Object.isString(t)), sent.attachments);
     const compacted = Object.isNull(summary) ? null : ParticipantContext.summaryOf([...chat, continued ?? reply], reply.teammateId, summary);
-    const history = Handover.choose(reply.chatId, turns, budget, compacted);
+    const history = Handover.choose(reply.chatId, turns, budget, compacted, edits);
     if (Object.isNull(history))
       return null;
     const transcript = [...history.text.length === 0 ? [] : [history.text], ...lines.has(sent.sequence) ? [asked] : []].join(Resources.transcriptSeparator);
     const first = chat.find(t => t.sequence === turns[0]?.sequence);
     const answer = Resources.formatHandoverCarriedAnswer(lines.has(sent.sequence), !Object.isNull(continued));
-    return new HandoverPrompt([Resources.formatParticipantContext(reply.teammateName, true, transcript), ...closes, ...written].join(Resources.transcriptSeparator),
+    return new HandoverPrompt([Resources.formatParticipantContext(reply.teammateName, true, transcript, edits), ...closes, ...written].join(Resources.transcriptSeparator),
       [...Handover.carriedOf(turns, history.kept, Object.isUndefined(first) ? null : ParticipantContext.authorOf(first), compacted, history.covered),
         ...Object.isNull(answer) ? [] : [answer]],
       history.kept.size + history.covered.size < turns.length);
@@ -193,7 +196,7 @@ export class ParticipantContext {
     const turns = this.turnsOf(reply, sent.id, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const edits = await this.editsAsync();
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty, edits)], [], Number.MAX_SAFE_INTEGER);
-    const history = Handover.choose(reply.chatId, turns, budget);
+    const history = Handover.choose(reply.chatId, turns, budget, null, edits);
     return Object.isNull(history) ? null : new SummaryPrompt(through, Resources.formatOwnSummaryPrompt(history.text, edits));
   }
 
@@ -205,7 +208,7 @@ export class ParticipantContext {
     const edits = await this.editsAsync();
     const asked = Handover.bytesOf(Resources.formatOwnSummaryPrompt(String.empty, edits));
     const budget = windowTokens - Math.floor(windowTokens / Resources.ownCompactionKeptDivisor) - asked;
-    const history = Handover.choose(reply.chatId, turns, budget, ParticipantContext.ownSummaryOf(point));
+    const history = Handover.choose(reply.chatId, turns, budget, ParticipantContext.ownSummaryOf(point), edits);
     return Object.isNull(history) ? null : new SummaryPrompt(reply.sequence, Resources.formatOwnSummaryPrompt(history.text, edits));
   }
 

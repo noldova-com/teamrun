@@ -146,7 +146,7 @@ export class PermissionAsks {
     return ask.binding;
   }
 
-  public answerOf(approval: Approval, reply: Message): QueuedAnswer | null {
+  public answerOf(approval: Approval, reply: Message, edits: ReadonlyMap<string, string>): QueuedAnswer | null {
     const answers = approval.answers;
     const provenance = reply.provenance;
     const replyTo = ReplyRun.replyToOf(approval);
@@ -157,7 +157,7 @@ export class PermissionAsks {
     const adapter = this.registry.all().find(t => t.descriptor.id === provenance.requested.kind);
     const format = adapter?.formatQuestionReply?.bind(adapter);
     const prompt = Object.isUndefined(format) ? null : replies.map(t => format(replyTo, t.question, t.answer)).join(Resources.lineSeparator);
-    const text = replies.map(t => Resources.formatQuestionReply(t.question, t.answer)).join(Resources.transcriptSeparator);
+    const text = replies.map(t => Resources.formatQuestionReply(t.question, t.answer, edits)).join(Resources.transcriptSeparator);
     const params = Object.isNull(reply.teammateId)
       ? new MessageSendParams(reply.chatId, text, provenance.requested, provenance.providerId)
       : new MessageSendParams(reply.chatId, text, null, null, [], [], reply.teammateId);
@@ -231,7 +231,8 @@ export class PermissionAsks {
     transaction: SqlTransaction): Promise<DecidedApproval> {
     const reply = await this.requireMessageAsync(approval.messageId, transaction);
     const answered = approval.withDecision(params.optionId, new Date().toISOString(), PermissionAsks.keptAnswers(approval, params));
-    const queued = this.answerOf(PermissionAsks.withAnswerUnsent(answered, replyTo, true), reply);
+    const queued = this.answerOf(PermissionAsks.withAnswerUnsent(answered, replyTo, true), reply,
+      await this.context.instructionEdits.readTextsAsync(transaction));
     const decided = Object.isNull(queued) ? answered : queued.approval;
     await this.approvals.updateAsync(decided, transaction);
     return new DecidedApproval(decided, queued);

@@ -72,8 +72,8 @@ export class CommandRun {
     return written.slice(-Resources.commandWakeLines).join(Resources.lineSeparator);
   }
 
-  public wakeTextOf(exit: CommandExit): string {
-    return Resources.formatCommandWake(this.description, this.taskId, exit, this.lastLines);
+  public wakeTextOf(exit: CommandExit, edits: ReadonlyMap<string, string>): string {
+    return Resources.formatCommandWake(this.description, this.taskId, exit, this.lastLines, edits);
   }
 
   public begin(taskId: string, running: IRunningCommand): void {

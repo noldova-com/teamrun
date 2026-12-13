@@ -18,8 +18,10 @@ export class SessionCompaction {
   public readonly workingDirectory: string;
   public readonly summary: string;
   public readonly keptTokens: number;
+  public readonly instructionEdits: ReadonlyMap<string, string>;
 
-  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number) {
+  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number,
+    instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits) {
     ArgumentException.throwIfNullOrWhitespace(nativeSessionId, Resources.nativeSessionIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(summary, Resources.summaryParameterName);
@@ -31,5 +33,6 @@ export class SessionCompaction {
     this.workingDirectory = workingDirectory;
     this.summary = summary;
     this.keptTokens = keptTokens;
+    this.instructionEdits = instructionEdits;
   }
 }
