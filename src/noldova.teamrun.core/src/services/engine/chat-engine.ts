@@ -911,11 +911,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const run = this.state.runs.get(reply.id);
     if (run?.isOpen !== true)
       return;
-    if (await this.holdsSessionAsync(reply, provenance, session))
-      await this.stopStepAsync(reply, this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId)));
+    await this.stopStepAsync(reply, this.releaseSessionAsync(reply, provenance, session));
     await this.stopStepAsync(reply, this.stopUnplannedAsync(reply, run, adapter));
     if (!Object.isUndefined(adapter.closeSessions))
       await this.stopStepAsync(reply, adapter.closeSessions([session]));
+  }
+
+  private async releaseSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<void> {
+    if (await this.holdsSessionAsync(reply, provenance, session))
+      await this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId));
   }
 
   private async holdsSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<boolean> {
@@ -1340,7 +1344,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory, this.chats,
       this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
-      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes);
+      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes,
+      (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session));
   }
 
   private runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void {

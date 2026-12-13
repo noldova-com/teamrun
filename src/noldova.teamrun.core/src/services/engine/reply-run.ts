@@ -139,6 +139,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly account: string | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
+  private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
+  private unconfirmedNote: string = String.empty;
+  private unconfirmed: string | null = null;
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
@@ -165,8 +168,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     steerable: (() => Promise<void>) | null = null,
     account: string | null = null,
     chain: string | null = null,
-    owedWakes: OwedWakes | null = null) {
+    owedWakes: OwedWakes | null = null,
+    releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null) {
     this.message = message;
+    this.releaseSession = releaseSession;
     this.chain = chain;
     this.owedWakes = owedWakes;
     this.provenance = provenance;
@@ -223,6 +228,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
         return;
       }
+      this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
       const result = await adapter.runTurn(request, this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -246,6 +252,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
     }
     finally {
+      await this.closeUnconfirmedAsync(adapter);
       await this.endAsync();
     }
   }
@@ -315,7 +322,30 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
       return;
     this.startGate = null;
-    await gate.startedAsync(start.nativeSessionId);
+    if (!await gate.startedAsync(start.nativeSessionId))
+      await this.stopUnconfirmedAsync(start.nativeSessionId);
+  }
+
+  private async stopUnconfirmedAsync(session: string): Promise<void> {
+    this.unconfirmed = session;
+    if (!Object.isNull(this.releaseSession))
+      await this.stopStepAsync(this.releaseSession(this.message, this.provenance, session));
+    this.run.noteStop(this.unconfirmedNote);
+    this.run.cancel();
+  }
+
+  private async closeUnconfirmedAsync(adapter: IProviderAdapter): Promise<void> {
+    if (!Object.isNull(this.unconfirmed) && !Object.isUndefined(adapter.closeSessions))
+      await this.stopStepAsync(adapter.closeSessions([this.unconfirmed]));
+  }
+
+  private async stopStepAsync(step: Promise<unknown>): Promise<void> {
+    try {
+      await step;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatPlanFirstStartStopFailed(this.message.id, Resources.formatFailureKind(error)));
+    }
   }
 
   public guardLaunch(gate: ILaunchGate): void {

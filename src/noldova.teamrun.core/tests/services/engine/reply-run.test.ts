@@ -387,6 +387,24 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async stopsWithItsNoteWhenItsGateDoesntConfirmItsStartAndClosesNothingOnAProviderThatCantCloseSessions(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("unconfirmed");
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("unconfirmed-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.guardLaunch(new ScriptedLaunchGate(true, [], false));
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "start", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName)]),
+      JSON.stringify([stored?.status, stored?.details.findLast(t => t.kind === DetailKind.Note)?.text]));
+  }
+
+  @TestMethod
   public async asksItsGateAgainAfterEveryWaitOfItsStartAndStartsNoTurnWhenTheGateRestrictsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
 

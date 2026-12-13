@@ -126,6 +126,7 @@ Plan first holds for each teammate on its own: once a teammate's plan is approve
 Turning Plan first on again makes every teammate plan first again.
 A reply that's still running when you turn Plan first on switches to planning too, where its provider can do that.
 When the provider refuses the switch, doesn't answer in time, or can't switch a running reply, TeamRun stops that reply and says why in its steps.
+The same goes for a reply that was just starting when you turned Plan first on.
 The teammate's next reply then starts in a new session.
 
 ![A cancelled Codex reply with its step opened: Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)

@@ -5760,6 +5760,11 @@ export declare class Resources {
    */
   public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
   /**
+   * The log line when a step stopping a reply whose provider didn't confirm a turn it started while its chat planned first was planning fails, with the
+   * reply's id and the failure's kind; the other steps still run.
+   */
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string;
+  /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
   public static formatPlanFirstNotConfirmed(provider: string): string;
@@ -11706,6 +11711,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
+   * @param releaseSession Resets the teammate's session when it still holds the given one, called when the reply's provider doesn't confirm a turn that
+   * started while its chat plans first is planning, before the reply stops and its session closes; none by default, when only those two happen.
    */
   public constructor(
     message: Message,
@@ -11727,7 +11734,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     steerable?: (() => Promise<void>) | null,
     account?: string | null,
     chain?: string | null,
-    owedWakes?: OwedWakes | null);
+    owedWakes?: OwedWakes | null,
+    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null);
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
