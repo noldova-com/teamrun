@@ -42,6 +42,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -74,6 +75,7 @@ describe("ConversationComponent", () => {
   };
 
   beforeEach(() => {
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     replied = answer;
     shown = signal(false);
     context = SampleData.createContext()
@@ -92,7 +94,10 @@ describe("ConversationComponent", () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => ChatStoreService.release(context));
+  afterEach(() => {
+    ChatStoreService.release(context);
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+  });
 
   it("selects its conversation once shown and shows the history with markdown and highlighted code", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -340,17 +345,16 @@ describe("ConversationComponent", () => {
       await settle();
 
       const reply = Required.of(WaitingListEdges.lastReplyOf(element()));
-      const header = Required.of(reply.querySelector(".nol-message-header")).getBoundingClientRect();
+      const header = Required.of(reply.querySelector(".nol-message-header"));
       const summary = Required.of(reply.querySelector(".run-toggle"));
+      const line = Required.of(summary.closest(".nol-message-part"));
       const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
       expect(summary.getAttribute("aria-expanded")).toBe("false");
       expect(summary.querySelector(".run-text")?.textContent?.trim()).toBe("Ran 2 commands, thought once");
-      const box = summary.getBoundingClientRect();
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const above = (box.top - header.bottom) / rem;
-      const below = (paragraph.top - box.bottom) / rem;
-      expect(above).toBeCloseTo(0.5, 2);
-      expect(below).toBeCloseTo(0.5, 2);
+      const gap = MessageGlyphs.textGapOf(Required.of(reply.querySelector("nol-message")));
+      const name = MessageGlyphs.capsBottomOf(header);
+      AppearanceFixture.expectPixels(MessageGlyphs.capsTopOf(line) - name, gap);
+      AppearanceFixture.expectPixels(paragraph.top - MessageGlyphs.capsBottomOf(line), gap);
     });
 
     it("keeps the original header gap when the reply starts with text and has no steps", async () => {
@@ -362,10 +366,9 @@ describe("ConversationComponent", () => {
 
       const reply = Required.of(WaitingListEdges.lastReplyOf(element()));
       expect(reply.querySelector(".run-toggle")).toBeNull();
-      const header = Required.of(reply.querySelector(".nol-message-header")).getBoundingClientRect();
+      const header = Required.of(reply.querySelector(".nol-message-header"));
       const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      expect((paragraph.top - header.bottom) / rem).toBeCloseTo(0.3125, 4);
+      AppearanceFixture.expectPixels(paragraph.top - MessageGlyphs.capsBottomOf(header), MessageGlyphs.textGapOf(Required.of(reply.querySelector("nol-message"))));
     });
 
     it.each([
@@ -382,7 +385,7 @@ describe("ConversationComponent", () => {
       const gap = (): number => {
         const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
         return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
-          - Required.of(last.querySelector(".nol-message-footer")).getBoundingClientRect().bottom;
+          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
       };
 
       await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
