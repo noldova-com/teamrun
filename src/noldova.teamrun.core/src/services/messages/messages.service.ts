@@ -24,6 +24,7 @@ import { ClearedPlan } from "../../models/cleared-plan.js";
 import { HeldContent } from "../../models/held-content.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { SearchIndexRebuild } from "../search-index-rebuild.js";
 
 export class MessagesService implements IMessagesService {
   private static readonly openStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
@@ -243,7 +244,10 @@ export class MessagesService implements IMessagesService {
   }
 
   public async listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]> {
-    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectTeammateLastReplies, [Resources.textBlanks]));
+    const rows = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const isOwed = await SearchIndexRebuild.isOwedAsync(transaction);
+      return transaction.queryAsync(new SqlQuery(isOwed ? Resources.selectTeammateLastRepliesUnindexed : Resources.selectTeammateLastReplies, [Resources.textBlanks]));
+    });
     return rows.map(t => new TeammateLastReply(
       t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn), t.readString(Resources.textColumn),
       t.readString(Resources.endedAtColumn)));
