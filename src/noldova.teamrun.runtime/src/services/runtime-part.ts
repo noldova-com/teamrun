@@ -256,7 +256,7 @@ export class RuntimePart implements IRuntimePart {
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
-    await database.remakeOwedSearchIndexAsync();
+    await database.resumeSearchIndexAsync();
     const apiKeyStore = new ApiKeyStore(database, context.secrets);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
     this.registry = registry;

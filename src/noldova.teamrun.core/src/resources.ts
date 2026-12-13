@@ -1917,6 +1917,10 @@ export class Resources {
     return `VACUUM renumbered the messages, but the search index couldn't be made again: ${reason}; a search makes it again first, or the next reclaim does.`;
   }
 
+  public static formatSearchIndexStillOwed(reason: string): string {
+    return `The search index couldn't be made again at this start: ${reason}; search is unavailable until a search or the next reclaim makes it again.`;
+  }
+
   public static formatSearchUnavailable(reason: string): string {
     return `Search is unavailable until the search index is made again: ${reason}.`;
   }
@@ -1954,6 +1958,12 @@ export class Resources {
 
   public static formatFailureReason(error: unknown): string {
     return error instanceof Error ? Resources.errorCodeOf(error) ?? error.name : Resources.typeNameOf(error);
+  }
+
+  public static formatDatabaseFailure(error: unknown): string {
+    const failure: unknown = error instanceof SuppressedError ? error.suppressed : error;
+    const reason = Resources.formatFailureReason(failure);
+    return failure instanceof Error && "errstr" in failure && Object.isString(failure.errstr) ? `${reason}, ${failure.errstr}` : reason;
   }
 
   private static errorCodeOf(error: Error): string | null {

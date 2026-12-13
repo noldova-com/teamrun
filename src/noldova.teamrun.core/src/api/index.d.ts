@@ -7237,6 +7237,13 @@ export declare class Resources {
   public static formatMessageTextNotRemade(reason: string): string;
 
   /**
+   * Composes the log line for a start whose remake of an owed search index failed, so TeamRun starts with search unavailable.
+   * @param reason Why it failed.
+   * @returns The line.
+   */
+  public static formatSearchIndexStillOwed(reason: string): string;
+
+  /**
    * Composes the message of a search refused while the search index a `VACUUM` left owed can't be made again.
    * @param reason Why it couldn't.
    * @returns The message.
@@ -7286,6 +7293,13 @@ export declare class Resources {
    * Names a file removal's failure for a log line: the error's code when it has one, else its name, or the thrown value's type.
    */
   public static formatFailureReason(error: unknown): string;
+
+  /**
+   * Names a failed database write for a log line as `formatFailureReason` does, with SQLite's own fixed text for its result code when there
+   * is one, such as "database or disk is full". A `SuppressedError`, which a transaction throws when its rollback fails too, as after SQLite
+   * rolled it back itself on a full disk, is named by the failure it suppressed.
+   */
+  public static formatDatabaseFailure(error: unknown): string;
 
   /**
    * Names a provider for a log line by its id's last `loggedIdLength` characters, or `noLoggedProvider` without
@@ -9731,7 +9745,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
    * directory and file when absent, and applies pending migrations, each in its own transaction. Then it makes the `messageText` search
-   * index again when `Resources.indexWork` is owed, as `remakeOwedSearchIndexAsync` does, before any search or write can use it.
+   * index again when `Resources.indexWork` is owed, as `resumeSearchIndexAsync` does, so a remake that fails doesn't fail the opening.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
@@ -9740,6 +9754,16 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * as for a database a newer version wrote.
    */
   public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+
+  /**
+   * Does what `remakeOwedSearchIndexAsync` does as the database opens, but a remake that fails, as on a disk that is still full, is logged
+   * with `Resources.formatSearchIndexStillOwed` and stays owed instead of failing the start: messages save and read without the index, and
+   * the next search or reclaim tries again. `openAsync` calls it, and the runtime calls it right after it attaches to Noldova Desktop's
+   * module database.
+   * @returns A promise that resolves once the index is made again, nothing was owed or the failure is logged.
+   * @throws DataException when what is owed can't be read.
+   */
+  public resumeSearchIndexAsync(): Promise<void>;
 
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
@@ -9753,9 +9777,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Makes the `messageText` search index again when `Resources.indexWork` is owed, as after a `VACUUM` that renumbered the messages
    * whose remake a crash or a full disk stopped: in one transaction it runs `Resources.clearMessageText`, then
    * `Resources.indexMessageText`, then clears `Resources.indexWork` at the generation it read, and logs `Resources.messageTextRemade`.
-   * Nothing owed does nothing. `openAsync` calls it, the runtime calls it right after it attaches to Noldova Desktop's module database,
-   * and `ChatsService.searchMessagesAsync` calls it before each search, so search never runs on an index keyed by rowids the messages
-   * no longer have.
+   * Nothing owed does nothing. Each reclaim calls it first, and `ChatsService.searchMessagesAsync` calls it before each search, so search
+   * never runs on an index keyed by rowids the messages no longer have.
    * @returns A promise that resolves once the index is made again, or nothing was owed.
    * @throws DataException when the remake fails; the work stays owed.
    */

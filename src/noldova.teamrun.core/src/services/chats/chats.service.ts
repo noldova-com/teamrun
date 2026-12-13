@@ -673,7 +673,7 @@ export class ChatsService implements IChatsService {
       await this.context.remakeOwedSearchIndexAsync();
     }
     catch (error) {
-      throw new ServiceException(ErrorCode.Unavailable, Resources.formatSearchUnavailable(Resources.formatFailureReason(error)), []);
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatSearchUnavailable(Resources.formatDatabaseFailure(error)), []);
     }
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       if (await this.context.isSearchIndexOwedAsync(transaction))

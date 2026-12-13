@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import { ChangeOperation, DataException, DbContext, DbContextOptionsBuilder } from "@noldova/context.data";
-import { type SqlConnection, SqlChangeFeed, SqlQuery } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlChangeFeed, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import { SQLiteConnection } from "@noldova/context.data.sql.sqlite";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -718,6 +718,36 @@ export class DatabaseContextTests {
     Assert.areEqual(0, indexed?.readInteger("count"));
     Assert.areEqual([Resources.formatMessageTextNotRemade("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
+  public async opensWithTheSearchIndexStillOwedWhenItCannotBeMadeAgainAndLogsWhy(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    {
+      await using earlier = await DatabaseContext.openAsync(directory.path);
+      await earlier.database.connection.queryAsync(new SqlQuery(Resources.oweIndex));
+    }
+    const log = new RecordingLog();
+    const execute = SqlTransaction.prototype.executeAsync;
+    const failing = mock.method(SqlTransaction.prototype, "executeAsync", async function (this: SqlTransaction, statement: SqlQuery) {
+      if (statement.text === Resources.clearMessageText)
+        throw new DataException("The disk is full.");
+      return execute.call(this, statement);
+    });
+    const owed: string[] = [];
+
+    try {
+      await using context = await DatabaseContext.openAsync(directory.path, log);
+      owed.push(await DatabaseContextTests.owedAsync(context.database.connection));
+    }
+    finally {
+      failing.mock.restore();
+    }
+    await using reopened = await DatabaseContext.openAsync(directory.path, log);
+    owed.push(await DatabaseContextTests.owedAsync(reopened.database.connection));
+
+    Assert.areEqual(`${Resources.indexWork}|`, owed.join("|"));
+    Assert.areEqual([Resources.formatSearchIndexStillOwed("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
   }
 
   @TestMethod

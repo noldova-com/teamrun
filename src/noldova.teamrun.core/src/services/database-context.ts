@@ -59,7 +59,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
-      await context.remakeOwedSearchIndexAsync();
+      await context.resumeSearchIndexAsync();
       return context;
     }
     catch (error) {
@@ -87,6 +87,18 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     const index = (await this.readOwedAsync()).get(Resources.indexWork);
     if (!Object.isUndefined(index))
       await this.remakeMessageTextAsync(index);
+  }
+
+  public async resumeSearchIndexAsync(): Promise<void> {
+    const index = (await this.readOwedAsync()).get(Resources.indexWork);
+    if (Object.isUndefined(index))
+      return;
+    try {
+      await this.remakeMessageTextAsync(index);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatSearchIndexStillOwed(Resources.formatDatabaseFailure(error)));
+    }
   }
 
   public async isSearchIndexOwedAsync(transaction: SqlTransaction): Promise<boolean> {
@@ -141,7 +153,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
         await this.forgetAsync(Resources.vacuumWork, vacuum);
     }
     catch (error) {
-      this.log?.write(Resources.formatSpaceNotReclaimed(Resources.formatFailureReason(error)));
+      this.log?.write(Resources.formatSpaceNotReclaimed(Resources.formatDatabaseFailure(error)));
     }
   }
 
@@ -208,7 +220,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       return isDone;
     }
     catch (error) {
-      const reason = Resources.formatFailureReason(error);
+      const reason = Resources.formatDatabaseFailure(error);
       this.log?.write(this.isVacuumed ? Resources.formatMessageTextNotRemade(reason) : Resources.formatVacuumFailed(reason));
       return this.isVacuumed;
     }
@@ -306,7 +318,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       return room.refusalOf(DatabaseContext.measureFreeBytes(dataDirectory), DatabaseContext.measureFreeBytes(tmpdir()));
     }
     catch (error) {
-      return Resources.formatVacuumSpaceUnread(Resources.formatFailureReason(error));
+      return Resources.formatVacuumSpaceUnread(Resources.formatDatabaseFailure(error));
     }
   }
 
