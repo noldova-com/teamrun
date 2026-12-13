@@ -247,8 +247,9 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
     Assert.areEqual(1, releasing.length);
     Assert.areEqual(0, host.records.length);
-    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
-    Assert.areEqual(0, readdirSync(host.directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length);
+    Assert.isFalse(existsSync(join(provider.profileDir, "auth.json")));
+    const keys = host.directory.resolve("keys");
+    Assert.isFalse(existsSync(keys) && readdirSync(keys).some(t => t.startsWith(Resources.apiKeyFolderPrefix)));
   }
 
   @TestMethod
