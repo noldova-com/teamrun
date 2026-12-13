@@ -621,6 +621,33 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async confirmsAnApprovedPlansExitOnlyOnceTheAgentReportsAModeOtherThanItsPlanMode(): Promise<void> {
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: true,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const modeOf = (mode: string): JsonReader =>
+      JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "current_mode_update", currentModeId: mode } });
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const left: string[] = [];
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
+      plans, t => {
+        left.push(t);
+        return Promise.resolve();
+      }, [], undefined, undefined, false, true, null, false, null, null, "plan");
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    const seen: string[] = [];
+
+    const answer = await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+    for (const mode of ["plan", "plan", "default", "default"]) {
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, modeOf(mode));
+      seen.push(`${mode} ${String(listener.planLefts)} ${left.join(",")}`);
+    }
+
+    Assert.areEqual("{\"approved\":true}", JSON.stringify(answer));
+    Assert.areEqual(["plan 0 ", "plan 0 ", "default 1 s", "default 1 s"].join("|"), seen.join("|"));
+  }
+
+  @TestMethod
   public async letsAToolHookCallGoOnOnlyWhenItsChatIsntReadOnlyItPlansItIsMarkedReadOnlyOrItIsAListedReadOnlyTeamRunTool(): Promise<void> {
     const readOnly = await AcpTurnTests.gateAnswersAsync(true, false);
     const other = await AcpTurnTests.gateAnswersAsync(false, false);

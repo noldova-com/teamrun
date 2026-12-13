@@ -74,6 +74,7 @@ export class AcpTurn implements IAcpClientListener {
   private readonly readOnlyChat: boolean;
   private readonly toolGate: IAcpToolGate | null;
   private readonly scratch: string | null;
+  private readonly planMode: string | null;
   private refusesWrites: boolean = false;
   private restarting: boolean = false;
   private readonly asking: Map<string, AbortController> = new Map();
@@ -112,7 +113,7 @@ export class AcpTurn implements IAcpClientListener {
     mcpToolOf: (tool: JsonReader) => AcpMcpTool | null = () => null,
     readOnlyTools: (signal: AbortSignal) => Promise<readonly string[]> = () => Promise.resolve([]), allowsAll: boolean = false,
     planning: boolean = false, toDoList: IAcpToDoListReader | null = null, readOnlyChat: boolean = false, toolGate: IAcpToolGate | null = null,
-    scratch: string | null = null) {
+    scratch: string | null = null, planMode: string | null = null) {
     this.kindId = kindId;
     this.providerName = providerName;
     this.toolTitle = toolTitle;
@@ -138,6 +139,7 @@ export class AcpTurn implements IAcpClientListener {
     this.readOnlyChat = readOnlyChat;
     this.toolGate = toolGate;
     this.scratch = scratch;
+    this.planMode = planMode;
   }
 
   public async beginAsync(sessionId: string, resumed: boolean, observed: ObservedSettings, roleApplied: RoleApplication | null = null): Promise<void> {
@@ -389,7 +391,8 @@ export class AcpTurn implements IAcpClientListener {
         await this.onChildUpdateAsync(owner, update);
       }
     }
-    else if (kind === Resources.acpCurrentModeUpdate && !Object.isNull(this.leavingPlan)) {
+    else if (kind === Resources.acpCurrentModeUpdate && !Object.isNull(this.leavingPlan)
+      && (Object.isNull(this.planMode) || update.readOptionalString(Resources.acpCurrentModeField) !== this.planMode)) {
       const leaving = this.leavingPlan;
       this.leavingPlan = null;
       this.listener.onPlanLeft?.();
