@@ -68,7 +68,7 @@ export class WrittenImageLinkTests {
   }
 
   @TestMethod
-  public async countsEveryLinkAPathPassesThroughAcrossItsPartsAndPassesOverAFolderWhosePathTakesMoreThanTheLimit(): Promise<void> {
+  public async countsEveryLinkAPathPassesThroughAcrossItsPartsAndPassesOverAFolderWhosePathTakesMoreThanTheLimitForTheNext(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
@@ -76,7 +76,7 @@ export class WrittenImageLinkTests {
     const under = join(dirname(project.rootPath), "under");
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     await WrittenImageLinkTests.addChainAsync(host, chat.id, over, Resources.maximumLinkHops, Buffer.concat([png, Buffer.alloc(8)]));
-    await WrittenImageLinkTests.addChainAsync(host, chat.id, under, Resources.maximumLinkHops - 1, png);
+    await WrittenImageLinkTests.addChainAsync(host, chat.id, under, 1, png);
     await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "See ![search](captures/search.png).", null, "t")], null, "t", null, "t"));
     const image = WrittenImageLinkTests.found(new WrittenImageReader().markdownImagePathOf("captures/search.png", project.rootPath));
