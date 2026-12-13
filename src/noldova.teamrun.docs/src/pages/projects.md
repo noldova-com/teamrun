@@ -88,6 +88,9 @@ The **Edited files** panel shows them for the whole chat.
 Checkpoints need no Git, so a folder without Git has them too.
 They never touch your project's own Git.
 
+Checkpoints never cover your home folder or a folder that holds it.
+A reply there says no checkpoint was taken and lists only the changes its tools reported, and a rewind there restores no files.
+
 ### A folder too large to checkpoint
 
 A checkpoint holds up to 1 GiB of the folder.

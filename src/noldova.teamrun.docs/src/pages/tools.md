@@ -73,6 +73,22 @@ You see all the artboards on its first page.
 Each artboard shows a version of a [page the teammate made](browser.md#pages-your-teammates-show-you).
 When the teammate revises an artboard or moves it, the open tab updates.
 
+### Zoom, focus and pan
+
+The canvas tab's toolbar names the canvas, with **Zoom out**, the zoom level, such as **100%**, and **Zoom in**.
+The zoom level opens a menu:
+
+- **Fit the canvas** zooms so the whole canvas shows in the tab.
+- **25%**, **50%**, **100%** and **200%** zoom to that level.
+- **Focus an artboard** lists the artboards by their titles: choosing one zooms to it, with a margin around it, and brings it into view.
+- **Focus the next artboard** goes to the one after it, and from the last back to the first.
+
+Any other zoom leaves the focused artboard.
+Each has a key: see [In a canvas tab](shortcuts.md#in-a-canvas-tab).
+
+To pan, drag the canvas's background with the left or middle button.
+Hold Space to drag over an artboard too.
+
 ## Helpers
 
 A teammate can start helpers of two kinds, to share its work:
@@ -85,6 +101,8 @@ A teammate can start helpers of two kinds, to share its work:
 
 A reply runs at most 4 at once, and only one helper works in a folder at a time: a second waits its turn.
 They show in the **Sub-agents** panel, each with **Stop sub-agent**.
+A sub-agent can't start sub-agents of its own: on Claude Code, Codex, Grok, OpenCode and GitHub Copilot, TeamRun turns that off for its turn.
+Antigravity, Cursor and an ACP agent you added can't turn it off for one turn, so there TeamRun refuses to start a sub-agent, and says why.
 
 ## Instruction files and memory
 
