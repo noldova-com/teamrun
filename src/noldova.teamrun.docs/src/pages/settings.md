@@ -48,6 +48,10 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
+- **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them.
+  Off, each message has its own line.
+- **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
+  A finished reply to a message from another chat whose whole text is one of them becomes a check on that message's line, as a reply with no text always does.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Show a message's footer**, **On hover** by default or **Always**, shows the footer line under each message, with how long a reply worked, Copy, the stats button and Rewind to here, only while you point at or focus the message, or always.

@@ -965,7 +965,7 @@ export class FormatterService {
     return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
   }
 
-  private static workedOf(message: Message, now: number): number {
+  public static workedOf(message: Message, now: number): number {
     return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
   }
 

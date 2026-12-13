@@ -126,6 +126,23 @@ It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
+### Several messages from other chats
+
+Two or more **From** lines in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
+Click it to see every message with its text, in order, and again to fold them.
+A reply with something to read ends the group, and the message it answers stays in view above it.
+A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
+
+When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time.
+A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
+Point at the check to see who answered, when and how long it took, and select it to show the reply.
+A reply with steps, files or anything else besides its text always shows.
+
+When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
+They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
+
+**Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
+
 ## Write while a reply runs
 
 The box stays open while a teammate replies.

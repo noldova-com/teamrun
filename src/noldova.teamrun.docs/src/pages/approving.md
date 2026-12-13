@@ -22,6 +22,7 @@ By default it sits at the reply's end, under its newest text or step and just ab
 - **Waiting for its turn**, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
+  A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
 
 A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 

@@ -195,6 +195,14 @@ export class Resources {
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
+  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
+  public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
+  public static readonly minimumGroupedMessages: number = 2;
+  public static readonly emptyReplyGlyph: IconName = "check";
+  public static readonly digitPattern: RegExp = /\d/gu;
+  public static readonly widestDigit: string = "0";
+  public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
@@ -239,6 +247,9 @@ export class Resources {
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
+  public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
@@ -2477,6 +2488,22 @@ export class Resources {
 
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
+  }
+
+  public static formatGroupedMessages(count: number, names: readonly string[]): string {
+    return `${count} messages from ${names.join(", ")}`;
+  }
+
+  public static formatGroupedTimes(start: string, end: string): string {
+    return `· ${start === end ? start : `${start}–${end}`}`;
+  }
+
+  public static formatEmptyReply(name: string, time: string, duration: string): string {
+    return `${name} · ${time} · ${duration}`;
+  }
+
+  public static formatEmptyReplyLabel(name: string, time: string): string {
+    return `${name} reply at ${time}`;
   }
 
   public static formatSentChat(title: string): string {

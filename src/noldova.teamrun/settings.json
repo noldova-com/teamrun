@@ -117,6 +117,28 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.groupOtherChatMessages",
+      "title": "Group messages from other chats in a row",
+      "description": "Folds two or more messages in a row that come from other chats, with the replies to them that count as empty, into one line with how many there are, who sent them and when. The line opens to every message. A reply with something to read ends the group, and the message it answers stays in view above it. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.emptyReplies",
+      "title": "Treat as an empty reply",
+      "description": "Texts that say nothing worth reading, such as a single period. A finished reply to a message from another chat whose whole text is one of them becomes a check on that message's line, as a reply with no text always does. Point at the check to see who answered, when and how long it took, and select it to read the reply. A reply with steps, files or anything else besides its text always shows.",
+      "type": { "kind": "List", "maxLength": 200 },
+      "default": [],
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.groupMinutes",
       "title": "Group messages within",
       "description": "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own.",
