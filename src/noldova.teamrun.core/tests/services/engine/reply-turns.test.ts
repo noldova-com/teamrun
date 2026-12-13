@@ -338,7 +338,8 @@ export class ReplyTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.isTrue(provider.ownMcpServers);
-    Assert.areEqual(JSON.stringify([new LaunchSeen("ask", false, true, "search"), new LaunchSeen("plan", false, false, ""), new LaunchSeen("ask", true, false, "")]),
+    Assert.areEqual(JSON.stringify([new LaunchSeen("ask", false, true, "search"), new LaunchSeen("plan", false, false, ""),
+      new LaunchSeen("ask", true, false, "")]),
       JSON.stringify(ReplyTurnsTests.launchesOf(host.adapter.requests)));
   }
 
@@ -507,7 +508,8 @@ export class ReplyTurnsTests {
     const texts = await Promise.all(replies.map(async t => (await ReplyTurnsTests.messageAsync(host, Listed.at(t.replies, 0).id)).details
       .filter(u => u.kind === DetailKind.Note).map(u => u.text).join()));
     Assert.areEqual(JSON.stringify(["", "", ""]), JSON.stringify(texts));
-    Assert.areEqual(JSON.stringify([new LaunchSeen("ask", true, false, ""), new LaunchSeen("plan", false, false, ""), new LaunchSeen("read", false, false, "")]),
+    Assert.areEqual(JSON.stringify([new LaunchSeen("ask", true, false, ""), new LaunchSeen("plan", false, false, ""),
+      new LaunchSeen("read", false, false, "")]),
       JSON.stringify(ReplyTurnsTests.launchesOf([...stuck.requests, ...reader.requests])));
   }
 
