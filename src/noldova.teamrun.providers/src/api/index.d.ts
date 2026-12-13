@@ -10503,8 +10503,8 @@ export declare class ClaudeChat {
 
   /**
    * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
-   * or a sub-agent's request. A call Claude Code makes on its own waits until TeamRun opens that wake, and is refused once TeamRun refuses or ends it,
-   * Claude Code's turn ends, or the chat closes.
+   * or a sub-agent's request. A call Claude Code makes on its own waits until TeamRun has opened that wake and Claude Code has confirmed the wake's mode,
+   * and is refused once TeamRun refuses or ends it, the wake's setup or mode switch fails, Claude Code's turn ends, or the chat closes.
    * @param subAgent Whether a sub-agent asks.
    * @returns `true` to leave the call to the usual permission checks, `false` to deny it.
    */

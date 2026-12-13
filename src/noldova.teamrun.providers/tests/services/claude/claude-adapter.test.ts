@@ -20,7 +20,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
-  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
+  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type Provider,
   ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
@@ -30,6 +30,7 @@ import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperati
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
+import { AbortRecordingQueryFactory } from "../../fixtures/abort-recording-query-factory.fixture.js";
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ClaudeModelListRecording } from "../../fixtures/claude-model-list.recording.js";
@@ -4277,11 +4278,16 @@ export class ClaudeAdapterTests {
       warm.permissionModeHangs.add("plan");
     else
       warm.permissionModeFailures.set("plan", new Error("Mode refused"));
+    const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-refused",
+      transcript_path: String.empty, cwd: host.directory.path, tool_name: "Edit", tool_input: { file_path: "server.ts" }, tool_use_id: "tu-refused" },
+    "tu-refused", { signal: new AbortController().signal });
     gate.open();
     const reply = await woken;
+    const answer = await decided;
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Interrupted, reply.outcome);
+    Assert.isTrue(JSON.stringify(answer).includes(Resources.claudeUnownedToolDenied), JSON.stringify(answer));
     Assert.areEqual(0, warm.permissionModes.length);
     Assert.areEqual(JSON.stringify([Resources.formatClaudeWakePlanModeRefused(unanswered
       ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused")]),
@@ -5738,8 +5744,14 @@ export class ClaudeAdapterTests {
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
     const processes: StartedProcess[] = [];
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env }, "0.0.1-test",
-      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => {
+      processes.push(started);
+      exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent));
+    });
+    const factory = new AbortRecordingQueryFactory(starter);
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env }, "0.0.1-test", factory, host.runner,
+      host.versionReader, host.timings);
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
@@ -5748,18 +5760,36 @@ export class ClaudeAdapterTests {
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("claude", LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, false, 32768);
 
-    const first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {}, false, null,
-      [definition]), listener, AbortSignal.timeout(20_000));
-    const reply = await woken;
+    const diagnostic = (step: string) => (): string => `${step}: ${JSON.stringify([docs.methods, follower.details.map(t => t.text)])}`;
+    let first: TurnResult | null = null;
+    let reply: TurnResult | null = null;
+    let again: TurnResult | null = null;
+    let aborted = false;
+    let ownExit = false;
+    try {
+      first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {}, false, null,
+        [definition]), listener, AbortSignal.timeout(20_000));
+      reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
+      aborted = factory.aborts.at(0)?.aborted === true;
+      if (readOnly) {
+        await Wait.within(exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 10_000,
+          diagnostic("the refused session's process never exited"));
+        ownExit = true;
+      }
+      again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null),
+        new RecordingTurnListener(), AbortSignal.timeout(20_000));
+    }
+    finally {
+      await adapter.shutdown();
+      await Wait.within(Promise.all(exits), 10_000, diagnostic("a Claude Code process outlived the adapter"));
+    }
     const connected = docs.methods.slice();
-    const again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null),
-      new RecordingTurnListener(), AbortSignal.timeout(20_000));
-    await adapter.shutdown();
-    await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
-      JSON.stringify([first.outcome, reply.outcome, again.outcome]), String(first.error));
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
+    Assert.areEqual(JSON.stringify([readOnly, readOnly]), JSON.stringify([aborted, ownExit]),
+      "the refused session's abort fired and its process exited before Again");
     Assert.areEqual(JSON.stringify(["initialize", "tools/list"]), JSON.stringify(connected.filter(t => t === "initialize" || t === "tools/list").slice(0, 2)));
     Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
     Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));

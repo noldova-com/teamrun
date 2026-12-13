@@ -78,6 +78,7 @@ export class ClaudeChat {
   private reserved: boolean = false;
   private refused: boolean = false;
   private deniesUnowned: boolean = false;
+  private admitted: boolean = false;
   private toolGate: PromiseWithResolvers<boolean> = Promise.withResolvers();
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
@@ -324,7 +325,7 @@ export class ClaudeChat {
     for (;;) {
       if (this.closed)
         return false;
-      if (subAgent || !Object.isNull(this.waker) || (!Object.isNull(this.pending) && !this.waking))
+      if (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking))
         return true;
       if (this.deniesUnowned)
         return false;
@@ -492,6 +493,7 @@ export class ClaudeChat {
     this.replying = null;
     this.waking = false;
     this.deniesUnowned = false;
+    this.admitted = false;
     this.changeToolGate(true);
     this.rateLimit = null;
     const pending = this.pending;
@@ -573,7 +575,17 @@ export class ClaudeChat {
 
   private async startWake(query: IClaudeQuery): Promise<void> {
     await this.openStartedWake(query);
-    this.deniesUnowned = Object.isNull(this.waker);
+    this.deniesUnowned = !this.admitted;
+    this.changeToolGate();
+  }
+
+  private admit(): void {
+    this.admitted = true;
+    this.changeToolGate();
+  }
+
+  private denyUnadmitted(): void {
+    this.deniesUnowned = true;
     this.changeToolGate();
   }
 
@@ -647,6 +659,7 @@ export class ClaudeChat {
       if (!await this.openWakeAsync(wake, query)) {
         await this.closeStepAsync(this.endWakeAsync(null));
         this.waking = false;
+        this.denyUnadmitted();
         this.closeWhenIdle();
         return;
       }
@@ -654,6 +667,7 @@ export class ClaudeChat {
     catch (error) {
       await this.closeStepAsync(this.endWakeAsync(this.diagnostics.describe(error)));
       this.waking = false;
+      this.denyUnadmitted();
       this.failEndedWake(error);
       return;
     }
@@ -687,6 +701,7 @@ export class ClaudeChat {
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
+    this.admit();
     return true;
   }
 
@@ -813,6 +828,7 @@ export class ClaudeChat {
     if (Object.isNull(waker))
       return;
     this.waker = null;
+    this.admitted = false;
     this.rateLimit = null;
     if (!Object.isNull(failure))
       waker.turn.fail(failure);
@@ -960,9 +976,11 @@ export class ClaudeChat {
     if (!await this.refreshedAsync(this.beginWake(wake, null))) {
       await this.closeStepAsync(this.endWakeAsync(null));
       this.waking = false;
+      this.denyUnadmitted();
       this.closeWhenIdle();
       return;
     }
+    this.admit();
     this.send(ClaudePrompt.of(CoreResources.compactCommand, [], randomUUID()));
     this.unstarted.start();
   }
@@ -987,6 +1005,7 @@ export class ClaudeChat {
     if (Object.isNull(waker))
       return false;
     this.waker = null;
+    this.admitted = false;
     this.unstarted.stop();
     try {
       await waker.turn.endUnsentAsync(note);
@@ -1030,7 +1049,7 @@ export class ClaudeChat {
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
       Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
     this.waker = { turn, wake };
-    this.changeToolGate();
+    this.admitted = false;
     this.listener = wake;
     this.applied = turn;
     wake.onInterrupt(() => {
