@@ -17,7 +17,8 @@ import type { MemberSettingsNote } from "../../models/member-settings-note";
 @Component({
   selector: "nol-teamrun-member-settings-line",
   templateUrl: "./member-settings-line.component.html",
-  styleUrls: ["./member-settings-line.component.css"]
+  styleUrls: ["../column.css", "./member-settings-line.component.css"],
+  host: { class: "nol-teamrun-column" }
 })
 export class MemberSettingsLineComponent {
   public readonly note: InputSignal<MemberSettingsNote> = input.required<MemberSettingsNote>();

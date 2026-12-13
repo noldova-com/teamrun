@@ -9,9 +9,9 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
-  TurnStart, TurnSteer, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionAnswer,
-  QuestionOption, ReplyUsage } from "@noldova/teamrun.protocol";
+  TurnStart, TurnSteer, TurnTools, TurnWake, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider,
+  QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
@@ -92,6 +92,22 @@ export class ClaudeHiddenListenerTests {
 
     Assert.isNull(wake);
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
+  }
+
+  @TestMethod
+  public async readsTheWakesReachEachTimeSoTheChatCanTellWhatTheWakeMayReachNow(): Promise<void> {
+    const provider = new Provider("acc-1", "claude", "Home", "/profiles/acc-1", AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    const docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+    const reaches = [new WakeReach(false, provider, [docs]), new WakeReach(true, provider, [])];
+    const turn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(reaches.shift() ?? null));
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const wake = new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, diagnostics), diagnostics);
+
+    const first = await wake.reachAsync();
+    const second = await wake.reachAsync();
+
+    Assert.areEqual("false:docs,true:", [first, second].map(t => `${t?.readOnly}:${t?.sharedServers.map(s => s.name).join("+")}`).join(","));
+    Assert.areEqual(provider, second?.provider);
   }
 
   @TestMethod

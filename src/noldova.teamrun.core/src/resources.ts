@@ -146,6 +146,7 @@ export class Resources {
   public static readonly sendStartsNoOne: string = "No reply: the message only joins the chat";
   public static readonly sendStopsAtLimit: string = "No reply: the chain has reached its hand-off limit";
   public static readonly sendNotAllowed: string = "The person didn't allow this send, so nothing was sent.";
+  public static readonly planFirstBeforeLaunch: string = "Plan first was turned on as this reply started, so it started nothing. Send it again.";
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
@@ -1161,6 +1162,10 @@ export class Resources {
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
   public static readonly summaryAskedAtField: string = "summaryAskedAt";
+  public static readonly wakeExceedsLaunch: string = "Stopped before it ran: since this session started, the chat turned read-only or moved to another "
+    + "account, and the session still reached servers or an account it may no longer use. The next message starts the teammate again without them.";
+  public static readonly wakeReachUnread: string = "Stopped before it ran: TeamRun couldn't read what this session may still reach, so it stopped the session "
+    + "rather than risk a server or an account the chat may no longer allow. The next message starts the teammate again.";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";

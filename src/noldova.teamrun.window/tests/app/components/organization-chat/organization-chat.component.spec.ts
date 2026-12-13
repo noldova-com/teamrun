@@ -32,6 +32,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -130,6 +131,7 @@ describe("OrganizationChatComponent", () => {
   };
 
   beforeEach(() => {
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     globalThis.localStorage.removeItem(Resources.keptComposerDraftsStorageKey);
     kept = [];
     opened = [];
@@ -149,6 +151,7 @@ describe("OrganizationChatComponent", () => {
     await fixture?.whenStable();
     OrganizationStoreService.release(context);
     ChatStoreService.release(context);
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
   it("shows the teammate's own Organization chat with the chat's history and a composer answered by that teammate, opening none", async () => {
@@ -666,7 +669,7 @@ describe("OrganizationChatComponent", () => {
       const gap = (): number => {
         const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
         return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
-          - Required.of(last.querySelector(".nol-message-footer")).getBoundingClientRect().bottom;
+          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
       };
 
       await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));

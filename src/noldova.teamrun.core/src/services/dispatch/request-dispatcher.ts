@@ -167,8 +167,12 @@ export class RequestDispatcher {
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
-  private static readonly modeChanges: ReadonlySet<string> = new Set([
+  private static readonly defaultModeChanges: ReadonlySet<string> = new Set([
     MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
+  ]);
+  private static readonly modeChanges: ReadonlySet<string> = new Set([
+    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatRemoveMember,
+    MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet
   ]);
   private readonly events: IEventSink | null;
   private readonly kinds: IProviderKindsService;
@@ -243,7 +247,7 @@ export class RequestDispatcher {
   public async dispatch(request: Request, signal?: AbortSignal): Promise<Response> {
     try {
       const payload = await this.invoke(request.method, request.payload, signal);
-      if (RequestDispatcher.modeChanges.has(request.method))
+      if (RequestDispatcher.defaultModeChanges.has(request.method))
         this.engine.cancelCommandLaunches(null);
       if (RequestDispatcher.catalogMutations.has(request.method))
         this.publish(new Event(EventName.StateInvalidated, null));
@@ -251,6 +255,10 @@ export class RequestDispatcher {
     }
     catch (error) {
       return Response.failure(request.id, RequestDispatcher.describe(error));
+    }
+    finally {
+      if (RequestDispatcher.modeChanges.has(request.method))
+        this.engine.restrict(null);
     }
   }
 

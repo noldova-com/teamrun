@@ -16,9 +16,10 @@ export class ActivityStep {
   public readonly body: string | null;
   public readonly isFailed: boolean;
   public readonly isDenied: boolean;
+  public readonly fullTitle: string;
 
   public constructor(sequence: number, title: string, category: StepCategory, glyph: string, body: string | null, isFailed: boolean,
-    isDenied: boolean) {
+    isDenied: boolean, fullTitle: string = title) {
     this.sequence = sequence;
     this.title = title;
     this.category = category;
@@ -26,6 +27,7 @@ export class ActivityStep {
     this.body = body;
     this.isFailed = isFailed;
     this.isDenied = isDenied;
+    this.fullTitle = fullTitle;
   }
 
   public get isThought(): boolean {
