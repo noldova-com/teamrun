@@ -124,21 +124,23 @@ export class HistoryView {
       if (heights.at(-1) !== height)
         heights.push(height);
     };
-    const painted = new ResizeObserver(() => see());
     const tick = document.body.appendChild(document.createElement("div"));
     tick.style.cssText = "position: absolute; height: 1px; width: 1px";
-    const flip = (): void => {
-      tick.style.width = tick.style.width === "1px" ? "2px" : "1px";
-      frame = requestAnimationFrame(flip);
+    const observers: ResizeObserver[] = [];
+    const observeLast = (): void => {
+      observers.pop()?.disconnect();
+      const observer = new ResizeObserver(() => see());
+      observer.observe(tick);
+      observers.push(observer);
+      frame = requestAnimationFrame(observeLast);
     };
     see();
-    let frame = requestAnimationFrame(flip);
+    let frame = requestAnimationFrame(observeLast);
     try {
-      painted.observe(tick);
       await change();
     } finally {
       cancelAnimationFrame(frame);
-      painted.disconnect();
+      observers.pop()?.disconnect();
       tick.remove();
     }
     see();
