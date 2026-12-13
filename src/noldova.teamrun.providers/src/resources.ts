@@ -600,6 +600,10 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatClaudeStoredKeyUnreadable(reason: string): string {
+    return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
+  }
+
   public static formatClaudeCompactSummaryNotText(file: string): string {
     return `The compact summary in ${file} isn't text.`;
   }
@@ -3413,6 +3417,11 @@ export class Resources {
     return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
   }
 
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
+    return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
+      + "launched with.";
+  }
+
   public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string {
     return `Claude's chat on session ${sessionId} asks for a wake for background tasks ${taskIds}, which ended after its turn's last request.`;
   }
@@ -3450,6 +3459,18 @@ export class Resources {
     return `${kind}'s session ${sessionId} wasn't carried into the other account's profile, so the move hands over to a new session: ${error}`;
   }
 
+  public static formatCodexWakeExceedsLaunch(threadId: string): string {
+    return `Codex thread ${threadId} stopped a wake and reloads: the wake may no longer reach the servers or the account the thread launched with.`;
+  }
+
+  public static formatWakeReachUnread(error: string): string {
+    return `A wake stopped because what its session may still reach couldn't be read: ${error}`;
+  }
+
+  public static formatCodexWakeFailed(threadId: string, error: string): string {
+    return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
+  }
+
   public static formatCodexHeldSenderRefused(threadId: string): string {
     return `The teamrun command from Codex's shell on thread ${threadId} doesn't act as the reply that runs on it: another reply still takes the `
       + "sender token the thread was loaded with.";
@@ -3481,6 +3502,19 @@ export class Resources {
 
   public static formatClaudePlanModeStayed(error: string): string {
     return `Claude Code may still be in its plan mode, though this reply doesn't plan first: ${error}`;
+  }
+
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string {
+    return `TeamRun stopped this reply because Claude Code couldn't switch to its ${mode} mode, so it could still be in a mode that allows more: ${error}`;
+  }
+
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
+  }
+
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun ended it, and its background tasks with it, then restarted it in that mode and `
+      + `resumed the conversation for this reply: ${error}`;
   }
 
   public static formatClaudeWakePlanModeRefused(error: string): string {

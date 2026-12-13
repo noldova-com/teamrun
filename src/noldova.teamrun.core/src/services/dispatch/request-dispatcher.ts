@@ -37,6 +37,8 @@ import {
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  InstructionEditParams,
+  InstructionKeyParams,
   ProviderApiKeySetParams,
   SharedMcpTeammateSetParams,
   ComputerUseGrantIdParams,
@@ -143,6 +145,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
+import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -184,6 +187,7 @@ export class RequestDispatcher {
   private readonly computerUseGrants: IComputerUseGrantsService | null;
   private readonly log: ILog | null;
   private readonly apiKeys: IApiKeysService | null;
+  private readonly instructions: IInstructionsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -206,9 +210,11 @@ export class RequestDispatcher {
     acpAgents: IAcpAgentsService | null = null,
     organization: IOrganizationService | null = null,
     log: ILog | null = null,
-    apiKeys: IApiKeysService | null = null) {
+    apiKeys: IApiKeysService | null = null,
+    instructions: IInstructionsService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
+    this.instructions = instructions;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -355,6 +361,15 @@ export class RequestDispatcher {
         return null;
       case MethodName.ProviderApiKeySet:
         return (await RequestDispatcher.require(this.apiKeys, method).setProviderKeyAsync(ProviderApiKeySetParams.fromJson(payload))).toJson();
+      case MethodName.InstructionList:
+        return (await RequestDispatcher.require(this.instructions, method).listAsync()).map(t => t.toJson());
+      case MethodName.InstructionEdit:
+        return (await RequestDispatcher.require(this.instructions, method).editAsync(InstructionEditParams.fromJson(payload))).toJson();
+      case MethodName.InstructionReset:
+        await RequestDispatcher.require(this.instructions, method).resetAsync(InstructionKeyParams.fromJson(payload));
+        return null;
+      case MethodName.InstructionKeep:
+        return (await RequestDispatcher.require(this.instructions, method).keepAsync(InstructionKeyParams.fromJson(payload))).toJson();
       case MethodName.ComputerUseGrantList:
         return (await RequestDispatcher.require(this.computerUseGrants, method).listAsync(signal)).map(t => t.toJson());
       case MethodName.ComputerUseGrantRevoke:
@@ -523,13 +538,14 @@ export class RequestDispatcher {
       case MethodName.ChatMove: {
         const params = ChatMoveParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
-        const moved = await this.chats.moveAsync(params);
+        const moved = await this.engine.leaveFolderAsync(params.chatId, () => this.chats.moveAsync(params));
         await this.engine.releaseFolderAsync(moved.id);
         return moved.toJson();
       }
       case MethodName.ChatDelete: {
         const params = ChatDeleteParams.fromJson(payload);
-        await this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles);
+        await this.engine.leaveFolderAsync(params.chatId,
+          () => this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles));
         await this.publishDeletedAsync([params.chatId]);
         await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.chatId));
         return null;
@@ -540,7 +556,9 @@ export class RequestDispatcher {
         const params = ChatFolderAttachParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
 
-        return (await this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t))).toJson();
+        const attached = await this.engine.leaveFolderAsync(params.chatId,
+          () => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t)));
+        return attached.toJson();
       }
       case MethodName.ChatFolderAdd:
         return (await this.chats.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
@@ -553,7 +571,7 @@ export class RequestDispatcher {
       case MethodName.ChatFolderDetach: {
         const params = ChatIdParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
-        return (await this.chats.detachFolderAsync(params)).toJson();
+        return (await this.engine.leaveFolderAsync(params.chatId, () => this.chats.detachFolderAsync(params))).toJson();
       }
       case MethodName.ChatRewind:
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();

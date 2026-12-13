@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NgTemplateOutlet } from "@angular/common";
 import {
   afterNextRender,
   Component,
@@ -153,7 +154,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [
     ActivityBlockComponent, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MarkdownViewComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
-    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
     ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
   ],
@@ -551,8 +552,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isFoldable: Signal<boolean> = computed(() => this.otherChatSender()?.outside === false);
   protected readonly isMessageOpen: Signal<boolean> = computed(() => this.state().messageChoice() ?? ChatDetails.otherChatsOpen());
   private readonly isFolded: Signal<boolean> = computed(() => this.isFoldable() && !this.isMessageOpen());
-  protected readonly foldedTexts: Signal<readonly string[]> = computed(() =>
-    this.isChatReply() ? this.shownTexts() : this.message().details.filter(t => t.kind === DetailKind.Text).map(t => t.text));
+  protected readonly foldedTexts: Signal<readonly (MessageDetail | MessageText)[]> = computed(() =>
+    this.isChatReply() ? this.shownTexts().map(t => new MessageText(t)) : this.message().details.filter(t => t.kind === DetailKind.Text));
   protected readonly foldLabel: Signal<string> = computed(() => {
     const chat = this.senderChat();
     return Resources.formatSenderToggleLabel(Object.isNull(chat) ? null : chat.title);
@@ -741,6 +742,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected imageSlotOf(key: number): string {
     return Resources.formatImageSlot(key);
+  }
+
+  protected clippedNoteOf(part: MessageDetail | MessageText): ClippedNote | undefined {
+    return part instanceof MessageText ? undefined : this.clippedNotes().find(t => t.sequence === part.sequence);
   }
 
   protected clippedSlotOf(sequence: number): string {
@@ -1125,7 +1130,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {
-    return this.clippedNotes().some(t => t.sequence === detail.sequence) ? [new MessageSlot(this.clippedSlotOf(detail.sequence))] : [];
+    return Object.isUndefined(this.clippedNoteOf(detail)) ? [] : [new MessageSlot(this.clippedSlotOf(detail.sequence))];
   }
 
   private attachmentBlocks(): readonly MessageBlock[] {
