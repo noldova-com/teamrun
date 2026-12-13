@@ -26,6 +26,7 @@ import { CodexModelListRecording } from "../../fixtures/codex-model-list.recordi
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -49,6 +50,11 @@ class ResumeNoteStoppingListener extends RecordingTurnListener {
 
 @TestClass
 export class CodexAdapterTests {
+  private static readonly unsetProviderFields: Readonly<Record<string, null | boolean>> = { model_catalog_url: null, usage_url: null, env_key: null,
+    env_key_instructions: null, experimental_bearer_token: null, auth: null, gateway_oauth: null, aws: null, project_id: null, location: null,
+    credential_file: null, capabilities: null, query_params: null, http_headers: null, env_http_headers: null, request_max_retries: null,
+    stream_max_retries: null, stream_idle_timeout_ms: null, websocket_connect_timeout_ms: null, requires_openai_auth: false, supports_websockets: false,
+    supports_standalone_web_search: false };
   private static readonly stopWaitsForTheWindow: string = "the row says can't, and making the Stop control and stop tool read it isn't built yet";
   private static readonly persistentModels: string = JSON.stringify({ data: [
     { model: "gpt-persist", hidden: false, displayName: "Persist", description: "Fixture", isDefault: true, defaultReasoningEffort: "medium",
@@ -3306,6 +3312,26 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsTheAppServerAgainForTheNextTurnAfterItOutgrewTheSizeLimitWhetherOrNotItsExitWasSeen(): Promise<void> {
+    for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
+      using host = new CodexTestHost();
+      const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
+      const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
+        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader);
+
+      const flooded = await adapter.runTurn(host.createRequest(prompt), new RecordingTurnListener(), new AbortController().signal);
+      const next = new RecordingTurnListener();
+      const result = await adapter.runTurn(host.createRequest("complete", null, flooded.nativeSessionId), next, new AbortController().signal);
+      await adapter.shutdown();
+
+      Assert.areEqual(Resources.appServerMessageTooLarge, flooded.error, prompt);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, `${prompt}: ${String(result.error)}`);
+      Assert.areEqual(0, next.texts.filter(t => t.includes("is not running")).length, JSON.stringify(next.texts));
+      Assert.areEqual(2, host.programs.started.length, prompt);
+    }
+  }
+
+  @TestMethod
   public async showsTheLastStreamedTextBeforeTheResultWhenTheAppServerExitsDuringTheTurn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
@@ -4353,7 +4379,8 @@ export class CodexAdapterTests {
     using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
-    const own = JSON.stringify({ env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" } });
+    const own = JSON.stringify({ ...CodexAdapterTests.unsetProviderFields, env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" },
+      supports_websockets: true });
     const cases: readonly NodeJS.ProcessEnv[] = [{ TEAMRUN_FAKE_CODEX_OWN_PROVIDER: own }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "openai" },
       { TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "managed" }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "" }];
     const results: string[] = [];
@@ -4372,11 +4399,29 @@ export class CodexAdapterTests {
       }
     }
 
-    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers"])}`,
+    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers", "supports_websockets"])}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("openai")}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("managed")}`, `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden(null)}`]),
     JSON.stringify(results));
     Assert.areEqual(JSON.stringify([0, 0, 0, 0]), JSON.stringify(texts));
+  }
+
+  @TestMethod
+  public async runsAModelServerTurnWhenCodexListsTheServerProvidersUnsetFieldsAsNullOrFalseAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_OWN_PROVIDER: JSON.stringify(CodexAdapterTests.unsetProviderFields) });
+    const listener = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("echo", provider), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Completed} null`, `${result.outcome} ${String(result.error)}`);
+      Assert.areEqual(1, listener.texts.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
