@@ -6,14 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import type { IProviderApiKeys, RemovedApiKeyDigest } from "@noldova/teamrun.core";
 import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
+
+import type { GateStep } from "./gate-step.fixture.js";
 
 export class NamedApiKeys implements IProviderApiKeys {
   public readonly unreadable: Set<string> = new Set();
   public reads: number = 0;
   public readonly vendorKeys: string[] = [];
   public readonly vendorsRead: ApiKeyVendor[] = [];
+  public readonly removedDigests: RemovedApiKeyDigest[] = [];
+  public vendorFailure: Error | null = null;
+  public failingFrom: number = 0;
+  public holding: GateStep | null = null;
+  public held: number = 0;
 
   public static valueOf(apiKeyId: string): string {
     return `placeholder-${apiKeyId}`;
@@ -30,8 +37,19 @@ export class NamedApiKeys implements IProviderApiKeys {
     return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : `label-${provider.apiKeyId}`);
   }
 
-  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
+  public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
     this.vendorsRead.push(vendor);
-    return Promise.resolve([...this.vendorKeys]);
+    const holding = this.holding;
+    if (!Object.isNull(holding)) {
+      this.held += 1;
+      await holding.opened;
+    }
+    if (Object.isNull(this.vendorFailure) || this.vendorsRead.length <= this.failingFrom)
+      return [...this.vendorKeys];
+    throw this.vendorFailure;
+  }
+
+  public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
+    return Promise.resolve(this.removedDigests.filter(t => t.vendor === vendor));
   }
 }

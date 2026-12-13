@@ -169,6 +169,7 @@ export { ClaudeEnvironment } from "../services/claude/claude-environment.js";
 export { ClaudeKeyPrinter } from "../services/claude/claude-key-printer.js";
 export { ClaudeKeyCommand } from "../services/claude/claude-key-command.js";
 export { ClaudeKeyServer } from "../services/claude/claude-key-server.js";
+export { ClaudeOutputScope } from "../models/claude-output-scope.js";
 export { ClaudeDiagnostics } from "../services/claude/claude-diagnostics.js";
 export { ClaudeHiddenListener } from "../services/claude/claude-hidden-listener.js";
 export { ClaudeHiddenWake } from "../services/claude/claude-hidden-wake.js";

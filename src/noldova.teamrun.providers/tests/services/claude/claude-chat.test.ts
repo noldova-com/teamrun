@@ -10,10 +10,11 @@ import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
-import { ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
+import { ClaudeAdapter, ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeCompactionRecording } from "../../fixtures/claude-compaction.recording.js";
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
@@ -22,10 +23,12 @@ import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
@@ -551,6 +554,175 @@ export class ClaudeChatTests {
       Assert.areEqual(1, query.inputs.length);
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async failsTheWakeForATaskThatEndedAfterItsReplysLastRequestWithoutSendingItsPromptWhenTheStoredKeysCantBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = ClaudeChatTests.keysFailingAfterTheFirstRead();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-533", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-533", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-533", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-533", "Read")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      const wake = await woken;
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${ClaudeChatTests.unreadableRefusal()}`, `${wake.outcome} ${String(wake.error)}`);
+      Assert.areEqual(1, query.inputs.length);
+      Assert.areEqual(2, keys.vendorsRead.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async stopsTheWakeForATaskThatEndedAfterItsReplysLastRequestWithoutSendingItsPromptAndAbortsTheQueryWhenClaudeWontLeaveBypass(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const exiting = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-534", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-534", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-534", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const follower = new RecordingTurnListener();
+    const woken = first.wakeTurn.follow(follower, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      const wake = await woken;
+
+      Assert.areEqual(TurnOutcome.Interrupted, wake.outcome);
+      Assert.areEqual(JSON.stringify([1, true]), JSON.stringify([query.inputs.length, host.factory.lastOptions?.abortController?.signal.aborted ?? false]));
+      Assert.areEqual(JSON.stringify([Resources.formatClaudeWakeModeRefused(Resources.claudeAcceptEditsModeName, "Mode refused")]),
+        JSON.stringify(follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+    }
+    finally {
+      exiting.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async startsAReplyOnANewQueryWhenItsWakeIsRefusedWhileTheReplyReadsTheStoredKeysAfterChoosingTheWakesQuery(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const exiting = new GateStep();
+    const switching = new GateStep();
+    const reading = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-537", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-537", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-537", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    query.permissionModeGate = switching;
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-537", "none", null, []), SdkMessages.success("s-537", "Fresh"),
+      new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      await Wait.until(() => query.permissionModeAsks === 1, "The wake never asked Claude Code to switch its mode.");
+      keys.holding = reading;
+      host.factory.next = fresh;
+      const replying = adapter.runTurn(host.createRequest("Again", null, "s-537", null, null, null, Resources.bypassPermissionMode),
+        new RecordingTurnListener(), new AbortController().signal);
+      await Wait.until(() => keys.held === 1, "The reply never read the stored keys.");
+      switching.open();
+      const wake = await woken;
+      reading.open();
+      exiting.open();
+      const result = await replying;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed, 2, 1, 1, "s-537"]), JSON.stringify([wake.outcome, result.outcome,
+        host.factory.queries.length, query.inputs.length, fresh.inputs.length, String(host.factory.lastOptions?.resume)]));
+    }
+    finally {
+      switching.open();
+      reading.open();
+      exiting.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsAReplyInTheModeAnAbortedWakesQueryHeldOnANewQueryOnceTheAbortedOneExitsOrItsWaitEndsRatherThanSendingItToTheAbortedOne(
+    exits: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const exiting = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-535", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-535", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-535", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-535", "none", null, []), SdkMessages.success("s-535", "Fresh"),
+      new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      await woken;
+      host.factory.next = fresh;
+      const next = new RecordingTurnListener();
+      const replying = adapter.runTurn(host.createRequest("Again", null, "s-535", null, null, null, Resources.bypassPermissionMode), next,
+        new AbortController().signal);
+      if (exits)
+        exiting.open();
+      const result = await replying;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 2, 1, 1, "s-535"]),
+        JSON.stringify([result.outcome, host.factory.queries.length, query.inputs.length, fresh.inputs.length, String(host.factory.lastOptions?.resume)]));
+    }
+    finally {
+      exiting.open();
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
@@ -1775,14 +1947,26 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async preparesNoTurnBeforeAQueryIsAttached(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
 
     Assert.isFalse(await chat.prepare({}, new RecordingTurnListener()));
   }
 
   @TestMethod
+  public async namesAModeItHasNoNameForByItsIdWhenSwitchingToItTimesOut(): Promise<void> {
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, null, 20);
+    const query = new FakeClaudeQuery([]);
+    query.permissionModeHangs.add("dontAsk");
+    chat.attach(query, "acceptEdits");
+
+    const error = await Assert.throwsAsync(() => chat.setPermissionMode("dontAsk"), TimeoutException);
+
+    Assert.areEqual(Resources.formatClaudeModeSwitchTimedOut("dontAsk", 20), error.message);
+  }
+
+  @TestMethod
   public async refusesToRunATurnBeforeAQueryIsAttached(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const listener = new RecordingTurnListener();
 
     const error = await Assert.throwsAsync(() => chat.run(new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks),
@@ -1793,7 +1977,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async refusesToRunATurnWhoseMessageHasNoId(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([]);
     chat.attach(query, "acceptEdits");
     const listener = new RecordingTurnListener();
@@ -1806,7 +1990,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async listsNoCommandsBeforeAQueryIsAttachedAndAsksTheQueryOnceAfter(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([]);
     query.commands = [{ name: "review", description: "Review", argumentHint: "" }];
     const signal = new AbortController().signal;
@@ -1819,7 +2003,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async keepsTheListTheSessionGaveWhileClaudeCodesOwnListWasStillComing(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([SdkMessages.commandsChanged("s-1", [{ name: "deploy", description: "Deploy", argumentHint: "" }]),
       SdkMessages.success("s-1", "done")]);
     const pending = Promise.withResolvers<SlashCommand[]>();
@@ -1837,7 +2021,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async keepsEachCommandsAliasesWhenTheSessionsInitNamesItWithoutThem(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([{ ...SdkMessages.init("s-1", "none", null, []), slash_commands: ["usage", "/deploy"] }, SdkMessages.success("s-1", "done")]);
     query.commands = [{ name: "usage", description: "Usage", argumentHint: "", aliases: ["cost", "/stats"] }, { name: "review", description: "Review", argumentHint: "" }];
     chat.attach(query, "acceptEdits");
@@ -1853,7 +2037,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async returnsToPlanOnlyOnceAQueryIsAttachedAndKeepsItsModeWhenClaudeRefuses(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([]);
     await chat.returnToPlan();
     chat.attach(query, "acceptEdits");
@@ -1869,7 +2053,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async failsATurnThatReachesAChatWhoseQueryHasEnded(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     chat.attach(new FakeClaudeQuery([SdkMessages.init("s-12", "none", null, [])]), "acceptEdits");
     const first = new RecordingTurnListener();
     const ended = new ClaudeTurn(first, null, new DeltaStream(first, 1), null, chat.tasks);
@@ -1890,7 +2074,7 @@ export class ClaudeChatTests {
     const query = new FakeClaudeQuery([new WaitForCloseStep()]);
     query.interruptFailure = new Error("Interrupt refused");
     let closed = 0;
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; });
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; }, ClaudeChatTests.unrefreshed);
     chat.attach(query, "acceptEdits");
 
     await chat.stop();
@@ -1906,7 +2090,7 @@ export class ClaudeChatTests {
     const query = new FakeClaudeQuery([new WaitForCloseStep()]);
     const log = new RecordingLog();
     let closed = 0;
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; }, undefined, undefined, undefined, null, log);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; }, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, log);
     chat.attach(query, "acceptEdits");
     const listener = new RecordingTurnListener();
     listener.onTaskEndedAsync = end => {
@@ -1928,7 +2112,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async passesOnTheFailureToTakeTheLastTextOfATurnWhoseQueryEndsWithoutAResult(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     chat.attach(new FakeClaudeQuery([
       SdkMessages.init("s-70", "none", null, []),
       SdkMessages.textDelta("s-70", "33333333-3333-3333-3333-333333333333", 0, "Partial")
@@ -1951,7 +2135,7 @@ export class ClaudeChatTests {
   @TestMethod
   public async settlesTheTurnOfAnEndedQueryWhoseListenerFailsToTakeASubAgentsStop(): Promise<void> {
     const log = new RecordingLog();
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, undefined, undefined, undefined, null, log);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, log);
     chat.attach(new FakeClaudeQuery([
       SdkMessages.init("s-61", "none", null, []),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("toolu_a", "Agent", { description: "Explore the parser", prompt: "Find it" })],
@@ -2945,6 +3129,39 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async failsAnIdleCompactionWakeWithoutSendingTheCompactionWhenTheStoredKeysCantBeReadAsItBegins(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = ClaudeChatTests.keysFailingAfterTheFirstRead();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1", "none", null, []),
+      new StampedStep(SdkMessages.cached("s-1", "Done", 4000, 0)),
+      new WaitForInputStep(),
+      new WaitForCloseStep()
+    ]);
+    query.contextUsageResult = ClaudeChatTests.context(160_000);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+
+    try {
+      await adapter.runTurn(ClaudeChatTests.idleRequest(host, true), first, new AbortController().signal);
+      await ClaudeChatTests.waitingToCompact(host);
+      host.idleTimer.advance(host.timings.idleLimit);
+      host.idleTimer.advance(Resources.idleCompactionDelay);
+      const compacted = await woken;
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${ClaudeChatTests.unreadableRefusal()}`, `${compacted.outcome} ${String(compacted.error)}`);
+      Assert.areEqual(1, query.inputs.length);
+      Assert.areEqual(2, keys.vendorsRead.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async compactsALargeChatOnTheHourCacheInItsLiveSessionBeforeTheCacheExpiresAndThenClosesAtTheIdleLimit(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -3329,6 +3546,26 @@ export class ClaudeChatTests {
   private static request(host: ClaudeTestHost, prompt: string, resume: string | null, token: string): TurnRequest {
     return new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, [], null, null,
       { [ProtocolResources.senderTokenVariable]: token });
+  }
+
+  private static async unrefreshed(): Promise<void> {
+    await Promise.resolve();
+  }
+
+  private static keysFailingAfterTheFirstRead(): NamedApiKeys {
+    const keys = new NamedApiKeys();
+    keys.vendorFailure = new ServiceException(ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store.", ["k1"]);
+    keys.failingFrom = 1;
+    return keys;
+  }
+
+  private static unreadableRefusal(): string {
+    return Resources.formatClaudeStoredKeyUnreadable("The API key Work couldn't be read from the secret store.");
+  }
+
+  private static keyedAdapter(host: ClaudeTestHost, data: TemporaryDirectory, keys: NamedApiKeys): ClaudeAdapter {
+    return new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
   }
 
   private static idleRequest(host: ClaudeTestHost, compactsWhenIdle: boolean, resume: string | null = null, prompt: string = "Look"): TurnRequest {

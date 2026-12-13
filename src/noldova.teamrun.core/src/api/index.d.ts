@@ -20,6 +20,10 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpT
 import type {
   ApiKey,
   ApiKeyCreateParams,
+  Instruction,
+  InstructionEditParams,
+  InstructionKey,
+  InstructionKeyParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
   ApiKeyVendor,
@@ -251,7 +255,9 @@ export declare enum ChangeEntity {
   /** An `Organization`'s id, name, folder and order, keyed by its id; its tree is in its departments and placements. */
   Organization = "Organization",
   /** An `ApiKey`'s name and vendor, keyed by its id; never its value. */
-  ApiKey = "ApiKey"
+  ApiKey = "ApiKey",
+  /** The person's edit of an instruction, as its `Instruction` JSON, keyed by its `InstructionKey`. */
+  InstructionEdit = "InstructionEdit"
 }
 
 /**
@@ -3750,6 +3756,11 @@ export declare class Resources {
   public static readonly deleteAcpAgent: string;
   /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
   public static readonly apiKeysMigrationId: string;
+  /**
+   * The removed API key digests migration's fixed id, and the table it creates: per removed key, its vendor, when it was removed and the digest of
+   * its whole value that hides it in text written while it was in use, never the value or any piece of it.
+   */
+  public static readonly removedApiKeyDigestsMigrationId: string;
   /** The reply panel indexes migration's fixed id: `20261210210000_ReplyPanelIndexes`. */
   public static readonly replyPanelIndexesMigrationId: string;
   /** Indexes a chat's messages with a `SubAgent` detail by sequence, so the SubAgents page reads them without scanning the chat. */
@@ -3782,6 +3793,54 @@ export declare class Resources {
   public static readonly listedApprovalsIndexMigrationId: string;
   /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
   public static readonly isListedApproval: string;
+  /** The instruction edits migration's fixed id: `20261213090000_InstructionEdits`. */
+  public static readonly instructionEditsMigrationId: string;
+  /** The table of the person's instruction edits: `instructionEdits`. */
+  public static readonly instructionEditsTable: string;
+  /** Reads every instruction edit, by key. */
+  public static readonly selectInstructionEdits: string;
+  /** Saves an instruction edit, replacing the key's earlier one. */
+  public static readonly upsertInstructionEdit: string;
+  /** Removes an instruction edit. */
+  public static readonly deleteInstructionEdit: string;
+  /** An instruction edit's key column: `key`. */
+  public static readonly keyColumn: string;
+  /** Refusal of Keep mine with no key. */
+  public static readonly instructionKeepNeedsKey: string;
+  /** An instruction edit's base column: `baseText`. */
+  public static readonly baseTextColumn: string;
+  /** An instruction edit's time column: `editedAt`. */
+  public static readonly editedAtColumn: string;
+  /** No instruction edits: every instruction's default. */
+  public static readonly noInstructionEdits: ReadonlyMap<string, string>;
+  /** A `{name}` token in an instruction's text: braces around a name of no braces or line breaks. */
+  public static readonly instructionVariablePattern: RegExp;
+  /** The scratch folder's variable: `scratch folder`. */
+  public static readonly scratchFolderVariable: string;
+  /** The extra folders' variable: `folders`. */
+  public static readonly foldersVariable: string;
+  /** The app's command's variable: `command`. */
+  public static readonly commandVariable: string;
+  /** The variable of what a stopped reply wrote: `written`. */
+  public static readonly writtenVariable: string;
+  /** A teammate's name's variable: `teammate`. */
+  public static readonly teammateVariable: string;
+  /** A chat's title's variable: `chat title`. */
+  public static readonly chatTitleVariable: string;
+  /** A chat's id's variable: `chat id`. */
+  public static readonly chatIdVariable: string;
+  /** A chat's opening message's variable: `opening`. */
+  public static readonly openingVariable: string;
+  /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
+  public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
+  /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
+  public static readonly otherChatsCommandInstructions: readonly InstructionKey[];
+  /** The instructions that can't be edited: those that tell a teammate who really sent a message, or what it may not do. */
+  public static readonly lockedInstructions: ReadonlySet<InstructionKey>;
+  /** Each instruction's name on Settings › Instructions. */
+  public static readonly instructionNames: Readonly<Record<InstructionKey, string>>;
+  /** When each instruction is sent. */
+  public static readonly instructionTimes: Readonly<Record<InstructionKey, string>>;
   /** Adds the chat of each approval's message to the approvals table. */
   public static readonly addApprovalChat: string;
   /** Fills each stored approval's chat from its message, leaving it null when the message is gone. */
@@ -3795,15 +3854,52 @@ export declare class Resources {
   public static readonly insertApiKey: string;
   public static readonly updateApiKey: string;
   public static readonly deleteApiKey: string;
+  public static readonly removedApiKeyDigestsTable: string;
+  public static readonly insertRemovedApiKeyDigest: string;
+  public static readonly selectRemovedApiKeyDigests: string;
+  public static readonly removedAtColumn: string;
+  /** The shortest value whose removal keeps a digest; a shorter one keeps none, since its rolling hash or digest could be searched back to it. */
+  public static readonly minimumKeptDigestLength: number;
+  /** The rolling hash a removed key's digest keeps, the same as the one the Claude adapter's masks search text with. */
+  public static readonly keyDigestBase: number;
+  public static readonly keyDigestModulus: number;
+  public static readonly keyDigestAlgorithm: string;
+  public static readonly keyLengthField: string;
+  public static readonly keyRollingField: string;
+  public static readonly keyDigestField: string;
   public static readonly referenceColumn: string;
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
+  /** Refusal of an edit to a locked instruction, by its name. */
+  public static formatInstructionLocked(name: string): string;
+  /** Refusal of an instruction text that drops variables, which it names as `{name}`. */
+  public static formatInstructionVariablesMissing(variables: readonly string[]): string;
+  /** Refusal of an instruction text that names variables TeamRun doesn't fill in, with the ones it does. */
+  public static formatInstructionVariablesUnknown(unknown: readonly string[], variables: readonly string[]): string;
+  /** Refusal of Keep mine for an instruction with no edit, by its name. */
+  public static formatInstructionNotEdited(name: string): string;
+  /**
+   * An instruction's default text, with its variables as `{name}` tokens; a locked one TeamRun still builds in code, such as a sender line, is made by
+   * that code with its variables as tokens.
+   */
+  public static instructionDefaultOf(key: InstructionKey): string;
+  /**
+   * An instruction's text: the person's edit in `edits`, or the default, with each `{name}` token of a value in `values` replaced by it in one pass,
+   * so a value holding braces is never read as a token; a token with no value stays.
+   */
+  public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>, values?: ReadonlyMap<string, string>): string;
+  /** A variable as its token in an instruction's text: `{name}`. */
+  public static formatVariableToken(name: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyNotReadable(label: string): string;
+  /** The log line of a removed key with no saved value or too short a value, so no digest is kept to hide it; names the key, never a value. */
+  public static formatApiKeyDigestNotKept(label: string): string;
+  /** Why a key whose value the secret store can't give isn't removed; names the key, never the store's error. */
+  public static formatApiKeyNotRemoved(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -3942,6 +4038,13 @@ export declare class Resources {
   public static readonly selectLaterPlanReply: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
+  /** The node type colors migration's fixed id: `20261212220000_NodeTypeColors`. */
+  public static readonly nodeTypeColorsMigrationId: string;
+  /**
+   * Gives each node type without a color, stored and in the change feed, a palette color: in type order, the first palette colors no colored type of its organization
+   * uses, then the palette over again from its first color.
+   */
+  public static readonly addNodeTypeColors: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
   public static readonly insertDefaultOrganization: string;
   /** Copies the departments aside while the table is made again with its organization. */
@@ -5773,9 +5876,10 @@ export declare class Resources {
    * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
    * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
    * which leaves it out.
+   * @param edits The person's instruction edits by key, which replace the defaults of the notes they name; none by default.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null, extraFolders?: readonly string[]): string;
+    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -5878,13 +5982,14 @@ export declare class Resources {
    * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
    * @param extraFolders The chat's extra folders that are present; none by default, which leaves their note out.
    */
-  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[]): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[],
+    edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
    * @param extraFolders The extra folders' paths.
    */
-  public static formatExtraFoldersNote(extraFolders: readonly string[]): string;
+  public static formatExtraFoldersNote(extraFolders: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
@@ -5892,7 +5997,7 @@ export declare class Resources {
    * the working folder.
    * @param scratch The scratch folder's path.
    */
-  public static formatScratchNote(scratch: string): string;
+  public static formatScratchNote(scratch: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The refusal of a sub-agent start that names an agent TeamRun can't run, which names the ones it can.
@@ -6277,7 +6382,7 @@ export declare class Resources {
    * The line a continuation's prompt ends with: what the reply that stopped at a usage limit wrote, and that it goes on from there; or, when it
    * wrote nothing, `sustainStoppedBeforeWriting`.
    */
-  public static formatSustainContinued(written: string): string;
+  public static formatSustainContinued(written: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of a continuation's prompt when the reply that stopped at a usage limit wrote nothing.
@@ -6382,7 +6487,7 @@ export declare class Resources {
   /**
    * The prompt of TeamRun's own summary request: what to summarize for the teammate, then the chat before the compaction.
    */
-  public static formatOwnSummaryPrompt(history: string): string;
+  public static formatOwnSummaryPrompt(history: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The failure of a summary request that ended without a completed answer.
@@ -9004,6 +9109,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The chats' scratch folders, under the data directory.
    */
   public readonly chatScratch: ChatScratchFolders;
+  /**
+   * The person's edits of the texts TeamRun adds for teammates, which a turn reads as it starts.
+   */
+  public readonly instructionEdits: InstructionEditStore;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
@@ -11652,12 +11761,22 @@ export declare class OwedWakes {
   public ownersOf(chatId: string, taskId: string | null): readonly string[];
 
   /**
-   * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, or said it won't, and settles the chat's wakes. A null
-   * task, a mark with no task, or a task no mark names takes every mark in the chat.
+   * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, and settles the chat's wakes. A null task takes every
+   * mark in the chat. A named task takes its own mark and every mark with no task, or every mark in the chat when there are neither, since the turn
+   * may answer any of them.
    * @param chatId The chat.
    * @param taskId The sub-agent or task.
    */
   public take(chatId: string, taskId: string | null): void;
+
+  /**
+   * Clears a chat's marks for a sub-agent or task once its provider said it won't start its turn for it, and settles the chat's wakes when it
+   * cleared any. A named task clears only its own mark, never another task's mark or a mark with no task, so a dropped turn for a task with no mark
+   * leaves every other owed turn holding its sender. A null task, which drops every turn the session owed, clears every mark in the chat.
+   * @param chatId The chat.
+   * @param taskId The sub-agent or task, or null for every turn the session owed.
+   */
+  public drop(chatId: string, taskId: string | null): void;
 
   /**
    * Clears every mark without settling, at shutdown.
@@ -12540,6 +12659,7 @@ export declare class RequestDispatcher {
    * @param acpAgents The added ACP agents' methods; without them the `AcpAgent` and `AcpLocalCommand` methods are unknown.
    * @param organization The organization's methods; without them `OrganizationList` and the `Department` methods are unknown.
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
+   * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -12562,7 +12682,8 @@ export declare class RequestDispatcher {
     acpAgents?: IAcpAgentsService | null,
     organization?: IOrganizationService | null,
     log?: ILog | null,
-    apiKeys?: IApiKeysService | null);
+    apiKeys?: IApiKeysService | null,
+    instructions?: IInstructionsService | null);
 
   /**
    * Answers one request; never throws.
@@ -14161,6 +14282,63 @@ export declare class ListedApprovalsIndexMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Creates the `instructionEdits` table: the person's text for each edited instruction by key, the default it was edited from, and when.
+ */
+export declare class InstructionEditsMigration extends SqlMigration {
+  /**
+   * Uses the fixed instruction edits migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The person's text for an instruction, with the default it was edited from, so a later default can be told apart and its changes marked. */
+export declare class StoredInstructionEdit {
+  public readonly key: InstructionKey;
+  public readonly text: string;
+  public readonly baseText: string;
+  public readonly editedAt: string;
+  public constructor(key: InstructionKey, text: string, baseText: string, editedAt: string);
+}
+
+/** Reads the person's instruction edits; a turn reads them as it starts, so an edit reaches every teammate from its next turn. */
+export declare class InstructionEditStore {
+  public constructor(context: DatabaseContext);
+  /** The edits by key; a row whose key TeamRun no longer names is skipped. */
+  public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredInstructionEdit[]>;
+  /** The edited texts by key, locked ones left out, as `Resources.formatInstruction` takes them. */
+  public readTextsAsync(): Promise<ReadonlyMap<string, string>>;
+}
+
+/** Settings › Instructions: every text TeamRun adds for teammates, its default and the person's edit. */
+export interface IInstructionsService {
+  /** Every instruction, in `InstructionKey` order. */
+  listAsync(): Promise<readonly Instruction[]>;
+  /** Saves the person's text, refusing a locked instruction and a text that drops a variable or names one TeamRun doesn't fill in. */
+  editAsync(params: InstructionEditParams): Promise<Instruction>;
+  /** Brings back one instruction's default, or every one's. */
+  resetAsync(params: InstructionKeyParams): Promise<void>;
+  /** Keeps the person's text over a changed default. */
+  keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
+/**
+ * Keeps the person's instruction edits in the `instructionEdits` table and publishes `InstructionsChanged` after each change. One edit applies to every
+ * teammate; a text equal to the default removes the edit, and Keep mine sets its base to the current default.
+ */
+export declare class InstructionsService implements IInstructionsService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<readonly Instruction[]>;
+  public editAsync(params: InstructionEditParams): Promise<Instruction>;
+  public resetAsync(params: InstructionKeyParams): Promise<void>;
+  public keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -14172,6 +14350,41 @@ export declare class StoredApiKey {
   public get createdAt(): string;
   /** When the key was last renamed, or added. */
   public get updatedAt(): string;
+}
+
+/**
+ * What TeamRun keeps of a removed API key to hide it where it was quoted while in use: its whole value's length, rolling hash and SHA-256 digest,
+ * never the value or a digest of any piece of it; a cut-off piece of a removed key isn't hidden. `ApiKeysService` keeps one only for a value of at least
+ * `Resources.minimumKeptDigestLength` characters, since the rolling hash or digest of a shorter one could be searched back to it. Rows are kept for
+ * good, on this computer only, and aren't in the Changes feed.
+ */
+export declare class RemovedApiKeyDigest {
+  public readonly id: string;
+  public readonly vendor: ApiKeyVendor;
+  public readonly length: number;
+  public readonly rolling: number;
+  public readonly digest: string;
+  public readonly removedAt: string;
+  public constructor(id: string, vendor: ApiKeyVendor, length: number, rolling: number, digest: string, removedAt: string);
+  /**
+   * The digest of a key being removed.
+   * @param vendor The key's vendor.
+   * @param value The key's value, used only for the digest and not kept.
+   * @param removedAt When the key was removed.
+   */
+  public static of(vendor: ApiKeyVendor, value: string, removedAt: string): RemovedApiKeyDigest;
+  /** The digest as its row keeps it, with the length, rolling hash and digest in the row's JSON. */
+  public static fromJson(id: string, vendor: ApiKeyVendor, removedAt: string, value: unknown): RemovedApiKeyDigest;
+  /** The length, rolling hash and digest, for the row's JSON. */
+  public toJson(): JsonObject;
+}
+
+/** Creates the `removedApiKeyDigests` table: each removed key's digest id, vendor, digest JSON and removal time. */
+export declare class RemovedApiKeyDigestsMigration extends SqlMigration {
+  /** Uses the fixed removed API key digests migration id. */
+  public constructor();
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** An added ACP agent or local ACP command as the `acpAgents` table keeps it; only the catalog reads its JSON. */
@@ -14215,7 +14428,11 @@ export interface IApiKeysService {
   createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
   /** Renames a key. */
   renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
-  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  /**
+   * Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. It first reads the value to keep its
+   * `RemovedApiKeyDigest`, and refuses the removal, keeping the key and its providers, when the secret store can't give the value.
+   * @throws ServiceException named `ErrorCode.Unavailable` with `Resources.formatApiKeyNotRemoved` when the value can't be read.
+   */
   removeAsync(params: ApiKeyIdParams): Promise<void>;
   /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
   setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
@@ -14242,6 +14459,12 @@ export interface IProviderApiKeys {
    * the secret store's own reason, which could quote a value.
    */
   readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  /**
+   * The digests of the vendor's removed keys, to keep hiding a removed key in text written while it was in use.
+   * @param vendor The vendor whose removed keys' digests are read.
+   * @returns The digests, oldest removal first.
+   */
+  readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
 
 /**
@@ -14260,6 +14483,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
   public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
+  public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
 
 /**
@@ -14475,6 +14699,15 @@ export declare class PlacementNameOrderMigration extends SqlMigration {
   public constructor();
 
   /** Runs `Resources.numberPlacementsByName`. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Gives each node type without a color a palette color its organization's other types don't use yet, in the tables and the change feed. */
+export declare class NodeTypeColorsMigration extends SqlMigration {
+  /** Uses the fixed node type colors migration id. */
+  public constructor();
+
+  /** Runs `Resources.addNodeTypeColors`. */
   public override apply(builder: MigrationBuilder): void;
 }
 
@@ -14996,9 +15229,10 @@ export declare class ReadOnlyLaunch {
 export declare class ParticipantContext {
   /**
    * Uses the existing message paging boundary, the teammates for the names that mention tokens are written with, and the conversations
-   * for the title of the chat a message from another chat came from.
+   * for the title of the chat a message from another chat came from. The instruction edits, when given, replace the default texts of the
+   * omitted-context, continued and summary notes it writes.
    */
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService);
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null);
 
   /**
    * Returns the current question with intervening context, or a first-join transcript when the session is fresh. Each mention token in a
