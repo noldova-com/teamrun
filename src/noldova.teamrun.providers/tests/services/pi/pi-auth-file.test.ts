@@ -12,6 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InvalidOperationException, PiAuthFile, Resources } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class PiAuthFileTests {
@@ -83,7 +84,7 @@ export class PiAuthFileTests {
       t.set("openai", { type: "api_key", key: "!helper" });
       return true;
     });
-    await new Promise<void>(resolve => setTimeout(resolve, 150));
+    await Wait.delay(150);
     const waited = !lockedWhileChanging;
     rmSync(lock, { recursive: true });
     await changing;
