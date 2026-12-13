@@ -3196,8 +3196,9 @@ export class ChildRunsTests {
     other.planMode = "plan";
     const chat = await host.createChatAsync();
     await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", (await host.providerOfAsync()).id, Harness.Provider, null, null));
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
-    await host.chats.approvePlanAsync(chat.id, null);
+    await host.chats.approvePlanAsync(chat.id, bob.id);
     ChildRunsTests.startsOn(host, host.adapter, "Dana");
     const answers: string[] = [];
     other.holdTurn = async () => {
@@ -3207,7 +3208,8 @@ export class ChildRunsTests {
         [ChildRunsTests.allow, ChildRunsTests.deny])));
     };
 
-    const reply = await ChildRunsTests.sendAsync(host, chat);
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
     await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
     const [approval] = await host.approvals.listPendingAsync(reply.id);
     Assert.isDefined(approval);
