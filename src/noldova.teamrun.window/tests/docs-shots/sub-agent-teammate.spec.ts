@@ -60,7 +60,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
       new ApprovalOption("no", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)
     ], ApprovalStatus.Pending, null, at, null);
   const stopped = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [
-    sol(SubAgentStatus.Cancelled, 2700),
+    sol(SubAgentStatus.Stopped, 2700),
     new MessageDetail(1, DetailKind.Note,
       `Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on ${task}, which could change files.`, null, at, 0),
     SampleData.detail(2, DetailKind.Text, "Sol stopped before it changed anything. Here is the plan instead: remove the build folder, then rebuild once.")
