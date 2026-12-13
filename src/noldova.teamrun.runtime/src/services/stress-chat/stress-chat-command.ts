@@ -15,7 +15,6 @@ import { JsonReader } from "@noldova/context.json";
 import { DataDirectory } from "@noldova/desktop.runtime";
 
 import { RuntimePartException } from "../../exceptions/runtime-part.exception.js";
-import { OwnerSampleSeeder } from "./owner-sample-seeder.js";
 import { StressChatResources } from "./stress-chat-resources.js";
 import { StressChatSeeder } from "./stress-chat-seeder.js";
 
@@ -33,11 +32,6 @@ export class StressChatCommand {
   }
 
   public async runAsync(commandArguments: readonly string[]): Promise<number> {
-    if (commandArguments.length === 1 && commandArguments[0] === "--samples") {
-      const project = await new OwnerSampleSeeder(await this.locateAsync(), this.output).seedAsync();
-      this.output.write(`Wrote the sample chats into ${project.rootPath}.\n`);
-      return 0;
-    }
     const pairs = StressChatCommand.readPairs(commandArguments);
     if (Object.isNull(pairs)) {
       this.output.write(StressChatResources.usage);
