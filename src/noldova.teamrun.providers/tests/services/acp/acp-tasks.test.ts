@@ -644,7 +644,7 @@ export class AcpTasksTests {
       const reply = new RecordingTurnListener();
       reply.decisions.push("yes");
       let plansFirstNow = false;
-      listener.wakeTurn = new WakeTurn({}, false, () => false, "ask", () => Promise.resolve(plansFirstNow));
+      listener.wakeTurn = new WakeTurn({}, false, () => false, "ask", undefined, () => Promise.resolve(plansFirstNow));
       const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
       const adapter = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "hold" });
 
@@ -667,7 +667,7 @@ export class AcpTasksTests {
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
     reply.decisions.push("yes");
-    listener.wakeTurn = new WakeTurn({}, false, () => false, "ask", () => Promise.reject(new Error("The database is locked.")));
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "ask", undefined, () => Promise.reject(new Error("The database is locked.")));
     const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
     const adapter = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "hold" });
 

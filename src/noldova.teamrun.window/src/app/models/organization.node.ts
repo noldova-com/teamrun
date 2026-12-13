@@ -57,6 +57,10 @@ export class OrganizationNode {
     return this.department?.name ?? this.teammate?.name ?? Resources.organizationOwnerName;
   }
 
+  public get color(): string | null {
+    return Object.isNull(this.department) ? null : this.department.colorOf(this.type);
+  }
+
   public get children(): readonly OrganizationNode[] {
     return [...this.departments, ...this.reports];
   }

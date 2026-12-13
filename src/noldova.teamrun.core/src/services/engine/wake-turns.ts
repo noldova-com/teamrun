@@ -59,6 +59,7 @@ export class WakeTurns {
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
+  private readonly wakeReachAsync: IEngineCallbacks["wakeReachAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly holdWake: IEngineCallbacks["holdWake"];
@@ -93,6 +94,7 @@ export class WakeTurns {
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
+    this.wakeReachAsync = callbacks.wakeReachAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.adoptSender = callbacks.adoptSender;
     this.holdWake = callbacks.holdWake;
@@ -133,7 +135,8 @@ export class WakeTurns {
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
     const plansFirst = (): Promise<boolean> => this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
-    const turn = new WakeTurn(SenderEnvironment.of(token), await plansFirst(), t => this.adoptSender(t, token), requested.mode, plansFirst);
+    const turn = new WakeTurn(SenderEnvironment.of(token), await plansFirst(), t => this.adoptSender(t, token), requested.mode,
+      () => this.wakeReachAsync(source, provenance), plansFirst);
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;
@@ -217,7 +220,8 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       await run.followAsync(wake);
-      this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, new ParticipantContext(this.messages, this.teammates, this.chats));
+      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+      this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
     finally {
       try {

@@ -146,7 +146,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
   ],
   providers: [ChatStoreService.provider, ComposerDefaultService.provider, ComposerDraftService, KeptComposerDraftService, ImageViewerService.provider],
   templateUrl: "./composer.component.html",
-  styleUrl: "./composer.component.css",
+  styleUrls: ["../column.css", "./composer.component.css"],
   host: {
     "[class.nol-teamrun-composer-fan-out]": "isFanOut()"
   }

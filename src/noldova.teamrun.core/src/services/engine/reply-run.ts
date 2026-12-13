@@ -49,6 +49,7 @@ import { TurnOutcome } from "../../enums/turn-outcome.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
@@ -105,6 +106,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly movableCommands: Map<string, MovableCommand> = new Map();
   private readonly movingCommands: Set<string> = new Set();
   private readonly settledCommands: Set<string> = new Set();
+  private launchGate: ILaunchGate | null = null;
+  private refused = false;
+  private startGate: ILaunchGate | null = null;
   private readonly movedCommands: Set<string> = new Set();
   private message: Message;
   private provenance: Provenance;
@@ -196,6 +200,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.restateFailureAsync();
   }
 
+  public get isRefused(): boolean {
+    return this.refused;
+  }
+
   public get isSteerable(): boolean {
     return !Object.isNull(this.steerTo);
   }
@@ -212,6 +220,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
+      const gate = this.launchGate;
+      let restricted = false;
+      while (!restricted && !Object.isNull(gate) && !gate.isCurrent())
+        restricted = await gate.restrictsAsync();
+      if (restricted) {
+        this.refused = true;
+        await this.appendDetailAsync(DetailKind.Note, Resources.planFirstBeforeLaunch, null);
+        await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
+        return;
+      }
       const result = await adapter.runTurn(request, this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -300,6 +318,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateAsync(t => t.withProvenance(this.provenance));
+    const gate = this.startGate;
+    if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
+      return;
+    this.startGate = null;
+    await gate.startedAsync(start.nativeSessionId);
+  }
+
+  public guardLaunch(gate: ILaunchGate): void {
+    this.launchGate = gate;
+    this.startGate = gate;
   }
 
   public async onDetailAsync(reported: TurnDetail): Promise<void> {
@@ -528,7 +556,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onWakeDropped(taskId: string | null): void {
-    this.owedWakes?.take(this.message.chatId, taskId);
+    this.owedWakes?.drop(this.message.chatId, taskId);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {

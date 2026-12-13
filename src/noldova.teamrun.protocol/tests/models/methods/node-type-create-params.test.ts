@@ -19,7 +19,12 @@ export class NodeTypeCreateParamsTests {
     const plain = NodeTypeCreateParams.fromJson({ organizationId: "o1", name: "Squad" });
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(NodeTypeCreateParams.fromJson(json).toJson()));
-    Assert.areEqual('{"organizationId":"o1","name":"Squad","icon":null,"color":null}', JSON.stringify(plain.toJson()));
+    const uncolored = NodeTypeCreateParams.fromJson({ organizationId: "o1", name: "Squad", color: null });
+
+    Assert.areEqual('{"organizationId":"o1","name":"Squad","icon":null}', JSON.stringify(plain.toJson()));
+    Assert.isUndefined(plain.color);
+    Assert.areEqual('{"organizationId":"o1","name":"Squad","icon":null,"color":null}', JSON.stringify(uncolored.toJson()));
+    Assert.isNull(uncolored.color);
     Assert.areEqual("$.input.name", Assert.throws(() => NodeTypeCreateParams.fromJson({ ...json, name: "" }, "$.input"), JsonException).path);
     Assert.areEqual("$.input.icon", Assert.throws(() => NodeTypeCreateParams.fromJson({ ...json, icon: "No" }, "$.input"), JsonException).path);
     Assert.areEqual("$.input.color", Assert.throws(() => NodeTypeCreateParams.fromJson({ ...json, color: "#FFF" }, "$.input"), JsonException).path);
