@@ -9353,8 +9353,9 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
-   * Returns each open chat of these sessions that isn't in plan mode to it now, so a turn one starts on its own, when a background task ends, runs in
-   * plan mode from its start; a chat whose switch is refused or times out is logged and its session returned, for the engine to stop its reply.
+   * Returns each open chat of these sessions that isn't in plan mode, or is still leaving it for an approved plan, to it now, so a turn one starts on its
+   * own, when a background task ends, runs in plan mode from its start; a chat whose switch is refused or times out is logged and its session returned,
+   * for the engine to stop its reply.
    * @param nativeSessionIds The sessions whose member plans first again.
    * @returns The sessions whose chat didn't switch.
    */
@@ -9718,6 +9719,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onObservedAsync(observed: ObservedSettings): Promise<void>;
   public onUsageAsync(usage: ReplyUsage): Promise<void>;
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  public onPlanLeftAsync(mode: string): Promise<void>;
   public onTaskStartedAsync(start: TaskStart): Promise<void>;
   public onTaskOutput(taskId: string, text: string): void;
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
@@ -9732,6 +9734,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   /** Passes the check on; `false` when the listener under it doesn't check. */
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
+  public onPlanReturned(): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -10576,6 +10579,11 @@ export declare class ClaudeChat {
   public get isPlanning(): boolean;
 
   /**
+   * Whether the chat is switching its query out of its plan mode (`setPermissionMode`) and Claude Code hasn't answered yet.
+   */
+  public get isLeavingPlan(): boolean;
+
+  /**
    * Sets whether the person lets the chat compact while idle, from the turn about to run: it does once that turn ends with no work left, when
    * the turn's context is large and on the one-hour prompt cache.
    * @param allowed Whether idle compaction is allowed.
@@ -10632,8 +10640,26 @@ export declare class ClaudeChat {
   public setPermissionMode(mode: PermissionMode): Promise<void>;
 
   /**
+   * Switches the attached query out of its plan mode into the mode, as `setPermissionMode`, for a turn whose plan the person approved.
+   * @param mode The mode.
+   * @returns The mode, once Claude Code took it, which the turn reports to its listener's `onPlanLeftAsync`.
+   * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
+   */
+  public leavePlan(mode: PermissionMode): Promise<string>;
+
+  /**
+   * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
+   * returned to plan mode during it; nothing when the chat isn't in plan mode or the mode is plan mode itself.
+   * @param mode The mode the turn runs in.
+   * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
+   * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
+   */
+  public leaveReturnedPlan(mode: PermissionMode): Promise<string | null>;
+
+  /**
    * Switches the attached query back to its plan mode, for a chat that plans first again, keeping the mode it left for a turn of its own whose plan
-   * the person approves.
+   * the person approves. A switch out of plan mode still pending is waited for first, whether it lands or fails, so the query ends in plan mode; once
+   * it does, the chat's turn listener hears that it returned (`onPlanReturned`).
    * @returns When Claude Code took the plan mode.
    * @throws Error when Claude Code refuses it, and the chat keeps its mode, or doesn't take it within the request timeout, and the chat counts its
    * mode as unknown; either way, a turn that doesn't plan first switches the query to the mode it left.
@@ -10751,7 +10777,9 @@ export declare class ClaudeTurn {
    * @param subAgents The chat's sub-agents: the turn starts one for each sub-agent tool call and reports each one's own steps, plan and text under it,
    * its text as notes so it never reads as the reply's, and never its thinking; a new set by default.
    * @param leavePlan Leaves Claude Code's plan mode once the person allowed the reply's own `ExitPlanMode` call and it succeeded, a failure
-   * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
+   * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that never leaves plan
+   * mode. Only once it resolves with a mode within `requestTimeout` does the turn report that mode to its listener's `onPlanLeftAsync`, so a
+   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it; `null` reports nothing.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
@@ -10770,7 +10798,7 @@ export declare class ClaudeTurn {
    * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
-    tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
+    tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
     diagnostics?: ClaudeDiagnostics);
 
@@ -19255,11 +19283,14 @@ export declare class AcpTurn implements IAcpClientListener {
    * @param plans Reads the agent's own plan requests; none by default. A plan request of the turn's session reports its plan text, and its
    * to-dos as the reply's plan, asks the person to Approve plan or Keep planning, reports the plan text again as approved or refused, and
    * answers the agent with the person's choice; a dismissed or stopped ask answers as cancelled.
-   * @param leavePlan Called once the person approved a plan to switch the session out of its plan mode, into the chat's own mode; nothing by
-   * default. It is called before the agent is answered, and when it fails, the turn reports a note with `Resources.formatPlanModeKept` and the
+   * @param leavePlan Called once the person approved a plan to switch the session out of its plan mode, into the chat's own mode, with `null` as
+   * its second argument; nothing by default. It is called before the agent is answered, and when it fails, the turn reports a note with `Resources.formatPlanModeKept` and the
    * plan is still approved. When the reader's `leavesPlan` says the agent leaves its plan mode by itself, for its default mode, once answered,
-   * it is called instead at the session's next `current_mode_update`, without waiting for it, and a failure other than the run closing reports
-   * a note with `Resources.formatChatModeKeptOut`; for such an agent the mode it asks for applies from the agent's next turn.
+   * it is called instead at the session's next `current_mode_update` that names a mode other than the plan mode, with that mode as its second
+   * argument, without waiting for it, while an update that names no mode or the plan mode leaves the turn waiting; and a failure other than the run closing reports
+   * a note with `Resources.formatChatModeKeptOut`; for such an agent the mode it asks for applies from the agent's next turn. It resolves with
+   * the mode the turn's reply now works in, which the turn reports to its listener's `onPlanLeftAsync` once the session left its plan mode, or
+   * with `null` to report nothing; a failure reports nothing either.
    * @param approvedTools The names of TeamRun's tools the person approved for every call; none by default.
    * @param mcpToolOf Reads which MCP server and tool a permission request is for, as `IAcpAgent.mcpToolOf`; none by default. A request it reads
    * as TeamRun's server, `teamrun`, and a tool `readOnlyTools` lists is allowed once without asking; one for another tool of that server is asked
@@ -19288,7 +19319,7 @@ export declare class AcpTurn implements IAcpClientListener {
     savedImageOf?: (tool: JsonReader, sessionId: string) => SavedImage | null, routedMcpTool?: string | null,
     teamRunTools?: (signal: AbortSignal) => Promise<readonly string[]>, toDosOf?: (tool: JsonReader, sessionId: string) => readonly PlanStep[] | null,
     imageFailureOf?: (tool: JsonReader) => JsonObject | null, questions?: IAcpQuestionReader | null, plans?: IAcpPlanReader | null,
-    leavePlan?: (sessionId: string) => Promise<void>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
+    leavePlan?: (sessionId: string, reported: string | null) => Promise<string | null>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
     readOnlyTools?: (signal: AbortSignal) => Promise<readonly string[]>, allowsAll?: boolean, planning?: boolean,
     toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null, planMode?: string | null);
 

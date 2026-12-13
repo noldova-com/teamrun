@@ -43,7 +43,7 @@ export class GrokPlanReaderTests {
       const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
         GrokPlanReaderTests.reader, t => {
           left.push(t);
-          return Promise.resolve();
+          return Promise.resolve(null);
         });
       await turn.beginAsync("grok-session", false, new ObservedSettings("grok", null, null, null));
       const reply = await turn.onRequest("3", method, JsonReader.fromValue({ sessionId: "grok-session", toolCallId: "tc-1", planContent: "# Tidy\n\nDrop stale entries." }));

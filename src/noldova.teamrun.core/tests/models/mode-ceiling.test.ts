@@ -67,6 +67,55 @@ export class ModeCeilingTests {
       gone.lowered]));
   }
 
+  @TestMethod
+  public liftsAPlanningCeilingOnlyOnceItsSessionReportsLeavingPlanForAListedModeOtherThanPlanToThatModesLevel(): void {
+    const ceiling = ModeCeiling.of([ModeCeilingTests.adapter()], new RequestedSettings("fake", null, null, null, "edits", true));
+    const working = ModeCeiling.of([ModeCeilingTests.adapter()], ModeCeilingTests.requested("fake", "edits"));
+    const read = (): readonly (number | string)[] => [ceiling.level, ceiling.name];
+    const steps: (readonly (number | string)[])[] = [];
+
+    ceiling.leavePlan("gone", 0);
+    steps.push(read());
+    ceiling.leavePlan("plan", 0);
+    steps.push(read());
+    ceiling.leavePlan("bypass", 0);
+    steps.push(read());
+    ceiling.leavePlan("ask", 0);
+    steps.push(read());
+    ceiling.planFirst();
+    steps.push(read());
+    ceiling.leavePlan("ask", ceiling.grantLeave());
+    steps.push(read());
+    working.leavePlan("bypass", working.grantLeave());
+
+    Assert.areEqual(JSON.stringify([[0, "plan"], [0, "plan"], [3, "bypass"], [3, "bypass"], [0, "plan"], [1, "ask"], [2, "edits", false]]),
+      JSON.stringify([...steps, [working.level, working.name, working.isPlanning]]));
+  }
+
+  @TestMethod
+  public keepsAPlanningCeilingWhenPlanFirstIsTurnedOnAgainWhileAGrantedLeaveIsPending(): void {
+    const ceiling = ModeCeiling.of([ModeCeilingTests.adapter()], new RequestedSettings("fake", null, null, null, "edits", true));
+    const steps: (readonly (number | string | boolean)[])[] = [];
+
+    const pending = ceiling.grantLeave();
+    ceiling.planFirst();
+    ceiling.leavePlan("edits", pending);
+    steps.push(ModeCeilingTests.read(ceiling));
+    const regranted = ceiling.grantLeave();
+    ceiling.leavePlan("edits", regranted);
+    steps.push(ModeCeilingTests.read(ceiling));
+    const late = ceiling.grantLeave();
+    ceiling.planFirst();
+    ceiling.leavePlan("bypass", late);
+    steps.push(ModeCeilingTests.read(ceiling));
+
+    Assert.areEqual(JSON.stringify([[0, "plan", true], [2, "edits", false], [0, "plan", true]]), JSON.stringify(steps));
+  }
+
+  private static read(ceiling: ModeCeiling): readonly (number | string | boolean)[] {
+    return [ceiling.level, ceiling.name, ceiling.isPlanning];
+  }
+
   private static adapter(): FakeProviderAdapter {
     const adapter = new FakeProviderAdapter();
     adapter.modeIds = ["ask", "edits", "plan", "bypass"];
