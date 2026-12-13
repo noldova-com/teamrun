@@ -9,9 +9,9 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
-  TurnStart, TurnSteer, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionAnswer,
-  QuestionOption, ReplyUsage } from "@noldova/teamrun.protocol";
+  TurnStart, TurnSteer, TurnTools, TurnWake, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider,
+  QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
@@ -95,6 +95,22 @@ export class ClaudeHiddenListenerTests {
   }
 
   @TestMethod
+  public async readsTheWakesReachEachTimeSoTheChatCanTellWhatTheWakeMayReachNow(): Promise<void> {
+    const provider = new Provider("acc-1", "claude", "Home", "/profiles/acc-1", AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    const docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+    const reaches = [new WakeReach(false, provider, [docs]), new WakeReach(true, provider, [])];
+    const turn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(reaches.shift() ?? null));
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const wake = new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, diagnostics), diagnostics);
+
+    const first = await wake.reachAsync();
+    const second = await wake.reachAsync();
+
+    Assert.areEqual("false:docs,true:", [first, second].map(t => `${t?.readOnly}:${t?.sharedServers.map(s => s.name).join("+")}`).join(","));
+    Assert.areEqual(provider, second?.provider);
+  }
+
+  @TestMethod
   public async passesAWakesOutputHiddenToItsTargetAndLeavesItsControlToTheWakeTurn(): Promise<void> {
     const key = ClaudeHiddenListenerTests.key;
     const adopted: string[] = [];
@@ -146,6 +162,51 @@ export class ClaudeHiddenListenerTests {
     Assert.areEqual(JSON.stringify(["token"]), JSON.stringify(adopted));
     Assert.areEqual(JSON.stringify([{ NAME: "value" }, true, "plan"]), JSON.stringify([wake.environment, wake.planFirst, wake.mode]));
     Assert.areEqual(JSON.stringify(["tools", "followed", "interrupt"]), JSON.stringify(events));
+  }
+
+  @TestMethod
+  public async keepsInterleavedOutputForTheSameTaskIdWithItsOwnTurnAndWake(): Promise<void> {
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const left = new ClaudeHiddenListener(first, diagnostics);
+    const right = new ClaudeHiddenListener(second, diagnostics);
+    const wakeTurn = new WakeTurn({});
+    first.wakeTurn = wakeTurn;
+    const target = new RecordingTurnListener();
+    const result = wakeTurn.follow(target, new AbortController().signal);
+
+    left.onTaskOutput("task", "first alpha");
+    right.onTaskOutput("task", "second beta");
+    const wake = await left.onWakeAsync(new TurnWake("task", null));
+    await right.onTaskEndedAsync(new TaskEnd("task", BackgroundTaskStatus.Ended));
+    Assert.isNotNull(wake);
+    await wake?.onTaskEndedAsync(new TaskEnd("task", BackgroundTaskStatus.Ended));
+    wakeTurn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
+    await result;
+
+    Assert.areEqual("second beta", second.taskOutputs.map(t => t.text).join(String.empty));
+    Assert.areEqual("first ", first.taskOutputs.map(t => t.text).join(String.empty));
+    Assert.areEqual("alpha", target.taskOutputs.map(t => t.text).join(String.empty));
+  }
+
+  @TestMethod
+  public async endingAnEmptyTaskCannotDrainAnotherTurnsOutputWithTheSameId(): Promise<void> {
+    const diagnostics = new ClaudeDiagnostics();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const left = new ClaudeHiddenListener(first, diagnostics);
+    const right = new ClaudeHiddenListener(second, diagnostics);
+    diagnostics.keep(new SecretMask(ClaudeHiddenListenerTests.longKey));
+    const end = new TaskEnd("task", BackgroundTaskStatus.Ended);
+
+    left.onTaskOutput("task", "pending");
+    await right.onTaskEndedAsync(end);
+    await left.onTaskEndedAsync(end);
+    await left.onTaskEndedAsync(end);
+
+    Assert.areEqual(0, second.taskOutputs.length);
+    Assert.areEqual(JSON.stringify(["pending"]), JSON.stringify(first.taskOutputs.map(t => t.text)));
   }
 
   @TestMethod

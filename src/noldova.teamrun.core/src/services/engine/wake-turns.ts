@@ -61,6 +61,7 @@ export class WakeTurns {
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
   private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
+  private readonly wakeReachAsync: IEngineCallbacks["wakeReachAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly holdWake: IEngineCallbacks["holdWake"];
@@ -96,6 +97,7 @@ export class WakeTurns {
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
     this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
+    this.wakeReachAsync = callbacks.wakeReachAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.adoptSender = callbacks.adoptSender;
     this.holdWake = callbacks.holdWake;
@@ -139,7 +141,8 @@ export class WakeTurns {
     const checked = requested.withPlanFirst(planFirst);
     if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
       return null;
-    const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode);
+    const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
+      () => this.wakeReachAsync(source, provenance));
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;
@@ -228,7 +231,8 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       await run.followAsync(wake);
-      this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, new ParticipantContext(this.messages, this.teammates, this.chats));
+      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+      this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
     finally {
       try {

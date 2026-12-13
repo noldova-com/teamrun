@@ -12,12 +12,13 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
-import { ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, TerminalSecrets, UsageValues } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues } from "@noldova/teamrun.providers";
 
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { TurnFeed } from "../../fixtures/turn-feed.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class ClaudeTurnTests {
@@ -64,6 +65,50 @@ export class ClaudeTurnTests {
     Assert.areEqual(1, offered);
     Assert.areEqual(TurnOutcome.Completed, turn.outcome);
     Assert.areEqual(0, listener.planUsages.length);
+  }
+
+  @TestMethod
+  public async settlesAnInterruptedStreamAfterTheTimerWithoutRepeatingCompletedBlocks(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const diagnostics = new ClaudeDiagnostics();
+    diagnostics.keep(new SecretMask("placeholder-for-stream-masking"));
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1, diagnostics));
+    const query = new FakeClaudeQuery([]);
+    const id = "33333333-3333-3333-3333-333333333333";
+    await turn.handle(SdkMessages.messageStart("s-3", id), query);
+    await turn.handle(SdkMessages.thinkingDelta("s-3", id, 0, "Thinking"), query);
+    await turn.handle(SdkMessages.assistant(id, [SdkMessages.thinking("Finished")], "claude-opus-5"), query);
+    await turn.handle(SdkMessages.textDelta("s-3", id, 1, "short text"), query);
+    await Wait.until(() => listener.details.some(t => t.text === "short "), "The timer never reported the visible prefix.");
+
+    turn.markInterrupted();
+    await turn.finishAsync();
+    await turn.finishAsync();
+
+    Assert.areEqual(TurnOutcome.Interrupted, turn.outcome);
+    Assert.areEqual(JSON.stringify(["Finished", "short ", "short text"]), JSON.stringify(listener.details.map(t => t.text)));
+    Assert.areEqual("s-3:stream1:1", listener.details.at(-1)?.providerItemId);
+  }
+
+  @TestMethod
+  public async settlesPendingTextAndReasoningWithTheMaskAloneOnInterruption(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const diagnostics = new ClaudeDiagnostics();
+    const marker = "placeholder-for-stream-masking";
+    diagnostics.keep(new SecretMask(marker));
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 60_000, diagnostics));
+    const query = new FakeClaudeQuery([]);
+    const id = "33333333-3333-3333-3333-333333333333";
+    await turn.handle(SdkMessages.messageStart("s-3", id), query);
+    await turn.handle(SdkMessages.thinkingDelta("s-3", id, 0, "Idea"), query);
+    await turn.handle(SdkMessages.textDelta("s-3", id, 1, marker.slice(0, 10)), query);
+    await turn.handle(SdkMessages.textDelta("s-3", id, 1, marker.slice(10) + " done"), query);
+
+    turn.markInterrupted();
+    await turn.finishAsync();
+
+    Assert.areEqual(JSON.stringify([[DetailKind.Reasoning, "Idea"], [DetailKind.Text, Resources.hiddenProcessSecret + " done"]]),
+      JSON.stringify(listener.details.map(t => [t.kind, t.text])));
   }
 
   @TestMethod

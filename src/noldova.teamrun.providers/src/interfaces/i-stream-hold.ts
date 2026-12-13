@@ -7,5 +7,5 @@
  */
 
 export interface IStreamHold {
-  holdBack(text: string): string;
+  holdBack(text: string, final?: boolean): string;
 }

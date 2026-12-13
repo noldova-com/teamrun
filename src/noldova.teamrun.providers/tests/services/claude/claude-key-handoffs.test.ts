@@ -10,11 +10,14 @@ import { existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
+import { ErrorCode } from "@noldova/teamrun.protocol";
+import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -40,6 +43,43 @@ export class ClaudeKeyHandoffsTests {
     Assert.isUndefined(handoff.flagSettings.apiKeyHelper);
     Assert.areEqual("[secret] and more", handoff.hide(`${FixedApiKeys.value} and more`));
     Assert.isFalse(existsSync(folder.resolve("keys")));
+  }
+
+  @TestMethod
+  public async keepsAMaskForEveryStoredKeyOnEveryHandoffAndRefusesOneNamingTheKeyTheStoreCantGiveButThrowsAnyOtherFailureAsItIs(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const stored = NamedApiKeys.valueOf("stored-work-key-0123456789");
+    const current = NamedApiKeys.valueOf("current-home-key-9876543210");
+    keys.vendorKeys.push(stored);
+    const diagnostics = new ClaudeDiagnostics();
+    const handoffs = new ClaudeKeyHandoffs(keys, folder.resolve("keys"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged, diagnostics);
+    const own = host.createProvider();
+    const keyed = host.createProvider().withApiKey("current-home-key-9876543210");
+
+    const ownHandoff = await handoffs.handOffAsync(own, null);
+    const keyedHandoff = await handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion);
+    await handoffs.revokeAsync(keyedHandoff);
+    keys.vendorFailure = new ServiceException(ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store.", ["k1"]);
+    const refusals = [await Assert.throwsAsync(() => handoffs.handOffAsync(own, null), InvalidOperationException),
+      await Assert.throwsAsync(() => handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion), InvalidOperationException),
+      await Assert.throwsAsync(() => handoffs.keepStoredMasksAsync(), InvalidOperationException)];
+    const missing = new ServiceException(ErrorCode.NotFound, "There's no API key k1.", ["k1"]);
+    keys.vendorFailure = missing;
+    const notFound = await Assert.throwsAsync(() => handoffs.keepStoredMasksAsync(), ServiceException);
+    const broken = new Error("The database is closed.");
+    keys.vendorFailure = broken;
+    const other = await Assert.throwsAsync(() => handoffs.handOffAsync(own, null), Error);
+
+    Assert.isTrue(ownHandoff === ClaudeKeyHandoff.none);
+    Assert.areEqual("[secret] and [secret]", diagnostics.hide(`${stored} and ${current}`));
+    const refusal = Resources.formatClaudeStoredKeyUnreadable("The API key Work couldn't be read from the secret store.");
+    Assert.areEqual(JSON.stringify([refusal, refusal, refusal]), JSON.stringify(refusals.map(t => t.message)));
+    Assert.isTrue(refusals[0]?.message.startsWith("The API key Work couldn't be read from the secret store. TeamRun can't hide that key") ?? false);
+    Assert.isTrue(notFound === missing);
+    Assert.isTrue(other === broken);
+    Assert.areEqual(7, keys.vendorsRead.length);
   }
 
   @TestMethod

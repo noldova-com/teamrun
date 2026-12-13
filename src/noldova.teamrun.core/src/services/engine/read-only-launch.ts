@@ -33,7 +33,7 @@ export class ReadOnlyLaunch {
     return readOnly ? new LaunchServers(ReadOnlyLaunch.providerOf(provider), SharedMcpSelection.none) : new LaunchServers(provider, await selectAsync(provider));
   }
 
-  private static providerOf(provider: Provider | null): Provider | null {
+  public static providerOf(provider: Provider | null): Provider | null {
     return Object.isNull(provider) || !provider.ownMcpServers ? provider : provider.withOwnMcpServers(false);
   }
 }
