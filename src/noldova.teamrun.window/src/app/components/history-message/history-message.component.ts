@@ -617,6 +617,7 @@ export class HistoryMessageComponent implements OnInit {
       return this.shownTexts().join(Resources.paragraphSeparator);
     return this.isOwnWords() ? null : this.copyTextOf(this.message());
   });
+  protected readonly copyable: Signal<boolean> = computed(() => !this.isChatReply() || this.shownTexts().some(t => !String.isNullOrWhitespace(t)));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
     const message = this.message();
     const sequences = this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
