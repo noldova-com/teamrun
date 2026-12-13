@@ -44,7 +44,8 @@ export class OtherChatsFeed {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     this.context = SampleData.createContext()
-      .answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", place, SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()))
+      .answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", place, SampleData.timestamp, SampleData.timestamp)]
+        .map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, t => this.pages.pageOf(t));
     ChatDetails.register(this.context);
@@ -107,6 +108,12 @@ export class OtherChatsFeed {
 
   public async changeAsync(name: string, value: JsonValue): Promise<void> {
     this.set(name, value);
+    await this.view.settleAsync();
+  }
+
+  public async renamePlaceAsync(title: string): Promise<void> {
+    this.context.answer(MethodName.ChatRename, () => new Chat("c2", "p1", title, SampleData.timestamp, SampleData.timestamp).toJson());
+    await this.view.store().renameConversation("c2", title);
     await this.view.settleAsync();
   }
 

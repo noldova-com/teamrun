@@ -20,6 +20,7 @@ import { Resources } from "../../../resources";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import { OrganizationPlace } from "../../models/organization-place";
+import { SourceChoices } from "../../models/source-choices";
 import { SourceLabel } from "../../models/source-label";
 import type { SourceRows } from "../../models/source-rows";
 import type { WakeReceived } from "../../models/wake-received";
@@ -139,8 +140,9 @@ export class ReplyLineComponent {
     });
     effect(() => {
       const label = new SourceLabel(this.label(), this.chatLabel());
+      const line = SourceChoices.lineKeyOf(this.message().id, this.replyIndex());
       const columns = this.rows().columns;
-      untracked(() => columns.add(label));
+      untracked(() => columns.set(line, label));
     });
     effect(() => {
       if (!this.awaitsFlash())

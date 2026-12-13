@@ -164,6 +164,17 @@ describe("HistoryComponent with messages from other chats", () => {
       AppearanceFixture.expectPixels(check - Required.of(ends[0]), AppearanceFixture.measureLook("space-1"));
   });
 
+  it("moves the times back in once the longest place they made room for has a shorter name", async () => {
+    feed = new OtherChatsFeed("900px", "Coordination of the release notes").from("Bob", "a", 2).own("b", 3).from("Alice", "c", 4);
+    await feed.openAsync();
+    const ends = feed.all(".reply-time").map(t => t.getBoundingClientRect().right);
+    await feed.renamePlaceAsync("Notes");
+    const moved = feed.all(".reply-time").map(t => t.getBoundingClientRect().right);
+
+    expect(new Set([...ends, ...moved]).size).toBe(2);
+    expect(Required.of(moved[0])).toBeLessThan(Required.of(ends[0]) - 50);
+  });
+
   it.each(["13.75rem", "24rem", "60rem"])("wraps long sender and place names beside their times and checks, with none covered or cut, in a chat %s wide", async width => {
     feed = new OtherChatsFeed(width, "Coordination-of-the-release-notes and every page they name").from("Bartholomew-Featherstonehaugh-Cholmondeley", "a", 2)
       .reply("", 2).own("b", 3).from("Alexandria of the second platform team", "c", 658).reply("", 658).from("Bartholomew-Featherstonehaugh-Cholmondeley", "d", 719)
