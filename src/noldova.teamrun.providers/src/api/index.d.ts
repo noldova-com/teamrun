@@ -1143,9 +1143,13 @@ export interface IProcessStarter {
    * @param environment The program's environment.
    * @param directory The program's working directory, or `null` for the host's choice.
    * @param signal Stops the program when aborted, and refuses to hand over its secret once aborted; `null` for none.
+   * @param expectedFolder The real folder `directory` must still resolve to right before the program spawns, such as the folder a person
+   * approved a command for; a host that checks it refuses the start, through the returned process's failure, when the folder now resolves
+   * elsewhere. `null` or left out for no check.
    * @returns The process, whose streams take and give data before the program has started.
    */
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
 
   /**
    * Reads the environment a provider's program builds its own from when it starts now, read again for each start so that a variable set
@@ -5295,6 +5299,7 @@ export declare class Resources {
   public static readonly toolResultBlockType: "tool_result";
   public static readonly allowBehavior: "allow";
   public static readonly denyBehavior: "deny";
+  public static readonly preToolUseHookEvent: "PreToolUse";
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -6468,6 +6473,8 @@ export declare class Resources {
   public static readonly claudeHttpServerType: "http";
   public static readonly authorizationHeader: string;
   public static readonly claudeToolTimeout: number;
+  public static readonly claudeToolGateLimit: number;
+  public static readonly claudeToolGateHookSeconds: number;
   /**
    * What the own-MCP-servers switch covers for Codex beyond the servers it lists: the apps connected to the account.
    */
@@ -6837,6 +6844,7 @@ export declare class Resources {
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
+  public static readonly claudeUnownedToolDenied: string;
   /**
    * Why Claude Code asks when an ask rule in the person's settings matched.
    * @param rule The rule, as the tool or the tool with its content.
@@ -8146,6 +8154,14 @@ export declare class Resources {
   public static formatCodexWakeFailed(threadId: string, error: string): string;
 
   /**
+   * Formats the log line for a step at a Codex turn's end that failed after an earlier one had, whose failure the turn rethrows.
+   * @param threadId The thread.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatCodexTurnEndStepFailed(threadId: string, error: string): string;
+
+  /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
    * @param kind The provider's name.
    * @param sessionId The session.
@@ -9322,11 +9338,11 @@ export declare class ClaudeAdapter implements IProviderAdapter {
 
   /**
    * Returns each open chat of these sessions that isn't in plan mode to it now, so a turn one starts on its own, when a background task ends, runs in
-   * plan mode from its start; a chat that doesn't switch is logged and returned there by that turn instead.
+   * plan mode from its start; a chat whose switch is refused or times out is logged and its session returned, for the engine to stop its reply.
    * @param nativeSessionIds The sessions whose member plans first again.
-   * @returns When every such chat has switched or failed to.
+   * @returns The sessions whose chat didn't switch.
    */
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void>;
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Closes each open chat of these sessions once it runs no turn, background task or wake: an idle one now, a busy one when that work ends
@@ -10657,6 +10673,15 @@ export declare class ClaudeChat {
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
     reason?: string | null): Promise<PermissionResult>;
+
+  /**
+   * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
+   * or a sub-agent's request. A call Claude Code makes on its own waits until TeamRun has opened that wake and Claude Code has confirmed the wake's mode,
+   * and is refused once TeamRun refuses or ends it, the wake's setup or mode switch fails, Claude Code's turn ends, or the chat closes.
+   * @param subAgent Whether a sub-agent asks.
+   * @returns `true` to leave the call to the usual permission checks, `false` to deny it.
+   */
+  public admitsToolAsync(subAgent: boolean, signal: AbortSignal): Promise<boolean>;
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
@@ -12006,6 +12031,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @returns Whether it was denied.
    */
   public hasDeclined(itemId: string): boolean;
+
+  /**
+   * Writes the text still buffered in the turn's stream; a failure to write it fails the turn once it completes.
+   */
+  public flushAsync(): Promise<void>;
 }
 
 /**

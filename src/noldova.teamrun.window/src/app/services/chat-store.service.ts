@@ -477,6 +477,10 @@ export class ChatStoreService {
     return ChatStoreService.stores.get(context)?.resync() ?? Promise.resolve(true);
   }
 
+  public static missingPathsOf(error: unknown): readonly string[] {
+    return ChatStoreService.refusedIds(error, ErrorCode.NotFound);
+  }
+
   public static refusesAttachmentLink(error: unknown): boolean {
     return error instanceof RuntimeRequestException && ChatStoreService.refusedArguments(error).includes(ProtocolResources.attachmentLinkRefusal);
   }
@@ -599,6 +603,10 @@ export class ChatStoreService {
     return read;
   }
 
+  public async locateLinkedFileAsync(chatId: string, path: string): Promise<LinkedFile> {
+    return LinkedFile.fromJson(await this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()));
+  }
+
   public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
     return (await this.linkedFoldersAsync(message, [path], true)).has(path);
   }
@@ -687,6 +695,17 @@ export class ChatStoreService {
 
   public conversation(conversationId: string): Chat | null {
     return this.findConversation(conversationId);
+  }
+
+  public chatPathsOf(conversationId: string, paths: readonly string[]): readonly string[] {
+    const main = this.folderOf(conversationId);
+    const folders = [...Object.isNull(main) ? [] : [main], ...this.conversation(conversationId)?.extraFolders ?? []]
+      .map(t => t.replace(Resources.linkedPathTrailingSeparatorsPattern, String.empty));
+    return paths.filter(t => folders.some(u => t.startsWith(u) && Resources.linkedPathLeadingSeparatorsPattern.test(t.slice(u.length))));
+  }
+
+  public linkedFoldersKeyOf(conversationId: string): string {
+    return JSON.stringify([this.folderOf(conversationId), ...this.conversation(conversationId)?.extraFolders ?? []]);
   }
 
   public folderOf(conversationId: string): string | null {
@@ -3082,6 +3101,7 @@ export class ChatStoreService {
   }
 
   private storeConversation(conversation: Chat): void {
+    const folders = this.linkedFoldersKeyOf(conversation.id);
     this.conversationsByProjectSignal.update(t => {
       const next = new Map(t);
       next.forEach((listed, projectId) => {
@@ -3091,6 +3111,10 @@ export class ChatStoreService {
       next.set(conversation.projectId, ChatStoreService.upsert(next.get(conversation.projectId) ?? [], conversation));
       return next;
     });
+    if (this.linkedFoldersKeyOf(conversation.id) !== folders) {
+      this.linkedFiles.delete(conversation.id);
+      this.linkedFolders.delete(conversation.id);
+    }
     if (this.selectedConversationId() === conversation.id)
       this.selectedProjectIdSignal.set(conversation.projectId);
   }

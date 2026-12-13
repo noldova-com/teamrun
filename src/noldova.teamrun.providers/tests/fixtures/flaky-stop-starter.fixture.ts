@@ -14,6 +14,7 @@ export class FlakyStopStarter implements IProcessStarter {
   private readonly providerEnvironment: NodeJS.ProcessEnv;
   private refusals: number;
   public holding: Promise<void> = Promise.resolve();
+  public readonly holds: Map<number, Promise<void>> = new Map<number, Promise<void>>();
   public stopsAsked: number = 0;
 
   public constructor(providerEnvironment: NodeJS.ProcessEnv, refusals: number) {
@@ -32,8 +33,9 @@ export class FlakyStopStarter implements IProcessStarter {
     const started = this.inner.start(command, { ...environment, ...this.providerEnvironment }, directory);
     const stop = started.stopAsync.bind(started);
     started.stopAsync = async (): Promise<void> => {
+      const hold = this.holds.get(this.stopsAsked);
       this.stopsAsked++;
-      await this.holding;
+      await (Object.isUndefined(hold) ? this.holding : hold);
       if (this.refusals === 0)
         return stop();
       this.refusals--;

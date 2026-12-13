@@ -66,6 +66,7 @@ export class Resources {
   public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
   public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
   public static readonly maximumDismissedCheckpointNotes: number = 200;
+  public static readonly maximumShownImages: number = 4;
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
@@ -881,6 +882,9 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly subAgentTeammateField: string = "subAgentTeammate";
+  public static readonly subAgentModeField: string = "subAgentMode";
+  public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -1047,6 +1051,8 @@ export class Resources {
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
+  public static readonly linkedPathTrailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly linkedPathLeadingSeparatorsPattern: RegExp = /^[\\/]+/u;
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffContextPrefix: string = " ";
@@ -2071,12 +2077,6 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
-  public static formatUnconfirmedImages(count: number): string {
-    const one = count === 1;
-    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
-      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
-  }
-
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }
@@ -2397,6 +2397,10 @@ export class Resources {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
 
+  public static formatPermissionDetailHeading(label: string): string {
+    return `${label}:`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }
@@ -2663,6 +2667,10 @@ export class Resources {
     return `${name} could not be loaded.`;
   }
 
+  public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be loaded; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
   public static formatProfileFolderNotShown(reason: string): string {
     return `TeamRun couldn't show the profile folder. ${reason}`;
   }
@@ -2673,6 +2681,15 @@ export class Resources {
 
   public static formatLinkedFileFailed(name: string): string {
     return `${name} could not be opened or shown in its folder; it may have been moved or deleted.`;
+  }
+
+  public static formatLinkedFileFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be opened or shown in its folder; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
+  private static pathListOf(paths: readonly string[]): string {
+    const quoted = paths.map(t => `"${t}"`);
+    return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} and ${quoted.slice(-1).join(String.empty)}`;
   }
 
   public static formatLinkedFileRefused(name: string): string {
@@ -3156,6 +3173,15 @@ export class Resources {
 
   public static formatSubAgentAsks(name: string): string {
     return `${name} asks`;
+  }
+
+  public static formatTeammateSubAgentAsks(teammate: string, description: string, mode: string, cappedFrom: string | null): string {
+    const asks = `${teammate}, a sub-agent working on ${description}, asks`;
+    return Object.isNull(cappedFrom) ? `${asks} in ${mode}.` : `${asks}. Capped at ${mode}, below its own mode, ${cappedFrom}.`;
+  }
+
+  public static formatSubAgentModeNote(mode: string, cappedFrom: string | null): string {
+    return Object.isNull(cappedFrom) ? mode : `Capped at ${mode}, below its own ${cappedFrom}`;
   }
 
   public static formatOtherStepCount(count: number, alone: boolean): string {
