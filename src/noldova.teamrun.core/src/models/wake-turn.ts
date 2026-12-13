@@ -35,6 +35,7 @@ export class WakeTurn implements ITurnListener {
   private replaying: boolean = false;
   private target: ITurnListener | null = null;
   private interrupt: (() => void) | null = null;
+  private cancelled: boolean = false;
   private tools: TurnTools | null = null;
   private readonly toolsHandlers: ((tools: TurnTools) => Promise<void>)[] = [];
   private readonly followHandlers: (() => void)[] = [];
@@ -67,6 +68,8 @@ export class WakeTurn implements ITurnListener {
 
   public onInterrupt(interrupt: () => void): void {
     this.interrupt = interrupt;
+    if (this.cancelled)
+      interrupt();
   }
 
   public async onToolsAsync(handler: (tools: TurnTools) => Promise<void>): Promise<void> {
@@ -92,6 +95,7 @@ export class WakeTurn implements ITurnListener {
   }
 
   public cancel(): void {
+    this.cancelled = true;
     this.interrupt?.();
   }
 
@@ -143,6 +147,14 @@ export class WakeTurn implements ITurnListener {
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     return this.relayAsync(t => t.onApprovalRequested(ask, signal));
+  }
+
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.relayAsync(t => t.onPlanLeavingAsync?.() ?? Promise.resolve(false));
+  }
+
+  public onPlanLeft(): void {
+    this.forward(t => t.onPlanLeft?.());
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {

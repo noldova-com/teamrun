@@ -33,6 +33,7 @@ export interface IProviderAdapter {
   readonly backgroundSubAgentsNote?: string | null;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
+  readonly planExitKind?: string | null;
 
   checkSignIn(provider: Provider): Promise<SignInCheck>;
   checkFoundSignIn?(provider: Provider): Promise<SignInCheck>;

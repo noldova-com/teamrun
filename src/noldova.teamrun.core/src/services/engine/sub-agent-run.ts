@@ -133,7 +133,15 @@ export class SubAgentRun implements ITurnListener {
     if (this.readOnly)
       return await this.denyAsync(ask);
     return await this.parent.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), ask.options),
-      signal);
+      signal, this.id);
+  }
+
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.parent.onPlanLeavingAsync(this.id);
+  }
+
+  public onPlanLeft(): void {
+    this.parent.onPlanLeft(this.id);
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {

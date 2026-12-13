@@ -335,6 +335,36 @@ export class ClaudeHiddenListenerTests {
     Assert.isTrue(plansFirst);
   }
 
+  @TestMethod
+  public async passesAPlanExitCheckAndItsConfirmationOnInAReplyAndAWakeAndRefusesTheExitWhenTheListenerDoesntCheck(): Promise<void> {
+    const inner = new RecordingTurnListener();
+    const wakeTurn = new WakeTurn({});
+    inner.wakeTurn = wakeTurn;
+    const wakeTarget = new RecordingTurnListener();
+    wakeTarget.leavesPlan = false;
+    void wakeTurn.follow(wakeTarget, new AbortController().signal);
+    const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
+    const unchecked = new RecordingTurnListener();
+    Object.assign(unchecked, { onPlanLeavingAsync: undefined, onPlanLeft: undefined, wakeTurn: new WakeTurn({}) });
+    const bare = new ClaudeHiddenListener(unchecked, ClaudeHiddenListenerTests.diagnostics());
+
+    const leaves = await hidden.onPlanLeavingAsync();
+    hidden.onPlanLeft();
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
+    const wakeLeaves = await wake?.onPlanLeavingAsync();
+    wake?.onPlanLeft();
+    const bareLeaves = await bare.onPlanLeavingAsync();
+    bare.onPlanLeft();
+    const bareWake = await bare.onWakeAsync(new TurnWake("task-2", null));
+    const hiddenBare = new ClaudeHiddenWake(new WakeTurn({}), unchecked, ClaudeHiddenListenerTests.diagnostics());
+    const hiddenBareLeaves = await hiddenBare.onPlanLeavingAsync();
+    hiddenBare.onPlanLeft();
+
+    Assert.areEqual("true false false false 1 1 1 1", [leaves, wakeLeaves, bareLeaves, hiddenBareLeaves, inner.planLeavings, inner.planLefts,
+      wakeTarget.planLeavings, wakeTarget.planLefts].map(String).join(" "));
+    Assert.isTrue(bareWake instanceof ClaudeHiddenWake);
+  }
+
   private static showsPieceOf(text: string, key: string): boolean {
     for (let at = 0; at + 12 <= key.length; at++)
       if (text.includes(key.slice(at, at + 12)))
