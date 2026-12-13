@@ -205,7 +205,7 @@ export class TeammateDialogComponent {
   protected readonly isCustomWindow: Signal<boolean> = computed(() => this.windowValue() === Resources.customContextWindowValue);
   protected readonly reportedWindow: Signal<string | null> = computed(() => {
     const windows = this.windows();
-    return windows?.reported === true ? ProviderContextWindows.nameOf(windows.maximum) : null;
+    return Object.isNull(windows) || !windows.reported ? null : TeammateDialogComponent.windowNameOf(windows.maximum);
   });
   protected readonly windowOptions: Signal<readonly SelectOption[]> = computed(() => {
     const window = this.reportedWindow();
@@ -233,7 +233,8 @@ export class TeammateDialogComponent {
       ? Resources.formatDefaultContextWindowSummary(this.reportedWindow())
       : Resources.formatContextWindowSummary(ProviderContextWindows.nameOf(tokens), this.reportedWindow());
     const bounds = this.isCustomWindow() && !Object.isNull(windows)
-      ? Resources.formatContextWindowBounds(ProviderContextWindows.nameOf(windows.minimum), ProviderContextWindows.nameOf(windows.maximum)) : null;
+      ? Resources.formatContextWindowBounds(TeammateDialogComponent.windowNameOf(windows.minimum), TeammateDialogComponent.windowNameOf(windows.maximum))
+      : null;
     return [summary, bounds, Object.isNull(this.teammate()) ? null : Resources.contextWindowNextMessage].filter(t => !Object.isNull(t)).join(" ");
   });
 
@@ -447,6 +448,10 @@ export class TeammateDialogComponent {
     this.saving.set(false);
     if (saved)
       this.closed.emit();
+  }
+
+  private static windowNameOf(tokens: number | null): string | null {
+    return Object.isNull(tokens) ? null : ProviderContextWindows.nameOf(tokens);
   }
 
   private static isValidName(name: string): boolean {

@@ -6632,9 +6632,10 @@ export declare class Resources {
   public static readonly contextWindowUnavailable: string;
 
   /**
-   * Why a context window outside the model's bounds is refused: the size in tokens, and the bounds named as "200K" or "1M".
+   * Why a context window outside the model's bounds is refused: the size in tokens, and the bounds named as "200K" or "1M", naming only the
+   * bound the model has when the provider reports no other.
    */
-  public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string;
+  public static formatContextWindowOutOfBounds(tokens: number, minimum: string | null, maximum: string | null): string;
 
   /**
    * Why Sustain is refused for a teammate whose own provider is of a kind whose usage limits TeamRun can't read: the kind's display name.

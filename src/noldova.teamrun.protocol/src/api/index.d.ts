@@ -3970,7 +3970,7 @@ export declare class Resources {
   public static formatSharedMcpAccountAddress(account: string, origin: string): string;
   /** A context window's name in millions of tokens, such as `1M`. */
   public static formatMillionTokens(millions: number): string;
-  /** A context window's name in thousands of tokens, to a tenth, such as `200K`. */
+  /** A context window's exact name in thousands of tokens, such as `200K` or `2.048K`. */
   public static formatThousandTokens(thousands: number): string;
   /**
    * The sentence that says why a provider can't do something, such as `Cursor can't change effort: its models each have one fixed setting.`
@@ -13628,7 +13628,8 @@ export declare class ProviderMcpServerList {
 
 /**
  * The context windows a provider lets a teammate choose for a model: its preset sizes, and the bounds any chosen size keeps to, in tokens.
- * Claude takes 100K up to the window the SDK reports for the model, or up to 1M until a reply reports one.
+ * A bound is set only when the provider reports it: with no reported maximum, any size is taken and the provider decides when a turn runs.
+ * Claude takes 100K up to the window the SDK reports for the model, with no maximum until a reply reports one.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -13636,22 +13637,22 @@ export declare class ProviderMcpServerList {
 export declare class ProviderContextWindows {
   /** The preset sizes offered by name, such as 200K, each within the bounds. */
   public readonly presets: readonly number[];
-  /** The smallest size a teammate can choose. */
-  public readonly minimum: number;
-  /** The largest size a teammate can choose. */
-  public readonly maximum: number;
-  /** Whether the model reported its own window, so `maximum` names it; until it has, `maximum` is the provider's ceiling. */
+  /** The smallest size a teammate can choose, or `null` for none. */
+  public readonly minimum: number | null;
+  /** The largest size a teammate can choose, or `null` when the provider reports none, so the provider decides. */
+  public readonly maximum: number | null;
+  /** Whether the model reported its own window, so `maximum` names it. */
   public readonly reported: boolean;
 
   /**
    * Initializes a model's context windows.
    * @param presets The preset sizes, in tokens.
-   * @param minimum The smallest size, in tokens.
-   * @param maximum The largest size, in tokens.
+   * @param minimum The smallest size, in tokens, or `null` for none.
+   * @param maximum The largest size, in tokens, or `null` for none.
    * @param reported Whether the model reported its own window.
    * @throws ArgumentException when a size isn't a positive whole number, the maximum is below the minimum, or a preset repeats or lies outside them.
    */
-  public constructor(presets: readonly number[], minimum: number, maximum: number, reported: boolean);
+  public constructor(presets: readonly number[], minimum: number | null, maximum: number | null, reported: boolean);
 
   /**
    * Reads a model's context windows from untrusted JSON.
@@ -13670,7 +13671,8 @@ export declare class ProviderContextWindows {
   public static isSize(tokens: number): boolean;
 
   /**
-   * Names a size the way the presets are named: whole millions as `1M`, anything else in thousands to a tenth, as `200K` or `150.5K`.
+   * Names a size exactly, the way the presets are named: whole millions as `1M`, anything else in thousands, as `200K` or `2.048K`, so `parse` reads
+   * the same size back.
    * @param tokens The size in tokens.
    * @returns The name.
    */
@@ -13684,7 +13686,7 @@ export declare class ProviderContextWindows {
   public static parse(text: string): number | null;
 
   /**
-   * Whether a teammate can choose a size: a size within the bounds.
+   * Whether a teammate can choose a size: a size within the bounds that are set.
    * @param tokens The size in tokens.
    * @returns Whether it is allowed.
    */

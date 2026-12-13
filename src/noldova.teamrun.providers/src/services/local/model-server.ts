@@ -68,7 +68,7 @@ export class ModelServer {
   private static windowsOf(model: LocalModel): ProviderContextWindows {
     const length = model.facts.contextLength;
     return Object.isNull(length)
-      ? new ProviderContextWindows([], LocalResources.smallestWindow, LocalResources.largestWindow, false)
+      ? new ProviderContextWindows([], LocalResources.smallestWindow, null, false)
       : new ProviderContextWindows([length], length, length, true);
   }
 }

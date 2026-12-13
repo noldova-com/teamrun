@@ -163,7 +163,7 @@ export class LocalAdapter implements IProviderAdapter {
   private static windowsOf(model: LocalModel): ProviderContextWindows {
     const length = model.facts.contextLength;
     if (Object.isNull(length))
-      return new ProviderContextWindows([], LocalResources.smallestWindow, LocalResources.largestWindow, false);
+      return new ProviderContextWindows([], LocalResources.smallestWindow, null, false);
     if (!Object.isNull(model.address) || length <= LocalResources.smallestWindow)
       return new ProviderContextWindows([length], length, length, true);
     return new ProviderContextWindows(LocalResources.windowPresets.filter(t => t < length).concat([length]), LocalResources.smallestWindow, length, true);

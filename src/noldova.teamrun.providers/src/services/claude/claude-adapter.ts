@@ -496,10 +496,10 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
-    const ceiling = Math.min(reported ?? Resources.claudeAutoCompactWindowMaximum, Resources.claudeAutoCompactWindowMaximum);
-    return ceiling < Resources.claudeAutoCompactWindowMinimum ? null
-      : new ProviderContextWindows(Resources.claudeContextWindowPresets.filter(t => t <= ceiling), Resources.claudeAutoCompactWindowMinimum, ceiling,
-        !Object.isNull(reported));
+    if (Object.isNull(reported))
+      return new ProviderContextWindows(Resources.claudeContextWindowPresets, Resources.claudeAutoCompactWindowMinimum, null, false);
+    return reported < Resources.claudeAutoCompactWindowMinimum ? null
+      : new ProviderContextWindows(Resources.claudeContextWindowPresets.filter(t => t <= reported), Resources.claudeAutoCompactWindowMinimum, reported, true);
   }
 
   private static effortKey(provider: Provider | null, model: string): string {
@@ -1091,8 +1091,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.systemPrompt = String.empty;
     }
     const chosen = request.requested.contextWindow;
-    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
-      : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
+    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
       ...ClaudeAdapter.serverEnvironmentOf(served, environment), ...handoff.settingsEnvironment };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },

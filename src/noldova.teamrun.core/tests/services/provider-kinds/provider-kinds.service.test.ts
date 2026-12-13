@@ -78,6 +78,21 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async keepsAnyCustomWindowOfAModelWithNoReportedMaximumWhenTheCatalogIsReadAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([128_000], null, null, false) };
+    const create = async (name: string, window: number): Promise<string> =>
+      (await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, "fake-small", null, null, null, window))).id;
+    const ids = [await create("Ada", 400_000), await create("Bo", 900_000)];
+
+    const changed = await host.teammates.clearUnlistedAsync(provider.id, await host.adapter.listModels(provider));
+
+    Assert.areEqual("400000|900000", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.contextWindow)))).join("|"));
+    Assert.areEqual(0, changed.length);
+  }
+
+  @TestMethod
   public async keepsATeammatesSustainSettingsWhenItClearsAnUnlistedChoice(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();

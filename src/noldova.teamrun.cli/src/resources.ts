@@ -404,9 +404,16 @@ export class Resources {
     if (Object.isNull(chosen) && Object.isNull(windows))
       return null;
     const named = Object.isNull(chosen) ? "the provider's own" : ProviderContextWindows.nameOf(chosen);
-    const bounds = Object.isNull(windows) ? ""
-      : `, the model allows ${ProviderContextWindows.nameOf(windows.minimum)} to ${ProviderContextWindows.nameOf(windows.maximum)}`;
-    return `${Resources.detailIndent}context window: ${named}${bounds}`;
+    return `${Resources.detailIndent}context window: ${named}${Object.isNull(windows) ? "" : Resources.formatWindowBounds(windows)}`;
+  }
+
+  private static formatWindowBounds(windows: ProviderContextWindows): string {
+    const minimum = windows.minimum;
+    const maximum = windows.maximum;
+    if (Object.isNull(maximum))
+      return Object.isNull(minimum) ? ", the model allows any size" : `, the model allows ${ProviderContextWindows.nameOf(minimum)} or more`;
+    return Object.isNull(minimum) ? `, the model allows up to ${ProviderContextWindows.nameOf(maximum)}`
+      : `, the model allows ${ProviderContextWindows.nameOf(minimum)} to ${ProviderContextWindows.nameOf(maximum)}`;
   }
 
   public static formatListedModel(model: ProviderModel): string {

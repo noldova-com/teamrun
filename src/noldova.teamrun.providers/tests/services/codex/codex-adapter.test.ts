@@ -2789,21 +2789,38 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async startsAThreadWithAChosenContextWindowAsItsModelContextWindow(): Promise<void> {
+  @TestData(128_000)
+  @TestData(400_000)
+  @TestData(900_000)
+  public async startsAThreadWithAChosenContextWindowAsItsModelContextWindowLeavingAnyLimitToCodex(window: number): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
-    const result = await adapter.runTurn(host.createRequest("echo", null, null, null, null, null, null, 128_000), listener, new AbortController().signal);
+    const result = await adapter.runTurn(host.createRequest("echo", null, null, null, null, null, null, window), listener, new AbortController().signal);
     await adapter.shutdown();
 
     const echoed = JSON.parse(String(listener.texts[0])) as { thread: { config: Record<string, unknown> } };
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(128_000, echoed.thread.config["model_context_window"]);
+    Assert.areEqual(window, echoed.thread.config["model_context_window"]);
   }
 
   @TestMethod
-  public async offersOnly128KUntilAThreadWithoutAChosenWindowReportsTheModelsOwnWindow(): Promise<void> {
+  public async endsATurnWhoseWindowCodexRefusesWithCodexsOwnError(): Promise<void> {
+    using host = new CodexTestHost();
+    const refusal = "model_context_window 9000000 is above the model's 872000";
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: "thread/start", TEAMRUN_FAKE_CODEX_FAIL_TEXT: refusal });
+
+    const result = await adapter.runTurn(host.createRequest("echo", null, null, null, null, null, null, 9_000_000), new RecordingTurnListener(),
+      new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(String(result.error).includes(refusal), String(result.error));
+  }
+
+  @TestMethod
+  public async setsNoBoundsSinceModelListNamesNoWindowAndOffersTheModelsOwnWindowOnceAThreadWithoutAChosenOneReportsIt(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WINDOW: "258400" });
     const windowsOf = async (): Promise<string> =>
@@ -2818,21 +2835,21 @@ export class CodexAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, chosen.outcome);
     Assert.areEqual(TurnOutcome.Completed, own.outcome);
-    Assert.areEqual(JSON.stringify({ presets: [128_000], minimum: 64_000, maximum: 128_000, reported: false }), before);
+    Assert.areEqual(JSON.stringify({ presets: [128_000, 256_000, 500_000], minimum: 64_000, maximum: null, reported: false }), before);
     Assert.areEqual(before, afterChosen);
-    Assert.areEqual(JSON.stringify({ presets: [128_000, 256_000, 272_000], minimum: 64_000, maximum: 272_000, reported: true }), afterOwn);
+    Assert.areEqual(JSON.stringify({ presets: [128_000, 256_000, 272_000, 500_000], minimum: 64_000, maximum: null, reported: false }), afterOwn);
   }
 
   @TestMethod
-  @TestData(60_800, "{\"presets\":[64000],\"minimum\":64000,\"maximum\":64000,\"reported\":true}")
-  @TestData(475_000, "{\"presets\":[128000,256000,500000],\"minimum\":64000,\"maximum\":500000,\"reported\":true}")
-  @TestData(60_000, "null")
+  @TestData(60_800, "[64000,128000,256000,500000]")
+  @TestData(475_000, "[128000,256000,500000]")
+  @TestData(60_000, "[128000,256000,500000]")
   public async readsTheModelsOwnWindowAsTheReportedOneOver95PercentAsTheCaptureOnIssue1390Showed(reported: number, expected: string): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WINDOW: String(reported) });
 
     await adapter.runTurn(host.createRequest("window"), new RecordingTurnListener(), new AbortController().signal);
-    const windows = (await adapter.listModels(null)).models.find(t => t.id === "gpt-5.6-sol")?.contextWindows?.toJson() ?? null;
+    const windows = (await adapter.listModels(null)).models.find(t => t.id === "gpt-5.6-sol")?.contextWindows?.presets ?? null;
     await adapter.shutdown();
 
     Assert.areEqual(0.95, Resources.codexUsableWindowShare);
@@ -2849,7 +2866,7 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual("resumable", resumed.nativeSessionId);
-    Assert.areEqual(JSON.stringify({ presets: [128_000], minimum: 64_000, maximum: 128_000, reported: false }), JSON.stringify(windows));
+    Assert.areEqual(JSON.stringify({ presets: [128_000, 256_000, 500_000], minimum: 64_000, maximum: null, reported: false }), JSON.stringify(windows));
   }
 
   @TestMethod

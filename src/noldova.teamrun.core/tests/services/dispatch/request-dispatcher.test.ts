@@ -540,6 +540,38 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async createsATeammateWithAnySizeAModelWithNoReportedMaximumTakesAndNamesOnlyItsMinimumBelowIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([128_000, 256_000, 500_000], 64_000, null, false),
+      "fake-large": new ProviderContextWindows([], 100_000, null, false) };
+    const create = async (name: string, model: string, window: number): Promise<string> =>
+      RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+        JsonReader.toJsonValue(new TeammateCreateParams(name, null, provider.id, Harness.Provider, model, null, null, null, window).toJson()))));
+    const outcomes = [await create("Ada", "fake-small", 400_000), await create("Bo", "fake-small", 900_000), await create("Cy", "fake-large", 5_000_000),
+      await create("Di", "fake-large", 99_999)];
+
+    Assert.areEqual(["ok", "ok", "ok", `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(99_999, "100K", null)}`].join("|"),
+      outcomes.join("|"));
+    Assert.areEqual("Ada 400000,Bo 900000,Cy 5000000", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.contextWindow)}`).join(","));
+  }
+
+  @TestMethod
+  public async createsATeammateWithAnySizeAModelWithNoReportedMinimumTakesAndNamesOnlyItsMaximumAboveIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([], null, 200_000, true) };
+    const create = async (name: string, window: number): Promise<string> =>
+      RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+        JsonReader.toJsonValue(new TeammateCreateParams(name, null, provider.id, Harness.Provider, "fake-small", null, null, null, window).toJson()))));
+    const outcomes = [await create("Ada", 1_000), await create("Bo", 200_001)];
+
+    Assert.areEqual(["ok", `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(200_001, null, "200K")}`].join("|"),
+      outcomes.join("|"));
+    Assert.areEqual("Ada 1000", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.contextWindow)}`).join(","));
+  }
+
+  @TestMethod
   public async createsATeammateWithAContextWindowOnlyWhenItsModelOffersThatSizeAndNamesTheBoundsOtherwise(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
