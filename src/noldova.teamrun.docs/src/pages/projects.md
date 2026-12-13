@@ -82,6 +82,8 @@ The **Edited files** panel shows them for the whole chat.
 
 - Files Git ignores, such as build output in `node_modules`, are left out of the list.
   While **Follow .gitignore files** is on, as it is by default, they stay out of checkpoints too; with it off, the checkpoint keeps every file.
+- When a reply clones a repository into the chat's folder, the comparison skips the new clone's files if Git confirms its history predates the reply.
+  Edits to the chat's own files and files in a project the reply starts with `git init` still appear.
 - A reply lists at most 1,000 changed files and 4 MiB of diffs.
   Past that, it says the list is incomplete.
 - Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Edited files panel.

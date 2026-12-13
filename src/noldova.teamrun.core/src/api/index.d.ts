@@ -5619,6 +5619,18 @@ export declare class Resources {
    */
   public static readonly gitSafeArguments: readonly string[];
   /**
+   * The arguments for a single commit from the folder's own Git history.
+   */
+  public static readonly gitHistoryArguments: readonly string[];
+  /**
+   * The option that limits the history to commits at or before a Unix time in seconds.
+   */
+  public static readonly gitMinimumAgeOption: string;
+  /**
+   * The variable set to an empty list so local checks cannot fetch missing objects.
+   */
+  public static readonly gitProtocolsVariable: string;
+  /**
    * The arguments that list the index's entries, each ended by `Resources.nullSeparator`, to find its submodules.
    */
   public static readonly gitListStagedArguments: readonly string[];
@@ -11662,11 +11674,14 @@ export declare class ReplyCheckpoints {
    * @param checkpoint The checkpoint's id.
    * @param isReported Whether the provider reported the change at an absolute path, which the evidence then leaves out.
    * @param signal Stops the compare and the reads, as the reply's Stop and quitting do; none by default.
+   * @param turnStarted When the turn started in milliseconds since the epoch. If given, additions under a nested repository whose `.git`
+   * was created during the turn and whose history predates it are left out before counting files or reading diffs.
    * @returns The changes, at their absolute paths, and whether any were left out; or the module's outcome when it couldn't compare.
    * @throws {Error} The signal's reason, when it stops them.
    * @throws {TimeoutException} When the compare, the Git check and the reads together take longer than the deadline, with `Resources.compareTimedOut`.
    */
-  public changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal?: AbortSignal): Promise<ReplyEvidence>;
+  public changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
+    signal?: AbortSignal, turnStarted?: number): Promise<ReplyEvidence>;
 
   /**
    * Restores the paths the removed replies changed to a checkpoint through the module's preview, leaving every other path as it is now,
@@ -11724,6 +11739,15 @@ export declare class ReplyCheckpoints {
  * folders, started in its own folder with `-C` and with the folder's `core.fsmonitor` program off, so no program the folder names runs.
  */
 export declare class GitIgnores {
+  /**
+   * Checks the folder's own history without searching parent repositories.
+   * @param folder The nested folder.
+   * @param since The start of the turn in milliseconds since the epoch.
+   * @param signal Stops the Git command.
+   * @returns Whether Git found a commit reachable from HEAD dated before the turn's first second. An unavailable history returns false.
+   */
+  public hasHistoryBeforeAsync(folder: string, since: number, signal: AbortSignal): Promise<boolean>;
+
   /**
    * Gets the paths among `paths`, relative to `folder` with `/` between names, that Git ignores in `folder`: untracked paths it ignores, and
    * removed paths whose highest missing folder it ignores; a tracked path, a path in a submodule and a path outside `folder` are never

@@ -1287,6 +1287,9 @@ export class Resources {
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
   public static readonly gitSafeArguments: readonly string[] = ["-c", "core.fsmonitor=false"];
+  public static readonly gitHistoryArguments: readonly string[] = ["--git-dir=.git", "--no-replace-objects", "rev-list", "-1"];
+  public static readonly gitMinimumAgeOption: string = "--min-age=";
+  public static readonly gitProtocolsVariable: string = "GIT_ALLOW_PROTOCOL";
   public static readonly gitListStagedArguments: readonly string[] = ["ls-files", "-z", "--stage"];
   public static readonly gitCheckIgnoreArguments: readonly string[] = ["check-ignore", "-z", "--stdin"];
   public static readonly gitLiteralPathPrefix: string = "./";
