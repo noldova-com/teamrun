@@ -22,6 +22,7 @@ import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ClearedPlan } from "../../models/cleared-plan.js";
 import { HeldContent } from "../../models/held-content.js";
+import { CutEntry } from "../../models/cut-entry.js";
 import { HeldCut } from "../../models/held-cut.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -126,19 +127,19 @@ export class MessagesService implements IMessagesService {
       : JSON.stringify([params.messageId, params.sequence, params.path, stamp.readString(Resources.updatedAtColumn), writes]);
     const cut = !Object.isNull(held) && !Object.isNull(this.heldCut) && this.heldCut.key === held ? this.heldCut
       : await MessagesService.cutOfAsync(params, connection, Object.isNull(held) ? String.empty : held);
-    if (!Object.isNull(held) && writes === this.writes)
-      this.heldCut = cut;
     const entries = cut.entries;
     let next = params.offset;
     let length = 0;
-    for (const [key, entry] of entries.slice(params.offset)) {
-      length += JSON.stringify(entry).length + (Object.isString(key) ? JSON.stringify(key).length + 2 : 1);
+    for (const entry of entries.slice(params.offset)) {
+      length += JSON.stringify(entry.value).length + (Object.isString(entry.key) ? JSON.stringify(entry.key).length + 2 : 1);
       if (next > params.offset && length > ProtocolResources.contentRangeLength)
         break;
       next++;
     }
+    if (!Object.isNull(held) && writes === this.writes && next < entries.length)
+      this.heldCut = cut;
     const read = entries.slice(params.offset, next);
-    return new CutRange(cut.isArray ? read.map(t => t[1]) : Object.fromEntries(read), next, next >= entries.length);
+    return new CutRange(cut.isArray ? read.map(t => t.value) : Object.fromEntries(read.map(t => [t.key, t.value])), next, next >= entries.length);
   }
 
   private static async cutOfAsync(params: MessageContentReadParams, connection: SqlTransaction | SqlConnection, key: string): Promise<HeldCut> {
@@ -150,8 +151,8 @@ export class MessagesService implements IMessagesService {
       : MessagesService.valueAt(JsonReader.parseValue(record.readString(Resources.textColumn)), isEscaped ? new ContentClip(params.path, 0).segments() : []);
     if (!Object.isObject(value))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatCutNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
-    const entries: readonly (readonly [string | number, JsonValue])[] = MessagesService.isArray(value)
-      ? value.map((t, index): readonly [number, JsonValue] => [index, t]) : Object.entries(value);
+    const entries = MessagesService.isArray(value) ? value.map((t, index) => new CutEntry(index, t))
+      : Object.entries(value).map(([name, t]) => new CutEntry(name, t));
     return new HeldCut(key, MessagesService.isArray(value), entries);
   }
 

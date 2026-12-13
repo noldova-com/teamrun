@@ -1127,6 +1127,27 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async keepsALongCutWhileAShortOneIsReadBetweenItsRanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const cells = Array.from({ length: 800_000 }, (_, index) => index);
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
+      .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells, few: [1, 2] }, "t")]));
+    const query = mock.method(host.context.database.connection, "queryAsync");
+    const read = (name: string, offset: number): Promise<CutRange> =>
+      host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", name]), offset));
+
+    const first = await read("cells", 0);
+    const short = await read("few", 0);
+    const second = await read("cells", first.next);
+    const taken = query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageCut).length;
+    query.mock.restore();
+
+    Assert.areEqual(JSON.stringify([[1, 2], true, 2]), JSON.stringify([short.value, short.isEnd, taken]));
+    Assert.areEqual(JSON.stringify(cells.slice(0, second.next)), JSON.stringify([first, second].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
+  }
+
+  @TestMethod
   public async readsACutObjectUnderAKeyWithAQuoteAndRefusesAPathWithNoArrayOrObject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

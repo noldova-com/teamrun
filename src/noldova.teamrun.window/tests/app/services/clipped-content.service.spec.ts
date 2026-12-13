@@ -110,9 +110,26 @@ describe("ClippedContentService", () => {
     expect(context.count(MethodName.MessageContentRead)).toBe(4);
     expect(service.withLoaded(message)).toBe(message);
     expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone."),
-      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, RangeError.name, Resources.formatContentReadStalled(path, 0)),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, "ContentReadStalledException", Resources.formatContentReadStalled(path, 0)),
       Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.Internal, ErrorCode.Internal),
-      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, "string", "string")]);
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, Resources.failureWithoutError, Resources.failureWithoutError)]);
+  });
+
+  it("logs one line by its kind alone when Core's answer to a clip or a cut can't be used, since the error may quote the content", async () => {
+    const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"cells\"", 5)])]);
+    context.answer(MethodName.MessageContentRead, () => ({ text: "diff --git", next: "diff --git", isEnd: true }));
+    context.answer(MethodName.MessageCutRead, () => ({ value: ["diff --git"], next: "diff --git", isEnd: true }));
+
+    await service.loadAsync(message, [1]);
+    const clip = service.stateOf("m1", [1]);
+    await service.loadAsync(cut, [1]);
+
+    expect([clip, service.stateOf("m1", [1])]).toEqual([ToolCallOutputState.Failed, ToolCallOutputState.Failed]);
+    expect(context.lines.length).toBe(2);
+    expect(context.lines[0]).toContain(`${MethodName.MessageContentRead} couldn't read $."payload"."output" (`);
+    expect(context.lines[1]).toContain(`${MethodName.MessageCutRead} couldn't read $."payload"."cells" (`);
+    expect(context.lines.join()).not.toContain("diff --git");
   });
 
   it("loads on its own a clipped reply text or image, and leaves a clipped tool output for the reader to open", async () => {
