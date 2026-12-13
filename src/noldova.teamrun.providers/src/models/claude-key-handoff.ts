@@ -8,21 +8,21 @@
 
 import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 
-import type { ClaudeKeyGrant } from "./claude-key-grant.js";
+import type { ApiKeyGrant } from "./api-key-grant.js";
 import type { ProcessSecret } from "./process-secret.js";
 import type { SecretMask } from "./secret-mask.js";
 
 export class ClaudeKeyHandoff {
   public static readonly none: ClaudeKeyHandoff = new ClaudeKeyHandoff(null, null, {}, {}, {}, null);
 
-  public readonly grant: ClaudeKeyGrant | null;
+  public readonly grant: ApiKeyGrant | null;
   public readonly secret: ProcessSecret | null;
   public readonly settings: Settings;
   public readonly settingsEnvironment: Readonly<Record<string, string>>;
   public readonly environment: Readonly<Record<string, string>>;
   public readonly mask: SecretMask | null;
 
-  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
+  public constructor(grant: ApiKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
     environment: Readonly<Record<string, string>>, mask: SecretMask | null) {
     this.grant = grant;
     this.secret = secret;

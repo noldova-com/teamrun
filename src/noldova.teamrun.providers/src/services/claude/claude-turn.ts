@@ -84,7 +84,7 @@ export class ClaudeTurn {
   private readonly plan: ClaudePlan;
   private readonly subAgents: ClaudeSubAgents;
   private readonly terminalSecrets: TerminalSecrets;
-  private readonly leavePlan: (() => Promise<void>) | null;
+  private readonly leavePlan: (() => Promise<string | null>) | null;
   private leaving: Promise<void> = Promise.resolve();
   private planned: { readonly windows: readonly PlanWindow[]; readonly readAt: string } | null = null;
   private readonly notes: string[] = [];
@@ -100,7 +100,7 @@ export class ClaudeTurn {
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
-    subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
+    subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<string | null>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
     keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
     this.listener = listener;
@@ -511,7 +511,11 @@ export class ClaudeTurn {
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new TimeoutException(Resources.formatClaudePlanModeTimedOut(this.requestTimeout))), this.requestTimeout);
     });
-    this.leaving = Promise.race([this.leavePlan(), timeout]).then(() => this.listener.onPlanLeft?.(), (error: unknown) => {
+    this.leaving = Promise.race([this.leavePlan(), timeout]).then(async mode => {
+      this.listener.onPlanLeft?.();
+      if (!Object.isNull(mode))
+        await this.listener.onPlanLeftAsync(mode);
+    }, (error: unknown) => {
       this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
     }).finally(() => clearTimeout(timer));
   }

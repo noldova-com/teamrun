@@ -55,9 +55,9 @@ import type { ServedModel } from "../local/served-model.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenListener } from "./claude-hidden-listener.js";
-import { ClaudeKeyCommand } from "./claude-key-command.js";
+import { ApiKeyCommand } from "../keys/api-key-command.js";
 import { ClaudeKeyHandoffs } from "./claude-key-handoffs.js";
-import { ClaudeKeyServer } from "./claude-key-server.js";
+import { ApiKeyServer } from "../keys/api-key-server.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
@@ -134,7 +134,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     platform: string = process.platform) {
     this.diagnostics = ClaudeDiagnostics.of(log);
     this.idleTimer = idleTimer;
-    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform, new ClaudeKeyServer(keyFolder), new ClaudeKeyCommand(platform),
+    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform, new ApiKeyServer(keyFolder), new ApiKeyCommand(platform),
       ClaudeKeyHandoffs.readPolicyAsync, this.diagnostics);
     this.platform = platform;
     this.apiKeys = apiKeys;
@@ -513,7 +513,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   public async plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]> {
     const refused: string[] = [];
     for (const session of nativeSessionIds)
-      for (const chat of [...this.chats].filter(t => !t.isClosed && !t.isPlanning && t.sessionId === session)) {
+      for (const chat of [...this.chats].filter(t => !t.isClosed && (!t.isPlanning || t.isLeavingPlan) && t.sessionId === session)) {
         try {
           await chat.returnToPlan();
         }
@@ -573,7 +573,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic, true);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, [ApiKeyVendor.Anthropic], true);
   }
 
   private static keyArgumentsOf(handoff: ClaudeKeyHandoff): readonly string[] {
@@ -635,9 +635,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     let started = false;
     try {
       const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
+      const work = ClaudeModes.of(request.requested.mode);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, this.diagnostics),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
+        request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
           ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics);
       const asked = request.compacts ? null : request.command;

@@ -11,9 +11,25 @@ import { expect } from "playwright/test";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
-import { test } from "../fixtures/teamrun-app.fixture.ts";
+import { type TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
-test("the teammates page's shots: the Teammates tab with three teammates, Edit teammate for Reviewer, its custom context window and a chat's members bar", async ({ app }) => {
+class Teammates {
+  public static readonly WIDTH: number = 1280;
+  public static readonly HEIGHT: number = 800;
+  public static readonly TALL: number = 1000;
+
+  public static async sizeAsync(app: TeamRunApp, height: number): Promise<void> {
+    await app.electronApp.evaluate(({ BrowserWindow }, wanted) => {
+      for (const shown of BrowserWindow.getAllWindows())
+        shown.setContentSize(wanted.width, wanted.height);
+    }, { width: Teammates.WIDTH, height });
+    await expect.poll(() => app.page.evaluate(() => innerHeight),
+      { message: `the window ${height}px tall, which needs a screen at least twice that, as README's docs shots command gives`, timeout: 30_000 })
+      .toBe(height);
+  }
+}
+
+test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, a custom context window and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
@@ -26,9 +42,11 @@ test("the teammates page's shots: the Teammates tab with three teammates, Edit t
   await expect(teammates.getByText(DocsTeam.TESTER, { exact: true })).toBeVisible({ timeout: 60_000 });
   await DocsShot.takeAsync(page, "teammates-tab", teammates);
 
+  await Teammates.sizeAsync(app, Teammates.TALL);
   await teammates.getByRole("button", { name: `Edit ${DocsTeam.REVIEWER}`, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(DocsTeam.REVIEWER);
+  await expect(dialog.getByText("Teammate", { exact: true })).toBeInViewport({ ratio: 1 });
   await DocsShot.takeAsync(page, "teammates-dialog", dialog);
   await dialog.locator("nol-select.nol-teamrun-context-window").getByRole("button").click();
   await page.getByRole("listbox", { name: "Context window" }).getByRole("option", { name: "Custom" }).click();
@@ -37,5 +55,6 @@ test("the teammates page's shots: the Teammates tab with three teammates, Edit t
   await DocsShot.takeAsync(page, "messages-context-window", contextWindow);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await Teammates.sizeAsync(app, Teammates.HEIGHT);
   expect(app.unexpectedFailures).toEqual([]);
 });
