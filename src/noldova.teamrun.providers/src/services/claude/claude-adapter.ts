@@ -1060,6 +1060,9 @@ export class ClaudeAdapter implements IProviderAdapter {
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
             ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
       },
+      hooks: { [Resources.preToolUseHookEvent]: [{ hooks: [async input => await chat.admitsToolAsync(!Object.isUndefined(input.agent_id)) ? {}
+        : { hookSpecificOutput: { hookEventName: Resources.preToolUseHookEvent, permissionDecision: Resources.denyBehavior,
+          permissionDecisionReason: Resources.claudeUnownedToolDenied } }] }] },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
       perTaskStopAffordance: true,

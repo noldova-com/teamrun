@@ -5251,6 +5251,7 @@ export declare class Resources {
   public static readonly toolResultBlockType: "tool_result";
   public static readonly allowBehavior: "allow";
   public static readonly denyBehavior: "deny";
+  public static readonly preToolUseHookEvent: "PreToolUse";
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -6752,6 +6753,7 @@ export declare class Resources {
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
+  public static readonly claudeUnownedToolDenied: string;
   /**
    * Why Claude Code asks when an ask rule in the person's settings matched.
    * @param rule The rule, as the tool or the tool with its content.
@@ -10498,6 +10500,15 @@ export declare class ClaudeChat {
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
     reason?: string | null): Promise<PermissionResult>;
+
+  /**
+   * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
+   * or a sub-agent's request. A call Claude Code makes on its own waits until TeamRun opens that wake, and is refused once TeamRun refuses or ends it,
+   * Claude Code's turn ends, or the chat closes.
+   * @param subAgent Whether a sub-agent asks.
+   * @returns `true` to leave the call to the usual permission checks, `false` to deny it.
+   */
+  public admitsToolAsync(subAgent: boolean): Promise<boolean>;
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude

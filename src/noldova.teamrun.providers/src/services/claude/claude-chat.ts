@@ -77,6 +77,8 @@ export class ClaudeChat {
   private graceTimer: NodeJS.Timeout | null = null;
   private reserved: boolean = false;
   private refused: boolean = false;
+  private deniesUnowned: boolean = false;
+  private toolGate: PromiseWithResolvers<boolean> = Promise.withResolvers();
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
   private leaveTo: PermissionMode | null = null;
@@ -318,6 +320,19 @@ export class ClaudeChat {
     }
   }
 
+  public async admitsToolAsync(subAgent: boolean): Promise<boolean> {
+    for (;;) {
+      if (this.closed)
+        return false;
+      if (subAgent || !Object.isNull(this.waker) || (!Object.isNull(this.pending) && !this.waking))
+        return true;
+      if (this.deniesUnowned)
+        return false;
+      if (await this.toolGate.promise)
+        return false;
+    }
+  }
+
   public interrupt(turn: ClaudeTurn): void {
     turn.markInterrupted();
     const pending = this.pending;
@@ -355,6 +370,7 @@ export class ClaudeChat {
     if (this.closed)
       return;
     this.closed = true;
+    this.changeToolGate();
     this.dropEnded();
     this.clearGrace();
     this.unstarted.stop();
@@ -475,6 +491,8 @@ export class ClaudeChat {
   private async afterTurnAsync(query: IClaudeQuery | null): Promise<void> {
     this.replying = null;
     this.waking = false;
+    this.deniesUnowned = false;
+    this.changeToolGate(true);
     this.rateLimit = null;
     const pending = this.pending;
     if (!Object.isNull(pending) && !Object.isNull(pending.held) && !Object.isNull(query)) {
@@ -554,6 +572,18 @@ export class ClaudeChat {
   }
 
   private async startWake(query: IClaudeQuery): Promise<void> {
+    await this.openStartedWake(query);
+    this.deniesUnowned = Object.isNull(this.waker);
+    this.changeToolGate();
+  }
+
+  private changeToolGate(turnEnded: boolean = false): void {
+    const gate = this.toolGate;
+    this.toolGate = Promise.withResolvers();
+    gate.resolve(turnEnded);
+  }
+
+  private async openStartedWake(query: IClaudeQuery): Promise<void> {
     if (!Object.isNull(this.pending) && Object.isNull(this.pending.held))
       this.pending.taken = true;
     const cause = (this.ended.length === 1 ? this.ended.at(0)?.wake : undefined) ?? new TurnWake(null, null);
@@ -978,6 +1008,7 @@ export class ClaudeChat {
   private async endExceededWakeAsync(wake: WakeTurn, note: string): Promise<void> {
     this.diagnostics.write(Resources.formatClaudeWakeExceedsLaunch(this.currentSessionId));
     this.retired = true;
+    this.abort.abort();
     this.close();
     await this.endUnsentWakeAsync(wake, note);
   }
@@ -999,6 +1030,7 @@ export class ClaudeChat {
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
       Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
     this.waker = { turn, wake };
+    this.changeToolGate();
     this.listener = wake;
     this.applied = turn;
     wake.onInterrupt(() => {
