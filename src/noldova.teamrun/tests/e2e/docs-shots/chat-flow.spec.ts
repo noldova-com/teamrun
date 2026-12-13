@@ -59,6 +59,13 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await pane.locator(".nol-search-filter[data-source='teamrun.messages']").click();
     await expect(pane.getByRole("option")).toHaveCount(3, { timeout: 60_000 });
     await search.hover();
+    const cut = page.locator(".cdk-overlay-container nol-tooltip");
+    await expect(async () => {
+      if (await cut.count() > 0)
+        await page.keyboard.press("Escape");
+      await expect(cut).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(pane.getByRole("option")).toHaveCount(3);
     await DocsShot.takeAsync(page, "chats-search", pane);
     await expect(async () => {
       await page.keyboard.press("Escape");

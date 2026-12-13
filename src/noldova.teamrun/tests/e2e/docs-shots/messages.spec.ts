@@ -33,6 +33,8 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await expect(team.panel.getByText(Messages.BUILT, { exact: true })).toBeVisible({ timeout: 60_000 });
   await app.sendAsync(`@${DocsTeam.REVIEWER} ${Messages.REVIEW}`);
   await expect(team.panel.getByText(Messages.REVIEWED, { exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
   await DocsShot.takeAsync(page, "home-window");
 
   const composer = team.panel.getByRole("combobox", { name: "Message", exact: true });
