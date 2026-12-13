@@ -177,7 +177,11 @@ export class WakeTurns {
       activity.leave(lease);
       throw error;
     });
-    const refused = Object.isNull(reply) ? null : await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake);
+    const refused = Object.isNull(reply) ? null : await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
+      activity.leave(lease);
+      await this.interruptUnstartedAsync(reply);
+      throw error;
+    });
     if (Object.isNull(reply) || this.state.closing || !Object.isNull(refused)) {
       activity.leave(lease);
       if (!Object.isNull(reply))

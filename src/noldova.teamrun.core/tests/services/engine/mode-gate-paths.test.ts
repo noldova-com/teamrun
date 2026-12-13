@@ -15,7 +15,8 @@ import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, PermissionAnswe
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
   MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request, SenderEnvironment,
-  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+  SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
+  from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -187,6 +188,30 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async letsAHelperOfAPlanFirstReplyLeaveThePlanThePersonApprovedThroughItsParentsGate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const left = await ModeGatePathsTests.leaveAHelpersPlanAsync(host, chat, bob, () => Promise.resolve());
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual("yes true", left);
+    Assert.isFalse(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+    Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
+  }
+
+  @TestMethod
+  public async keepsAHelpersPlanAndStopsItsParentsReplyWhenTheModeIsLoweredAfterThePersonApprovedThePlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const left = await ModeGatePathsTests.leaveAHelpersPlanAsync(host, chat, bob,
+      () => host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read")).then(() => undefined));
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual("yes false", left);
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
   public async keepsCheckingAsksAsWhileItPlansWhenItsProviderFailsToLeaveAnApprovedPlan(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
@@ -297,6 +322,35 @@ export class ModeGatePathsTests {
     Assert.isNull(wake);
     Assert.areEqual(2, wakeChecks);
     Assert.isFalse(replies.some(t => t.status === MessageStatus.Running));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async endsAWakeWhoseCheckFailsOnceItsReplyIsSavedAndFreesItsProjectForARewind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob run it in the background", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const folder = host.adapter.requests[0]?.workingDirectory;
+    Assert.isDefined(folder);
+    let wakeChecks = 0;
+    const gate = mock.method(ModeGate.prototype, "passAsync", (item: ModeGateItem): Promise<string | null> =>
+      item.path === ModeGatePath.Wake && ++wakeChecks > 1 ? Promise.reject(new Error("The database is locked")) : Promise.resolve(null));
+    let failure = "";
+    try {
+      failure = await host.adapter.lastListener?.onWakeAsync(new TurnWake("item-1", "npm run dev")).then(() => "", (error: unknown) => String(error)) ?? "";
+      await host.engine.waitForIdle();
+    } finally {
+      gate.mock.restore();
+    }
+    const replies = await ModeGatePathsTests.repliesAsync(host, chat);
+    const turn = host.context.projectActivity.tryEnterTurn(folder);
+    if (!Object.isNull(turn))
+      host.context.projectActivity.leave(turn);
+
+    Assert.areEqual("Error: The database is locked", failure);
+    Assert.isFalse(replies.some(t => t.status === MessageStatus.Pending || t.status === MessageStatus.Running));
+    Assert.isNotNull(turn);
     Assert.areEqual(1, host.adapter.requests.length);
   }
 
@@ -705,6 +759,33 @@ export class ModeGatePathsTests {
     const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
     await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
     await host.engine.waitForIdle();
+  }
+
+  private static async leaveAHelpersPlanAsync(host: CoreHost, chat: Chat, bob: Teammate, beforeLeaving: () => Promise<void>): Promise<string> {
+    const plan = host.adapter.approvalAsk;
+    Assert.isNotNull(plan);
+    host.adapter.approvalAsk = null;
+    let left = "";
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (!Object.isNull(token)) {
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix the tests", "Fix them."));
+        await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+        return;
+      }
+      const listener = host.adapter.lastListener;
+      Assert.isNotNull(listener);
+      const chosen = await listener.onApprovalRequested(plan);
+      await beforeLeaving();
+      const leaves = await listener.onPlanLeavingAsync?.() ?? null;
+      if (leaves === true)
+        listener.onPlanLeft?.();
+      left = `${chosen} ${String(leaves)}`;
+    };
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes"));
+    await host.engine.waitForIdle();
+    return left;
   }
 
   private static async arrangePlanAsync(host: CoreHost): Promise<{ chat: Chat; bob: Teammate }> {

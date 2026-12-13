@@ -136,6 +136,14 @@ export class SubAgentRun implements ITurnListener {
       signal);
   }
 
+  public onPlanLeavingAsync(): Promise<boolean> {
+    return this.parent.onPlanLeavingAsync();
+  }
+
+  public onPlanLeft(): void {
+    this.parent.onPlanLeft();
+  }
+
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     return this.parent.onQuestionsAsked(new QuestionAsk(ask.providerRequestId, ask.nativeKind, ask.questions, ask.subAgent ?? this.row.description), signal);
   }
