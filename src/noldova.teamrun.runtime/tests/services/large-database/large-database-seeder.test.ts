@@ -12,8 +12,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desktop.runtime";
-import { ApprovalsService, ChatsService, DatabaseContext, MessagesService } from "@noldova/teamrun.core";
-import { ChatIdParams, ChatSearchParams, DetailKind, type Message, MessageListParams } from "@noldova/teamrun.protocol";
+import { ChatsService, DatabaseContext, MessagesService } from "@noldova/teamrun.core";
+import { ChatSearchParams, DetailKind, type Message, MessageListParams } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseProvider, RuntimePartException } from "@noldova/teamrun.runtime";
 import { LargeChatShape, LargeDatabaseSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -43,7 +43,8 @@ export class LargeDatabaseSeederTests {
     const moduleFolder = directory.locateModuleFolder("teamrun");
     await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder);
     const messages = await new MessagesService(context).listAsync(new MessageListParams(copy.id, null));
-    const approvals = await new ApprovalsService(context).listAsync(new ChatIdParams(copy.id));
+    const approvals = await context.database.connection.queryAsync(new SqlQuery("SELECT m.sequence FROM approvals a JOIN messages m ON m.id = a.messageId AND m.chatId = a.chatId "
+      + "AND m.id = json_extract(a.json, '$.messageId') WHERE a.chatId = ? ORDER BY m.sequence", [copy.id]));
     const found = await new ChatsService(context).searchMessagesAsync(new ChatSearchParams(copy.id.slice(-12), 50));
     const rows = await context.database.connection.queryAsync(new SqlQuery("SELECT (SELECT count(*) FROM messages) AS messages, (SELECT count(*) FROM messageText) AS texts, "
       + "(SELECT count(*) FROM pages) AS pages, (SELECT count(*) FROM pageVersions v JOIN pages p ON p.id = v.pageId AND p.chatId = v.chatId) AS versions, "
@@ -58,7 +59,7 @@ export class LargeDatabaseSeederTests {
     Assert.isTrue(messages.every(t => t.chatId === copy.id && t.id.endsWith(copy.id.slice(-12))));
     Assert.areEqual(messages[0]?.id, messages[1]?.inReplyTo);
     Assert.areNotEqual(template.id, copy.id);
-    Assert.areEqual("1", approvals.slice(0, 1).map(t => messages.find(u => u.id === t.messageId)?.sequence).join());
+    Assert.areEqual(messages.filter(t => t.sequence % 20 === 1).map(t => t.sequence).join(), approvals.map(t => t.readInteger("sequence")).join());
     Assert.isTrue(found.hits.length > 0 && found.hits.every(t => t.chatId === copy.id));
     Assert.isTrue(LargeDatabaseSeederTests.kindsOf(messages).isSupersetOf(new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.Note, DetailKind.Reasoning, DetailKind.Text])));
     Assert.areEqual(counts.readInteger("messages"), counts.readInteger("texts"));
