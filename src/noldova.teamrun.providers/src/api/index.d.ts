@@ -1143,9 +1143,13 @@ export interface IProcessStarter {
    * @param environment The program's environment.
    * @param directory The program's working directory, or `null` for the host's choice.
    * @param signal Stops the program when aborted, and refuses to hand over its secret once aborted; `null` for none.
+   * @param expectedFolder The real folder `directory` must still resolve to right before the program spawns, such as the folder a person
+   * approved a command for; a host that checks it refuses the start, through the returned process's failure, when the folder now resolves
+   * elsewhere. `null` or left out for no check.
    * @returns The process, whose streams take and give data before the program has started.
    */
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
 
   /**
    * Reads the environment a provider's program builds its own from when it starts now, read again for each start so that a variable set
