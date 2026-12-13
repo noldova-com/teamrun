@@ -1935,6 +1935,39 @@ describe("HistoryComponent", () => {
         [["From Alice"], [], ["Reviewed."]]]]);
     });
 
+    it("opens and flashes only the From line whose reply holds a search hit's words, among a wake's several replies, until the flash ends", async () => {
+      const at = SampleData.timestamp;
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
+        HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." },
+          { name: "Carol", status: MessageStatus.Completed, text: "Tests pass." }, { name: "Dave", status: MessageStatus.Completed, text: "Docs updated." }])];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 2).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line")).toHaveLength(3));
+      await feed.settleAsync();
+      const lines = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line")];
+      const opened = (): (string | null | undefined)[] => lines().map(t => t.querySelector(".sent-toggle")?.getAttribute("aria-expanded"));
+      const flashing = (): boolean[] => lines().map(t => t.classList.contains("nol-teamrun-reply-line-flashing"));
+      expect([opened(), flashing()]).toEqual([["false", "false", "false"], [false, false, false]]);
+
+      await feed.store().showMessage(new ChatSearchHit("c3", "p1", "Team", "w1", "Tests pass.", at, 1), "tests pass");
+
+      await Wait.until(() => expect(opened()).toEqual(["false", "true", "false"]));
+      await Wait.until(() => expect(ReplyRows.textOf(lines()[1], ".sent-text .nol-markdown-view")).toEqual(["Tests pass."]), MarkdownWait.coldImport);
+      const forced = forcedColors === "active";
+      const style = getComputedStyle(Required.of(lines()[1]), forced ? "::after" : null);
+      expect([flashing(), style.animationName.endsWith(forced ? "nol-teamrun-reply-flash-outline" : "nol-teamrun-reply-flash"), style.animationDuration])
+        .toEqual([[false, true, false], true, "1.6s"]);
+      clock.advance(Resources.flashMilliseconds - 1);
+      fixture.detectChanges();
+      expect(flashing()).toEqual([false, true, false]);
+      clock.advance(1);
+      fixture.detectChanges();
+      expect([opened(), flashing()]).toEqual([["false", "true", "false"], [false, false, false]]);
+    });
+
     it("sets a wake's consecutive folded From lines a space-1 apart, and the line after an opened one a block gap below", async () => {
       const at = SampleData.timestamp;
       const messages = [
@@ -2165,6 +2198,56 @@ describe("HistoryComponent", () => {
       rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
       await Wait.until(() => expect(rows.lastRow()?.querySelector("nol-teamrun-activity-block")).not.toBeNull());
       expect(rows.replyOf("Started the build.")?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running.");
+    });
+
+    it("opens the text a wake reply streams while the chat is open from its step line on the line of the message it continues, with only a reply's last text shown", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
+      const testing = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, WakeChat.at(110));
+      const woken = new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [woke, testing, SampleData.detail(2, DetailKind.Text, "The tests are running.")],
+        SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null);
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+        ? new MessagePage([WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, [])], false, false, 2).toJson()
+        : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf("Started the build.")).toBeDefined());
+      await feed.settleAsync();
+      context.emit(EventName.MessageCreated, woken.toJson());
+      await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running."));
+      await feed.settleAsync();
+      const toggle = Required.of(rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-step .step-live-toggle"));
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+      toggle.click();
+
+      await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".live-step-card .step-text")?.textContent?.trim()).toBe("The tests are running."),
+        MarkdownWait.coldImport);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("keeps a reply's own step in its Working for list when the reply it continues runs a step with the same number on the line, with only a reply's last text shown", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
+      const building = new MessageDetail(2, DetailKind.Command, "> npm run build\nBuilt.", { tool: "Bash", toolUseId: "b1" }, WakeChat.at(10));
+      const testing = new MessageDetail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, WakeChat.at(110));
+      const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, [building]),
+        new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [woke, testing], SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null)];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+      const calls = (row: HTMLElement | undefined): number => row?.querySelectorAll("nol-teamrun-activity-block .steps > li").length ?? 0;
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".activity-step")).not.toBeNull());
+      await feed.settleAsync();
+
+      rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+
+      await Wait.until(() => expect(calls(rows.replyOf("Started the build."))).toBe(1));
+      expect([calls(rows.lastRow()), rows.replyOf("Started the build.")?.querySelector(".activity-step .step-live-toggle")?.getAttribute("aria-expanded")])
+        .toEqual([0, "false"]);
     });
 
     it("draws the replies a teammate's wakes start inside its message, with one header and one line that counts them all and says Working for while one runs, its spinner and step line, each reply's runs folded in their own places, and a new header after a person's message", async () => {

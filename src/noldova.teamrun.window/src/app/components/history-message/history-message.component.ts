@@ -292,21 +292,26 @@ export class HistoryMessageComponent implements OnInit {
     const running = this.runningMember();
     return !Object.isNull(running) && ChatDetails.liveStep() && (this.fold().isLastTextOnly || !(running === this.message() && this.isLiveRunOpen()));
   });
+  private readonly runningEntries: Signal<readonly ActivityEntry[]> = computed(() => {
+    const running = this.runningMember();
+    if (Object.isNull(running) || running === this.message())
+      return this.stepEntries();
+
+    return this.formatter.segments(running).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
+      : this.fold().isLastTextOnly && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []);
+  });
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
     const running = this.runningMember();
     if (Object.isNull(running) || !this.hasLiveLine())
       return null;
     if (running === this.message())
-      return this.formatter.latestStepOf(running, this.stepEntries(), this.rootPath(), this.areStepsGrowing());
-    const segments = this.formatter.segments(running);
+      return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing());
 
-    return this.formatter.latestStepOf(running, segments.flatMap(t => t.kind === SegmentKind.Activity ? t.entries
-      : this.fold().isLastTextOnly && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []), this.rootPath(),
-      segments.at(-1)?.kind === SegmentKind.Activity);
+    return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity);
   });
   protected readonly opensFoldedRun: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.isGroupActive() && this.isActivityOpen());
   protected readonly openStepEntries: Signal<readonly ActivityEntry[]> = computed(() => {
-    const live = this.opensFoldedRun() ? this.latestStep()?.sequence : undefined;
+    const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
   });
   protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
@@ -496,7 +501,7 @@ export class HistoryMessageComponent implements OnInit {
     const running = this.runningMember();
     if (Object.isNull(step) || Object.isNull(running))
       return null;
-    return (running === this.message() ? this.stepEntries() : this.formatter.activity(running)).find(t => t.detail.sequence === step.sequence) ?? null;
+    return this.runningEntries().find(t => t.detail.sequence === step.sequence) ?? null;
   });
   private readonly liveStatus: Signal<ToolCallStatus | null> = computed(() => {
     const entry = this.liveEntry();
@@ -514,6 +519,10 @@ export class HistoryMessageComponent implements OnInit {
   private readonly openedLiveStep: WritableSignal<number | null> = signal(null);
   protected readonly isLiveStepOpen: Signal<boolean> = computed(() => !Object.isNull(this.liveEntry()) && this.openedLiveStep() === this.latestStep()?.sequence);
   protected readonly liveCardMessage: Signal<Message> = computed(() => this.runningMember() ?? this.message());
+  protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
+    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+  protected readonly liveRunStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
+    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
   protected readonly liveCardEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const entry = this.liveEntry();
     return Object.isNull(entry) ? [] : [entry];
@@ -905,12 +914,12 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(live) ? segment.entries : segment.entries.filter(t => t.detail.sequence !== live);
   }
 
-  protected runShell(run: ShellRun, site: string = Resources.runBodySite): void {
-    this.terminals?.run(this.message().chatId, run, { messageId: this.message().id, site, block: run.block });
+  protected runShell(run: ShellRun, site: string = Resources.runBodySite, message: Message = this.message()): void {
+    this.terminals?.run(message.chatId, run, { messageId: message.id, site, block: run.block });
   }
 
-  protected runStepShell(at: IShellRunAt): void {
-    this.runShell(at.run, at.site);
+  protected runStepShell(at: IShellRunAt, message: Message = this.message()): void {
+    this.runShell(at.run, at.site, message);
   }
 
   protected openCardLink(opened: LinkOpenEvent): void {

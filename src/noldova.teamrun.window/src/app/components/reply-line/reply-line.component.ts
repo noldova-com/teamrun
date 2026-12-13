@@ -26,6 +26,7 @@ import { ChatDetails } from "../../services/chat-details";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -40,7 +41,10 @@ import { TimeFormatService } from "../../services/time-format.service";
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "./reply-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-open]": "isOpen()" }
+  host: {
+    class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-open]": "isOpen()", "[class.nol-teamrun-reply-line-flashing]": "flashStart() !== null",
+    "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()"
+  }
 })
 export class ReplyLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -48,6 +52,7 @@ export class ReplyLineComponent {
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
+  private readonly clock: ClockService = inject(ClockService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly fallback: MessageControlState = new MessageControlState();
   private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
@@ -58,6 +63,7 @@ export class ReplyLineComponent {
   public readonly reply: InputSignal<WakeReply> = input.required<WakeReply>();
   public readonly replyIndex: InputSignal<number> = input.required<number>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
+  public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly awaitsFlash: InputSignal<boolean> = input<boolean>(false);
   public readonly flashReady: OutputEmitterRef<void> = output<void>();
 
@@ -99,6 +105,10 @@ export class ReplyLineComponent {
     return this.store.messageControlsOf(message.chatId, message.id) ?? this.fallback;
   });
   protected readonly isOpen: Signal<boolean> = computed(() => this.controls().sentChoices().get(this.replyIndex()) ?? ChatDetails.otherChatsOpen());
+  protected readonly flashDelay: Signal<number | null> = computed(() => {
+    const start = this.flashStart();
+    return Object.isNull(start) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
+  });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 
@@ -122,6 +132,14 @@ export class ReplyLineComponent {
         if (!this.isOpen())
           this.toggle();
         this.flashReady.emit();
+      });
+    });
+    effect(() => {
+      if (Object.isNull(this.flashStart()))
+        return;
+      untracked(() => {
+        if (!this.isOpen())
+          this.toggle();
       });
     });
   }

@@ -211,4 +211,27 @@ describe("ReplyLineComponent", () => {
 
     expect([PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded"), ready]).toEqual(["true", 1]);
   });
+
+  it("opens a folded From line its flash starts on, tints it in the accent from that start for 1.6 s, and stops the tint, staying open, once the flash ends", async () => {
+    part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    const flash = (): readonly unknown[] => [part.root.classList.contains("nol-teamrun-reply-line-flashing"), part.root.style.getPropertyValue("--nol-teamrun-reply-flash-delay")];
+    const clear = getComputedStyle(part.root).backgroundColor;
+    expect(flash()).toEqual([false, ""]);
+
+    part.fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(part.text(".sent-text strong")).toBe("the"), MarkdownWait.coldImport);
+    const tint = Required.of(part.root.getAnimations()[0]);
+    tint.pause();
+    tint.currentTime = 0;
+    const style = getComputedStyle(part.root);
+    expect([PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded"), flash()[0], style.animationName.endsWith("nol-teamrun-reply-flash"), style.animationDuration,
+      style.backgroundColor === clear]).toEqual(["true", true, true, "1.6s", false]);
+
+    part.fixture.componentRef.setInput("flashStart", new Date(Date.now() - 5_000));
+    await Wait.until(() => expect(flash()).toEqual([true, "-1600ms"]));
+    part.fixture.componentRef.setInput("flashStart", null);
+    await Wait.until(() => expect(flash()).toEqual([false, ""]));
+
+    expect(PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded")).toBe("true");
+  });
 });

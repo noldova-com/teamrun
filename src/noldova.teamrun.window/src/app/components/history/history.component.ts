@@ -93,6 +93,8 @@ export class HistoryComponent implements IRowReveal {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
     return Object.isNull(received) || received.isChatReply() ? null : received;
   };
+  protected readonly flashedRepliesOf: (item: Message, received: WakeReceived) => readonly number[] = (item: Message, received: WakeReceived): readonly number[] =>
+    item.id === this.flashRowId() ? received.repliesHolding(this.flashText()) : [];
   protected readonly shownOf: (item: Message) => Message = (item: Message): Message => this.clipped.withLoaded(item);
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly sessionResetOf: (item: Message) => SessionResetNote | null = (item: Message): SessionResetNote | null => SessionResetNote.of(item);

@@ -5095,6 +5095,29 @@ describe("HistoryMessageComponent", () => {
     }
   });
 
+  it("starts one run in the chat's terminal from a Run in a running reply's text opened from its live line, and draws the terminal under that block, with only a reply's last text shown", async () => {
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const fakes = new FakeInlineTerminals();
+    const starter = new FakeRunStarter();
+    starter.sessions = ["session-1"];
+    const terminals = ChatTerminals.provide(context, store(), null, () => new InlineTerminals(starter, (sessionId, _injector, rows) => fakes.open(sessionId, rows)));
+    try {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Run it:\n\n```bash\nnpm test\n```\n\nThen wait.")]));
+      await click(element().querySelector(".activity-step .step-live-toggle"));
+      await Wait.until(() => expect(element().querySelectorAll(".live-step-card .nol-code-block-run")).toHaveLength(1), MarkdownWait.coldImport);
+
+      await click(element().querySelector(".live-step-card .nol-code-block-run"));
+      await Wait.until(() => expect(fakes.opened).toHaveLength(1));
+
+      expect(starter.runs).toEqual([["teamrun.chat/c1", "npm test", "D:\\repo", [TerminalShellKind.Bash], null, null]]);
+      expect(element().querySelector(".live-step-card nol-teamrun-inline-terminal .live")?.firstElementChild).toBe(fakes.opened[0]?.element);
+    }
+    finally {
+      await terminals.removeAsync();
+    }
+  });
+
   it("shows a project image in text moved into Worked for as the reply's image preview, framed at its size inside the text's bar, with the images' spacing, with only a reply's last text shown", async () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     const canvas = document.createElement("canvas");
