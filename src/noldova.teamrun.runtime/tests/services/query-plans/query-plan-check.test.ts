@@ -21,6 +21,9 @@ export class QueryPlanCheckTests {
   @TestData("SELECT c.id FROM chats c JOIN (SELECT chatId FROM approvals WHERE status = ?) a ON a.chatId = c.id", "approvals")
   @TestData("SELECT rowid FROM messageText ORDER BY rowid DESC", "messageText")
   @TestData("DELETE FROM __changes WHERE entity = ?", "__changes")
+  @TestData("SELECT p.id FROM chats c LEFT JOIN pages p ON p.updatedAt = c.updatedAt", "pages")
+  @TestData("SELECT json FROM approvals WHERE status = 'Pending' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid", "approvals")
+  @TestData("SELECT MAX(createdAt) FROM messages", "messages")
   public findsAStatementThatReadsALargeTableWholeUnderAnyName(text: string, table: string): void {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
 
@@ -36,6 +39,8 @@ export class QueryPlanCheckTests {
   @TestData("SELECT a.value FROM messages m, json_each(m.json, '$.attachments') a WHERE m.id = ?")
   @TestData("SELECT json FROM teammates ORDER BY createdAt")
   @TestData("UPDATE messages SET json = ? WHERE id = ?")
+  @TestData("SELECT json FROM messages WHERE rowid > ? AND rowid <= ?")
+  @TestData("SELECT json FROM messages WHERE rowid = ?")
   @TestData("PRAGMA foreign_keys = ON")
   @TestData("COMMIT")
   public passesAStatementThatFindsItsRowsOrReadsOnlyASmallTable(text: string): void {

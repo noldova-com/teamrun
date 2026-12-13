@@ -39,7 +39,7 @@ export class QueryPlanCheck {
   private static scannedNameOf(step: string): string | null {
     const scan = QueryPlanResources.scanPattern.exec(step);
     if (Object.isNull(scan))
-      return QueryPlanResources.builtIndexPattern.exec(step)?.[1] ?? null;
+      return (QueryPlanResources.builtIndexPattern.exec(step) ?? QueryPlanResources.wholeSearchPattern.exec(step))?.[1] ?? null;
     const [, name, constraint] = scan;
     return Object.isUndefined(name) || !String.isNullOrWhitespace(constraint ?? null) ? null : name;
   }

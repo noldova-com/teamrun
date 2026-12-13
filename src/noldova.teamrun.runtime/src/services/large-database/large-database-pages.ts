@@ -15,6 +15,7 @@ import { type ChatsService, Resources as CoreResources } from "@noldova/teamrun.
 import type { IPageToolRegistry } from "../../interfaces/pages/i-page-tool-registry.js";
 import { Resources } from "../../resources.js";
 import { Pages } from "../pages/pages.js";
+import { RuntimePart } from "../runtime-part.js";
 import { StressChatResources } from "../stress-chat/stress-chat-resources.js";
 import { TeamRunPagesHost } from "../teamrun-pages-host.js";
 import { LargeDatabaseResources } from "./large-database-resources.js";
@@ -36,10 +37,7 @@ export class LargeDatabasePages implements IPageToolRegistry {
       { [Resources.terminalFolderBinding]: root, [Resources.browserAgentBinding]: StressChatResources.atlasName },
       { [LargeDatabaseResources.pathArgument]: LargeDatabaseResources.pageFileName, [LargeDatabaseResources.titleArgument]: LargeDatabaseResources.pageTitle },
       LargeDatabaseResources.pageDeadlineMilliseconds, new AbortController().signal);
-    let pageId = String.empty;
-    for (const [name, handler] of this.tools)
-      if (name === LargeDatabaseResources.showPageTool)
-        pageId = JsonReader.parse((await handler.handleAsync(call)).content.map(t => t.value).join(String.empty)).readNonBlankString(LargeDatabaseResources.idField);
-    return pageId;
+    const result = await RuntimePart.handlerAt(this.tools, LargeDatabaseResources.showPageTool).handleAsync(call);
+    return JsonReader.parse(result.content.map(t => t.value).join(String.empty)).readNonBlankString(LargeDatabaseResources.idField);
   }
 }

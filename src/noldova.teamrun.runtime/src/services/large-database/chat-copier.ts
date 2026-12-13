@@ -34,12 +34,11 @@ export class ChatCopier {
   }
 
   public lastRows(): ReadonlyMap<string, number> {
-    return new Map(LargeDatabaseResources.copiedTables.map(t =>
-      [t, Number(this.database.read(LargeDatabaseResources.formatLastRow(t))?.[LargeDatabaseResources.lastColumn])]));
+    return new Map(LargeDatabaseResources.copiedTables.map(t => [t, this.lastRowOf(t)]));
   }
 
   public rangesSince(earlier: ReadonlyMap<string, number>): ReadonlyMap<string, RowRange> {
-    return new Map([...this.lastRows()].map(([table, last]) => [table, new RowRange(earlier.get(table) ?? 0, last)]));
+    return new Map([...earlier].map(([table, last]) => [table, new RowRange(last, this.lastRowOf(table))]));
   }
 
   public copyRound(round: number, templates: readonly TemplateChat[]): void {
@@ -47,6 +46,10 @@ export class ChatCopier {
       for (const template of templates.filter(t => round % t.interval === 0))
         this.copy(template);
     });
+  }
+
+  private lastRowOf(table: string): number {
+    return Number(this.database.read(LargeDatabaseResources.formatLastRow(table))?.[LargeDatabaseResources.lastColumn]);
   }
 
   private copy(template: TemplateChat): void {
