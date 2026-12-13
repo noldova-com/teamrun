@@ -73,6 +73,7 @@ export class HistoryComponent implements IRowReveal {
   private stopSave: (() => void) | null = null;
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
+  private isAtReveal: boolean = false;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
 
@@ -205,7 +206,6 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected startFlash(): void {
-    this.rowWait.abort();
     this.flashStart.set(new Date(this.clock.now()));
     this.stopFlash = this.clock.after(Resources.flashMilliseconds, () => this.endFlash());
   }
@@ -222,6 +222,7 @@ export class HistoryComponent implements IRowReveal {
   private reveal(list: VirtualListComponent<Message>, focus: MessageFocus): void {
     list.reveal(this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId)?.sequence ?? focus.sequence, VirtualListAlign.Start);
     this.endFlash();
+    this.isAtReveal = true;
     this.flashId.set(focus.messageId);
     this.flashesPlan.set(focus.isPlan);
     this.flashStep.set(focus.step);
@@ -229,8 +230,14 @@ export class HistoryComponent implements IRowReveal {
     this.flashChatId = focus.conversationId;
     this.rowWait = new AbortController();
     for (const type of Resources.viewMoveEvents)
-      this.host.addEventListener(type, () => this.endFlash(), { passive: true, signal: this.rowWait.signal });
+      this.host.addEventListener(type, () => this.leaveReveal(), { passive: true, signal: this.rowWait.signal });
     this.store.focusMessage(null);
+  }
+
+  private leaveReveal(): void {
+    this.isAtReveal = false;
+    if (Object.isNull(this.flashStart()))
+      this.endFlash();
   }
 
   private endFlash(): void {
@@ -239,6 +246,7 @@ export class HistoryComponent implements IRowReveal {
     this.stopFlash = null;
     this.rowWait.abort();
     this.flashChatId = null;
+    this.isAtReveal = false;
     this.flashId.set(null);
     this.flashesPlan.set(false);
     this.flashStep.set(null);
@@ -248,7 +256,7 @@ export class HistoryComponent implements IRowReveal {
 
   private holdReader(rows: SourceRows): void {
     const view = this.host.querySelector(Resources.listViewportSelector);
-    if (Object.isNull(view) || !Object.isNull(this.flashId()))
+    if (Object.isNull(view) || this.isAtReveal)
       return;
     const shown = view.getBoundingClientRect();
     for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {

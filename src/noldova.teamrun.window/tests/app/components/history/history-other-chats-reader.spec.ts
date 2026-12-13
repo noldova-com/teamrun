@@ -74,7 +74,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(Math.abs(feed.placeOf(text) - before)).toBeLessThan(1);
   });
 
-  it("keeps the words of a long answer where they were when an earlier page takes away its name line", async () => {
+  it("keeps the words of a long answer where they were when an earlier page takes away its name line, also while a search hit's flash still runs", async () => {
     feed = new OtherChatsFeed().holdEarlier();
     for (let index = 0; index < 48; index++)
       feed.own("Before.", 0);
@@ -84,12 +84,15 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.openAsync();
     await feed.showAsync(51, "a long message");
     await Wait.until(() => expect(feed.all("[data-message-id=m51] .nol-message-author")).toHaveLength(1), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.view.flashing()).toHaveLength(1));
     await feed.scrollToAsync("m51", 300);
     const before = feed.textTopOf("m51");
+    const flashed = feed.view.flashing().length;
     await feed.readEarlierAsync();
     await Wait.until(() => expect(feed.all("[data-message-id=m51] .nol-message-author")).toHaveLength(0));
 
     expect(before).toBeLessThan(-200);
+    expect(flashed).toBe(1);
     expect(Math.abs(feed.textTopOf("m51") - before)).toBeLessThan(1);
   });
 
