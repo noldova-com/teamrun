@@ -5457,7 +5457,7 @@ export class CodexAdapterTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
-  public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
+  public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceUntilTheWakeEndedTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
     using host = new CodexTestHost();
     await using model = await ScriptedResponsesServer.start();
     await using docs = await CountingMcpServer.start();
@@ -5489,11 +5489,13 @@ export class CodexAdapterTests {
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
     let again: TurnResult | null = null;
+    let atWake: readonly string[] = [];
     try {
       first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null, null, {}, false, null,
         [definition]), listener, AbortSignal.timeout(20_000));
       firstEnded.resolve();
       reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
+      atWake = [...docs.methods];
       again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null, {}, false, null,
         readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000));
     }
@@ -5509,7 +5511,8 @@ export class CodexAdapterTests {
     Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
     Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));
     Assert.areEqual(readOnly, woke === 0, `the model got ${String(woke)} requests carrying the ended sub-agent before Again`);
-    Assert.areEqual(1, docs.count("initialize"), JSON.stringify(docs.methods));
+    Assert.areEqual(1, atWake.filter(t => t === "initialize").length, JSON.stringify(atWake));
+    Assert.areEqual(readOnly, atWake.filter(t => t === "tools/call").length === 0, JSON.stringify(atWake));
   }
 
   @TestMethod
