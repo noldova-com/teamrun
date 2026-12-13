@@ -161,6 +161,15 @@ Once that work ends, a line under the reply says how long it went on, such as "T
 ![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
+That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
+When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the chat's mode and goes on with the same conversation.
+
+![A stopped reply with its step open, saying TeamRun stopped it because Claude Code couldn't switch to its Accept edits mode](/screenshots/approving-wake-mode-stopped.png)
+
+When a message of yours finds Claude Code in a mode it won't switch out of, TeamRun ends that Claude Code and restarts it in the chat's mode for your message, going on with the same conversation.
+Background tasks it still ran, such as a dev server, end with it, and the reply's steps say so; ask the teammate to start them again if you still need them.
+
+![A reply whose step says Claude Code couldn't switch to its Accept edits mode, so TeamRun ended it, and its background tasks with it, then restarted it](/screenshots/approving-mode-restart-tasks-ended.png)
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 

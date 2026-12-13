@@ -8103,6 +8103,33 @@ export declare class Resources {
   public static formatClaudePlanModeStayed(error: string): string;
 
   /**
+   * Formats the note for a wake reply stopped because Claude Code didn't switch from a mode other than plan mode to the mode the wake runs in.
+   * @param mode The mode the wake runs in.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
+   * so the reply starts a new Claude Code in its mode, resuming the same conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat, with background tasks still running, TeamRun ended because Claude Code didn't switch from a mode
+   * other than plan mode to the reply's mode, so the tasks ended with it and the reply starts a new Claude Code in its mode, resuming the same
+   * conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
+
+  /**
    * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
@@ -10379,12 +10406,14 @@ export declare class ClaudeChat {
 
   /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
-   * @param mode The mode, or `null` for nothing.
-   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, so the turn may still run in plan
-   * mode.
-   * @returns When the query is in the mode, or the note was made.
+   * @param mode The mode.
+   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
+   * mode or `mode`, so the turn may still run in plan mode.
+   * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
+   * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
+   * turn in this chat.
    */
-  public ensureMode(mode: PermissionMode | null, listener: ITurnListener): Promise<void>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;

@@ -10,7 +10,7 @@ import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
@@ -587,6 +587,142 @@ export class ClaudeChatTests {
       Assert.areEqual(2, keys.vendorsRead.length);
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async stopsTheWakeForATaskThatEndedAfterItsReplysLastRequestWithoutSendingItsPromptAndAbortsTheQueryWhenClaudeWontLeaveBypass(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const exiting = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-534", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-534", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-534", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const follower = new RecordingTurnListener();
+    const woken = first.wakeTurn.follow(follower, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      const wake = await woken;
+
+      Assert.areEqual(TurnOutcome.Interrupted, wake.outcome);
+      Assert.areEqual(JSON.stringify([1, true]), JSON.stringify([query.inputs.length, host.factory.lastOptions?.abortController?.signal.aborted ?? false]));
+      Assert.areEqual(JSON.stringify([Resources.formatClaudeWakeModeRefused(Resources.claudeAcceptEditsModeName, "Mode refused")]),
+        JSON.stringify(follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+    }
+    finally {
+      exiting.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async startsAReplyOnANewQueryWhenItsWakeIsRefusedWhileTheReplyReadsTheStoredKeysAfterChoosingTheWakesQuery(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const exiting = new GateStep();
+    const switching = new GateStep();
+    const reading = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-537", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-537", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-537", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    query.permissionModeGate = switching;
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-537", "none", null, []), SdkMessages.success("s-537", "Fresh"),
+      new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      await Wait.until(() => query.permissionModeAsks === 1, "The wake never asked Claude Code to switch its mode.");
+      keys.holding = reading;
+      host.factory.next = fresh;
+      const replying = adapter.runTurn(host.createRequest("Again", null, "s-537", null, null, null, Resources.bypassPermissionMode),
+        new RecordingTurnListener(), new AbortController().signal);
+      await Wait.until(() => keys.held === 1, "The reply never read the stored keys.");
+      switching.open();
+      const wake = await woken;
+      reading.open();
+      exiting.open();
+      const result = await replying;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed, 2, 1, 1, "s-537"]), JSON.stringify([wake.outcome, result.outcome,
+        host.factory.queries.length, query.inputs.length, fresh.inputs.length, String(host.factory.lastOptions?.resume)]));
+    }
+    finally {
+      switching.open();
+      reading.open();
+      exiting.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsAReplyInTheModeAnAbortedWakesQueryHeldOnANewQueryOnceTheAbortedOneExitsOrItsWaitEndsRatherThanSendingItToTheAbortedOne(
+    exits: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const exiting = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-535", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-535", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-535", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-535", "none", null, []), SdkMessages.success("s-535", "Fresh"),
+      new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      await woken;
+      host.factory.next = fresh;
+      const next = new RecordingTurnListener();
+      const replying = adapter.runTurn(host.createRequest("Again", null, "s-535", null, null, null, Resources.bypassPermissionMode), next,
+        new AbortController().signal);
+      if (exits)
+        exiting.open();
+      const result = await replying;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 2, 1, 1, "s-535"]),
+        JSON.stringify([result.outcome, host.factory.queries.length, query.inputs.length, fresh.inputs.length, String(host.factory.lastOptions?.resume)]));
+    }
+    finally {
+      exiting.open();
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
@@ -1862,6 +1998,18 @@ export class ClaudeChatTests {
     const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
 
     Assert.isFalse(await chat.prepare({}, new RecordingTurnListener()));
+  }
+
+  @TestMethod
+  public async namesAModeItHasNoNameForByItsIdWhenSwitchingToItTimesOut(): Promise<void> {
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, null, 20);
+    const query = new FakeClaudeQuery([]);
+    query.permissionModeHangs.add("dontAsk");
+    chat.attach(query, "acceptEdits");
+
+    const error = await Assert.throwsAsync(() => chat.setPermissionMode("dontAsk"), TimeoutException);
+
+    Assert.areEqual(Resources.formatClaudeModeSwitchTimedOut("dontAsk", 20), error.message);
   }
 
   @TestMethod
