@@ -87,7 +87,7 @@ Select *the other chat* to go there.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
-![A reply from Bob from Second, under his avatar with the reply tag, the chevron and its time, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+![Bob's reply from Operations folded to its From Bob · Operations › line with its time, under the message that sent him the work and above Builder's answer to it](/screenshots/messages-reply-after-background.png)
 
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
@@ -97,7 +97,7 @@ Such a message or reply shows folded to that line, so a long report doesn't fill
 Click **›** or press Enter on it to read the message, and again to fold it.
 Select *its chat* to go there.
 The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
-For an organization chat, you might see **Bob · Operations ›**.
+For an organization chat, you might see **From Bob · Operations ›**.
 The person's own messages, and the replies written in this chat, always show in full.
 
 ![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
@@ -179,6 +179,10 @@ Its **Show stats** takes Copy's place, as it does on a reply still being written
 
 ![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
 
+When the teammate's next reply joins the same message, such as the note that its reply went to the message that was waiting, it starts below the footer's line with the same gap as between a reply's parts, so the footer's buttons never touch it.
+
+![A question, then Builder's reply with its footer, and Builder's next reply joined below it: the note that its reply went to the message that was waiting, a gap below the footer's Copy and Show stats](/screenshots/messages-footer-joined.png)
+
 ## Attach files
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
@@ -195,9 +199,9 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 ## Images in a chat
 
-An image you attach, or one a teammate's reply writes or links, shows in the message.
-A command that lists older screenshots in a folder doesn't add them to the reply.
-If TeamRun can't compare the folder after a reply, it shows only the images the reply names that changed after the turn began and adds a note about the others.
+An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
+Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
+A screenshot of a reply with its 4 pictures and the rest in its list of changed files follows with #1142.
 Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 
