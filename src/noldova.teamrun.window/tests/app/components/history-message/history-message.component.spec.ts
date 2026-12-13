@@ -713,7 +713,7 @@ describe("HistoryMessageComponent", () => {
     expect(refused).toEqual([]);
   });
 
-  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and offers Retry when the read fails", async () => {
+  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and logs why and offers Retry when the read fails", async () => {
     const diff = "@@ -1 +1 @@\n-let a\n+let a;\n";
     const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["D:\\repo\\src.ts"], status: "completed", source: "workingTree",
       changes: [{ path: "D:\\repo\\src.ts", kind: "update", diff: diff.slice(0, 12) }] }, SampleData.timestamp, null,
@@ -730,6 +730,8 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe(Resources.clippedDiffsNote);
     });
+    expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, ContentClip.pathOf(["payload", "changes", 0, "diff"]),
+      ErrorCode.NotFound, "Gone.")]);
     await click(one(".clipped-retry"));
     await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.clips).toEqual([]));
     await show(TestBed.inject(ClippedContentService).withLoaded(reply));
