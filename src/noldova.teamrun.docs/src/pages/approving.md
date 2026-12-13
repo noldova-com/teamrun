@@ -4,7 +4,7 @@ While a teammate works, its reply shows what it does, step by step.
 When it needs your permission or an answer, the reply asks you, and the teammate waits.
 This page covers what a reply shows and how you answer it.
 
-![A teammate's reply with its steps opened, its plan done, its answer and the files it changed](/screenshots/approving-reply.png)
+![A teammate's reply with its two commands, the npm test one opened to its input and output, and its answer below them](/screenshots/approving-reply.png)
 
 ## What a reply shows
 
@@ -187,6 +187,11 @@ An approval it had open is withdrawn, and an answer that arrives after that coun
 Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
 A sub-agent that had already ended gets no such note; only its commands that were still running are stopped.
 
+While a reply plans, the sub-agents it starts run read-only.
+Once you approve its plan and its provider confirms that the reply left its plan mode, the sub-agents it starts after that run in the mode the reply works in again.
+If the provider refuses that switch or doesn't confirm it in time, the reply notes that it stayed in plan mode, and its sub-agents keep running read-only until the reply ends.
+Sub-agents that Plan first stopped stay stopped.
+
 ![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
 
 When a background command won't stop, the reply warns which one still runs and may still change files.
@@ -200,8 +205,12 @@ In an unrestricted mode, the card also says why it still asks: a command that ke
 
 ![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
 
-The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
+The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
+A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
+A task with no description is named by its command.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
+
+![The Background tasks panel: npm run build under Finished, and under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command](/screenshots/approving-background-tasks.png)
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
@@ -232,7 +241,7 @@ On Claude Code, a command that holds up a reply shows **Move to background** on 
 
 ![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
-It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
+It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
 If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
@@ -241,7 +250,7 @@ If the reply is removed before TeamRun can save the note, the command still move
 
 When a teammate wants to do something its mode doesn't allow by itself, the reply shows a permission card, and the teammate waits.
 
-![A Run a command in a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
+![An Open a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
 
 A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**.
 A request from one of TeamRun's modules is headed by what it asks for.
@@ -353,11 +362,19 @@ The teammate's session ends with it, and your next message starts the teammate a
 
 ## When a reply fails
 
-A failed reply shows its reason in the chat.
+A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
 
 - When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
+  Grok's answer that its usage balance is exhausted counts as a used-up plan too.
+  A reply stopped at a usage limit keeps what the provider said after the stopped line.
+- When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
+  **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
+  The button resets only the session that failed: it goes away once a later reply or a reset follows, so an old error can't end a newer session.
+
+![A failed reply whose error says it failed again in the session its last reply failed in, with Start a new session under it](/screenshots/approving-failed-again.png)
+
 - When the chat wasn't on screen, a notification tells you, with **Open chat**.
 
 More fixes are on [Troubleshooting](troubleshooting.md).

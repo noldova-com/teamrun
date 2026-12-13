@@ -226,7 +226,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.descriptor = new ProviderKind(Resources.codexKindId, Resources.codexDisplayName, true, true, null,
       new ProviderProfile(Resources.codexHomeVariable, null, UsualFolder.of(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName)),
       true, null, false, null, true, Resources.codexOwnMcpServersNote, ProviderAbilityTable.codex, false, false, undefined,
-      Resources.codexOwnMcpServersShortNote, false, true, true, true, ApiKeyVendor.OpenAI, true);
+      Resources.codexOwnMcpServersShortNote, false, true, true, true, [ApiKeyVendor.OpenAI], true);
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName),
       Resources.codexProfileEntries);
     this.commands = new CommandSource(command, locate);
@@ -1812,12 +1812,12 @@ export class CodexAdapter implements IProviderAdapter {
       model.configuredEffort, model.effortNotes);
   }
 
-  private static windowsOf(reported: number | null): ProviderContextWindows | null {
-    if (Object.isNull(reported))
-      return new ProviderContextWindows([Resources.codexUnreportedContextWindow], Resources.codexContextWindowMinimum, Resources.codexUnreportedContextWindow, false);
-    const own = Math.round(reported / Resources.codexUsableWindowShare / Resources.codexWindowRounding) * Resources.codexWindowRounding;
-    return own < Resources.codexContextWindowMinimum ? null
-      : new ProviderContextWindows([...Resources.codexContextWindowPresets.filter(t => t < own), own], Resources.codexContextWindowMinimum, own, true);
+  private static windowsOf(reported: number | null): ProviderContextWindows {
+    const rounding = Resources.codexWindowRounding;
+    const own = Object.isNull(reported) ? [] : [Math.round(reported / Resources.codexUsableWindowShare / rounding) * rounding];
+    const minimum = Resources.codexContextWindowMinimum;
+    const presets = [...new Set([...Resources.codexContextWindowPresets, ...own])].filter(t => t >= minimum).toSorted((a, b) => a - b);
+    return new ProviderContextWindows(presets, minimum, null, false);
   }
 
   private static windowKey(provider: Provider | null, model: string): string {

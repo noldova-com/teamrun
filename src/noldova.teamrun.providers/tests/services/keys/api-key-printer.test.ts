@@ -10,48 +10,48 @@ import { createServer, type Server } from "node:http";
 import { pathToFileURL } from "node:url";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeKeyPrinter, ClaudeKeyCommand } from "@noldova/teamrun.providers";
+import { ApiKeyPrinter, ApiKeyCommand } from "@noldova/teamrun.providers";
 
 import { RecordingKeyPrinterHost } from "../../fixtures/recording-key-printer-host.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
-export class ClaudeKeyPrinterTests {
+export class ApiKeyPrinterTests {
   private static readonly KEY: string = "placeholder-value-not-a-key";
   private static readonly TOKEN: string = "token-1";
 
   @TestMethod
   public async printsOnlyTheKeyTheServerGivesForTheTokenInTheFile(): Promise<void> {
     using folder = new TemporaryDirectory();
-    const server = await ClaudeKeyPrinterTests.serveAsync(200, ClaudeKeyPrinterTests.KEY);
+    const server = await ApiKeyPrinterTests.serveAsync(200, ApiKeyPrinterTests.KEY);
     const tokenFile = folder.resolve("token");
-    writeFileSync(tokenFile, `${ClaudeKeyPrinterTests.TOKEN}\n`);
+    writeFileSync(tokenFile, `${ApiKeyPrinterTests.TOKEN}\n`);
     const host = new RecordingKeyPrinterHost();
 
-    await new ClaudeKeyPrinter(host).runAsync(true, [String(ClaudeKeyPrinterTests.portOf(server)), tokenFile]);
+    await new ApiKeyPrinter(host).runAsync(true, [String(ApiKeyPrinterTests.portOf(server)), tokenFile]);
     server.close();
 
-    Assert.areEqual(ClaudeKeyPrinterTests.KEY, host.chunks.join(""));
+    Assert.areEqual(ApiKeyPrinterTests.KEY, host.chunks.join(""));
     Assert.areEqual(0, host.codes.length);
   }
 
   @TestMethod
   public async printsNothingAndExitsWithOneForWrongArgumentsAMissingTokenFileOrARefusedEmptyOrFailedAnswer(): Promise<void> {
     using folder = new TemporaryDirectory();
-    const refusing = await ClaudeKeyPrinterTests.serveAsync(404, "");
-    const empty = await ClaudeKeyPrinterTests.serveAsync(200, "");
-    const closed = await ClaudeKeyPrinterTests.serveAsync(200, ClaudeKeyPrinterTests.KEY);
-    const closedPort = ClaudeKeyPrinterTests.portOf(closed);
+    const refusing = await ApiKeyPrinterTests.serveAsync(404, "");
+    const empty = await ApiKeyPrinterTests.serveAsync(200, "");
+    const closed = await ApiKeyPrinterTests.serveAsync(200, ApiKeyPrinterTests.KEY);
+    const closedPort = ApiKeyPrinterTests.portOf(closed);
     await new Promise<void>(resolve => closed.close(() => resolve()));
     const tokenFile = folder.resolve("token");
-    writeFileSync(tokenFile, ClaudeKeyPrinterTests.TOKEN);
-    const cases: readonly (readonly string[])[] = [[], [String(ClaudeKeyPrinterTests.portOf(empty))],
-      [String(ClaudeKeyPrinterTests.portOf(empty)), folder.resolve("missing")], [String(ClaudeKeyPrinterTests.portOf(refusing)), tokenFile],
-      [String(ClaudeKeyPrinterTests.portOf(empty)), tokenFile], [String(closedPort), tokenFile]];
+    writeFileSync(tokenFile, ApiKeyPrinterTests.TOKEN);
+    const cases: readonly (readonly string[])[] = [[], [String(ApiKeyPrinterTests.portOf(empty))],
+      [String(ApiKeyPrinterTests.portOf(empty)), folder.resolve("missing")], [String(ApiKeyPrinterTests.portOf(refusing)), tokenFile],
+      [String(ApiKeyPrinterTests.portOf(empty)), tokenFile], [String(closedPort), tokenFile]];
     const host = new RecordingKeyPrinterHost();
 
     for (const args of cases)
-      await new ClaudeKeyPrinter(host).runAsync(true, args);
+      await new ApiKeyPrinter(host).runAsync(true, args);
     refusing.close();
     empty.close();
 
@@ -61,19 +61,19 @@ export class ClaudeKeyPrinterTests {
 
   @TestMethod
   public async findsItsScriptBesideItAndLoadingTheScriptDoesNothing(): Promise<void> {
-    const command = new ClaudeKeyCommand(process.platform);
+    const command = new ApiKeyCommand(process.platform);
     const host = new RecordingKeyPrinterHost();
 
     await import(pathToFileURL(command.script).href);
-    await new ClaudeKeyPrinter(host).runAsync(false, ["1", "token"]);
+    await new ApiKeyPrinter(host).runAsync(false, ["1", "token"]);
 
-    Assert.areEqual(JSON.stringify([process.execPath, true]), JSON.stringify([command.program, command.script.endsWith("print-claude-key.js")]));
+    Assert.areEqual(JSON.stringify([process.execPath, true]), JSON.stringify([command.program, command.script.endsWith("print-api-key.js")]));
     Assert.areEqual("0|0", `${host.codes.length}|${host.chunks.length}`);
   }
 
   private static serveAsync(status: number, body: string): Promise<Server> {
     const server = createServer((request, response) => {
-      response.writeHead(request.headers.authorization === `Bearer ${ClaudeKeyPrinterTests.TOKEN}` ? status : 401).end(body);
+      response.writeHead(request.headers.authorization === `Bearer ${ApiKeyPrinterTests.TOKEN}` ? status : 401).end(body);
     });
     return new Promise<Server>(resolve => server.listen(0, "127.0.0.1", () => resolve(server)));
   }

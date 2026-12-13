@@ -30,6 +30,7 @@ export class Resources {
   public static readonly antigravityUnpackTimeout: number = 600_000;
   public static readonly claudeInstallSegments: readonly string[] = ["providers", "claude"];
   public static readonly claudeKeySegments: readonly string[] = ["keys", "claude"];
+  public static readonly piKeySegments: readonly string[] = ["keys", "pi"];
   public static readonly copilotInstallSegments: readonly string[] = ["providers", "copilot"];
   public static readonly releaseChannelTimeout: number = 10_000;
   public static readonly codexUnpackTimeout: number = 600_000;

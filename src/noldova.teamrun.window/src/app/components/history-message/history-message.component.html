@@ -7,6 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="footerAlways()" [footer]="!footerless()" [copyable]="copyable()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
+  [nolVirtualRowEnd]="rowEnd()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
   [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)"
@@ -65,7 +66,8 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @for (sent of sentMessages(); track sent.sequence) {
     <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)"
-      [nolMessageSlotAttached]="attachedSlots().has(resources.formatSentSlot(sent.sequence))" [nolMessageSlotLine]="true">
+      [nolMessageSlotAttached]="attachedSlots().has(resources.formatSentSlot(sent.sequence))" [nolMessageSlotLine]="true"
+      [nolMessageSlotAttachedGap]="gapOf(resources.formatSentSlot(sent.sequence))">
       <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
     </ng-template>
   }
@@ -136,7 +138,8 @@ LICENSE file in the root directory of this source tree.
       }
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.liveStepSlot" [nolMessageSlotLine]="true" [nolMessageSlotAttached]="opensFoldedRun()">
+  <ng-template [nolMessageSlot]="resources.liveStepSlot" [nolMessageSlotLine]="true" [nolMessageSlotAttached]="opensFoldedRun()"
+    [nolMessageSlotAttachedGap]="gapOf(resources.liveStepSlot)">
     @if (areSlotsShown()) {
       <ng-container [ngTemplateOutlet]="liveStep" />
     }
@@ -172,7 +175,8 @@ LICENSE file in the root directory of this source tree.
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
-    <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true">
+    <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true"
+      [nolMessageSlotAttachedGap]="gapOf(runSlotOf(segment.key))">
       @if (areSlotsShown()) {
         <button type="button" class="run-toggle" data-nol-resizes-row
           [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
@@ -191,7 +195,8 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
   @for (segment of errorSegments(); track segment.key) {
-    <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)">
+    <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)"
+      [nolMessageSlotAttachedGap]="gapOf(errorSlotOf(segment))">
       @if (areSlotsShown() && stoppedErrors().has(segment.detail)) {
         <p class="reply-stopped" role="status">{{ segment.detail?.text }}</p>
       } @else if (areSlotsShown()) {
@@ -204,6 +209,11 @@ LICENSE file in the root directory of this source tree.
             <p class="reply-error-text">{{ segment.detail?.text }}</p>
             @if (offersModelChoice(segment)) {
               <button type="button" nol-button class="choose-model" [variant]="secondary" (click)="chooseModel()">{{ resources.chooseModelLabel }}</button>
+            }
+            @if (newSessionOf(segment); as failed) {
+              <button type="button" nol-button class="start-new-session" [variant]="secondary" (click)="startNewSession(failed)">
+                {{ resources.startNewSessionLabel }}
+              </button>
             }
           </div>
         </div>

@@ -10,15 +10,15 @@ import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 
-import type { IClaudeKeyPrinterHost } from "../../interfaces/i-claude-key-printer-host.js";
-import { Resources } from "../../resources.js";
-import { ClaudeKeyHandoffs } from "./claude-key-handoffs.js";
+import type { IApiKeyPrinterHost } from "../../interfaces/i-api-key-printer-host.js";
+import { ApiKeyResources } from "../keys/api-key-resources.js";
+import { ClaudeManagedPolicy } from "./claude-managed-policy.js";
 
 export class ClaudePolicyReader {
-  private readonly host: IClaudeKeyPrinterHost;
+  private readonly host: IApiKeyPrinterHost;
   private readonly readManaged: () => Promise<readonly Settings[]>;
 
-  public constructor(host: IClaudeKeyPrinterHost = process, readManaged: () => Promise<readonly Settings[]> = ClaudeKeyHandoffs.readManagedAsync) {
+  public constructor(host: IApiKeyPrinterHost = process, readManaged: () => Promise<readonly Settings[]> = ClaudeManagedPolicy.readAsync) {
     this.host = host;
     this.readManaged = readManaged;
   }
@@ -31,9 +31,9 @@ export class ClaudePolicyReader {
       managed = await this.readManaged();
     }
     catch {
-      this.host.exit(Resources.claudeKeyPrinterFailedExit);
+      this.host.exit(ApiKeyResources.failedExit);
       return;
     }
-    this.host.stdout.write(ClaudeKeyHandoffs.verdictOf(managed), () => this.host.exit(0));
+    this.host.stdout.write(ClaudeManagedPolicy.verdictOf(managed), () => this.host.exit(0));
   }
 }

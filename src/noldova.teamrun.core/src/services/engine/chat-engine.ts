@@ -599,12 +599,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.ownCompactions.forget(params.chatId);
     const divider = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const chat = await this.requireChatAsync(params.chatId, transaction);
-      if (Object.isNull(teammate))
+      if (Object.isNull(teammate)) {
+        await this.refuseStaleResetAsync(chat, null, params.nativeSessionId, transaction);
         await this.chats.setSessionResetAsync(chat.id, true, transaction);
+      }
       else {
         const member = new ChatMemberParams(chat.id, teammate.id);
         if (Object.isNull(await this.chats.findMemberAsync(member, transaction)))
           throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
+        await this.refuseStaleResetAsync(chat, teammate.id, params.nativeSessionId, transaction);
         await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
       }
       const now = new Date().toISOString();
@@ -623,6 +626,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     });
     this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
     return divider;
+  }
+
+  private async refuseStaleResetAsync(chat: Chat, teammateId: string | null, nativeSessionId: string | null, transaction: SqlTransaction): Promise<void> {
+    if (Object.isNull(nativeSessionId))
+      return;
+    const member = Object.isNull(teammateId) ? null : await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammateId), transaction);
+    const last = await this.messages.findLastReplyAsync(chat.id, teammateId, Resources.maximumReplySequence, transaction);
+    const left = Object.isNull(teammateId) ? chat.sessionReset : member?.nativeSessionId !== nativeSessionId;
+    if (left || last?.provenance?.nativeSessionId !== nativeSessionId)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatSessionResetStale(chat.id, nativeSessionId), [chat.id]);
   }
 
   public async setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember> {

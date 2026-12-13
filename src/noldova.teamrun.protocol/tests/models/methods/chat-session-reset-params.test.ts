@@ -27,13 +27,25 @@ export class ChatSessionResetParamsTests {
   }
 
   @TestMethod
+  public roundTripsTheSessionAResetIsMeantFor(): void {
+    const scoped = new ChatSessionResetParams("c1", "grok", null, "s1");
+
+    Assert.areEqual(JSON.stringify({ chatId: "c1", teammateId: "grok", nativeSessionId: "s1" }), JSON.stringify(scoped.toJson()));
+    Assert.areEqual("s1", ChatSessionResetParams.fromJson(scoped.toJson()).nativeSessionId);
+    Assert.isNull(ChatSessionResetParams.fromJson({ chatId: "c1", teammateId: null }).nativeSessionId);
+  }
+
+  @TestMethod
   public refusesABlankChatTeammateOrTokenAndReportsAMalformedFieldAtItsPath(): void {
     Assert.throws(() => new ChatSessionResetParams(" ", null), ArgumentException);
     Assert.throws(() => new ChatSessionResetParams("c1", " "), ArgumentException);
     Assert.throws(() => new ChatSessionResetParams("c1", null, " "), ArgumentException);
+    Assert.throws(() => new ChatSessionResetParams("c1", null, null, " "), ArgumentException);
     Assert.areEqual("$.chatId", Assert.throws(() => ChatSessionResetParams.fromJson({ chatId: 7, teammateId: null }), JsonException).path);
     Assert.areEqual("$.teammateId", Assert.throws(() => ChatSessionResetParams.fromJson({ chatId: "c1", teammateId: " " }), JsonException).path);
     Assert.areEqual("$.teammateId", Assert.throws(() => ChatSessionResetParams.fromJson({ chatId: "c1" }), JsonException).path);
     Assert.areEqual("$.senderToken", Assert.throws(() => ChatSessionResetParams.fromJson({ chatId: "c1", teammateId: null, senderToken: "" }), JsonException).path);
+    Assert.areEqual("$.nativeSessionId",
+      Assert.throws(() => ChatSessionResetParams.fromJson({ chatId: "c1", teammateId: null, nativeSessionId: 3 }), JsonException).path);
   }
 }

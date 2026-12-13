@@ -7,7 +7,7 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonReader, type JsonObject } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { ApiKeyVendor } from "../enums/api-key-vendor.js";
 import { ProviderAbility } from "../enums/provider-ability.js";
@@ -37,7 +37,7 @@ export class ProviderKind {
   public readonly reportsLimits: boolean;
   public readonly carriesSessions: boolean;
   public readonly sessionsChecked: boolean;
-  public readonly apiKeyVendor: ApiKeyVendor | null;
+  public readonly apiKeyVendors: readonly ApiKeyVendor[];
   public readonly takesServerAddress: boolean;
 
   public constructor(
@@ -60,7 +60,7 @@ export class ProviderKind {
     reportsLimits: boolean = false,
     carriesSessions: boolean = true,
     sessionsChecked: boolean = false,
-    apiKeyVendor: ApiKeyVendor | null = null,
+    apiKeyVendors: readonly ApiKeyVendor[] = [],
     takesServerAddress: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(displayName, Resources.displayNameField);
@@ -68,8 +68,8 @@ export class ProviderKind {
       ArgumentException.throwIfNullOrWhitespace(signOutCommand, Resources.signOutCommandField);
     if (!Object.isNull(singleAccount))
       ArgumentException.throwIfNullOrWhitespace(singleAccount, Resources.singleAccountField);
-    if (!Object.isNull(apiKeyVendor) && !Object.values(ApiKeyVendor).includes(apiKeyVendor))
-      throw new ArgumentException(Resources.invalidApiKeyVendor, Resources.apiKeyVendorField);
+    if (apiKeyVendors.some(t => !Object.values(ApiKeyVendor).includes(t)))
+      throw new ArgumentException(Resources.invalidApiKeyVendor, Resources.apiKeyVendorsField);
     if (!Object.isNull(ownMcpServersShortNote))
       ArgumentException.throwIfNullOrWhitespace(ownMcpServersShortNote, Resources.ownMcpServersShortNoteField);
 
@@ -94,7 +94,7 @@ export class ProviderKind {
     this.reportsLimits = reportsLimits;
     this.carriesSessions = carriesSessions;
     this.sessionsChecked = sessionsChecked;
-    this.apiKeyVendor = apiKeyVendor;
+    this.apiKeyVendors = apiKeyVendors;
     this.takesServerAddress = takesServerAddress;
   }
 
@@ -128,7 +128,7 @@ export class ProviderKind {
     return new ProviderKind(this.id, this.displayName, this.supportsSignInCheck, this.supportsSignIn, this.defaultModelName, this.profile, this.supportsSignOut,
       this.signOutCommand, this.signOutEndsWithCommand, this.oneAccountNote, this.followsOwnConfig, this.ownMcpServersNote, this.abilities, namesChats,
       this.confirmsSignInAtPrompt, this.untabled, this.ownMcpServersShortNote, this.choosesServerPath, this.reportsLimits,
-      this.carriesSessions, this.sessionsChecked, this.apiKeyVendor, this.takesServerAddress);
+      this.carriesSessions, this.sessionsChecked, this.apiKeyVendors, this.takesServerAddress);
   }
 
   public static fromJson(value: unknown, path?: string): ProviderKind {
@@ -158,9 +158,19 @@ export class ProviderKind {
       reader.hasField(Resources.reportsLimitsField) && reader.readBoolean(Resources.reportsLimitsField),
       !reader.hasField(Resources.carriesSessionsField) || reader.readBoolean(Resources.carriesSessionsField),
       reader.hasField(Resources.sessionsCheckedField) && reader.readBoolean(Resources.sessionsCheckedField),
-      reader.hasField(Resources.apiKeyVendorField) && !Object.isNull(reader.readNullableString(Resources.apiKeyVendorField))
-        ? reader.readOneOf(Resources.apiKeyVendorField, Object.values(ApiKeyVendor)) : null,
+      ProviderKind.apiKeyVendorsFromJson(reader),
       reader.hasField(Resources.takesServerAddressField) && reader.readBoolean(Resources.takesServerAddressField));
+  }
+
+  private static apiKeyVendorsFromJson(reader: JsonReader): readonly ApiKeyVendor[] {
+    if (!reader.hasField(Resources.apiKeyVendorsField))
+      return [];
+    return reader.readStringArray(Resources.apiKeyVendorsField).map((name, index) => {
+      const vendor = Object.values(ApiKeyVendor).find(t => t === name);
+      if (Object.isUndefined(vendor))
+        throw new JsonException(Resources.invalidApiKeyVendor, `${reader.path}.${Resources.apiKeyVendorsField}[${String(index)}]`);
+      return vendor;
+    });
   }
 
   private static profileFromJson(reader: JsonReader): ProviderProfile | null {
@@ -198,7 +208,7 @@ export class ProviderKind {
       [Resources.reportsLimitsField]: this.reportsLimits,
       [Resources.carriesSessionsField]: this.carriesSessions,
       [Resources.sessionsCheckedField]: this.sessionsChecked,
-      [Resources.apiKeyVendorField]: this.apiKeyVendor,
+      [Resources.apiKeyVendorsField]: [...this.apiKeyVendors],
       [Resources.takesServerAddressField]: this.takesServerAddress
     };
   }

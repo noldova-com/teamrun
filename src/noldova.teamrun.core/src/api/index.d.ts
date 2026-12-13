@@ -831,9 +831,10 @@ export interface IProviderAdapter {
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
 
   /**
-   * Stops the programs the adapter keeps for one provider, including one still starting, so none outlives a credential the provider no longer
-   * uses; `ProvidersService` calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes,
-   * and logs a failure by the provider's kind and id only.
+   * Stops the programs and servers the adapter keeps for one provider, including one still starting, so none outlives a credential the provider
+   * no longer uses, and removes what it keeps for the provider outside TeamRun, such as Pi's `auth.json` entry for an API key. `ProvidersService`
+   * calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes, and for each provider at
+   * startup, and logs a failure by the provider's kind and id only.
    * @param provider The provider as it was before the change.
    */
   releaseProviderAsync?(provider: Provider): Promise<void>;
@@ -1141,6 +1142,13 @@ export interface ITurnListener {
   onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
 
   /**
+   * Reports that the turn's session has left its plan mode, once the provider confirmed it, after the person approved the turn's plan. An adapter
+   * reports it only once the switch out of plan mode succeeded, never for a switch that failed, timed out or is still unanswered.
+   * @param mode The id of the mode the turn now works in, as the adapter lists it.
+   */
+  onPlanLeftAsync(mode: string): Promise<void>;
+
+  /**
    * Reports a command the provider runs in the background. The adapter may report a task, its output
    * and its end after `runTurn` returns, while the provider still owns it; a repeated start is ignored.
    * @param start The task's provider id, command line, and how to stop it.
@@ -1234,6 +1242,12 @@ export interface ITurnListener {
    * switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanLeft?(): void;
+
+  /**
+   * Confirms that the provider returned the turn's session to its plan mode after Plan first was turned on during the turn, so a later plan exit
+   * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
+   */
+  onPlanReturned?(): void;
 }
 
 /**
@@ -1989,6 +2003,16 @@ export interface IMessagesService {
    * @returns The open reply, or `null` when there is none.
    */
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
+   * Finds a teammate's last reply in a chat before a sequence, however many other messages came between.
+   * @param chatId The chat id.
+   * @param teammateId The teammate's id, or `null` for the chat's default teammate.
+   * @param beforeSequence The sequence the reply comes before.
+   * @param transaction The transaction to read in, or none.
+   * @returns The reply, or `null` when the teammate has none before it.
+   */
+  findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * Finds the newest recorded native session for the requested kind and provider.
@@ -4038,6 +4062,8 @@ export declare class Resources {
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyVendorDropped(vendor: string | null, apiKeyId: string): string;
+  public static formatApiKeyVendorGone(label: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
   /** Refusal of an edit to a locked instruction, by its name. */
   public static formatInstructionLocked(name: string): string;
@@ -4060,7 +4086,7 @@ export declare class Resources {
   /** A variable as its token in an instruction's text: `{name}`. */
   public static formatVariableToken(name: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
-  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyNotReadable(label: string): string;
   /** The log line of a removed key with no saved value or too short a value, so no digest is kept to hide it; names the key, never a value. */
@@ -4503,6 +4529,10 @@ export declare class Resources {
    * The failure kind a log line gives a reply whose turn the provider reported as failed.
    */
   public static readonly failedTurnKind: string;
+  /**
+   * The failure kind a log line gives a reply whose turn the provider failed at a usage limit.
+   */
+  public static readonly usageLimitTurnKind: string;
   /**
    * The failure kind a log line gives a sign-in check whose status the provider reported as `Error`.
    */
@@ -5094,6 +5124,10 @@ export declare class Resources {
    */
   public static readonly selectMessageContent: string;
   /**
+   * Selects the array or object at a path in a message's detail, as `text`: the value's path twice, the detail's sequence path, `id` and the sequence.
+   */
+  public static readonly selectMessageCut: string;
+  /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `chatId`, `sequence`.
    */
   public static readonly selectMessagesByChat: string;
@@ -5159,6 +5193,10 @@ export declare class Resources {
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
   public static readonly selectOpenReplyByChat: string;
+  /**
+   * Selects a teammate's last reply in a chat before a sequence; the teammate id binds with `IS`, so `null` finds the default teammate's.
+   */
+  public static readonly selectLastReply: string;
   public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
@@ -5233,6 +5271,10 @@ export declare class Resources {
    * Parameter name of the usage limit in `TurnResult`.
    */
   public static readonly limitParameterName: string;
+  /**
+   * Parameter name of the error code in `TurnResult`.
+   */
+  public static readonly codeParameterName: string;
   /**
    * Parameter name of the reset time in `UsageLimit`.
    */
@@ -5313,6 +5355,10 @@ export declare class Resources {
    * Message of the invariant that only a failed turn reaches a usage limit.
    */
   public static readonly failureLimitMismatch: string;
+  /**
+   * Message of the invariant that only a failed turn has an error code.
+   */
+  public static readonly failureCodeMismatch: string;
   /**
    * Message of the invariant that a usage limit's reset time is a date and time.
    */
@@ -6586,9 +6632,10 @@ export declare class Resources {
   public static readonly contextWindowUnavailable: string;
 
   /**
-   * Why a context window outside the model's bounds is refused: the size in tokens, and the bounds named as "200K" or "1M".
+   * Why a context window outside the model's bounds is refused: the size in tokens, and the bounds named as "200K" or "1M", naming only the
+   * bound the model has when the provider reports no other.
    */
-  public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string;
+  public static formatContextWindowOutOfBounds(tokens: number, minimum: string | null, maximum: string | null): string;
 
   /**
    * Why Sustain is refused for a teammate whose own provider is of a kind whose usage limits TeamRun can't read: the kind's display name.
@@ -6815,6 +6862,23 @@ export declare class Resources {
   public static formatUsageLimitStopped(account: string, after: string | null): string;
 
   /**
+   * A stopped line with the provider's own words after it, so a reply stopped at a usage limit still says what the provider reported.
+   * @param stopped The stopped line.
+   * @param error The provider's failure.
+   * @returns The text.
+   */
+  public static formatUsageLimitStoppedSaying(stopped: string, error: string): string;
+
+  /**
+   * A failed turn's kind for the log with the provider's error code after it when there is one, such as
+   * "the provider reported a failed turn (code -32603)"; the provider's text stays out of the log.
+   * @param kind The kind.
+   * @param code The provider's error code, or `null`.
+   * @returns The text.
+   */
+  public static formatTurnKindCoded(kind: string, code: number | null): string;
+
+  /**
    * The reset in a reply's stopped line, from `formatSustainResetTime`: "It resets at 18:00."
    */
   public static formatUsageLimitResets(time: string): string;
@@ -6910,6 +6974,13 @@ export declare class Resources {
 
   /** Formats the refusal of a speed the model doesn't offer, naming the ones it does, and saying so when the speed is the teammate's own. */
   public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own?: boolean): string;
+
+  /**
+   * The refusal of a reset meant for a session the teammate has since left, such as one an old failed reply's Start a new session button names.
+   * @param chatId The chat.
+   * @param nativeSessionId The session the reset was meant for.
+   */
+  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string;
 
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
@@ -7088,6 +7159,16 @@ export declare class Resources {
   public static formatDeleteCleanupFailed(reason: string): string;
 
   /**
+   * Composes the log line for a content or cut read that failed, naming its method, path, error code and reason, never the content.
+   * @param method The read's method.
+   * @param path The path it read.
+   * @param code The failure's error code.
+   * @param reason The service's own message, or the failure's kind for any other error.
+   * @returns The log line.
+   */
+  public static formatContentReadFailed(method: string, path: string, code: string, reason: string): string;
+
+  /**
    * Composes why a reclaim failed when a count it reads gave no row.
    * @param statement The statement that read the count.
    * @returns The message.
@@ -7134,8 +7215,8 @@ export declare class Resources {
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
-   * Composes the log line for an adapter that failed to stop a provider's programs after the provider changed, with its kind, its provider and the
-   * failure's kind.
+   * Composes the log line for an adapter that failed to stop a provider's programs, after the provider changed or at startup, with its kind, its
+   * provider and the failure's kind.
    */
   public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
 
@@ -7391,6 +7472,10 @@ export declare class Resources {
    * Composes the text of the error detail appended to a failed reply.
    */
   public static formatTurnFailed(error: string): string;
+  /**
+   * Composes the error detail of a reply that failed in the same resumed session the teammate's last reply failed in, offering a new session.
+   */
+  public static formatTurnFailedAgain(error: string): string;
 
   /**
    * Composes the not-found message for a message outside the conversation.
@@ -8650,6 +8735,11 @@ export declare class TurnResult {
    * The usage limit a failed turn reached, which moves a teammate with Sustain on to its next entry, or `null` for any other failure.
    */
   public readonly limit: UsageLimit | null;
+  /**
+   * The provider's numeric error code for a failed turn, such as a JSON-RPC code, or `null` when it gave none; Core logs it, since it holds no
+   * private text.
+   */
+  public readonly code: number | null;
 
   /**
    * Initializes the result.
@@ -8660,11 +8750,12 @@ export declare class TurnResult {
    * @param nativeTurnId The provider's turn id, or `null` (the default); a non-null id must not be blank.
    * @param action The action a failed turn offers, or `null` (the default).
    * @param limit The usage limit a failed turn reached, or `null` (the default).
-   * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action or reaches a
-   * limit, or a non-null session or turn id is blank.
+   * @param code The provider's numeric error code for a failed turn, or `null` (the default).
+   * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
+   * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null);
 }
 
 /**
@@ -9196,6 +9287,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean>;
   /** @inheritdoc */
   public onPlanLeft(): void;
+  /** @inheritdoc */
+  public onPlanReturned(): void;
 
   /**
    * @inheritdoc
@@ -9209,6 +9302,8 @@ export declare class WakeTurn implements ITurnListener {
   public onUsageAsync(usage: ReplyUsage): Promise<void>;
   /** @inheritdoc */
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  /** @inheritdoc */
+  public onPlanLeftAsync(mode: string): Promise<void>;
   /** @inheritdoc */
   public onTaskStartedAsync(start: TaskStart): Promise<void>;
   /** @inheritdoc */
@@ -9337,6 +9432,11 @@ export declare class TaskStart {
    * so neither its sub-agent's row nor the Background tasks view shows a Stop for it.
    */
   public readonly hasOwnStop: boolean;
+  /**
+   * What the task is for, as the provider describes it apart from its command, or `null`; the reply's step
+   * then names it when it can.
+   */
+  public readonly description: string | null;
 
   /**
    * Initializes the start.
@@ -9345,9 +9445,11 @@ export declare class TaskStart {
    * @param stop How to stop the task.
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param hasOwnStop Whether the task has a stop of its own; `true` by default.
+   * @param description What the task is for, or `null`, the default; blank is `null`.
    * @throws ArgumentException when `taskId` or `command` is blank.
    */
-  public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId?: string | null, hasOwnStop?: boolean);
+  public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId?: string | null, hasOwnStop?: boolean,
+    description?: string | null);
 }
 
 /**
@@ -10356,6 +10458,11 @@ export declare class MessagesService implements IMessagesService {
   public findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
+   * @inheritdoc
+   */
+  public findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
    * Finds the newest recorded native session for the requested kind and provider.
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
@@ -11233,6 +11340,12 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public deleteAsync(params: ProviderIdParams): Promise<void>;
+
+  /**
+   * Asks each provider's adapter to release it, at startup, so it can remove what a run that crashed left outside TeamRun, such as Pi's
+   * `auth.json` entry; a failure is logged by its kind, never its message, and the others go on.
+   */
+  public releaseAllAsync(): Promise<void>;
 
   /**
    * @inheritdoc
@@ -12431,6 +12544,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeft(helper?: string | null): void;
 
   /**
+   * Notes that the reply's own session returned to its plan mode after Plan first was turned on during the turn, so its gate checks a later plan
+   * exit as one from planning, and that exit leaves plan mode again.
+   */
+  public onPlanReturned(): void;
+
+  /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
    * @param helper The helper.
    */
@@ -12589,6 +12708,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns A promise that settles once a failed turn's error, restated for the plan use, is stored.
    */
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+
+  /**
+   * Lifts the reply's mode ceiling to the mode its session confirmed it left plan mode for, as `ModeCeiling.leavePlan`, so a teammate sub-agent
+   * the reply starts after its plan is approved runs under that mode rather than read-only.
+   * @param mode The id of the mode the session now works in.
+   * @returns A promise that settles at once.
+   */
+  public onPlanLeftAsync(mode: string): Promise<void>;
 
   /**
    * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
@@ -14081,8 +14208,8 @@ export interface ICeilingWatcher {
 
 /**
  * The highest mode a turn's sub-agents may run in, on the hand-off ladder: read-only 0, asks before edits 1, edits unasked 2, unrestricted 3. It is fixed
- * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's own plan approval
- * lifts it.
+ * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's session
+ * confirming it left plan mode, through `leavePlan`, lifts it.
  */
 export declare class ModeCeiling {
   /**
@@ -14090,9 +14217,11 @@ export declare class ModeCeiling {
    * @param work The level of the mode the turn works in.
    * @param workName The name of that mode.
    * @param planName The name of the provider's plan mode, or `null` when it has none, so Plan first never lowers the ceiling.
-   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its plan is approved; `false` by default.
+   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its session leaves plan mode; `false` by default.
+   * @param modes The modes the provider lists, which `leavePlan` reads the level of; none by default, so nothing lifts the ceiling.
+   * @param planId The id of the provider's plan mode, which `leavePlan` never lifts to; `null` by default.
    */
-  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean);
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null);
 
   /**
    * The ceiling's level now: read-only while the turn plans, else its work mode's.
@@ -14130,10 +14259,27 @@ export declare class ModeCeiling {
   public static nameOf(mode: ProviderMode | null, id: string | null): string;
 
   /**
+   * Marks the moment a plan exit is granted, so a leave it starts lifts the ceiling only when Plan first isn't turned on again before the session
+   * confirms it.
+   * @returns The grant, which `leavePlan` takes.
+   */
+  public grantLeave(): number;
+
+  /**
    * Lowers the ceiling to planning when Plan first is turned on during the turn, and tells each watcher; nothing when the provider has no plan mode or
-   * the turn already plans.
+   * the turn already plans. Either way, it cancels every leave granted before it, so one still pending never lifts the ceiling.
    */
   public planFirst(): void;
+
+  /**
+   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
+   * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
+   * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
+   * doesn't list, so the ceiling stays read-only.
+   * @param mode The id of the mode the session now works in.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
+   */
+  public leavePlan(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.
@@ -15102,6 +15248,11 @@ export interface IProviderApiKeys {
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
   /**
+   * The vendor of the key the provider runs on, for a tool that keeps a credential per vendor, such as Pi; never its value.
+   * @returns The vendor, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
+  /**
    * The values of every stored key of the vendor, only to mask them where text written under an earlier key may quote one, never to hand one over.
    * @param vendor The vendor whose keys are read; no other vendor's value is read.
    * @returns The values, oldest key first, leaving out a key with no saved value on this computer.
@@ -15122,8 +15273,9 @@ export interface IProviderApiKeys {
  * only the database and the store, so the adapters can have it before the services.
  */
 export declare class ApiKeyStore implements IProviderApiKeys {
-  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
-  /** The stored keys, oldest first. */
+  /** Logs a key whose vendor TeamRun no longer offers by its vendor and id, once per key. */
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets, log?: ILog | null);
+  /** The stored keys, oldest first, including one whose vendor TeamRun no longer offers, whose `vendor` is null. */
   public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
   /**
    * The stored key.
@@ -15133,6 +15285,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public readAsync(provider: Provider): Promise<string | null>;
   public readCurrentAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
   public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
   public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]>;
 }
@@ -15436,6 +15589,8 @@ export declare class TitleTurn implements ITurnListener {
   /** @inheritdoc */
   public onPlanUsageAsync(): Promise<void>;
   /** @inheritdoc */
+  public onPlanLeftAsync(): Promise<void>;
+  /** @inheritdoc */
   public onTaskStartedAsync(): Promise<void>;
   /** @inheritdoc */
   public onTaskOutput(): void;
@@ -15484,6 +15639,7 @@ export declare class SummaryTurn implements ITurnListener {
   public onObservedAsync(): Promise<void>;
   public onUsageAsync(): Promise<void>;
   public onPlanUsageAsync(): Promise<void>;
+  public onPlanLeftAsync(): Promise<void>;
   public onTaskStartedAsync(): Promise<void>;
   public onTaskOutput(): void;
   public onTaskEndedAsync(): Promise<void>;

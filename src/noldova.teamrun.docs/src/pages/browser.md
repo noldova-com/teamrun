@@ -9,7 +9,7 @@ Open it with the Browser button in the top bar, or **Open the chat's Browser pag
 
 **Open browser**, in the Explorer, opens a Browser tab of your own, for your own browsing.
 
-![A chat with its Browser page open beside it, and the reply's Browser step](/screenshots/browser-chat-page.png)
+![A chat with its Browser page open in a tab of its own, Trail conditions, and the reply's Browser steps open](/screenshots/browser-chat-page.png)
 
 ### Follow a link yourself
 
@@ -55,7 +55,7 @@ Each row's menu has **Open**, **Open in the system browser**, **Save as file…*
 ### Good to know
 
 - A page runs on your computer, closed off from the rest of TeamRun.
-  It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from Google Fonts.
+  It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from those and Google Fonts.
 - A page's address works only while TeamRun runs.
 - Pictures a page names by a path from its file, such as `shots/before.png`, are kept in the page when it's shown, so it prints and saves whole.
   Each must be in the chat's folders; if one is missing or outside them, TeamRun tells the teammate which and doesn't show the page.

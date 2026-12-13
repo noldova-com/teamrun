@@ -7,12 +7,13 @@
  */
 import "@noldova/context.core";
 import type { IProviderApiKeys, RemovedApiKeyDigest } from "@noldova/teamrun.core";
-import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, type Provider } from "@noldova/teamrun.protocol";
 
 import type { GateStep } from "./gate-step.fixture.js";
 
 export class NamedApiKeys implements IProviderApiKeys {
   public readonly unreadable: Set<string> = new Set();
+  public readonly vendors: Map<string, ApiKeyVendor> = new Map();
   public readonly unlabeled: Set<string> = new Set();
   public readonly blank: Set<string> = new Set();
   public readonly nameless: Set<string> = new Set();
@@ -21,6 +22,7 @@ export class NamedApiKeys implements IProviderApiKeys {
   public plainReads: number = 0;
   public readonly changed: Set<string> = new Set();
   public beforeRead: (provider: Provider) => Promise<void> = () => Promise.resolve();
+  public beforeVendor: (provider: Provider) => Promise<void> = () => Promise.resolve();
   public readonly vendorKeys: string[] = [];
   public readonly vendorsRead: ApiKeyVendor[] = [];
   public readonly removedDigests: RemovedApiKeyDigest[] = [];
@@ -75,5 +77,10 @@ export class NamedApiKeys implements IProviderApiKeys {
 
   public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
     return Promise.resolve(this.removedDigests.filter(t => t.vendor === vendor));
+  }
+
+  public async readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null> {
+    await this.beforeVendor(provider);
+    return Object.isNull(provider.apiKeyId) ? null : this.vendors.get(provider.apiKeyId) ?? ApiKeyVendor.Anthropic;
   }
 }
