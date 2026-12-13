@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type ILog, TurnResult } from "@noldova/teamrun.core";
 import { ObservedSettings } from "@noldova/teamrun.protocol";
 
@@ -99,6 +99,10 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
     if (Object.isObject(value))
       return Object.fromEntries(Object.entries(value).map(([name, item]) => [this.hide(name), this.hideValue(item)]));
     return value;
+  }
+
+  public hideReport(report: JsonObject | null): JsonObject | null {
+    return Object.isNull(report) ? null : Object.fromEntries(Object.entries(report).map(([name, item]) => [this.hide(name), this.hideValue(item)]));
   }
 
   public describe(error: unknown): string {

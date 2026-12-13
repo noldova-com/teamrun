@@ -9429,6 +9429,13 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    */
   public hideValue(value: JsonValue): JsonValue;
 
+  /**
+   * Hides every kept key in a tool's structured report, as `hideValue` does, before anything cuts its text, so a key across a cut never shows in part.
+   * @param report The report; `null` for none.
+   * @returns A copy of the report without a kept key, or `null`.
+   */
+  public hideReport(report: JsonObject | null): JsonObject | null;
+
   /** Whether a key is kept, so text is masked. */
   public get isHiding(): boolean;
 
