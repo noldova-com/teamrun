@@ -3230,6 +3230,9 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public folderOf(call: ToolCall): string;
 
   /** @inheritdoc */
+  public extraFoldersOfAsync(call: ToolCall): Promise<readonly string[]>;
+
+  /** @inheritdoc */
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
@@ -4253,6 +4256,13 @@ export interface IPagesHost {
    * @throws Error when the call's chat has no folder.
    */
   folderOf(call: ToolCall): string;
+
+  /**
+   * The chat's other folders, from which a page's images may also be read.
+   * @param call The call.
+   * @returns The folders' paths, none when the chat has none or is gone.
+   */
+  extraFoldersOfAsync(call: ToolCall): Promise<readonly string[]>;
 
   /**
    * Who is calling, recorded as a page's author.

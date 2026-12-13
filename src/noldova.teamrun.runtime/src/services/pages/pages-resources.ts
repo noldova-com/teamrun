@@ -76,6 +76,17 @@ export class PagesResources {
   public static readonly versionText: RegExp = /^[1-9][0-9]{0,8}$/;
   public static readonly pagePath: RegExp = /^\/pages\/([0-9a-f-]{1,64})$/;
   public static readonly canvasPath: RegExp = /^\/canvases\/([0-9a-f-]{1,64})$/;
+  public static readonly imageSourcePattern: RegExp = /(<img\b[^>]*?\ssrc\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/giu;
+  public static readonly styleElementPattern: RegExp = /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/giu;
+  public static readonly styleAttributePattern: RegExp = /(<[a-z][^>]*?\sstyle\s*=\s*)("[^"]*"|'[^']*')/giu;
+  public static readonly cssUrlPattern: RegExp = /url\(\s*("[^"]*"|'[^']*'|[^)\s"']+)\s*\)/giu;
+  public static readonly externalSource: RegExp = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu;
+  public static readonly sourceSuffix: RegExp = /[?#]/u;
+  public static readonly ampersandEntity: string = "&amp;";
+  public static readonly ampersand: string = "&";
+  public static readonly imageTypes: ReadonlyMap<string, string> = new Map([[".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"],
+    [".gif", "image/gif"], [".webp", "image/webp"], [".svg", "image/svg+xml"], [".avif", "image/avif"], [".bmp", "image/bmp"],
+    [".ico", "image/x-icon"]]);
   public static readonly loopbackAddress: string = "127.0.0.1";
   public static readonly requestEvent: string = "request";
   public static readonly errorEvent: string = "error";
@@ -212,6 +223,8 @@ export class PagesResources {
     + "and gives the page. Use it whenever the person asks you to show something as a page or a visual, or to make a page, a report, a dashboard, "
     + "a chart or a mock-up: write the HTML file and show it with this tool. Never serve the file on a local port or open it in a browser for this: "
     + "TeamRun's browser opens a local address only for a site the person allowed, so the person would usually see an empty tab. "
+    + "An image it names by a path from the file, in an img's src or a CSS url(), must be in the chat's folders; "
+    + "showing keeps it in the page, counted in the page's size, and is refused, naming the path, if it is missing or outside them. "
     + "To update a page you made from its file, show the file again with the page's id and the version you last read as base_version; "
     + "showing is refused if the page changed since. To continue another teammate's page, read it and use teamrun_edit_page. "
     + "Write it to need no network and no storage: keep its scripts and styles in the file, or load them from cdnjs.cloudflare.com, cdn.jsdelivr.net, "
@@ -339,6 +352,31 @@ export class PagesResources {
   public static readonly removeDescription: string = "True to take the artboard off the canvas.";
   public static readonly pageNameDescription: string = "The page's name.";
   public static readonly canvasPageIdDescription: string = "The page's id, to keep an existing page.";
+
+  public static formatImagesRefused(reasons: readonly string[]): string {
+    return `The page names images TeamRun can't keep in it: ${reasons.join("; ")}. `
+      + "Keep each image in the chat's folders and name it by its path from the page, such as shots/before.png.";
+  }
+
+  public static formatImageMissing(source: string): string {
+    return `${source} doesn't exist or isn't a file`;
+  }
+
+  public static formatImageOutside(source: string): string {
+    return `${source} isn't in the chat's folders`;
+  }
+
+  public static formatImageNotImage(source: string): string {
+    return `${source} isn't a PNG, JPEG, GIF, WebP, SVG, AVIF, BMP or ICO image`;
+  }
+
+  public static formatImageData(type: string, content: Buffer): string {
+    return `data:${type};base64,${content.toString("base64")}`;
+  }
+
+  public static formatCssUrl(data: string): string {
+    return `url(${data})`;
+  }
 
   public static formatToolOrigin(moduleId: string, tool: string): string {
     return `${moduleId}:${tool}`;

@@ -57,4 +57,6 @@ Each row's menu has **Open**, **Open in the system browser**, **Save as file…*
 - A page runs on your computer, closed off from the rest of TeamRun.
   It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from Google Fonts.
 - A page's address works only while TeamRun runs.
+- Pictures a page names by a path from its file, such as `shots/before.png`, are kept in the page when it's shown, so it prints and saves whole.
+  Each must be in the chat's folders; if one is missing or outside them, TeamRun tells the teammate which and doesn't show the page.
 - If a page stops responding, TeamRun stops it, and **Reload** runs it again; the rest of TeamRun is fine.

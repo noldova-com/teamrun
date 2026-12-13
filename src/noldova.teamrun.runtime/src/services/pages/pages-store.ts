@@ -19,11 +19,13 @@ import { CanvasManifest, Page, PageAuthor, PageKind, PageVersion } from "@noldov
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
 import { PageContent } from "../../models/pages/page-content.js";
+import type { PageFolders } from "../../models/pages/page-folders.js";
 import { PageTransaction } from "../../models/pages/page-transaction.js";
 import { PageWrite } from "../../models/pages/page-write.js";
 import type { PageTextEdit } from "../../models/pages/page-text-edit.js";
 import { PagesResources } from "./pages-resources.js";
 import type { PageFiles } from "./page-files.js";
+import { PageImages } from "./page-images.js";
 
 export class PagesStore {
   private readonly connection: SqlConnection;
@@ -36,22 +38,22 @@ export class PagesStore {
     this.log = log;
   }
 
-  public async showAsync(chatId: string, folder: string, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
+  public async showAsync(chatId: string, folders: PageFolders, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
     writing: () => void): Promise<Page> {
     return this.inTransactionAsync(async scope => {
       if (!Object.isNull(id))
         await this.requireNotArtboardAsync(chatId, id, scope.transaction);
-      return this.saveAsync(await this.shownAsync(chatId, folder, author, path, title, id, baseVersion, scope.transaction), writing, scope);
+      return this.saveAsync(await this.shownAsync(chatId, folders, author, path, title, id, baseVersion, scope.transaction), writing, scope);
     });
   }
 
-  public async shownAsync(chatId: string, folder: string, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
+  public async shownAsync(chatId: string, folders: PageFolders, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
     transaction?: SqlTransaction): Promise<PageWrite> {
     PagesStore.requireTitle(title);
-    const file = PagesStore.fileIn(folder, path);
+    const file = PagesStore.fileIn(folders.main, path);
     const content = readFileSync(file);
     PagesStore.requireSize(content.length);
-    const html = content.toString("utf8");
+    const html = PageImages.embed(content.toString("utf8"), file, folders);
     PagesStore.requireSize(PagesStore.bytesOf(html));
     const now = new Date().toISOString();
     if (Object.isNull(id))
