@@ -4,7 +4,7 @@ While a teammate works, its reply shows what it does, step by step.
 When it needs your permission or an answer, the reply asks you, and the teammate waits.
 This page covers what a reply shows and how you answer it.
 
-![A teammate's reply with its steps opened, its plan done, its answer and the files it changed](/screenshots/approving-reply.png)
+![A teammate's reply with its two commands, the npm test one opened to its input and output, and its answer below them](/screenshots/approving-reply.png)
 
 ## What a reply shows
 
