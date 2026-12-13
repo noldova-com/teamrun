@@ -907,37 +907,62 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async endsTheWakeAsFailedLogsWhyAndReleasesItsThreadOnceWhenItsTurnFailsAfterItsOwnErrorHandling(): Promise<void> {
+  public async endsTheWakeAsFailedLogsWhyAndReleasesItsThreadOnceWhenTheWakeOfASubAgentThatEndedDuringItCannotStart(): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
-    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "nested" }, host.command, host.timings,
+      undefined, log);
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn({});
-    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const first = new WakeTurn({});
+    listener.wakeTurns.push(first);
+    listener.wakeFailures.push(new Error("The chat could not take the wake."));
+    const wake = first.follow(reply, new AbortController().signal);
     const unsubscribed = host.directory.resolve("profile", "unsubscribed");
-    const flushAsync = CodexTurn.prototype.flushAsync;
     try {
-      const request = new TurnRequest(host.createProvider(), host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [],
-        null, null, {}, false, null);
-      const result = await adapter.runTurn(request, listener, new AbortController().signal);
-      CodexTurn.prototype.flushAsync = function (this: CodexTurn): Promise<void> {
-        return this.isComplete ? Promise.reject(new Error("The stream could not be flushed.")) : flushAsync.call(this);
-      };
+      const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentNested"), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await Wait.until(() => listener.taskEnds.length === 2, "The second sub-agent did not end during the first one's wake.");
+      writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
       const ended = await wake;
-      CodexTurn.prototype.flushAsync = flushAsync;
       host.idleTimer.advance(host.timings.idleLimit);
       await Wait.until(() => existsSync(unsubscribed), "The thread was not released after its failed wake.");
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The stream could not be flushed."]), JSON.stringify([ended.outcome, ended.error]));
-      Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The stream could not be flushed.")));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The chat could not take the wake."]), JSON.stringify([ended.outcome, ended.error]));
+      Assert.areEqual(2, listener.wakes.length);
+      Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The chat could not take the wake.")));
       Assert.areEqual(String(result.nativeSessionId), readFileSync(unsubscribed, "utf8"));
     }
-    finally {
-      CodexTurn.prototype.flushAsync = flushAsync;
-      await adapter.shutdown();
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async endsTheWakeWithTheFirstFailureAndLogsTheNextWhenTheWakesOfTwoSubAgentsThatEndedDuringItCannotStart(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "nested" }, host.command, host.timings,
+      undefined, log);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const first = new WakeTurn({});
+    listener.wakeTurns.push(first);
+    listener.wakeFailures.push(new Error("The chat could not take the second wake."), new Error("The chat could not take the third wake."));
+    const wake = first.follow(reply, new AbortController().signal);
+    try {
+      const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentNestedPair"), listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await Wait.until(() => listener.taskEnds.length === 3, "The other two sub-agents did not end during the first one's wake.");
+      writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
+      const ended = await wake;
+      const thread = String(result.nativeSessionId);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The chat could not take the second wake."]), JSON.stringify([ended.outcome, ended.error]));
+      Assert.areEqual(3, listener.wakes.length);
+      Assert.areEqual(JSON.stringify([Resources.formatCodexWakeFailed(thread, "The chat could not take the second wake."),
+        Resources.formatCodexTurnEndStepFailed(thread, "The chat could not take the third wake.")]),
+      JSON.stringify(log.lines.filter(t => t.includes("could not take"))));
     }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

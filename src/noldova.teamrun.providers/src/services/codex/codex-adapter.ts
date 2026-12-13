@@ -773,11 +773,9 @@ export class CodexAdapter implements IProviderAdapter {
       turn.fail(FailureDescriber.describe(error));
     }
     finally {
-      failures.push(...await CodexAdapter.failuresOfAsync(async () => {
-        await client.settledAsync();
-        notifications[Symbol.dispose]();
-        await turn.flushAsync();
-      }));
+      await client.settledAsync();
+      notifications[Symbol.dispose]();
+      await turn.flushAsync();
       listener.onSteerable?.(null);
       signal.removeEventListener(Resources.abortEvent, onAbort);
       grace[Symbol.dispose]();
@@ -832,7 +830,8 @@ export class CodexAdapter implements IProviderAdapter {
     }
     else
       this.holdWhileActive(client, turn.threadId, tasks, subAgents, releaseAfterTasks);
-    const [failure] = failures;
+    const [failure, ...later] = failures;
+    later.forEach(t => this.log?.write(Resources.formatCodexTurnEndStepFailed(turn.threadId, FailureDescriber.describe(t))));
     if (failures.length > 0)
       throw failure;
     return turn.toResult(signal.aborted);

@@ -33,6 +33,7 @@ export class FakeCodexAppServer {
   private readonly acceptedInterrupts: { threadId: string; turnId: string }[] = [];
   private subAgentResult: string | null = null;
   private afterSubAgentEnd: (() => void) | null = null;
+  private nestedChildren: readonly string[] = [];
   private interrupts: number = 0;
   private heldStart: (() => void) | null = null;
   private readonly heldAnswers: (() => void)[] = [];
@@ -771,6 +772,11 @@ export class FakeCodexAppServer {
         this.notify("item/completed", { threadId, turnId, item: { id: "wake-held", type: "agentMessage", text: "Waking" } });
         return;
       }
+      if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "nested") {
+        this.endChildren(threadId, turnId, this.nestedChildren, "completed");
+        this.completeOnSignal(threadId, turnId, `${String(process.env["TEAMRUN_FAKE_CODEX_SUB_AGENT_END"])}-wake`);
+        return;
+      }
       const woken = process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "policy" ? JSON.stringify({ sandboxPolicy: params["sandboxPolicy"] ?? null })
         : `Woken with: ${String(this.subAgentResult)}`;
       this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: woken } });
@@ -1022,6 +1028,12 @@ export class FakeCodexAppServer {
         this.emitSubAgentScenario(threadId, turnId);
         this.endSubAgentOnSignal(threadId, turnId);
         break;
+      case "subAgentNested":
+      case "subAgentNestedPair":
+        this.nestedChildren = scenario === "subAgentNestedPair" ? ["child-2", "child-3"] : ["child-2"];
+        this.emitSubAgentScenario(threadId, turnId, ["child", ...this.nestedChildren]);
+        this.endSubAgentOnSignal(threadId, turnId);
+        break;
       case "subAgentWakesLate":
       case "subAgentPairLate": {
         const children = scenario === "subAgentPairLate" ? ["child", "child-2"] : ["child"];
@@ -1153,19 +1165,34 @@ export class FakeCodexAppServer {
       clearInterval(polling);
       this.holding.delete("child");
       this.subAgentResult = status === "completed" ? "notes.txt says hello." : null;
-      for (const child of children) {
-        if (status === "completed")
-          this.notify("item/completed", { threadId: child, turnId: `${child}-turn`, item: { type: "agentMessage", id: `${child}-msg`, text: this.subAgentResult } });
-        this.notify("turn/completed", { threadId: child, turn: { id: `${child}-turn`, status, error: status === "failed" ? { message: "The child failed." } : null,
-          durationMs: 500 } });
-        if (status === "completed")
-          for (const method of ["item/started", "item/completed"])
-            this.notify(method, { threadId, turnId, item: { type: "subAgentActivity", id: `subagent-completed-${child}-turn`, kind: "completed",
-              agentThreadId: child, agentPath: `/root/${child}` } });
-      }
+      this.endChildren(threadId, turnId, children, status);
       const after = this.afterSubAgentEnd;
       this.afterSubAgentEnd = null;
       after?.();
+    }, 20);
+  }
+
+  private endChildren(threadId: string, turnId: string, children: readonly string[], status: string): void {
+    for (const child of children) {
+      if (status === "completed")
+        this.notify("item/completed", { threadId: child, turnId: `${child}-turn`,
+          item: { type: "agentMessage", id: `${child}-msg`, text: this.subAgentResult } });
+      this.notify("turn/completed", { threadId: child, turn: { id: `${child}-turn`, status,
+        error: status === "failed" ? { message: "The child failed." } : null, durationMs: 500 } });
+      if (status === "completed")
+        for (const method of ["item/started", "item/completed"])
+          this.notify(method, { threadId, turnId, item: { type: "subAgentActivity", id: `subagent-completed-${child}-turn`, kind: "completed",
+            agentThreadId: child, agentPath: `/root/${child}` } });
+    }
+  }
+
+  private completeOnSignal(threadId: string, turnId: string, signal: string): void {
+    const polling = setInterval(() => {
+      if (!existsSync(signal))
+        return;
+      clearInterval(polling);
+      this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: `Woken with: ${String(this.subAgentResult)}` } });
+      this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
     }, 20);
   }
 

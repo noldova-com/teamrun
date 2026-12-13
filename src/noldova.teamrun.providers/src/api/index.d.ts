@@ -8032,6 +8032,14 @@ export declare class Resources {
   public static formatCodexWakeFailed(threadId: string, error: string): string;
 
   /**
+   * Formats the log line for a step at a Codex turn's end that failed after an earlier one had, whose failure the turn rethrows.
+   * @param threadId The thread.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatCodexTurnEndStepFailed(threadId: string, error: string): string;
+
+  /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
    * @param kind The provider's name.
    * @param sessionId The session.
