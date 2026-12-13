@@ -198,6 +198,15 @@
   line-height: 1;
 }
 
+.activity-step.listed {
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+}
+
+.activity-step.listed .step-live-end {
+  height: var(--nol-line-panel);
+}
+
 .activity-step-title {
   min-width: 0;
   overflow: hidden;

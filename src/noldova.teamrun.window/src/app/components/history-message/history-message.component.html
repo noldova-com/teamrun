@@ -139,7 +139,7 @@ LICENSE file in the root directory of this source tree.
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.liveStepSlot" [nolMessageSlotLine]="true" [nolMessageSlotAttached]="opensFoldedRun()"
-    [nolMessageSlotAttachedGap]="gapOf(resources.liveStepSlot)">
+    [nolMessageSlotAttachedGap]="liveStepGap()">
     @if (areSlotsShown()) {
       <ng-container [ngTemplateOutlet]="liveStep" />
     }
@@ -360,7 +360,7 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 <ng-template #liveStep>
   @if (latestStep(); as step) {
-    <p class="activity-step">
+    <p class="activity-step" [class.listed]="opensFoldedRun()">
       @if (liveCardEntries().length > 0) {
         <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
           <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>

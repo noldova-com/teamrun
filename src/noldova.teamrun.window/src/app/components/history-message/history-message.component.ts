@@ -673,6 +673,11 @@ export class HistoryMessageComponent implements OnInit {
     }
     return spaced;
   });
+  protected readonly liveStepGap: Signal<string | null> = computed(() => {
+    if (!this.opensFoldedRun() || !this.hasActivity())
+      return this.gapOf(Resources.liveStepSlot);
+    return this.openStepEntries().length === 0 ? Resources.firstListedStepGap : Resources.listedStepGap;
+  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => {
     return this.isOwnWords() || this.isGroupActive() ? null : this.copyTextOf(this.message());

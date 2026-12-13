@@ -138,6 +138,7 @@ import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StatRow } from "../../../fixtures/stat-row.fixture";
 import { StatusMark } from "../../../fixtures/status-mark.fixture";
 import { SteadyFrame } from "../../../fixtures/steady-frame.fixture";
+import { StepRows } from "../../../fixtures/step-rows.fixture";
 import { StepTextCase } from "../../../fixtures/step-text-case.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -1285,6 +1286,30 @@ describe("HistoryMessageComponent", () => {
       finally {
         await EmulatedMediaFixture.resetAsync();
       }
+    });
+
+    it("draws the running step as the list's next row, in its size and at its gap, and leaves a step in its place as it ends, with only a reply's last text shown", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const pwd = detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" });
+      const make = detail(4, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets" });
+      const rows = new StepRows(element);
+      render(running(ls));
+      await click(one(".activity-toggle"));
+      await frames(() => stepTitle() === "Listed the folder");
+      const first = rows.boxOf(StepRows.running);
+
+      await show(running(ls, edit, pwd));
+      await frames(() => stepTitle() === "Check the working folder");
+      const [listed, edited, live] = [rows.boxOf(StepRows.listed), rows.boxOf(StepRows.listed, 1), rows.boxOf(StepRows.running)];
+      AppearanceFixture.expectPixels(listed.top, first.top);
+      expect(rows.lookOf(StepRows.running)).toEqual(rows.lookOf(StepRows.listed));
+      AppearanceFixture.expectPixels(live.top - edited.bottom, edited.top - listed.bottom);
+
+      await show(running(ls, edit, pwd, make));
+      await frames(() => stepTitle() === "Build all targets");
+      const ended = rows.boxOf(StepRows.listed, 2);
+      AppearanceFixture.expectPixels(ended.top, live.top);
+      AppearanceFixture.expectPixels(ended.height, live.height);
     });
 
     it("offers no list while its only step runs, hides the line while the list is open and shows it again with the latest step when the list closes", async () => {
