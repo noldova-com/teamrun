@@ -848,6 +848,7 @@ export class CodexAdapter implements IProviderAdapter {
     const grace = new AbortTimer(signal, this.timings.interruptGrace);
     const onAbort = (): void => this.interrupt(client, turn, tasks, subAgents);
     signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
+    const failures: unknown[] = [];
     try {
       if (Object.isNull(input))
         await client.request(Resources.threadCompactStartMethod, { threadId: turn.threadId }, this.timings.requestTimeout);
@@ -893,7 +894,7 @@ export class CodexAdapter implements IProviderAdapter {
       this.router.unregister(turn);
     }
     for (const decide of this.turnEnds.get(turn) ?? [])
-      await decide(signal.aborted);
+      failures.push(...await CodexAdapter.failuresOfAsync(() => decide(signal.aborted)));
     this.turnEnds.delete(turn);
     this.silencesOf(turn.threadId).forEach(t => t.start());
     const totals = usage.totals;
@@ -939,7 +940,21 @@ export class CodexAdapter implements IProviderAdapter {
     }
     else
       this.holdWhileActive(client, turn.threadId, tasks, subAgents, releaseAfterTasks);
+    const [failure, ...later] = failures;
+    later.forEach(t => this.log?.write(Resources.formatCodexTurnEndStepFailed(turn.threadId, FailureDescriber.describe(t))));
+    if (failures.length > 0)
+      throw failure;
     return turn.toResult(signal.aborted);
+  }
+
+  private static async failuresOfAsync(step: () => Promise<void>): Promise<readonly unknown[]> {
+    try {
+      await step();
+      return [];
+    }
+    catch (error) {
+      return [error];
+    }
   }
 
   private holdWhileActive(client: AppServerClient, threadId: string, tasks: CodexTasks, subAgents: CodexSubAgents, release: () => Promise<void>): void {
@@ -1069,7 +1084,11 @@ export class CodexAdapter implements IProviderAdapter {
         parent.keyLabel);
       target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
-        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
+        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots)
+        .catch((error: unknown) => {
+          this.logWakeFailure(parent.threadId, error);
+          return new TurnResult(TurnOutcome.Failed, parent.threadId, parent.observed, FailureDescriber.describe(error));
+        }));
     }
     finally {
       release();

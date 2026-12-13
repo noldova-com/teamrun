@@ -3517,6 +3517,10 @@ export class Resources {
     return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
   }
 
+  public static formatCodexTurnEndStepFailed(threadId: string, error: string): string {
+    return `Another step at the end of a turn on Codex thread ${threadId} failed too: ${error}`;
+  }
+
   public static formatCodexHeldSenderRefused(threadId: string): string {
     return `The teamrun command from Codex's shell on thread ${threadId} doesn't act as the reply that runs on it: another reply still takes the `
       + "sender token the thread was loaded with.";
