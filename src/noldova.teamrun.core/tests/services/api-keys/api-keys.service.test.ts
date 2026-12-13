@@ -160,7 +160,7 @@ export class ApiKeysServiceTests {
   }
 
   @TestMethod
-  public async keepsAKeyOfAVendorTeamRunNoLongerOffersUnusedLogsItByVendorAndIdOnceAndOnlyRemovesIt(): Promise<void> {
+  public async keepsAKeyOfAVendorTeamRunNoLongerOffersUnusedLogsItByVendorAndIdOnceAndOnlyRemovesItKeepingNoDigest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const keys = ApiKeysServiceTests.keyed(host);
     const work = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
@@ -190,6 +190,7 @@ export class ApiKeysServiceTests {
     ]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
     Assert.areEqual(JSON.stringify([work.id]), JSON.stringify((await keys.listAsync()).map(t => t.id)));
     Assert.areEqual(JSON.stringify([ApiKeysServiceTests.home]), JSON.stringify(host.secrets.removed));
+    Assert.areEqual(0, (await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM removedApiKeyDigests"))).length);
   }
 
   @TestMethod

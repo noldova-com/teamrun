@@ -112,6 +112,9 @@ export class ApiKeysService implements IApiKeysService {
   }
 
   private async digestOfAsync(stored: StoredApiKey): Promise<RemovedApiKeyDigest | null> {
+    const vendor = stored.key.vendor;
+    if (Object.isNull(vendor))
+      return null;
     let value: string | null;
     try {
       value = await this.secrets.readAsync(stored.reference);
@@ -123,7 +126,7 @@ export class ApiKeysService implements IApiKeysService {
       this.log?.write(Resources.formatApiKeyDigestNotKept(stored.key.label));
       return null;
     }
-    return RemovedApiKeyDigest.of(stored.key.vendor, value, new Date().toISOString());
+    return RemovedApiKeyDigest.of(vendor, value, new Date().toISOString());
   }
 
   private publishChanged(): void {
