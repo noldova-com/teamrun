@@ -9160,6 +9160,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * rest of the turn.
    */
   public readonly planMode: string;
+  /** The native kind of the card that approves a plan: `ExitPlanMode`. */
+  public readonly planExitKind: string;
 
   /**
    * Initializes the adapter.
@@ -9694,6 +9696,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
   public onCommandMovable(command: MovableCommand): void;
   public onCommandSettled(toolUseId: string): void;
+  /** Passes the check on; `false` when the listener under it doesn't check. */
+  public onPlanLeavingAsync(): Promise<boolean>;
+  public onPlanLeft(): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -15877,6 +15882,8 @@ export declare class AcpAdapter implements IProviderAdapter {
    * mode, the launch mode, the permission switch's mode or isn't listed.
    */
   public readonly planMode: string | null;
+  /** The native kind of the card that approves a plan, its `plans` reader's, or `null` when the agent has none. */
+  public readonly planExitKind: string | null;
   /**
    * The agent's own `backgroundSubAgentsNote`, what its teammates' instructions say of background sub-agents past the turn, or `null` when they
    * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
@@ -19110,6 +19117,8 @@ export declare class AcpTurn implements IAcpClientListener {
    * marks it read-only or it is one of TeamRun's tools `readOnlyTools` lists; every other call goes on, and the agent's own rules decide.
    * @param scratch The chat's scratch folder, or `null`, the default. An edit's permission request whose every location lies in it is allowed
    * once without asking, as in `allowsAll`, unless the turn is planning or the chat is read-only.
+   * @param planMode The agent's plan mode, or `null`, the default. For an agent whose reader's `leavesPlan` is set, a mode update that still
+   * names it doesn't confirm that the agent left its plan; with none, any mode update after the approval does.
    */
   public constructor(kindId: string, providerName: string, toolTitle: string, listener: ITurnListener, signal: AbortSignal, streamInterval: number,
     savedImageOf?: (tool: JsonReader, sessionId: string) => SavedImage | null, routedMcpTool?: string | null,
@@ -19117,7 +19126,7 @@ export declare class AcpTurn implements IAcpClientListener {
     imageFailureOf?: (tool: JsonReader) => JsonObject | null, questions?: IAcpQuestionReader | null, plans?: IAcpPlanReader | null,
     leavePlan?: (sessionId: string) => Promise<void>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
     readOnlyTools?: (signal: AbortSignal) => Promise<readonly string[]>, allowsAll?: boolean, planning?: boolean,
-    toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null);
+    toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null, planMode?: string | null);
 
   /**
    * Whether the agent reported that its context is full, as Grok's failed `context_length` retry state does, so a failed prompt says so.

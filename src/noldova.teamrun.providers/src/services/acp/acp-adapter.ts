@@ -133,6 +133,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.planMode ?? null;
   }
 
+  public get planExitKind(): string | null {
+    return this.agent.plans?.nativeKind ?? null;
+  }
+
   public get backgroundSubAgentsNote(): string | null {
     return this.agent.backgroundSubAgentsNote;
   }
@@ -363,7 +367,7 @@ export class AcpAdapter implements IProviderAdapter {
       async t => Object.isNull(request.tools) ? [] : ReadOnlyMcpTools.listAsync(request.tools, t),
       !Object.isUndefined(this.agent.allowAllMode) && policy.requested.mode === this.agent.allowAllMode, policy !== planned, this.agent.toDoList ?? null,
       !Object.isUndefined(this.readOnlyModeOf(policy)),
-      this.agent.toolGate ?? null, request.scratchDirectory);
+      this.agent.toolGate ?? null, request.scratchDirectory, this.planMode);
     const turn = createTurn(listener, signal);
     const sender = SenderEnvironment.read(request.environment);
     const commands = new AcpCommands();
