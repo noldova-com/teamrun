@@ -90,7 +90,7 @@ describe("the approving page's send card docs shot", () => {
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "426px";
+    element().style.width = "478px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();

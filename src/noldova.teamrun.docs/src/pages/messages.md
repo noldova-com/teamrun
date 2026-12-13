@@ -87,7 +87,7 @@ Select *the other chat* to go there.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
-![A reply from Bob from Second, under his avatar with the reply tag, the chevron and its time, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+![Bob's reply from Operations folded to its From Bob · Operations › line with its time, under the message that sent him the work and above Builder's answer to it](/screenshots/messages-reply-after-background.png)
 
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
@@ -97,7 +97,7 @@ Such a message or reply shows folded to that line, so a long report doesn't fill
 Click **›** or press Enter on it to read the message, and again to fold it.
 Select *its chat* to go there.
 The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
-For an organization chat, you might see **Bob · Operations ›**.
+For an organization chat, you might see **From Bob · Operations ›**.
 The person's own messages, and the replies written in this chat, always show in full.
 
 ![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
