@@ -115,16 +115,16 @@ export class ChatDocks {
   public static async collapseDockAsync(page: Page, side: string): Promise<void> {
     const dock = ChatDocks.dockOf(page, side);
     await expect(dock).not.toHaveClass(/\bnol-dock-collapsed\b/);
-    await page.keyboard.press("ControlOrMeta+Shift+KeyP");
-    const search = page.getByRole("combobox", { name: /^Search / });
-    await expect(search).toBeFocused();
-    await page.keyboard.press("End");
-    await page.keyboard.type(`Show or hide the ${side.toLowerCase()} dock`);
-    await expect(page.getByRole("option").first()).toHaveAttribute("data-item", `desktop.commands/desktop.toggle${side}Dock`);
-    await page.keyboard.press("Enter");
-    await expect(search).toBeHidden();
+    await ChatDocks.toggleDockAsync(page, side);
     await expect(dock).toHaveClass(/\bnol-dock-collapsed\b/);
     await expect(dock.locator(".nol-dock-strip-view").first()).toBeVisible();
+  }
+
+  public static async expandDockAsync(page: Page, side: string): Promise<void> {
+    const dock = ChatDocks.dockOf(page, side);
+    await expect(dock).toHaveClass(/\bnol-dock-collapsed\b/);
+    await ChatDocks.toggleDockAsync(page, side);
+    await expect(dock).not.toHaveClass(/\bnol-dock-collapsed\b/);
   }
 
   public static async isCollapsedAsync(page: Page, side: string): Promise<boolean> {
@@ -146,5 +146,16 @@ export class ChatDocks {
       TeamRunApp.stopAlive(started);
     }
     expect(app.unexpectedFailures).toEqual([]);
+  }
+
+  private static async toggleDockAsync(page: Page, side: string): Promise<void> {
+    await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+    const search = page.getByRole("combobox", { name: /^Search / });
+    await expect(search).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.type(`Show or hide the ${side.toLowerCase()} dock`);
+    await expect(page.getByRole("option").first()).toHaveAttribute("data-item", `desktop.commands/desktop.toggle${side}Dock`);
+    await page.keyboard.press("Enter");
+    await expect(search).toBeHidden();
   }
 }
