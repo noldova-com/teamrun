@@ -4331,6 +4331,41 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async leavesThePlanAWakeThatDoesntPlanFirstWasReturnedToMidWakeOnceThatPlanIsApprovedAndReportsTheModeItLeftFor(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const warm = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-mid-wake", "none", null, []),
+      SdkMessages.taskStarted("s-mid-wake", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-mid-wake", "Started")),
+      SdkMessages.taskNotification("s-mid-wake", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "ExitPlanMode", { plan: "# Restart" })], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", { plan: "# Restart" }, "tu-2"),
+      SdkMessages.user("44444444-4444-4444-4444-444444444444", [SdkMessages.toolResult("tu-2", "User has approved your plan.")]),
+      SdkMessages.success("s-mid-wake", "Restarted"), new WaitForCloseStep()]);
+    host.factory.next = warm;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false);
+    const follower = new RecordingTurnListener();
+    follower.decisions.push("allow");
+    let before = String.empty;
+    const decide = follower.onApprovalRequested.bind(follower);
+    follower.onApprovalRequested = async (ask, signal) => {
+      await adapter.plansFirst(["s-mid-wake"]);
+      before = warm.permissionModes.join(",");
+      return await decide(ask, signal);
+    };
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    await adapter.runTurn(new TurnRequest(null, host.directory.path, "Start", new RequestedSettings("claude", null, null, null, "acceptEdits", false), null, [],
+      null, null), listener, new AbortController().signal);
+    const reply = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Completed}|plan|plan,acceptEdits|acceptEdits`, [reply.outcome, before, warm.permissionModes.join(","),
+      follower.leftPlans.join(",")].join("|"));
+  }
+
+  @TestMethod
   public async putsAQueryThatNeverPlannedInPlanBeforeAWakeWhoseMemberHadPlanFirstTurnedOnRunsAndLeavesItOnceThatPlanIsApproved(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
