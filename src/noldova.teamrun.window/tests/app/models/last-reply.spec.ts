@@ -6,15 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { LastReply } from "../../../src/app/models/last-reply";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("LastReply", () => {
   const asked = new Message("m1", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp);
-  const failed = new Message("r1", "c1", 4, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], null, SampleData.timestamp, null, SampleData.timestamp,
-    [], "ada", "ada");
+  const unrecorded = new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
+  const failed = new Message("r1", "c1", 4, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], unrecorded, SampleData.timestamp, null,
+    SampleData.timestamp, [], "ada", "ada");
 
   it("reads a teammate's reply even when it recorded no session or model, and nothing from another author's message", () => {
     expect(LastReply.ofMessage(failed)).toEqual(new LastReply("c1", "ada", 4));

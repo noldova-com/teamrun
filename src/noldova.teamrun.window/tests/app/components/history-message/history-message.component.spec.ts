@@ -2723,7 +2723,8 @@ describe("HistoryMessageComponent", () => {
     render(failed("alice"));
     expect(element().querySelector(".start-new-session")).not.toBeNull();
 
-    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], null,
+    const unrecorded = new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
+    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], unrecorded,
       SampleData.timestamp, null, SampleData.timestamp, [], "alice", "Alice").toJson());
     await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
 
