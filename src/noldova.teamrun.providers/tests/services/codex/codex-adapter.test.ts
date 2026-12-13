@@ -1172,6 +1172,172 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async endsAKeyedForkStoppedWhileItsAppServerStartsAsStoppedWithoutSigningInOrForkingAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(),
+      { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1", TEAMRUN_FAKE_CODEX_FORK: "hold" }, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(keyed.profileDir, "config-held")), forking);
+      stop.abort();
+      writeFileSync(join(keyed.profileDir, "config-release"), "");
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} resumable`, `${forked.outcome} ${String(forked.nativeSessionId)}`);
+      Assert.isFalse(existsSync(join(keyed.profileDir, "api-key-login")));
+      Assert.isFalse(existsSync(join(keyed.profileDir, "fork")));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAKeyedForkStoppedWhileItWaitsForTheAppServerAnotherForkStartedAsStoppedBeforeThatServerIsReadyAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
+      host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const stop = new AbortController();
+    try {
+      const first = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(),
+        new AbortController().signal);
+      await Wait.untilOrSettled(() => existsSync(join(keyed.profileDir, "config-held")), first);
+      const waiting = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(), stop.signal);
+      await Wait.delay(100);
+      stop.abort();
+      const stopped = await Promise.race([waiting.then(t => String(t.outcome)), Wait.delay(5000).then(() => "still waiting")]);
+      writeFileSync(join(keyed.profileDir, "config-release"), "");
+      const forked = await first;
+      await waiting;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed]), JSON.stringify([stopped, forked.outcome]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAForkStoppedWhileItReadsTheFoldersConfigurationAsStoppedWithoutForkingAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1", TEAMRUN_FAKE_CODEX_FORK: "hold" });
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "config-held")), forking);
+      stop.abort();
+      writeFileSync(join(provider.profileDir, "config-release"), "");
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} resumable`, `${forked.outcome} ${String(forked.nativeSessionId)}`);
+      Assert.isFalse(existsSync(join(provider.profileDir, "fork")));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAForkStoppedWhileItsThreadIsUnarchivedAsStoppedWithoutForkingItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" });
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "archived", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "unarchive")), forking);
+      stop.abort();
+      writeFileSync(join(provider.profileDir, "unarchive-release"), "");
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} archived`, `${forked.outcome} ${String(forked.nativeSessionId)}`);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAForkStoppedWhileItWaitsToRetryABusyThreadAsStoppedWithoutTryingAgainAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "busy", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "fork-tries")), forking);
+      stop.abort();
+      const forked = await forking;
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} busy 1`,
+        `${forked.outcome} ${String(forked.nativeSessionId)} ${readFileSync(join(provider.profileDir, "fork-tries"), "utf8")}`);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsARenameStoppedWhileItsThreadIsUnarchivedAsStoppedWithoutNamingItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" });
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const first = await adapter.runTurn(host.createRequest("role-payload", provider), new RecordingTurnListener(), new AbortController().signal);
+      const thread = String(first.nativeSessionId);
+      await adapter.runTurn(CodexAdapterTests.commandRequest(host, "/archive", thread, provider), new RecordingTurnListener(), new AbortController().signal);
+      const renaming = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/rename Parser fixes", thread, provider), new RecordingTurnListener(),
+        stop.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "unarchive")), renaming);
+      stop.abort();
+      writeFileSync(join(provider.profileDir, "unarchive-release"), "");
+      const renamed = await renaming;
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("role-payload", provider, thread), listener, new AbortController().signal);
+      const echo = JSON.parse(String(listener.details.find(t => t.kind === DetailKind.Text)?.text)) as
+        { readonly names: readonly string[][]; readonly nameTries: readonly string[] };
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} ${thread}`, `${renamed.outcome} ${String(renamed.nativeSessionId)}`);
+      Assert.areEqual(JSON.stringify([[], [thread]]), JSON.stringify([echo.names, echo.nameTries]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsAThreadCommandStoppedWhileQueuedBehindAnotherAsStoppedWithoutSendingItAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FORK: "hold" }, undefined, undefined, undefined, log);
+    const provider = host.createProvider();
+    const stop = new AbortController();
+    try {
+      const first = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", provider), new RecordingTurnListener(),
+        new AbortController().signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "fork")), first);
+      const held = readFileSync(join(provider.profileDir, "fork"), "utf8");
+      const queued = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", provider), new RecordingTurnListener(), stop.signal);
+      await Wait.untilOrSettled(() => log.lines.includes(Resources.formatCodexTurnAwaitsThread("resumable")), queued);
+      stop.abort();
+      const stopped = await queued;
+      writeFileSync(join(provider.profileDir, "fork-release"), "");
+      const forked = await first;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed, "fork-held", held]),
+        JSON.stringify([stopped.outcome, forked.outcome, forked.nativeSessionId, readFileSync(join(provider.profileDir, "fork"), "utf8")]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async keepsCodexsOwnTextOutOfAKeyedAccountReadTurnStartAndResumeFailureAsync(): Promise<void> {
     using host = new CodexTestHost();
     const marker = "placeholder-marker-1019";
@@ -1823,6 +1989,46 @@ export class CodexAdapterTests {
     Assert.isTrue(starter.refusalsUsed);
     Assert.areEqual(2, starter.stopsAsked);
     Assert.areEqual(0, adapter.clientCount);
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForAReleasesStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    const held = Promise.withResolvers<void>();
+    starter.holding = held.promise;
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    const keyed = host.createProvider().withApiKey("k1");
+    await adapter.checkSignIn(keyed);
+    const releasing = adapter.releaseProviderAsync(keyed);
+    await Wait.until(() => starter.stopsAsked === 1, "The release's stop did not begin.");
+    let shut = false;
+    const shutting = adapter.shutdown().then(() => {
+      shut = true;
+    });
+    await Wait.delay(100);
+    const shutBeforeTheStopEnded = shut;
+    held.resolve();
+    await Assert.throwsAsync(() => releasing, Error);
+    await shutting;
+
+    Assert.isFalse(shutBeforeTheStopEnded);
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(2, starter.stopsAsked);
+    Assert.areEqual(0, adapter.clientCount);
+    await host.programs.endedAt(1);
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForTheReplacementsFailedStopWhenTheRetiredServersStopFailedFirstAndStopsBothAsync(): Promise<void> {
+    await CodexAdapterTests.releaseRetiredAndReplacementWithOneStopHeldAsync(2);
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForTheRetiredServersFailedStopWhenTheReplacementsStopFailedFirstAndStopsBothAsync(): Promise<void> {
+    await CodexAdapterTests.releaseRetiredAndReplacementWithOneStopHeldAsync(1);
   }
 
   @TestMethod
@@ -5208,6 +5414,39 @@ export class CodexAdapterTests {
     finally {
       await adapter.shutdown();
     }
+  }
+
+  private static async releaseRetiredAndReplacementWithOneStopHeldAsync(heldStop: number): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
+    const held = Promise.withResolvers<void>();
+    starter.holds.set(heldStop, held.promise);
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    const keyed = host.createProvider().withApiKey("k1");
+    await adapter.checkSignIn(keyed);
+    host.idleTimer.advance(Resources.idleLimit);
+    await Wait.until(() => log.lines.includes(Resources.formatCodexStopFailed("Error")), "The idle stop did not fail.");
+    await adapter.checkSignIn(keyed);
+    const releasing = adapter.releaseProviderAsync(keyed);
+    await Wait.until(() => starter.stopsAsked === 3, "The release's stops did not begin.");
+    let shut = false;
+    const shutting = adapter.shutdown().then(() => {
+      shut = true;
+    });
+    await Wait.delay(100);
+    const shutBeforeTheHeldStopEnded = shut;
+    held.resolve();
+    await Assert.throwsAsync(() => releasing, Error);
+    await shutting;
+
+    Assert.isFalse(shutBeforeTheHeldStopEnded);
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(5, starter.stopsAsked);
+    Assert.areEqual(0, adapter.clientCount);
+    await host.programs.endedAt(2);
   }
 
   private static commandRequest(host: CodexTestHost, command: string, resume: string | null, provider: Provider | null = null): TurnRequest {

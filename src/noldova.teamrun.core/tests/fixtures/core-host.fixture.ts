@@ -112,6 +112,8 @@ export class CoreHost implements AsyncDisposable {
   public readonly appDescriptions: FakeAppDescriptions = new FakeAppDescriptions();
   public readonly computerUseGrants: ComputerUseGrantsService;
   public allowsSends: boolean = true;
+  public allowsCommands: boolean = true;
+  public readonly commandCards: Approval[] = [];
   private readonly sends: Set<Promise<void>> = new Set();
   private readonly sendErrors: unknown[] = [];
 
@@ -242,10 +244,14 @@ export class CoreHost implements AsyncDisposable {
   }
 
   private allowSend(event: Event): void {
-    if (!this.allowsSends || event.name !== EventName.ApprovalCreated)
+    if (event.name !== EventName.ApprovalCreated)
       return;
     const approval = Approval.fromJson(event.payload);
-    if (approval.nativeKind !== Resources.sendMessageAction)
+    if (approval.nativeKind === Resources.commandStartAction)
+      this.commandCards.push(approval);
+    const allows = approval.nativeKind === Resources.sendMessageAction ? this.allowsSends
+      : approval.nativeKind === Resources.commandStartAction && this.allowsCommands;
+    if (!allows)
       return;
     const send = this.allowSendAsync(approval.id).catch((error: unknown) => {
       this.sendErrors.push(error);

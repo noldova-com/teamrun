@@ -14,7 +14,7 @@ export class RuntimeApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     const expected = [
-      "TitleModelSetting", "AfterFirstAnswerMethod", "ChangeGuard", "ChangeSubjects", "ChangeView", "ChatPagesRemover", "ChatTerminalsCloser", "CommandMoveTool", "CommandTool", "DispatchedMethod", "EventCallback", "EventForwarder", "FileShareMethod", "GrantedAttachmentMethod", "HopLimitSetting", "IdleCompactionSetting", "ClaudeMemorySetting",
+      "TitleModelSetting", "AfterFirstAnswerMethod", "ChangeGuard", "ChangeSubjects", "ChangeView", "ChatPagesRemover", "ChatTerminalsCloser", "CommandMoveTool", "CommandStartTool", "CommandTool", "DispatchedMethod", "EventCallback", "EventForwarder", "FileShareMethod", "GrantedAttachmentMethod", "HopLimitSetting", "IdleCompactionSetting", "ClaudeMemorySetting",
       "HostedMigrations", "InProcessCliContext", "LastingWorkReport", "MainProcessMethod", "McpHttpEndpoint", "McpHttpTransport", "MethodFailures", "MethodTool", "ModuleDatabaseConnection", "OutsideConnectionMethod", "OutsideSessions", "PermissionTitle",
       "ModuleDatabaseProvider", "ModuleDatabaseSession", "PanelTool", "PermissionAnswerer", "ProviderCreateMethod", "ProviderKindRegistryFactory", "ProviderUpdateMethod", "ReplyFailureNotices", "ReplyWork", "ReplyAwake", "RequestedModeMethod", "Resources", "RuntimeAppDescriptions",
       "GitHubRepositoryQuery",

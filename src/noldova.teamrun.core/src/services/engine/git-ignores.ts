@@ -18,6 +18,24 @@ import { IgnoredPaths } from "../../models/ignored-paths.js";
 import { Resources } from "../../resources.js";
 
 export class GitIgnores {
+  public async hasHistoryBeforeAsync(folder: string, since: number, signal: AbortSignal): Promise<boolean> {
+    signal.throwIfAborted();
+    const git = GitIgnores.locate();
+    if (Object.isNull(git))
+      return false;
+    const lastSecond = Math.floor(since / Resources.millisecondsPerSecond) - 1;
+    const args = [...Resources.gitHistoryArguments, `${Resources.gitMinimumAgeOption}${lastSecond}`, Resources.gitHeadFileName];
+    try {
+      const commit = await GitIgnores.runAsync(git, folder, args, String.empty, Resources.gitListedExitCodes, signal);
+      return commit.trim().length > 0;
+    }
+    catch (error) {
+      if (error instanceof GitCheckException)
+        return false;
+      throw error;
+    }
+  }
+
   public async ignoredAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<IgnoredPaths> {
     if (paths.length === 0)
       return IgnoredPaths.checked(new Set<string>());
@@ -152,7 +170,7 @@ export class GitIgnores {
     try {
       return spawn(git, [Resources.gitFolderOption, folder, ...Resources.gitSafeArguments, ...commandArguments], {
         cwd: dirname(git),
-        env: { ...process.env, [Resources.gitOptionalLocksVariable]: Resources.gitOptionalLocksDisabled },
+        env: { ...process.env, [Resources.gitOptionalLocksVariable]: Resources.gitOptionalLocksDisabled, [Resources.gitProtocolsVariable]: String.empty },
         stdio: ["pipe", "pipe", "ignore"],
         windowsHide: true
       });
@@ -179,7 +197,6 @@ export class GitIgnores {
         else
           reject(new GitCheckException());
       };
-      signal?.addEventListener(Resources.abortEvent, stop, { once: true });
       child.stdout.setEncoding(Resources.utf8Encoding);
       child.stdout.on(Resources.dataEvent, (text: string) => {
         output += text;
@@ -188,6 +205,7 @@ export class GitIgnores {
       child.once(Resources.errorEvent, settle);
       child.once(Resources.closeEvent, settle);
       child.stdin.end(input);
+      signal?.addEventListener(Resources.abortEvent, stop, { once: true });
     });
   }
 }

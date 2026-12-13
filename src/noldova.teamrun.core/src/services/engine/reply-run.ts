@@ -37,6 +37,7 @@ import { ChatMemberParams,
   ReplyAction,
   ReplyPlan,
   ReplyRetryingPayload,
+  type RequestedSettings,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -57,10 +58,12 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
+import type { ITrackedSubAgent } from "../../interfaces/i-tracked-sub-agent.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import { Guid } from "../../models/guid.js";
+import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
@@ -140,7 +143,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
   private failedTurn: TurnResult | null = null;
   private failedAgain: boolean = false;
-  private stopNote: string | null = null;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
@@ -155,9 +157,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private leftPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
+
+  public readonly ceiling: ModeCeiling;
 
   public constructor(
     message: Message,
@@ -179,8 +184,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     steerable: (() => Promise<void>) | null = null,
     account: string | null = null,
     chain: string | null = null,
-    owedWakes: OwedWakes | null = null) {
+    owedWakes: OwedWakes | null = null,
+    ceiling: ModeCeiling = ModeCeiling.readOnly()) {
     this.message = message;
+    this.ceiling = ceiling;
     this.chain = chain;
     this.owedWakes = owedWakes;
     this.provenance = provenance;
@@ -210,6 +217,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async noteAllOutAsync(entries: string): Promise<void> {
     this.allOut = entries;
     await this.restateFailureAsync();
+  }
+
+  public get requested(): RequestedSettings {
+    return this.provenance.requested;
   }
 
   public get isRefused(): boolean {
@@ -366,9 +377,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.helpersLeftPlan.add(helper);
   }
 
+  public trackHelper(helper: ITrackedSubAgent): void {
+    this.helpers.set(helper.id, helper);
+  }
+
   private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
     const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
-    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !left, left);
+    const tracked = Object.isNull(helper) ? undefined : this.helpers.get(helper);
+    const planner = Object.isUndefined(tracked) ? null : tracked.planner;
+    const planning = Object.isNull(planner) ? gated.planning : planner.planning;
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, planning && !left, left, planner);
   }
 
   public get modeGeneration(): string {
@@ -390,7 +408,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public noteStop(reason: string): void {
-    this.stopNote = Resources.formatTurnStopped(reason);
+    this.run.noteStop(Resources.formatTurnStopped(reason));
   }
 
   public async endStoppedAsync(): Promise<void> {
@@ -540,6 +558,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.updateAsync(t => t.withProvenance(this.provenance));
   }
 
+  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void {
+    if (!Object.isNull(this.planUsage))
+      this.planUsage.record(kind, providerId, windows, readAt);
+  }
+
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
     this.planUsage?.record(this.provenance.requested.kind, this.provenance.providerId, windows, readAt);
     await this.notePlanAfterFailureAsync();
@@ -685,11 +708,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const to = this.steerTo;
     if (Object.isNull(to))
       return false;
-    const refusal = await this.modeRefusalAsync(ModeGatePath.Steer);
-    if (!Object.isNull(refusal)) {
-      this.stopRefused(refusal);
+    const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
+    if (!Object.isNull(verdict.refusal)) {
+      this.stopRefused(verdict.refusal);
       return false;
     }
+    if (this.finished || this.run.signal.aborted || this.steerTo !== to)
+      return false;
+    if (this.modeGeneration !== verdict.generation)
+      return await this.steer(steer);
     try {
       return await to(steer);
     }
@@ -849,7 +876,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t)));
     let evidence: ReplyEvidence;
     try {
-      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal);
+      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal, this.turnStarted);
     }
     catch (error) {
       if (signal.aborted) {
@@ -1047,8 +1074,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const status = result.outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
     if (status === MessageStatus.Completed)
       await this.notePlanFromAnswerAsync();
-    if (status === MessageStatus.Cancelled && !Object.isNull(this.stopNote))
-      await this.appendDetailAsync(DetailKind.Note, this.stopNote, null);
+    const stopNote = this.run.stopNote;
+    if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
+      await this.appendDetailAsync(DetailKind.Note, stopNote, null);
     await this.updateAsync(t => t.withStatus(status, ReplyRun.now()));
   }
 
@@ -1310,9 +1338,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.noteDetailAsync(reported);
   }
 
+  private ownsRunningTask(subAgentId: string): boolean {
+    const prefix = `${subAgentId}${Resources.subAgentItemSeparator}`;
+    return [...this.runningTasks.keys()].some(t => t.startsWith(prefix));
+  }
+
   private async followsSubAgentAsync(detail: TurnDetail): Promise<boolean> {
     const ids = detail.kind === DetailKind.SubAgent ? [detail.providerItemId, detail.parentItemId] : [detail.parentItemId];
-    if (!ids.some(t => !Object.isNull(t) && this.runningSubAgents.has(t)))
+    if (!ids.some(t => !Object.isNull(t) && (this.runningSubAgents.has(t) || this.ownsRunningTask(t))))
       return false;
     let read: Message;
     let stored: Message | null;
@@ -1367,7 +1400,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {
     const chats = this.chats;
-    if (detail.kind !== DetailKind.Plan || !this.provenance.requested.planFirst || Object.isNull(chats)
+    if (detail.kind !== DetailKind.Plan || !Object.isNull(detail.parentItemId) || !this.provenance.requested.planFirst || Object.isNull(chats)
       || (await chats.findAsync(this.message.chatId))?.plansFirst(this.message.teammateId) !== true)
       return;
     let approved: boolean;

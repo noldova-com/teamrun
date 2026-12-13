@@ -21,7 +21,8 @@ import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ChatFileReferences", () => {
   const root = SampleData.project.rootPath;
-  const architecture = new LinkedFile("ARCHITECTURE.md", "repo/documents", "\n# Architecture\n\nThe app has three parts.", "2026-12-09T15:30:00.000Z");
+  const architecture = new LinkedFile("ARCHITECTURE.md", "repo/documents", "\n# Architecture\n\nThe app has three parts.", "2026-12-09T15:30:00.000Z",
+    "D:\\repo\\documents/ARCHITECTURE.md");
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
   let files: ChatFileReferences;
@@ -61,8 +62,27 @@ describe("ChatFileReferences", () => {
       .toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]);
   });
 
+  it("reads a file link again once the chat's folders change, so its reference names where the file is now", async () => {
+    let folder = "first/documents";
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["E:\\first"], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson())
+      .answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", folder, "# Architecture", "2026-12-09T15:30:00.000Z",
+        LinkedFileReadParams.fromJson(u).path).toJson());
+    await store.addFolder("c1", "E:\\first");
+    const before = files.find("documents/ARCHITECTURE.md");
+    await Wait.until(() => expect(before?.()?.reference).toBe("first/documents"));
+    folder = "repo/documents";
+    await store.removeFolder("c1", "E:\\first");
+
+    const after = files.find("documents/ARCHITECTURE.md");
+
+    await Wait.until(() => expect(after?.()?.reference).toBe("repo/documents"));
+    expect(context.requests.filter(t => t.method === "teamrun.linkedFileRead")).toHaveLength(2);
+  });
+
   it("names a file at a drive's top by its name alone, with no place, folder tooltip or lines for a file with no text, and reads a link once", async () => {
-    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("blank.txt", "", null, "2026-12-09T15:30:00.000Z").toJson());
+    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("blank.txt", "", null, "2026-12-09T15:30:00.000Z",
+      LinkedFileReadParams.fromJson(u).path).toJson());
 
     const found = files.find("D:\\blank.txt");
     await Wait.until(() => expect(found?.()).not.toBeNull());
@@ -75,7 +95,8 @@ describe("ChatFileReferences", () => {
   });
 
   it("gives no folder link or tooltip for a folder whose path has a percent sign, which a link's address would read as an escape", async () => {
-    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "repo/100%", "# Notes", "2026-12-09T15:30:00.000Z").toJson());
+    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("notes.md", "repo/100%", "# Notes", "2026-12-09T15:30:00.000Z",
+      LinkedFileReadParams.fromJson(u).path).toJson());
 
     const found = files.find("100%25/notes.md");
     await Wait.until(() => expect(found?.()).not.toBeNull());
@@ -88,7 +109,8 @@ describe("ChatFileReferences", () => {
     const found = files.find("gone.md");
     await store.readLinkedFileAsync("c1", "D:\\repo\\gone.md");
     const reads = context.requests.filter(t => t.method === "teamrun.linkedFileRead").length;
-    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("gone.md", "repo", "# Back", "2026-12-09T15:30:00.000Z").toJson());
+    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("gone.md", "repo", "# Back", "2026-12-09T15:30:00.000Z",
+      LinkedFileReadParams.fromJson(u).path).toJson());
     const again = new ChatFileReferences(store, "c1", root).find("gone.md");
     await Wait.until(() => expect(again?.()).not.toBeNull());
 
