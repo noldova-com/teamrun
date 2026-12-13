@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { isAbsolute, join, relative } from "node:path";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
@@ -118,6 +119,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { Guid } from "../../models/guid.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
+import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
@@ -325,6 +327,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       nameOf: reply => this.nameOf(reply),
       cancelAsync: params => this.cancelAsync(params),
       startedRequestedAsync: (reply, transaction) => this.startedRequestedAsync(reply, transaction),
+      currentRequestedAsync: (reply, requested, transaction) => this.currentRequestedAsync(reply, requested, transaction),
       requireMessageAsync: (messageId, transaction) => this.requireMessageAsync(messageId, transaction),
       sendWaitingAsync: chatId => this.waitingSends.sendWaitingAsync(chatId),
       findGroup: chatId => this.findGroup(chatId),
@@ -349,6 +352,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
         this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
+      teammateSettingsOfAsync: (teammate, kind, chatId, outside, transaction) =>
+        this.teammateReplies.teammateSettingsOfAsync(teammate, kind, chatId, outside, transaction),
       canReply: provider => this.canReply(provider),
       cancelPendingAsync: item => this.replyStops.cancelPendingAsync(item),
       findWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
@@ -359,7 +364,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       holdWake: (messageId, chatId, folder) => this.holdWake(messageId, chatId, folder),
       interruptUnstartedAsync: reply => this.replyStops.interruptUnstartedAsync(reply),
       runGroup: (key, item, folder, lease) => this.runGroup(key, item, folder, lease),
-      createRun: (item, folder, requested, message) => this.createRun(item, folder, requested, message),
+      createRun: (item, folder, requested, message, handed) => this.createRun(item, folder, requested, message, handed),
       releaseWake: item => this.releaseWake(item),
       runningTasksAsync: chatId => this.runningWork.runningTasksAsync(chatId),
       resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction),
@@ -470,21 +475,26 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const main = (await this.workFolders.requireWorkFolderAsync(chat, false)).path;
     const path = params.path;
     const isLookedAt = isAbsolute(path) && !Resources.linkedNetworkPathPattern.test(path) && !Resources.linkedControlCharacterPattern.test(path);
-    const folders = isLookedAt ? [main, ...await this.workFolders.extraFoldersOfAsync(chat, main)] : [];
-    const within = folders.find(t => ChatEngine.isInside(t, path));
-    const file = Object.isUndefined(within) ? null : await this.projects.readLinkedFileAsync(path, within);
-    if (Object.isNull(file))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatLinkedFileNotFound(path), [path]);
-    return file;
+    const extras = isLookedAt ? await this.workFolders.extraFoldersOfAsync(chat, main) : [];
+    const folders = [main, ...extras];
+    const tried = ChatEngine.triedPathsOf(main, extras, path);
+    for (const candidate of isLookedAt ? tried : []) {
+      const within = folders.find(t => ChatEngine.isInside(t, candidate));
+      const file = Object.isUndefined(within) ? null : await this.projects.readLinkedFileAsync(candidate, within);
+      if (!Object.isNull(file))
+        return file;
+    }
+    throw new ServiceException(ErrorCode.NotFound, Resources.formatLinkedFileNotFound(tried), tried);
   }
 
   public async readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent> {
-    return ProjectImageReader.read((await this.writtenImageFolderOfAsync(params)).path, params.path);
+    const folder = await this.writtenImageFolderOfAsync(params);
+    return ProjectImageReader.read(folder.path, folder.target);
   }
 
   public async locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment> {
     const folder = await this.writtenImageFolderOfAsync(params);
-    return ProjectImageReader.share(folder.path, params.path, folder.isStored ? null : this.sharedImages);
+    return ProjectImageReader.share(folder.path, folder.target, folder.isStored ? null : this.sharedImages);
   }
 
   private async writtenImageFolderOfAsync(params: WrittenImageReadParams): Promise<WrittenImageFolder> {
@@ -496,12 +506,17 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       throw notFound;
     const reader = new WrittenImageReader();
     if (message.details.some(t => reader.storedPathOf(t) === params.path))
-      return new WrittenImageFolder(join(this.context.dataDirectory, Resources.imagesDirectoryName), true);
+      return new WrittenImageFolder(join(this.context.dataDirectory, Resources.imagesDirectoryName), true, params.path);
     if (!reader.pathsOf(message, folder.path).includes(params.path) && !reader.markdownImagePathsOf(message, folder.path).includes(params.path)
       && !reader.markdownLinkImagePathsOf(message, folder.path).includes(params.path)
       && !message.details.some(t => reader.generatedPathOf(t, folder.path) === params.path))
       throw notFound;
-    return new WrittenImageFolder(folder.path, false);
+    const places = [new WrittenImageFolder(folder.path, false, params.path), ...(await this.workFolders.extraFoldersOfAsync(chat, folder.path))
+      .map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))];
+    const place = places.find(t => ChatEngine.isFileWithin(t.path, t.target));
+    if (Object.isUndefined(place))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(places.map(t => t.target)), places.map(t => t.target));
+    return place;
   }
 
   public async sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine: boolean = false): Promise<MessageSendResult> {
@@ -922,6 +937,13 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async planFirstAsync(chatId: string): Promise<void> {
     this.restrict(chatId);
+    const chat = await this.chats.findAsync(chatId);
+    if (!Object.isNull(chat)) {
+      this.childRuns.planFirst(chat);
+      for (const [work, run] of this.state.replyRuns)
+        if (work.message.chatId === chatId && chat.plansFirst(work.message.teammateId))
+          run.ceiling.planFirst();
+    }
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
       const reply = await this.messages.findAsync(id);
@@ -1099,7 +1121,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings> {
-    const requested = ReplyProvenance.of(reply).requested;
+    return await this.currentRequestedAsync(reply, ReplyProvenance.of(reply).requested, transaction);
+  }
+
+  private async currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings> {
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId, transaction);
     const planFirst = await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId, transaction);
     if (Object.isNull(teammate))
@@ -1393,7 +1418,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         this.state.groups.delete(key);
   }
 
-  private createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message: Message = item.message): ReplyRun {
+  private createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message: Message = item.message,
+    handed: RequestedSettings = requested): ReplyRun {
     const provenance = item.provenance;
     const providerId = item.provider?.id ?? provenance.providerId;
     const started = requested === provenance.requested && providerId === provenance.providerId ? provenance
@@ -1402,7 +1428,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const run = new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
       this.chats, this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
-      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes);
+      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes,
+      ModeCeiling.of(this.registry.all(), handed));
     run.guardMode(this.modeGate);
     return run;
   }
@@ -1898,6 +1925,51 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private static lastTextOf(reply: Message): MessageDetail | null {
     const last = reply.details.findLast(t => t.kind === DetailKind.Text);
     return Object.isUndefined(last) || String.isNullOrWhitespace(last.text) ? null : last;
+  }
+
+  private static triedPathsOf(main: string, extras: readonly string[], path: string): readonly string[] {
+    return ChatEngine.isInside(main, path) ? [path, ...extras.map(t => join(t, relative(main, path)))] : [path];
+  }
+
+  private static isFileWithin(root: string, path: string): boolean {
+    try {
+      const target = ChatEngine.resolvedWithin(realpathSync(root), root, path);
+      return !Object.isNull(target) && lstatSync(target).isFile();
+    }
+    catch {
+      return false;
+    }
+  }
+
+  private static resolvedWithin(real: string, root: string, path: string): string | null {
+    const parts = [path];
+    let current = real;
+    let links = 0;
+    for (let part = parts.shift(); !Object.isUndefined(part); part = parts.shift()) {
+      if (isAbsolute(part)) {
+        const within = ChatEngine.partsWithin(real, root, part);
+        if (Object.isNull(within))
+          return null;
+        parts.unshift(...within);
+        current = real;
+        continue;
+      }
+      const next = join(current, part);
+      if (!lstatSync(next).isSymbolicLink()) {
+        current = next;
+        continue;
+      }
+      links += 1;
+      if (links > Resources.maximumLinkHops)
+        return null;
+      parts.unshift(resolve(current, readlinkSync(next)));
+    }
+    return current;
+  }
+
+  private static partsWithin(real: string, root: string, path: string): string[] | null {
+    const base = [real, root].find(t => ChatEngine.isInside(t, path));
+    return Object.isUndefined(base) ? null : relative(base, path).split(sep).filter(t => t.length > 0);
   }
 
   private static isInside(folder: string, path: string): boolean {

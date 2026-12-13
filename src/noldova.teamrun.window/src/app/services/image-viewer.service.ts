@@ -45,6 +45,7 @@ export class ImageViewerService {
   private readonly generated: Map<string, KeptImage> = new Map();
   private readonly sizes: Map<string, KeptSize> = new Map();
   private readonly reads: Map<string, KeptRead> = new Map();
+  private readonly missed: Map<string, readonly string[]> = new Map();
   private readonly tabs: Map<string, Set<string>> = new Map();
   private readonly forgottenTabs: Set<string> = new Set();
   private readonly unwatch: () => void;
@@ -178,6 +179,10 @@ export class ImageViewerService {
     return this.sizes.get(key)?.size ?? null;
   }
 
+  public missedPathsOf(image: ViewedImage): readonly string[] {
+    return Object.isNull(image.conversationId) ? [] : this.store.chatPathsOf(image.conversationId, this.missed.get(image.key) ?? []);
+  }
+
   public rememberSize(image: ViewedImage, element: HTMLImageElement): ImageDimensions {
     const size = ImageViewerService.naturalSizeOf(element);
     ImageViewerService.remember(this.sizes, image.key, new KeptSize(image.conversationId, size), Resources.imageSizeLimit);
@@ -234,10 +239,13 @@ export class ImageViewerService {
 
   private async fetchAsync(image: ViewedImage, conversationId: string, path: string): Promise<AttachmentContent | null> {
     try {
-      return Object.isNull(image.messageId) ? await this.store.readAttachment(conversationId, path)
+      const content = Object.isNull(image.messageId) ? await this.store.readAttachment(conversationId, path)
         : await this.store.readWrittenImage(conversationId, image.messageId, path);
+      this.missed.delete(image.key);
+      return content;
     }
-    catch {
+    catch (error) {
+      ImageViewerService.remember(this.missed, image.key, ChatStoreService.missingPathsOf(error), Resources.imageSizeLimit);
       return null;
     }
   }

@@ -1365,6 +1365,79 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async leavesARepositoryClonedDuringTheReplyOutOfEditedFiles(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const source = new GitRepository(join(host.directory.path, "source"));
+    source.write("README.md", "cloned\n");
+    source.write("assets/icon.png", Buffer.from([0, 1, 2]));
+    ChatEngineTests.commitBeforeTurn(source);
+    const repo = new GitRepository(join(host.directory.path, "repo"));
+    const base = repo.write("base.txt", "one\n");
+    repo.commit();
+    const existing = new GitRepository(join(repo.path, "existing"));
+    existing.commit();
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    host.adapter.writeFiles = { "existing/add.txt": "more\n", "base.txt": "two\n", "lib/own.txt": "ours\n" };
+    host.adapter.steps = [() => repo.git("clone", "-q", source.path, "lib/vendor")];
+
+    const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Clone and edit"));
+    await host.engine.waitForIdle();
+    const details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
+    const payload = TreeChanges.of(details.find(t => t.text.startsWith("Shared working-tree changes")));
+
+    Assert.isTrue(existsSync(join(repo.path, "lib", "vendor", "assets", "icon.png")));
+    Assert.isFalse(host.checkpoints.reads.some(t => t.path.startsWith("lib/vendor/")));
+    const expected = [base, join(repo.path, "lib", "own.txt"), join(existing.path, "add.txt")].sort().join();
+    Assert.areEqual(expected, [...payload.files].sort().join());
+    Assert.areEqual(expected, payload.changes.map(t => t.path).sort().join());
+    Assert.isFalse(details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
+  }
+
+  @TestMethod
+  public async keepsFilesWrittenDuringGitInitAndUnderInvalidGitMarkersInEditedFiles(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("plain");
+    const chat = await host.createChatAsync(project);
+    const files = ["app/main.ts", "empty/source.txt", "invalid/source.txt", "root.txt", "scaffold/index.js"];
+    host.adapter.writeFiles = Object.fromEntries(files.map(t => [t, "new\n"]));
+    host.adapter.steps = [(): void => {
+      execFileSync("git", ["init", "-q", "app"], { cwd: project.rootPath, windowsHide: true });
+      mkdirSync(join(project.rootPath, "empty", ".git"));
+      writeFileSync(join(project.rootPath, "invalid", ".git"), "not a gitfile\n");
+      new GitRepository(join(project.rootPath, "scaffold")).commit();
+    }];
+
+    const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Create projects"));
+    await host.engine.waitForIdle();
+    const details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
+    const payload = TreeChanges.of(details.find(t => t.text.startsWith("Shared working-tree changes")));
+
+    Assert.areEqual(files.map(t => join(project.rootPath, t)).join(), payload.files.filter(t => !t.endsWith(".git")).sort().join());
+  }
+
+  @TestMethod
+  public async readsNoDiffsForACloneWithASeparateGitDirectoryInAPlainFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const source = new GitRepository(join(host.directory.path, "source"));
+    source.write("file.txt", "cloned\n");
+    ChatEngineTests.commitBeforeTurn(source);
+    const chat = await host.createChatAsync(await host.openProjectAsync("plain"));
+    const clone = join(host.directory.path, "plain", "copy");
+    host.adapter.steps = [
+      new TurnDetail(DetailKind.Command, "git clone", { command: "git clone", status: "inProgress" }, "clone"),
+      () => source.git("clone", "-q", "--separate-git-dir", join(host.directory.path, "metadata"), source.path, clone)
+    ];
+
+    const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Clone"));
+    await host.engine.waitForIdle();
+    const details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
+
+    Assert.isTrue(existsSync(join(clone, "file.txt")));
+    Assert.areEqual(0, host.checkpoints.reads.length);
+    Assert.isFalse(details.some(t => t.kind === DetailKind.FileChange));
+  }
+
+  @TestMethod
   public async leavesThePathsGitIgnoresOutOfTheWorkingTreeChanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ChatEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n", ".gitignore": "/_build/\n" });
@@ -2785,6 +2858,15 @@ export class ChatEngineTests {
 
   private static checkpointNote(reason: string, repeated: boolean): string {
     return JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: reason, ...repeated ? { repeated: true } : {} });
+  }
+
+  private static commitBeforeTurn(source: GitRepository): void {
+    source.git("add", "-A");
+    execFileSync("git", ["commit", "-qm", "original"], {
+      cwd: source.path,
+      env: { ...process.env, GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z" },
+      windowsHide: true
+    });
   }
 
   private static folder(path: string, files: Readonly<Record<string, string>>): string {

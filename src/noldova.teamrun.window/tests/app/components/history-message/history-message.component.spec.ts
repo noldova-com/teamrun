@@ -45,6 +45,7 @@ import {
   Message,
   LinkedFolderListParams,
   LinkedFile,
+  LinkedFileReadParams,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -5615,6 +5616,20 @@ describe("HistoryMessageComponent", () => {
       expectBoxes(boxes(), closed);
     });
 
+    it("says where Core looked in the chat's folders for a Markdown image none of them has, in place of its alt text, once its load fails", async () => {
+      context.refuse(MethodName.WrittenImageRead, ErrorCode.NotFound, "No image file.", "D:\\repo\\out\\chart.png", "C:\\data\\images\\chart.png");
+      context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      await store().selectConversation("c1");
+      const part = (selector: string): HTMLElement | null => element().querySelector<HTMLElement>(selector);
+
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Here is ![the chart](out/chart.png) inline.")]));
+
+      await Wait.until(() => expect(part(".nol-teamrun-image-failed")?.textContent?.trim())
+        .toBe(Resources.formatImageLoadFailedAt("chart.png", ["D:\\repo\\out\\chart.png"])), MarkdownWait.coldImport);
+      expect(part(".nol-teamrun-image-fallback")).toBeNull();
+    });
+
     it("sets a reply's Markdown image inline in its line, 0.75rem above and below, at its own size in a frame of the border's width, with its alt text in its place while it loads", async () => {
       const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
       const canvas = document.createElement("canvas");
@@ -6711,7 +6726,8 @@ describe("HistoryMessageComponent", () => {
     it("opens no hover card from the chip of an item's or a file's link whose card shows under the message, and opens one from a chip in a longer reply",
       async () => {
       const hovered = "nol-link-reference-card:not(.nol-link-reference-card-in-message)";
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       render(reply(pullUrl));
       await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
       await Wait.until(() => expect(chips()).toHaveLength(1));
@@ -6784,7 +6800,8 @@ describe("HistoryMessageComponent", () => {
 
     it("draws a reply's link to a file in the chat's folder as its chip, shows its card under a reply that's only that link, opens the file from the card,"
       + " and shows the file's folder in the file manager from the card's place", async () => {
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
 
@@ -6802,7 +6819,8 @@ describe("HistoryMessageComponent", () => {
 
     it("opens a menu of Open and the system's folder item on a right-click on a file's chip or its card's place, and none on a web link's chip or"
       + " a plain link", async () => {
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
       await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
@@ -6827,7 +6845,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       render(own("[the architecture](documents/ARCHITECTURE.md)"));
       await Wait.until(() => expect(element().textContent).toContain("the architecture"), MarkdownWait.coldImport);
       expect([chips(), element().querySelector(".link-card")]).toEqual([[], null]);

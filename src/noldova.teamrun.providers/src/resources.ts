@@ -1281,6 +1281,7 @@ export class Resources {
   public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
   public static readonly codexOpenAiProviderId: string = "openai";
   public static readonly fulfilledStatus: "fulfilled" = "fulfilled";
+  public static readonly rejectedStatus: "rejected" = "rejected";
   public static readonly codexOpenAiBaseUrl: string = "https://api.openai.com/v1";
   public static readonly codexOpenAiBaseUrlSetting: string = "openai_base_url";
   public static readonly codexCredentialsStoreSetting: string = "cli_auth_credentials_store";
@@ -3515,6 +3516,10 @@ export class Resources {
 
   public static formatCodexWakeFailed(threadId: string, error: string): string {
     return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
+  }
+
+  public static formatCodexTurnEndStepFailed(threadId: string, error: string): string {
+    return `Another step at the end of a turn on Codex thread ${threadId} failed too: ${error}`;
   }
 
   public static formatCodexHeldSenderRefused(threadId: string): string {

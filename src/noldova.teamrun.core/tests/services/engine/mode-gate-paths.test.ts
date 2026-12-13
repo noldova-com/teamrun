@@ -384,13 +384,12 @@ export class ModeGatePathsTests {
       gate.mock.restore();
     }
     const replies = await ModeGatePathsTests.repliesAsync(host, chat);
-    const turn = host.context.projectActivity.tryEnterTurn(folder);
-    if (!Object.isNull(turn))
-      host.context.projectActivity.leave(turn);
+    const rewind = host.context.projectActivity.enter(folder);
+    host.context.projectActivity.leave(rewind);
 
     Assert.areEqual("Error: The database is locked", failure);
     Assert.isFalse(replies.some(t => t.status === MessageStatus.Pending || t.status === MessageStatus.Running));
-    Assert.isNotNull(turn);
+    Assert.isTrue(rewind.length > 0);
     Assert.areEqual(1, host.adapter.requests.length);
   }
 
