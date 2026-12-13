@@ -252,6 +252,49 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhileItTakesTheKeysHoldAndRunsNoCheck(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const keys = new NamedApiKeys();
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, keys);
+    const releasing: Promise<void>[] = [];
+    host.versionReader.versions = ["1.4.0"];
+    keys.beforeRead = () => {
+      if (releasing.length === 0)
+        releasing.push(adapter.releaseProviderAsync(provider));
+      return Promise.resolve();
+    };
+
+    const check = await adapter.checkSignIn(provider);
+    await Promise.all(releasing);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(1, releasing.length);
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async leavesANewKeysEntryAloneWhenAnUnkeyedCheckReleasedWhileItReadsPisVersionResumes(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    const tokenFile = join(host.directory.resolve("keys"), `${Resources.apiKeyFolderPrefix}new`, "token");
+    const entry = { type: "api_key", key: `!sh x 1 ${Resources.formatPiKeyMarker(tokenFile)}'` };
+    host.versionReader.versions = ["1.4.0"];
+    host.versionReader.beforeAnswerAsync = async () => {
+      await adapter.releaseProviderAsync(provider);
+      writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify({ anthropic: entry }));
+    };
+
+    const check = await adapter.checkSignIn(provider);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    const saved = JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson();
+    Assert.areEqual(JSON.stringify({ anthropic: entry }), JSON.stringify(saved));
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
   public async stopsARunningSignInCheckWhoseProviderIsReleasedAndRemovesTheKeysEntryAtOnce(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
     const provider = host.createProvider().withApiKey("k1");

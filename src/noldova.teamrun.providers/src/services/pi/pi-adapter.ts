@@ -421,6 +421,8 @@ export class PiAdapter implements IProviderAdapter {
   private async checkSignInAsync(provider: Provider, command: ProcessCommand, cancel: AbortSignal): Promise<SignInCheck> {
     const environment = this.environmentFor(provider, null);
     const version = await this.versionReader.read(command, environment);
+    if (cancel.aborted)
+      return new SignInCheck(AuthStatus.Error, null, version, Resources.piCheckReleased);
     const unsupported = PiAdapter.formatUnsupported(version);
     if (!Object.isNull(unsupported))
       return new SignInCheck(AuthStatus.Error, null, version, unsupported);

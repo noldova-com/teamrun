@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -34,7 +33,7 @@ export class PiAuthFile {
       text = await readFile(this.path, Resources.utf8Encoding);
     }
     catch (error) {
-      if (existsSync(this.path))
+      if ((error as NodeJS.ErrnoException).code !== Resources.missingFileCode)
         throw error;
       return new Map();
     }
