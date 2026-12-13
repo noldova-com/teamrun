@@ -4318,13 +4318,15 @@ export class ClaudeAdapterTests {
     const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-held",
       transcript_path: String.empty, cwd: host.directory.path, tool_name: "Edit", tool_input: { file_path: "server.ts" }, tool_use_id: "tu-held" },
     "tu-held", { signal: new AbortController().signal });
+    const sent = query.inputs.length;
     stop.abort();
     switching.open();
     const answer = await decided;
-    await adapter.shutdown();
     await Wait.within(woken, 5000, () => "the stopped wake never ended");
+    await adapter.shutdown();
 
     Assert.areEqual(Resources.acceptEditsPermissionMode, query.permissionModes.join(","));
+    Assert.areEqual(sent, query.inputs.length, JSON.stringify(query.inputs.slice(sent)));
     Assert.isTrue(JSON.stringify(answer).includes(Resources.claudeUnownedToolDenied), JSON.stringify(answer));
   }
 

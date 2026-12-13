@@ -701,10 +701,9 @@ export class ClaudeChat {
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
-    if (this.isOpenWake(turn))
-      this.admit();
-    else
-      this.denyUnadmitted();
+    if (!this.isOpenWake(turn))
+      return false;
+    this.admit();
     return true;
   }
 
