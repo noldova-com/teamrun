@@ -15,7 +15,8 @@ import { type DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desk
 import { ApprovalsService, AttachmentStore, ChatsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService }
   from "@noldova/teamrun.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { Approval, ApprovalKind, ApprovalStatus, ChatCreateParams, type Message, type MessageAttachment, PageAuthor, ProjectOpenParams } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, ChatCreateParams, type Message, PageAuthor, ProjectOpenParams }
+  from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../../exceptions/runtime-part.exception.js";
 import type { LargeChatShape } from "../../models/large-database/large-chat-shape.js";
@@ -104,12 +105,13 @@ export class LargeDatabaseSeeder {
   private static async writeMessagesAsync(context: DatabaseContext, written: Iterable<Message>, mark: string): Promise<void> {
     const messages = new MessagesService(context);
     const approvals = new ApprovalsService(context);
+    const options = [new ApprovalOption(LargeDatabaseResources.allowedDecision, LargeDatabaseResources.allowedLabel, ApprovalOutcome.Approved, ApprovalScope.Once)];
     await context.database.connection.runInTransactionAsync(async transaction => {
       for (const message of written) {
         await messages.insertAsync(message, transaction);
         if (message.sequence % (LargeDatabaseResources.approvalInterval * 2) === 1)
           await approvals.insertAsync(new Approval(LargeDatabaseResources.formatApprovalId(message.sequence, mark), message.id, ApprovalKind.Command,
-            LargeDatabaseResources.commandTool, LargeDatabaseResources.command, null, [], ApprovalStatus.Approved, LargeDatabaseResources.allowedDecision,
+            LargeDatabaseResources.commandTool, LargeDatabaseResources.command, null, options, ApprovalStatus.Approved, LargeDatabaseResources.allowedDecision,
             message.createdAt, message.createdAt), transaction);
       }
     });

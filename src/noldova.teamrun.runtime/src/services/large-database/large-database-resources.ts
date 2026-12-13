@@ -51,6 +51,7 @@ export class LargeDatabaseResources {
   public static readonly commandKinds: number = 3;
   public static readonly commandTool: string = "Bash";
   public static readonly command: string = "npm test";
+  public static readonly allowedLabel: string = "Allow once";
   public static readonly allowedDecision: string = "allow";
   public static readonly readTool: string = "Read";
   public static readonly updateKind: string = "update";
