@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+
 import { DataDirectory, OwnershipLock, ProcessSupervisor, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type IProcessStarter, type ProcessCommand, StartedProcess } from "@noldova/teamrun.providers";
@@ -29,8 +33,7 @@ export class RuntimeCommandStarterTests {
     ];
 
     for (const [environment, platform] of cases)
-      new RuntimeCommandStarter(starter, environment, platform).start("npm test", "/work", () => undefined);
-    await RuntimeCommandStarterTests.startedAsync(starter, cases.length);
+      (await new RuntimeCommandStarter(starter, environment, platform).prepareAsync("npm test")).start("/work", () => undefined, new AbortController().signal);
 
     Assert.areEqual(JSON.stringify([
       ["C:\\Windows\\System32\\cmd.exe", ["/d", "/s", "/c", "\"npm test\""], true, "/work"],
@@ -38,6 +41,7 @@ export class RuntimeCommandStarterTests {
       ["/bin/zsh", ["-c", "npm test"], false, "/work"],
       ["/bin/sh", ["-c", "npm test"], false, "/work"]
     ]), JSON.stringify(starter.calls.map(t => [t.command.executable, t.command.arguments, t.command.isVerbatim, t.directory])));
+    Assert.areEqual(JSON.stringify(["/work", "/work", "/work", "/work"]), JSON.stringify(starter.calls.map(t => t.expectedFolder)));
     Assert.isTrue(starter.owns[3] === cases[3]?.[0]);
   }
 
@@ -46,8 +50,7 @@ export class RuntimeCommandStarterTests {
     const starter = new RecordingStarter({ SHELL: "/bin/fish", PATH: "/person/bin" });
     const own: NodeJS.ProcessEnv = { SHELL: "/bin/zsh", PATH: "/runtime/bin" };
 
-    new RuntimeCommandStarter(starter, own, "linux").start("npm test", "/work", () => undefined);
-    await RuntimeCommandStarterTests.startedAsync(starter, 1);
+    (await new RuntimeCommandStarter(starter, own, "linux").prepareAsync("npm test")).start("/work", () => undefined, new AbortController().signal);
 
     Assert.isTrue(starter.owns[0] === own);
     Assert.areEqual("/bin/fish", starter.calls[0]?.command.executable);
@@ -66,8 +69,9 @@ export class RuntimeCommandStarterTests {
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     const output: string[] = [];
     try {
-      const running = new RuntimeCommandStarter(new RuntimeProcessStarter(context, directory.path, process.platform)).start(
-        `"${process.execPath}" -e "console.log(JSON.stringify(process.argv.slice(1)))" "a b" "x&y" plain`, directory.path, text => output.push(text));
+      const prepared = await new RuntimeCommandStarter(new RuntimeProcessStarter(context, directory.path, process.platform)).prepareAsync(
+        `"${process.execPath}" -e "console.log(JSON.stringify(process.argv.slice(1)))" "a b" "x&y" plain`);
+      const running = prepared.start(realpathSync.native(directory.path), text => output.push(text), new AbortController().signal);
       const exit = await running.exited;
 
       Assert.areEqual(JSON.stringify({ code: 0, signal: null, error: null }), JSON.stringify(exit));
@@ -93,12 +97,44 @@ export class RuntimeCommandStarterTests {
     try {
       const commands = new RuntimeCommandStarter(new RuntimeProcessStarter(context, directory.path, process.platform));
       const refusal = commands.refusalOf("echo one\necho two");
-      const exit = await commands.start("echo one\necho two", directory.path, text => output.push(text)).exited;
+      const prepared = await commands.prepareAsync("echo one\necho two");
+      const exit = await prepared.start(realpathSync.native(directory.path), text => output.push(text), new AbortController().signal).exited;
 
       const isWindows = process.platform === "win32";
       Assert.areEqual(isWindows ? "On Windows, cmd.exe runs only a command's first line; join its commands with && on one line." : null, refusal);
       Assert.areEqual(JSON.stringify({ code: 0, signal: null, error: null }), JSON.stringify(exit));
       Assert.areEqual(JSON.stringify(isWindows ? ["one"] : ["one", "two"]), JSON.stringify(output.join("").trim().split(/\r?\n/)));
+    }
+    finally {
+      await supervisor.stopAllAsync();
+    }
+  }
+
+  @TestMethod
+  public async startsNoCommandThroughDesktopCoreInAFolderThatNoLongerResolvesToItself(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using shellFolder = new TemporaryDirectory();
+    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
+    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    using database = new MemoryModuleDatabase();
+    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const context = new RecordingPartContext(directory.path, database, directory.path);
+    context.startProcess = request => supervisor.startAsync("teamrun", request);
+    const root = realpathSync.native(directory.path);
+    const approved = join(root, "approved");
+    const link = join(root, "link");
+    mkdirSync(approved);
+    symlinkSync(approved, link, "junction");
+    const output: string[] = [];
+    try {
+      const prepared = await new RuntimeCommandStarter(new RuntimeProcessStarter(context, root, process.platform)).prepareAsync("echo ran");
+      const exit = await prepared.start(link, text => output.push(text), new AbortController().signal).exited;
+
+      Assert.areEqual(JSON.stringify([link, link]), JSON.stringify([context.requests[0]?.workingFolder, context.requests[0]?.expectedFolder]));
+      Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([exit.code, exit.signal]));
+      Assert.isTrue(exit.error?.includes(realpathSync.native(approved)) === true, String(exit.error));
+      Assert.areEqual(String.empty, output.join(String.empty));
+      Assert.areEqual(0, supervisor.programs.length);
     }
     finally {
       await supervisor.stopAllAsync();
@@ -128,9 +164,8 @@ export class RuntimeCommandStarterTests {
     const starter = new RecordingStarter();
     const output: string[] = [];
     const commands = new RuntimeCommandStarter(starter, {}, "linux");
-    const failed = commands.start("npm test", "/work", text => output.push(text));
-    const stopped = commands.start("npm start", "/work", () => undefined);
-    await RuntimeCommandStarterTests.startedAsync(starter, 2);
+    const failed = (await commands.prepareAsync("npm test")).start("/work", text => output.push(text), new AbortController().signal);
+    const stopped = (await commands.prepareAsync("npm start")).start("/work", () => undefined, new AbortController().signal);
     const [first, second] = starter.started;
     Assert.isDefined(first);
     Assert.isDefined(second);
@@ -148,8 +183,8 @@ export class RuntimeCommandStarterTests {
   @TestMethod
   public async endsWithTheErrorOfAProgramThatCouldNotStartAndSettlesAStopAskedBeforeIt(): Promise<void> {
     const starter = new RecordingStarter();
-    const running = new RuntimeCommandStarter(starter, {}, "linux").start("npm test", "/work", () => undefined);
-    await RuntimeCommandStarterTests.startedAsync(starter, 1);
+    const prepared = await new RuntimeCommandStarter(starter, {}, "linux").prepareAsync("npm test");
+    const running = prepared.start("/work", () => undefined, new AbortController().signal);
 
     const [started] = starter.started;
     Assert.isDefined(started);
@@ -164,7 +199,8 @@ export class RuntimeCommandStarterTests {
   public async endsWithTheErrorOfAStartRefusedAtOnceAndSettlesAStopAfterIt(): Promise<void> {
     const starter = new RecordingStarter();
     starter.startRefusal = new Error("The module is stopping.");
-    const running = new RuntimeCommandStarter(starter, {}, "linux").start("npm test", "/work", () => undefined);
+    const prepared = await new RuntimeCommandStarter(starter, {}, "linux").prepareAsync("npm test");
+    const running = prepared.start("/work", () => undefined, new AbortController().signal);
 
     const exit = await running.exited;
     await running.stopAsync();
@@ -174,63 +210,63 @@ export class RuntimeCommandStarterTests {
   }
 
   @TestMethod
-  public async stopsAtOnceWhileThePersonsEnvironmentIsReadAndThenStartsNothing(): Promise<void> {
-    const starter = new RecordingStarter(null, null, true);
-    const running = new RuntimeCommandStarter(starter, {}, "linux").start("npm test", "/work", () => undefined);
+  public async cancelsTheStartWithItsSignalOnlyUntilTheProgramSpawnsOrFails(): Promise<void> {
+    const starter = new RecordingStarter();
+    const commands = new RuntimeCommandStarter(starter, {}, "linux");
+    const early = new AbortController();
+    const spawned = new AbortController();
+    const failed = new AbortController();
+    const before = new AbortController();
+    before.abort(new Error("The reply ended."));
+    for (const signal of [early.signal, spawned.signal, failed.signal, before.signal])
+      (await commands.prepareAsync("npm test")).start("/work", () => undefined, signal);
+    const [, second, third] = starter.started;
+    Assert.isDefined(second);
+    Assert.isDefined(third);
 
-    await running.stopAsync();
-    const exit = await running.exited;
-    const [read] = starter.reads;
-    Assert.isDefined(read);
-    read.resolve({});
-    await read.promise;
+    second.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+    third.fail(new Error("spawn /bin/sh ENOENT"));
+    early.abort(new Error("The chat's mode changed."));
+    spawned.abort();
+    failed.abort();
 
-    Assert.areEqual(JSON.stringify({ code: null, signal: null, error: null }), JSON.stringify(exit));
-    Assert.areEqual(0, starter.calls.length);
+    Assert.areEqual(JSON.stringify(["The chat's mode changed.", "open", "open", "The reply ended."]),
+      JSON.stringify(starter.signals.map(t => t?.aborted === true && t.reason instanceof Error ? t.reason.message : "open")));
   }
 
   @TestMethod
-  public async endsWithTheErrorOfAnEnvironmentThatCouldNotBeReadAndStartsNothing(): Promise<void> {
+  public async refusesToPrepareACommandWhoseEnvironmentCantBeReadAndStartsNothing(): Promise<void> {
     const results: string[] = [];
     for (const reason of [new Error("The environment could not be read."), "not an error"]) {
       const starter = new RecordingStarter({}, reason);
-      const running = new RuntimeCommandStarter(starter, {}, "linux").start("npm test", "/work", () => undefined);
+      const refused = await new RuntimeCommandStarter(starter, {}, "linux").prepareAsync("npm test").then(() => "prepared", (error: unknown) => String(error));
 
-      results.push(JSON.stringify(await running.exited), String(starter.calls.length));
-      await running.stopAsync();
+      results.push(refused, String(starter.calls.length));
     }
 
-    Assert.areEqual(JSON.stringify([
-      JSON.stringify({ code: null, signal: null, error: "The environment could not be read." }), "0",
-      JSON.stringify({ code: null, signal: null, error: "not an error" }), "0"
-    ]), JSON.stringify(results));
-  }
-
-  private static async startedAsync(starter: RecordingStarter, count: number): Promise<void> {
-    for (let tick = 0; tick < 10 && starter.started.length < count; tick++)
-      await Promise.resolve();
+    Assert.areEqual(JSON.stringify(["Error: The environment could not be read.", "0", "not an error", "0"]), JSON.stringify(results));
   }
 }
 
 class RecordingStarter implements IProcessStarter {
-  public readonly calls: { command: ProcessCommand; environment: NodeJS.ProcessEnv; directory: string | null }[] = [];
+  public readonly calls: { command: ProcessCommand; environment: NodeJS.ProcessEnv; directory: string | null; expectedFolder: string | null }[] = [];
+  public readonly signals: (AbortSignal | null)[] = [];
   public readonly started: StartedProcess[] = [];
   public readonly owns: NodeJS.ProcessEnv[] = [];
-  public readonly reads: PromiseWithResolvers<NodeJS.ProcessEnv>[] = [];
   public startRefusal: Error | null = null;
   private readonly person: NodeJS.ProcessEnv | null;
   private readonly refusal: unknown;
-  private readonly isHeld: boolean;
 
-  public constructor(person: NodeJS.ProcessEnv | null = null, refusal: unknown = null, isHeld: boolean = false) {
+  public constructor(person: NodeJS.ProcessEnv | null = null, refusal: unknown = null) {
     this.person = person;
     this.refusal = refusal;
-    this.isHeld = isHeld;
   }
 
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null,
+    expectedFolder: string | null = null): StartedProcess {
     const started = new StartedProcess();
-    this.calls.push({ command, environment, directory });
+    this.calls.push({ command, environment, directory, expectedFolder });
+    this.signals.push(signal);
     this.started.push(started);
     const refusal = this.startRefusal;
     if (!Object.isNull(refusal))
@@ -245,10 +281,6 @@ class RecordingStarter implements IProcessStarter {
     this.owns.push(own);
     if (!Object.isNull(this.refusal))
       return Promise.reject(this.refusal);
-    if (!this.isHeld)
-      return Promise.resolve(this.person ?? { ...own });
-    const read = Promise.withResolvers<NodeJS.ProcessEnv>();
-    this.reads.push(read);
-    return read.promise;
+    return Promise.resolve(this.person ?? { ...own });
   }
 }

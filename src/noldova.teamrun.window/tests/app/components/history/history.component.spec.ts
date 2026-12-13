@@ -56,6 +56,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FooterFollowerCase } from "../../../fixtures/footer-follower-case.fixture";
 import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { JumpToLatest } from "../../../fixtures/jump-to-latest.fixture";
@@ -2210,7 +2211,7 @@ describe("HistoryComponent", () => {
       const replies = ["Started the build.", "The build passed.", "One more task ended.", last];
       expect(replies.map(t => KitMessage.isContinuation(rows.shownOf(t, last)))).toEqual([false, true, false, true]);
       replies.forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.shownOf(text, last)),
-        index % 2 === 0 ? AppearanceFixture.measureLook("message-sender-gap") : 0));
+        index % 2 === 0 ? AppearanceFixture.measureLook("message-sender-gap") : AppearanceFixture.measureLook("message-block-gap")));
       expect(replies.map(t => rows.workedIn(rows.shownOf(t, last))))
         .toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkingFor("40s"), null]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
@@ -2245,6 +2246,32 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
 
       expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)])).toEqual([[false, 0], [true, 0], [false, 0], [false, 1], [true, 0], [false, 0], [false, 0]]);
+    });
+
+    it.each(FooterFollowerCase.every)(
+      "starts the row after a reply's footer, with $first first, the block gap below that footer's row and clear of its buttons, with the footer shown $shown",
+      async ({ next, joined, footerAlways }) => {
+      const messages = [WakeChat.asked("q0", 0, "Tidy the notes.", 0), WakeChat.reply("r1", 1, "q0", "Sent it to DEV4.", 1, 10, []), next];
+      context
+        .answer(MethodName.MessagePage,
+          t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, messages.length).toJson() : listed.pageOf(t));
+      if (footerAlways)
+        context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      const firstOf = (): HTMLElement | null => !joined ? feed.element().querySelector<HTMLElement>("nol-teamrun-wake-line .wake-line")
+        : rows.lastRow()?.querySelector<HTMLElement>(".nol-message-content > .nol-message-part:not(:empty)") ?? null;
+      await Wait.until(() => expect([rows.replyOf("Sent it to DEV4."), firstOf()]).toEqual([expect.anything(), expect.anything()]));
+      await feed.settleAsync();
+      const earlier = rows.replyOf("Sent it to DEV4.");
+      const first = Required.of(firstOf());
+      const buttons = [...earlier?.querySelectorAll(".nol-message-footer .nol-icon-button-glyph") ?? []].map(t => t.getBoundingClientRect().bottom);
+      const gap = AppearanceFixture.measureLook("message-block-gap");
+
+      expect([earlier?.contains(first), buttons.length > 0, !joined || KitMessage.isContinuation(rows.lastRow())]).toEqual([false, true, true]);
+      AppearanceFixture.expectPixels(first.getBoundingClientRect().top - ReplyRows.bounds(earlier).bottom, gap);
+      expect(MessageGlyphs.capsTopOf(first) - Math.max(...buttons)).toBeGreaterThanOrEqual(gap - 0.5);
     });
 
     it("groups by the minutes in Group messages within: at 0 every message shows its own avatar and name, and at 30 a 20-minute gap still joins", async () => {
@@ -2406,7 +2433,7 @@ describe("HistoryComponent", () => {
       const replies = ["Started the build.", "The build passed.", "One more task ended.", "The tests are running."];
       expect(replies.map(t => KitMessage.isContinuation(rows.replyOf(t)))).toEqual([false, true, false, true]);
       replies
-        .forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), index % 2 === 0 ? AppearanceFixture.measureLook("message-sender-gap") : 0));
+        .forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), index % 2 === 0 ? AppearanceFixture.measureLook("message-sender-gap") : AppearanceFixture.measureLook("message-block-gap")));
       expect(rows.workedLines(texts)).toEqual([null, Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkingFor("40s")]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
       expect(replies.map(t => [Object.isNull(rows.replyOf(t)?.querySelector(".activity-dot") ?? null), Object.isNull(rows.replyOf(t)?.querySelector(".activity-step") ?? null)]))

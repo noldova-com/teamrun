@@ -357,6 +357,56 @@ export class WrittenImageReaderTests {
     Assert.areEqual(0, new WrittenImageReader().pathsOf(message, "/home/me/app").length + new WrittenImageReader().unconfirmedPathsOf(message, "/home/me/app").length);
   }
 
+  @TestMethod
+  public showsNoImageOnlyTheFoldersCompareFoundSuchAsACheckoutsOrAScripts(): void {
+    const message = WrittenImageReaderTests.message([
+      ["git checkout main", { files: ["/work/app/clone/icon.png"], source: "workingTree", changes: [{ path: "/work/app/clone/icon.png", kind: "update" },
+        { path: "/work/app/clone/logo.svg", kind: "add" }] }],
+      ["python plot.py", { files: ["/work/app/out/plot.png"], source: "workingTree", changes: [{ path: "/work/app/out/plot.png", kind: "add", commandOutput: true }] }]
+    ]);
+    const reader = new WrittenImageReader();
+
+    Assert.areEqual("3|0", `${reader.pathsOf(message, "/work/app").length}|${reader.shownPathsOf(message, "/work/app").length}`);
+  }
+
+  @TestMethod
+  public showsTheImagesTheReplysOwnWriteToolsWrote(): void {
+    const message = WrittenImageReaderTests.message([
+      ["edit", { tool: "Write", input: { file_path: "D:/work/app/docs/chart.svg", content: "<svg/>" } }],
+      ["Wrote D:\\work\\app\\cloned.png too.", null],
+      ["change", { changes: [{ path: "D:\\work\\app\\icon.svg", kind: "add" }, { path: "D:\\work\\app\\gone.png", kind: "delete" }] }],
+      ["edit", { tool: "edit", files: ["D:\\work\\app\\shot.png", "D:\\work\\app\\unconfirmed.png", 3] }],
+      ["changed", { source: "workingTree", changes: [{ path: "d:\\work\\app\\DOCS\\chart.svg", kind: "add" }, { path: "D:\\work\\app\\shot.png", kind: "add" },
+        { path: "D:\\work\\app\\icon.svg", kind: "add" }, { path: "D:\\work\\app\\cloned.png", kind: "add" }] }]
+    ]);
+
+    Assert.areEqual("D:/work/app/docs/chart.svg,D:\\work\\app\\icon.svg,D:\\work\\app\\shot.png",
+      new WrittenImageReader().shownPathsOf(message, "D:\\work\\app").join(","));
+  }
+
+  @TestMethod
+  public showsNoImageOfAWriteThatWasDeniedFailedOrUnfinishedAndOneALaterWriteOfTheSameFileWrote(): void {
+    const denied = WrittenImageReaderTests.message([
+      ["edit", { tool: "Edit", toolUseId: "e1", input: { file_path: "/work/app/logo.svg", old_string: "a", new_string: "b" } }],
+      ["denied", { toolUseId: "e1", isError: true, denied: true }],
+      ["edit", { tool: "Write", toolUseId: "e2", input: { file_path: "/work/app/flag.svg", content: "<svg/>" } }],
+      ["error", { toolUseId: "e2", isError: true }],
+      ["change", { status: "failed", files: ["/work/app/codex.svg"], changes: [{ path: "/work/app/codex.svg", kind: "add" }] }],
+      ["change", { status: "declined", denied: true, files: ["/work/app/declined.svg"], changes: [{ path: "/work/app/declined.svg", kind: "add" }] }],
+      ["edit", { tool: "edit", status: "in_progress", files: ["/work/app/acp.png"] }],
+      ["write_file", { tool: "write_file", toolUseId: "l1", input: { path: "/work/app/local.svg" }, isError: true }],
+      ["changed", { source: "workingTree", changes: ["logo.svg", "flag.svg", "acp.png", "local.svg", "pi.svg"].map(t => ({ path: `/work/app/${t}`, kind: "add" })) }],
+      ["write", { tool: "write", toolUseId: "p1", input: { path: "/work/app/pi.svg", content: "<svg/>" } }]
+    ]);
+    const later = denied.withDetails([...denied.details, new MessageDetail(denied.details.length, DetailKind.FileChange, "edit",
+      { tool: "Edit", toolUseId: "e3", input: { file_path: "/work/app/logo.svg", old_string: "a", new_string: "c" } }, "t"),
+      new MessageDetail(denied.details.length + 1, DetailKind.Command, "ls", { files: ["/work/app/local.svg"], input: { path: "/work/app/local.svg" } }, "t")]);
+    const reader = new WrittenImageReader();
+
+    Assert.areEqual("7|/work/app/pi.svg|/work/app/logo.svg,/work/app/pi.svg", [reader.pathsOf(denied, "/work/app").length,
+      reader.shownPathsOf(denied, "/work/app").join(","), reader.shownPathsOf(later, "/work/app").join(",")].join("|"));
+  }
+
   private static drawn(text: string): string {
     return new WrittenImageReader().markdownImagePathsOf(WrittenImageReaderTests.message([[text, null]]), "/work/app").join(",");
   }

@@ -388,3 +388,11 @@ span.sender-place {
 .activity-line:not(.footer-work) > .activity-dot {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-block-gap);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: 0;
+}
