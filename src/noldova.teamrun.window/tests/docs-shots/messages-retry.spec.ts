@@ -55,6 +55,7 @@ describe("the messages page's docs shot of a long message from another chat whos
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
       .answer(MethodName.ApprovalList, () => [])
@@ -78,6 +79,7 @@ describe("the messages page's docs shot of a long message from another chat whos
   });
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();

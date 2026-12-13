@@ -68,6 +68,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
   };
 
   const showAsync = async (shownReply: Message): Promise<void> => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [claude.toJson()])
       .answer(MethodName.ApprovalList, () => [])
@@ -107,6 +108,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
   };
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();

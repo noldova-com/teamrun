@@ -63,6 +63,7 @@ describe("the messages page's docs shot of a reply that came back after backgrou
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()]
         : [OrganizationChats.bob, OrganizationChats.alice].map(u => u.toJson()))
@@ -87,6 +88,7 @@ describe("the messages page's docs shot of a reply that came back after backgrou
   });
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();

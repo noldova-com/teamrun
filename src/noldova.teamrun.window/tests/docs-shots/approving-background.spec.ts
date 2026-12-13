@@ -73,6 +73,7 @@ describe("the approving page's docs shots of a reply that left agents working in
   };
 
   const create = (messages: readonly Message[]): void => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
       .answer(MethodName.ApprovalList, () => [])
@@ -109,6 +110,7 @@ describe("the approving page's docs shots of a reply that left agents working in
   };
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();

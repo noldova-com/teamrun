@@ -72,6 +72,7 @@ describe("the approving page's send card docs shot", () => {
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [claude.toJson()])
       .answer(MethodName.ApprovalList, () => [card.toJson()])
@@ -96,6 +97,7 @@ describe("the approving page's send card docs shot", () => {
   });
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();

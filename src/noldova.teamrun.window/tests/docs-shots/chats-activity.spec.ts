@@ -65,6 +65,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
   };
 
   const showAsync = async (shownReply: Message): Promise<void> => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, shownReply], false, false).toJson());
@@ -97,6 +98,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
   };
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();

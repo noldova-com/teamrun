@@ -11,6 +11,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { commands, page } from "vitest/browser";
 
 import { DocsLook } from "./docs-look.fixture.js";
+import { Resources } from "../../src/resources";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -24,6 +25,14 @@ export class DocsShot {
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly DocsLook[] = [new DocsLook(ThemeMode.Light, "light", String.empty),
     new DocsLook(ThemeMode.Dark, "dark", DocsShot.DARK_SUFFIX)];
+
+  public static showColumn(): void {
+    document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
+  }
+
+  public static hideColumn(): void {
+    document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+  }
 
   public static async takeAsync(name: string, element: HTMLElement): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
