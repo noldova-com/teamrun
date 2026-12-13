@@ -243,7 +243,10 @@ export class MessagesService implements IMessagesService {
   }
 
   public async listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]> {
-    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectTeammateLastReplies, [Resources.textBlanks]));
+    const rows = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const isOwed = await this.context.isSearchIndexOwedAsync(transaction);
+      return transaction.queryAsync(new SqlQuery(isOwed ? Resources.selectTeammateLastRepliesUnindexed : Resources.selectTeammateLastReplies, [Resources.textBlanks]));
+    });
     return rows.map(t => new TeammateLastReply(
       t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn), t.readString(Resources.textColumn),
       t.readString(Resources.endedAtColumn)));

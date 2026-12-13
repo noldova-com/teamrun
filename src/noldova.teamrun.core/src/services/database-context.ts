@@ -89,6 +89,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       await this.remakeMessageTextAsync(index);
   }
 
+  public async isSearchIndexOwedAsync(transaction: SqlTransaction): Promise<boolean> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).some(t => t.readString(Resources.workColumn) === Resources.indexWork);
+  }
+
   public reclaimSpace(): void {
     this.isReclaimPending = true;
     if (this.isReclaimRunning)

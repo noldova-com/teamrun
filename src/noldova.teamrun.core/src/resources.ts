@@ -931,8 +931,14 @@ export class Resources {
     "CREATE TRIGGER messageTextDelete AFTER DELETE ON messages BEGIN DELETE FROM messageText WHERE rowid = old.rowid; END",
     Resources.indexMessageText
   ];
+  public static readonly replaceMessageTextInsert: readonly string[] = [
+    "DROP TRIGGER messageTextInsert",
+    `CREATE TRIGGER messageTextInsert AFTER INSERT ON messages WHEN ${Resources.formatSettled("new")} BEGIN DELETE FROM messageText WHERE rowid = new.rowid; `
+    + `INSERT INTO messageText (rowid, text) VALUES (new.rowid, ${Resources.formatMessageText("new")}); END`
+  ];
   public static readonly clearMessageText: string = "DELETE FROM messageText";
   public static readonly selectMessageRowidGaps: string = "SELECT coalesce(max(rowid), 0) - count(*) AS count FROM messages";
+  public static readonly searchIndexOwed: string = "a cleanup just renumbered the messages";
   public static readonly messageTextRemade: string = "VACUUM renumbered the messages, so the reclaim made the search index again.";
   public static readonly selectMessagesMatching: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
     + "ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
@@ -1116,6 +1122,12 @@ export class Resources {
     + "AND json_extract(r.json, '$.teammateId') = +tm.id AND json_extract(r.json, '$.endedAt') IS NOT NULL AND trim(x.text, ?) <> '' "
     + "ORDER BY json_extract(r.json, '$.endedAt') DESC, r.rowid DESC LIMIT 1) AS lastRowid FROM teammates tm) l "
     + "CROSS JOIN messages m ON m.rowid = l.lastRowid CROSS JOIN messageText t ON t.rowid = m.rowid ORDER BY l.teammateId";
+  public static readonly selectTeammateLastRepliesUnindexed: string =
+    `SELECT l.teammateId, m.chatId, m.id, ${Resources.formatMessageText("m")} AS text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, `
+    + `(SELECT r.rowid FROM messages r WHERE ${Resources.formatFinishedReply("r")} `
+    + `AND json_extract(r.json, '$.teammateId') = +tm.id AND json_extract(r.json, '$.endedAt') IS NOT NULL AND trim(${Resources.formatMessageText("r")}, ?) <> '' `
+    + "ORDER BY json_extract(r.json, '$.endedAt') DESC, r.rowid DESC LIMIT 1) AS lastRowid FROM teammates tm) l "
+    + "CROSS JOIN messages m ON m.rowid = l.lastRowid ORDER BY l.teammateId";
   public static readonly selectTeammateUsage: string =
     "SELECT u.id, u.chatId, u.teammateId, u.startedAt, u.endedAt, u.usage FROM (SELECT id, chatId, sequence, "
     + "json_extract(json, '$.teammateId') AS teammateId, json_extract(json, '$.startedAt') AS startedAt, "
@@ -1893,8 +1905,8 @@ export class Resources {
   }
 
   public static formatVacuumSkipped(needed: number, available: number): string {
-    return `The disk had room for ${Resources.formatMegabytes(available)} of VACUUM's ${Resources.formatMegabytes(needed)} copy of the database and its `
-      + "write-ahead log; the reclaim gives the free pages back in steps instead.";
+    return `The disk had room for ${Resources.formatMegabytes(available)} of the ${Resources.formatMegabytes(needed)} each of VACUUM's copy of the database, its `
+      + "write-ahead log and the search index made again may take; the reclaim gives the free pages back in steps instead.";
   }
 
   public static formatVacuumSpaceUnread(reason: string): string {

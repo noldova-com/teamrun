@@ -1377,6 +1377,25 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async refusesASearchWhoseIndexAVacuumLeftOwedRightAfterTheSearchMadeItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Tunnels");
+    await host.messages.insertAsync(new Message("m1", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Digging a tunnel", null, "t1")], null, "t1", null, "t1"));
+    const connection = host.context.database.connection;
+    const remake = mock.method(host.context, "remakeOwedSearchIndexAsync", async () => {
+      await connection.queryAsync(new SqlQuery(Resources.oweIndex));
+    });
+
+    const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
+    remake.mock.restore();
+    const found = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10));
+
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatSearchUnavailable(Resources.searchIndexOwed)}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual("m1", found.hits.map(t => t.messageId).join(","));
+  }
+
+  @TestMethod
   public async indexesAReplyOnceItSettlesLeavingTheIndexAloneWhileItStreamsAndDroppingItWhenItReopens(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(await host.openProjectAsync(), "Tunnels");

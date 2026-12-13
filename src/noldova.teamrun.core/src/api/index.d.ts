@@ -4354,6 +4354,11 @@ export declare class Resources {
    * inserted, its JSON is updated or it is deleted; and the statement that fills it from the messages already saved.
    */
   public static readonly createMessageText: readonly string[];
+  /**
+   * The statements that replace the `messageTextInsert` trigger of `createMessageText` with one that first removes any entry the index holds
+   * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
+   */
+  public static readonly replaceMessageTextInsert: readonly string[];
   /** Empties `messageText` before `indexMessageText` makes it again. */
   public static readonly clearMessageText: string;
   /**
@@ -4361,6 +4366,8 @@ export declare class Resources {
    * unless it kept them.
    */
   public static readonly selectMessageRowidGaps: string;
+  /** Why a search is refused when a `VACUUM` left the index owed right after the search made it again. */
+  public static readonly searchIndexOwed: string;
   /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim made the search index again. */
   public static readonly messageTextRemade: string;
   /**
@@ -5243,6 +5250,8 @@ export declare class Resources {
    * Its one parameter is `textBlanks`.
    */
   public static readonly selectTeammateLastReplies: string;
+  /** The same as `selectTeammateLastReplies` with each text from the reply's JSON, for while `messageText` is owed. */
+  public static readonly selectTeammateLastRepliesUnindexed: string;
   /**
    * The working folder of each chat a teammate answered in, one row for each of its completed replies, the latest ended first: it walks the
    * last-reply index for the teammate, so it reads no other message and sorts nothing. Its one parameter is the teammate's id.
@@ -7205,7 +7214,7 @@ export declare class Resources {
   public static formatCountUnread(statement: string): string;
 
   /**
-   * Composes the log line for a `VACUUM` skipped for want of room for its temporary copy or its write-ahead log.
+   * Composes the log line for a `VACUUM` skipped for want of room for its temporary copy, its write-ahead log or the search index made again.
    * @param needed The bytes each of them needs.
    * @param available The bytes there are for each.
    * @returns The line.
@@ -9069,8 +9078,8 @@ export declare class VacuumRoom {
   public get isWithinLimit(): boolean;
 
   /**
-   * The bytes there are for each of the copy and the log: half the data directory's disk, which holds the log and the rewritten file, and
-   * the temporary folder's disk, which holds the copy, whichever is less.
+   * The bytes there are for each of the copy, the log and the search index made again after it: a third of the data directory's disk,
+   * which holds the log, the index and, when it's also the temporary folder's, the copy, and the temporary folder's disk, whichever is less.
    * @param dataFreeBytes The bytes free on the data directory's disk.
    * @param temporaryFreeBytes The bytes free on the temporary folder's disk.
    * @returns The bytes, which the `VACUUM` needs to be at least `needed`.
@@ -9731,6 +9740,14 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * as for a database a newer version wrote.
    */
   public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+
+  /**
+   * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
+   * reads the index asks in the same transaction, so no `VACUUM` comes in between.
+   * @param transaction The transaction that reads the index next.
+   * @returns A promise of whether it's owed.
+   */
+  public isSearchIndexOwedAsync(transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * Makes the `messageText` search index again when `Resources.indexWork` is owed, as after a `VACUUM` that renumbered the messages
@@ -10528,7 +10545,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text, trimmed, and the most messages.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.formatSearchUnavailable` when an owed index can't be made again, as on a
-   * full disk; the work stays owed and the next search tries again.
+   * full disk, or when a `VACUUM` leaves it owed again before the search reads it; the work stays owed and the next search tries again.
    */
   public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
 }
@@ -10646,7 +10663,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
-   * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON.
+   * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
+   * the index is owed, as `DatabaseContext.isSearchIndexOwedAsync` says in the same transaction.
    */
   public listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
 
@@ -15233,7 +15251,10 @@ export declare class InstructionsService implements IInstructionsService {
   public keepAsync(params: InstructionKeyParams): Promise<Instruction>;
 }
 
-/** Creates `Resources.owedReclaimsTable`, so a reclaim's debt survives a restart and a migration can record the reclaim it owes in its own transaction. */
+/**
+ * Creates `Resources.owedReclaimsTable`, so a reclaim's debt survives a restart and a migration can record the reclaim it owes in its own
+ * transaction, and runs `Resources.replaceMessageTextInsert`, so a message saves while the search index is owed.
+ */
 export declare class OwedReclaimsMigration extends SqlMigration {
   /**
    * Uses the fixed owed reclaims migration id.

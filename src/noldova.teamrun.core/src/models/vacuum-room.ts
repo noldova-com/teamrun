@@ -25,7 +25,7 @@ export class VacuumRoom {
   }
 
   public available(dataFreeBytes: number, temporaryFreeBytes: number): number {
-    return Math.min(dataFreeBytes / 2, temporaryFreeBytes);
+    return Math.min(dataFreeBytes / 3, temporaryFreeBytes);
   }
 
   public refusalOf(dataFreeBytes: number, temporaryFreeBytes: number): string | null {
