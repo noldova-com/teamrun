@@ -8017,6 +8017,14 @@ export declare class Resources {
   public static formatCodexWakeExceedsLaunch(threadId: string): string;
 
   /**
+   * Formats the log line for a Codex wake that TeamRun ended although reporting it, or running it, failed.
+   * @param threadId The thread.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatCodexWakeFailed(threadId: string, error: string): string;
+
+  /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
    * @param kind The provider's name.
    * @param sessionId The session.

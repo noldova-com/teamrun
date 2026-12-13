@@ -976,6 +976,10 @@ export class CodexAdapter implements IProviderAdapter {
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
         target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
     }
+    catch (error) {
+      this.logWakeFailure(parent.threadId, error);
+      target.end(CodexAdapter.fail(FailureDescriber.describe(error), null));
+    }
     finally {
       release();
     }
@@ -1014,12 +1018,24 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async endUnrun(client: AppServerClient, parent: CodexTurn, target: WakeTurn, held: ICodexHold, outcome: TurnOutcome,
     note: string | null): Promise<void> {
-    await this.unhold(client, parent.threadId, held, false);
-    if (!Object.isNull(note)) {
-      await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
-      await target.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+    try {
+      await this.unhold(client, parent.threadId, held, false);
+      if (!Object.isNull(note)) {
+        await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
+        await target.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+      }
     }
-    target.end(new TurnResult(outcome, parent.threadId, parent.observed, null));
+    catch (error) {
+      this.logWakeFailure(parent.threadId, error);
+    }
+    finally {
+      target.end(new TurnResult(outcome, parent.threadId, parent.observed, null));
+    }
+  }
+
+  private logWakeFailure(threadId: string, error: unknown): void {
+    if (!Object.isNull(this.log))
+      this.log.write(Resources.formatCodexWakeFailed(threadId, FailureDescriber.describe(error)));
   }
 
   private async refuseSenderAsync(listener: ITurnListener, threadId: string): Promise<void> {

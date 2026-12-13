@@ -1007,10 +1007,11 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async stopsAWakeWithANoteAndReloadsItsThreadWhenTheWakeMovedToAnotherAccountThanTheThreadLaunchedWithOrItsReachCantBeRead(unread: boolean)
-    : Promise<void> {
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async stopsAWakeWithANoteAndReloadsItsThreadWhenTheWakeMovedToAnotherAccountOrItsReachCantBeReadEvenIfTheNoteCantBeRecorded(unread: boolean,
+    unrecorded: boolean): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
@@ -1019,6 +1020,8 @@ export class CodexSubAgentsTests {
     const next = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => unread ? Promise.reject(new Error("database is locked"))
       : Promise.resolve(new WakeReach(false, host.createProvider(), [])));
+    const note = unread ? CoreResources.wakeReachUnread : CoreResources.wakeExceedsLaunch;
+    reply.refusedDetail = unrecorded ? note : null;
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
@@ -1030,9 +1033,10 @@ export class CodexSubAgentsTests {
 
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
-      const note = unread ? CoreResources.wakeReachUnread : CoreResources.wakeExceedsLaunch;
-      Assert.isTrue(reply.details.some(t => t.kind === DetailKind.Note && t.text === note));
+      Assert.areEqual(!unrecorded, reply.details.some(t => t.kind === DetailKind.Note && t.text === note));
       Assert.isTrue(log.lines.some(t => t.includes(Resources.formatCodexWakeExceedsLaunch(String(result.nativeSessionId)))));
+      Assert.areEqual(unrecorded, log.lines.some(t => t === Resources.formatCodexWakeFailed(String(result.nativeSessionId),
+        "The listener refused the detail.")));
       Assert.areEqual(JSON.stringify([result.nativeSessionId]), JSON.stringify(JsonReader.parse(echoed).toJson()["archives"]));
     }
     finally { await adapter.shutdown(); }
