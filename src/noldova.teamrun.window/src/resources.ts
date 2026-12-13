@@ -39,6 +39,7 @@ export class Resources {
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
@@ -681,10 +682,13 @@ export class Resources {
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly foldedRowEnd: string = "folded";
+  public static readonly lineRowEnd: string = "line";
+  public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
-  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly linkCardSlot: string = "linkCard";
@@ -774,6 +778,7 @@ export class Resources {
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
+  public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
   public static readonly teammateColorCount: number = 8;
@@ -1106,7 +1111,7 @@ export class Resources {
   public static readonly instructionDiscardLabel: string = "Discard";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1121,6 +1126,7 @@ export class Resources {
   public static readonly noApiKeys: string = "No API keys yet.";
   public static readonly readingApiKeys: string = "Reading the API keys…";
   public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly apiKeyVendorDropped: string = "Not used: TeamRun no longer offers this vendor";
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";
@@ -1207,6 +1213,9 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
+  public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
+  public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
+  public static readonly taskCommandLanguage: string = "shell";
   public static readonly noChangesText: string = "No files were edited in this chat.";
   public static readonly noFolderChangesText: string = "No files changed in this chat's folder.";
   public static readonly noActivityText: string = "No activity in this chat.";
@@ -1880,6 +1889,10 @@ export class Resources {
   public static readonly serverAddressLabel: string = "Server address";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
+  public static readonly providerApiKeyHints: ReadonlyMap<string, string> = new Map([
+    ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+      + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
@@ -2171,6 +2184,10 @@ export class Resources {
 
   public static formatTeammateArtifact(kind: string, title: string): string {
     return `${kind}: ${title}`;
+  }
+
+  public static formatClippedContentUnread(method: string, path: string, code: string, error: string): string {
+    return `${method} couldn't read ${path} (${code}): ${error}`;
   }
 
   public static formatTeammateFolderUnread(folder: string, error: string): string {
@@ -2820,7 +2837,13 @@ export class Resources {
     return `${label} (disabled)`;
   }
 
-  public static formatContextWindowBounds(minimum: string, maximum: string): string {
+  public static formatContextWindowBounds(minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(minimum) && Object.isNull(maximum))
+      return "Type any size, with K or M after it; the provider decides what it takes.";
+    if (Object.isNull(maximum))
+      return `Type a size of ${minimum} or more, with K or M after it.`;
+    if (Object.isNull(minimum))
+      return `Type a size up to ${maximum}, with K or M after it.`;
     return `Type a size from ${minimum} to ${maximum}, with K or M after it.`;
   }
 
@@ -3404,8 +3427,12 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderVendorApiKeyOption(label: string, vendor: string): string {
+    return `The ${vendor} API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(kind: string, vendors: readonly string[]): string {
+    return `${Resources.providerApiKeyHints.get(kind) ?? Resources.providerApiKeyReplacesSignIn} Add ${vendors.join(" or ")} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null, throughHelper: boolean = false, updates: boolean = false): string {

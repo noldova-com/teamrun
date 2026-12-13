@@ -26,6 +26,7 @@ export class BackgroundTask {
   public readonly output: string | null;
   public readonly subAgentId: string | null;
   public readonly commandCut: boolean;
+  public readonly description: string | null;
 
   public constructor(
     id: string,
@@ -39,7 +40,8 @@ export class BackgroundTask {
     endedAt: string | null,
     output: string | null,
     subAgentId: string | null = null,
-    commandCut: boolean = false) {
+    commandCut: boolean = false,
+    description: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
@@ -63,6 +65,7 @@ export class BackgroundTask {
     this.output = output;
     this.subAgentId = String.isNullOrWhitespace(subAgentId) ? null : subAgentId;
     this.commandCut = commandCut;
+    this.description = String.isNullOrWhitespace(description) ? null : description;
   }
 
   public get isRunning(): boolean {
@@ -86,7 +89,8 @@ export class BackgroundTask {
       reader.readNullableString(Resources.endedAtField),
       reader.readNullableString(Resources.outputField),
       reader.readNullableString(Resources.subAgentIdField),
-      reader.hasField(Resources.commandCutField) && reader.readBoolean(Resources.commandCutField));
+      reader.hasField(Resources.commandCutField) && reader.readBoolean(Resources.commandCutField),
+      reader.hasField(Resources.descriptionField) ? reader.readNullableString(Resources.descriptionField) : null);
   }
 
   public toJson(): JsonObject {
@@ -102,7 +106,8 @@ export class BackgroundTask {
       [Resources.endedAtField]: this.endedAt,
       [Resources.outputField]: this.output,
       [Resources.subAgentIdField]: this.subAgentId,
-      [Resources.commandCutField]: this.commandCut
+      [Resources.commandCutField]: this.commandCut,
+      [Resources.descriptionField]: this.description
     };
   }
 
@@ -112,12 +117,12 @@ export class BackgroundTask {
     const output = `${this.output}${text}`;
     return new BackgroundTask(this.id, this.chatId, this.messageId, this.kind, this.command, this.status, this.exitCode, this.startedAt,
       this.endedAt, output.length > Resources.maximumBackgroundTaskOutput ? output.slice(output.length - Resources.maximumBackgroundTaskOutput) : output,
-      this.subAgentId, this.commandCut);
+      this.subAgentId, this.commandCut, this.description);
   }
 
   public withoutOutput(): BackgroundTask {
     return Object.isNull(this.output) || this.output.length === 0 ? this : new BackgroundTask(this.id, this.chatId, this.messageId, this.kind, this.command, this.status,
-      this.exitCode, this.startedAt, this.endedAt, null, this.subAgentId, this.commandCut);
+      this.exitCode, this.startedAt, this.endedAt, null, this.subAgentId, this.commandCut, this.description);
   }
 
   public withCommandCut(): BackgroundTask {
@@ -127,7 +132,7 @@ export class BackgroundTask {
     const cut = command.length > Resources.maximumListedCommand;
     const end = cut && BackgroundTask.isHighSurrogate(command.charCodeAt(Resources.maximumListedCommand - 1)) ? Resources.maximumListedCommand - 1 : Resources.maximumListedCommand;
     return new BackgroundTask(this.id, this.chatId, this.messageId, this.kind, command.slice(0, end), this.status, this.exitCode, this.startedAt, this.endedAt,
-      cut ? null : this.output, this.subAgentId, cut);
+      cut ? null : this.output, this.subAgentId, cut, this.description);
   }
 
   private static isHighSurrogate(code: number): boolean {
@@ -136,6 +141,6 @@ export class BackgroundTask {
 
   public withEnd(status: BackgroundTaskStatus, exitCode: number | null, endedAt: string): BackgroundTask {
     return new BackgroundTask(this.id, this.chatId, this.messageId, this.kind, this.command, status, exitCode, this.startedAt, endedAt, this.output,
-      this.subAgentId, this.commandCut);
+      this.subAgentId, this.commandCut, this.description);
   }
 }

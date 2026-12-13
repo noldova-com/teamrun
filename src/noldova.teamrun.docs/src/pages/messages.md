@@ -49,9 +49,20 @@ Next to the picker, a gauge such as `Context 64%` shows how full the teammate's 
 
 In a teammate's dialog, **Context window** chooses when a long chat is summarised, on providers that let you choose:
 
-- **Claude Code:** 200K, 400K or 1M, or any size from 100K up to the model's window.
-- **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
+- **Claude Code:** 200K, 400K or 1M, or any size from 100K.
+  Once a reply has reported the model's window, that is the largest size; before that TeamRun sets no limit, and Claude Code lowers a size above what it takes.
+- **Codex:** 128K, 256K or 500K, the model's own window once a reply has reported it, or any size from 64K.
+  Codex names no limit to TeamRun, so Codex decides: it lowers a size above the model's maximum when it knows that maximum.
+  Otherwise it keeps the size, and a reply can fail once the chat grows past what the model takes.
+- **Local models:** any size the model server reports it can take, or any size from 2.048K when it reports none.
 - **Default** uses the model's own window.
+
+When the provider doesn't name a limit, TeamRun takes any size you type from the provider's minimum, and the hint under the size says so.
+
+![A custom context window, with a hint that names only the smallest size](/screenshots/messages-context-window.png)
+
+Other providers, such as GitHub Copilot, Grok and ACP agents, have no setting TeamRun could pass a window to, so their teammates' dialogs show no **Context window**.
+If the provider refuses the size when the teammate replies, the reply shows the provider's own error.
 
 For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
 If the reply still gets a smaller window, a note at the end of the reply tells you what limited it.
@@ -87,7 +98,7 @@ Select *the other chat* to go there.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
-![A reply from Bob from Second, under his avatar with the reply tag, the chevron and its time, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+![Bob's reply from Operations folded to its From Bob · Operations › line with its time, under the message that sent him the work and above Builder's answer to it](/screenshots/messages-reply-after-background.png)
 
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
@@ -97,7 +108,7 @@ Such a message or reply shows folded to that line, so a long report doesn't fill
 Click **›** or press Enter on it to read the message, and again to fold it.
 Select *its chat* to go there.
 The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
-For an organization chat, you might see **Bob · Operations ›**.
+For an organization chat, you might see **From Bob · Operations ›**.
 The person's own messages, and the replies written in this chat, always show in full.
 
 ![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)

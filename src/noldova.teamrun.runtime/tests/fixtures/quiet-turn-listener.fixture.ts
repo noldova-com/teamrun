@@ -59,6 +59,11 @@ export class QuietTurnListener implements ITurnListener {
     return Promise.resolve();
   }
 
+  public onPlanLeftAsync(): Promise<void> {
+    this.calls.push("planLeft");
+    return Promise.resolve();
+  }
+
   public onTaskStartedAsync(): Promise<void> {
     this.calls.push("taskStarted");
     return Promise.resolve();

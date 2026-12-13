@@ -433,6 +433,47 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedInHoweverManyMessagesCameBetween(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = (await host.providerOfAsync()).id;
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Internal error";
+    host.adapter.code = -32603;
+    let session: string | null | undefined = null;
+    const send = async (text: string): Promise<string> => {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      await host.engine.waitForIdle();
+      const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
+      session = reply?.provenance?.nativeSessionId;
+      const error = reply?.details.find(t => t.kind === DetailKind.Error);
+      return `${error?.text}|${JSON.stringify(error?.payload)}`;
+    };
+
+    const first = await send("one");
+    for (let i = 0; i < 25; i++)
+      await host.messages.insertAsync(new Message(`between-${i}`, chat.id, await host.messages.nextSequenceAsync(chat.id), MessageAuthor.User, null,
+        MessageStatus.Completed, [], null, "t", null, "t", []));
+    const again = await send("two");
+    const failedIn = String(session);
+    host.adapter.code = null;
+    host.adapter.outcome = TurnOutcome.Completed;
+    host.adapter.error = null;
+    await send("three");
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Internal error";
+    const afterAnAnswer = await send("four");
+
+    Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, first);
+    const offered = JSON.stringify({ action: ReplyAction.NewSession, nativeSessionId: failedIn });
+    Assert.areEqual(`${Resources.formatTurnFailedAgain("Internal error")}|${offered}`, again);
+    const coded = Resources.formatReplyFailed("fake", provider, Resources.formatTurnKindCoded(Resources.failedTurnKind, -32603));
+    Assert.areEqual(2, host.log.lines.filter(t => t === coded).length);
+    Assert.isTrue(host.log.lines.includes(Resources.formatReplyFailed("fake", provider, Resources.failedTurnKind)));
+    Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, afterAnAnswer);
+  }
+
+  @TestMethod
   public async marksAFailedTurnsErrorUsedUpWithItsResetOnlyWhileItsOwnProvidersPlanIsUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2264,6 +2305,30 @@ export class ReplyRunTests {
     await Assert.throwsAsync(() => asked, ServiceException);
     Assert.areEqual(0, (await host.approvals.listPendingAsync(id)).length);
     Assert.areEqual(SubAgentStatus.Stopped, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
+  }
+
+  @TestMethod
+  public async describesABackgroundTaskByItsOwnDescriptionOrElseItsStepsTitleUnlessThatTitleRepeatsTheCommand(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const step = (id: string, command: string, title: string | null): TurnDetail =>
+      new TurnDetail(DetailKind.Command, command, { command, toolUseId: id, ...(Object.isNull(title) ? {} : { title }) }, id);
+    host.adapter.extraDetails = [step("dev", "npm run dev", "Start the dev server"), step("test", "npm test", "`npm test`"), step("lint", "npm run lint", null),
+      step("fmt", "npm run fmt", " ")];
+    host.adapter.afterDetails = async () => {
+      const listener = ReplyRunTests.listenerOf(host);
+      const starts = [["dev", "npm run dev"], ["test", "npm test"], ["lint", "npm run lint"], ["fmt", "npm run fmt"], ["e2e", "npm run e2e"]] as const;
+      for (const [id, command] of starts)
+        await listener.onTaskStartedAsync(new TaskStart(id, command, () => Promise.resolve()));
+      await listener.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, true, "Rebuild on change"));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const listed = await host.tasks.listAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual("npm run watch:Rebuild on change,npm run e2e:null,npm run fmt:null,npm run lint:null,npm test:null,npm run dev:Start the dev server",
+      listed.map(t => `${t.command}:${t.description}`).join());
   }
 
   @TestMethod

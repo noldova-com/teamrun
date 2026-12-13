@@ -111,6 +111,7 @@ import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { KeyboardFocus } from "../../../fixtures/keyboard-focus.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -713,7 +714,7 @@ describe("HistoryMessageComponent", () => {
     expect(refused).toEqual([]);
   });
 
-  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and offers Retry when the read fails", async () => {
+  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and logs why and offers Retry when the read fails", async () => {
     const diff = "@@ -1 +1 @@\n-let a\n+let a;\n";
     const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["D:\\repo\\src.ts"], status: "completed", source: "workingTree",
       changes: [{ path: "D:\\repo\\src.ts", kind: "update", diff: diff.slice(0, 12) }] }, SampleData.timestamp, null,
@@ -730,6 +731,8 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe(Resources.clippedDiffsNote);
     });
+    expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, ContentClip.pathOf(["payload", "changes", 0, "diff"]),
+      ErrorCode.NotFound, "Gone.")]);
     await click(one(".clipped-retry"));
     await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.clips).toEqual([]));
     await show(TestBed.inject(ClippedContentService).withLoaded(reply));
@@ -2689,6 +2692,54 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
     withdraw();
+  });
+
+  it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {
+    context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
+    const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession, nativeSessionId: "s1" });
+    const unnamed = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession });
+    const failed = (error: MessageDetail, teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
+      [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
+      Object.isNull(teammateId) ? null : "Alice");
+    render(failed(detail(1, DetailKind.Error, "The provider's turn failed: Internal error"), "alice"));
+    expect(element().querySelector(".start-new-session")).toBeNull();
+
+    await show(failed(again, "alice"));
+    expect(textOf(".start-new-session")).toBe(Resources.startNewSessionLabel);
+    expect(element().querySelector(".choose-model")).toBeNull();
+    expect(box(".start-new-session").left).toBeCloseTo(box(".reply-error-text").left, 1);
+    expect(box(".start-new-session").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
+    await click(element().querySelector(".start-new-session"));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice"]));
+    expect(SessionResets.sessionsOf(context)).toEqual(["s1"]);
+
+    await show(failed(unnamed, null));
+    await click(element().querySelector(".start-new-session"));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice", "c1/default"]));
+    expect(SessionResets.sessionsOf(context)).toEqual(["s1", null]);
+  });
+
+  it("hides Start a new session on a failed reply once a later reply, even one that recorded no session or model, or a reset follows it", async () => {
+    const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession, nativeSessionId: "s1" });
+    const failed = (teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
+      [again], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
+      Object.isNull(teammateId) ? null : "Alice");
+    render(failed("alice"));
+    expect(element().querySelector(".start-new-session")).not.toBeNull();
+
+    const unrecorded = new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
+    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], unrecorded,
+      SampleData.timestamp, null, SampleData.timestamp, [], "alice", "Alice").toJson());
+    await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
+
+    await show(failed(null));
+    expect(element().querySelector(".start-new-session")).not.toBeNull();
+    context.emit(EventName.MessageCreated, new Message("m10", "c1", 10, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [SessionResets.note(SessionResets.payload({ teammateId: null }))], null, SampleData.timestamp, null, SampleData.timestamp).toJson());
+    await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
   });
 
   it("names a teammate's reply by the teammate and TeamRun's own messages as TeamRun", async () => {

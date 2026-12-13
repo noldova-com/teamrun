@@ -113,9 +113,9 @@ That title is one more short request to the provider, counted against its plan; 
 
 When a teammate wants to run a command, change a file or use a tool, its reply shows an approval card right where it asked, and the teammate waits.
 
-![A permission card in a reply, asking to run a command, with its risk, its details, Allow once and Deny](/screenshots/getting-started-approval.png)
+![A permission card in a reply, asking to open a terminal, with its risk, its details, Allow once and Deny](/screenshots/getting-started-approval.png)
 
-The card says who asks and what kind of step it is, such as `Codex · command`, with its details.
+The card names the step it asks for, such as **Open a terminal**, with its risk and its details.
 Choose **Allow once** or **Deny**.
 A card from one of TeamRun's modules, such as Git, expires five minutes after it was asked if you don't answer it.
 

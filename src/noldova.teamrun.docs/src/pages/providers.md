@@ -2,7 +2,7 @@
 
 A provider is one AI tool, such as Claude Code or Codex, signed in to one of your accounts.
 Each provider's own tool manages its sign-in.
-TeamRun uses your system's secret store for both [Anthropic API keys](settings.md#api-keys) for Claude Code and the values you enter for a [local ACP command's variables](acp-agents.md#adding-your-own-local-command).
+TeamRun uses your system's secret store for both [API keys](settings.md#api-keys) for Claude Code, Codex and Pi and the values you enter for a [local ACP command's variables](acp-agents.md#adding-your-own-local-command).
 
 What each provider can do once it runs is on [What each provider can do](provider-features.md), and agents from the ACP registry are on [ACP agents](acp-agents.md).
 
@@ -37,7 +37,7 @@ A card says, for example, **Needs unzip first** when your computer lacks a progr
 
 If you add a provider with an existing profile folder or a model server address, TeamRun checks it.
 Otherwise, TeamRun starts sign-in when the tool is installed and supports sign-in.
-To use an [Anthropic API key](#claude-code), add Claude Code first, then finish sign-in or choose **Cancel** before you open **Edit…**.
+To use an [API key](settings.md#api-keys), add the provider first, then finish sign-in or choose **Cancel** before you open **Edit…**.
 
 Sign-in finishes in one of two places:
 
@@ -73,7 +73,7 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 The **⋯** at a row's end has only what applies:
 
 - **Sign in** and **Sign out**, or **Stop sign-out** while one runs in a terminal;
-- **Edit…** lets you rename the provider, choose another profile folder or select an [API key for Claude Code](#claude-code).
+- **Edit…** lets you rename the provider, choose another profile folder or select an [API key](settings.md#api-keys) for [Claude Code](#claude-code), [Codex](#codex) or [Pi](#pi).
 - **Check again**;
 - **Show profile folder**;
 - **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
@@ -219,6 +219,10 @@ When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and n
   TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
   If your Codex profile already has a provider named `teamrun-server` with other settings, or Codex would choose another provider, such as one a managed requirement sets, TeamRun doesn't send the turn and the reply says why.
 
+![The Model and effort menu for a Codex model, with Persistent last among the efforts and its note, Can run for hours and uses much more of your plan](/screenshots/providers-codex-persistent.png)
+
+![A Codex reply with an update it posted mid-turn and a Waiting up to 1h 0m line under it](/screenshots/providers-codex-waiting.png)
+
 On Windows:
 
 - Codex before 0.163.0 can fail every command while the Codex app is open.
@@ -293,6 +297,14 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 - **Sign in:** **Sign in** runs `pi` in a terminal.
   Type `/login`, then `/quit`; TeamRun checks the sign-in when Pi quits or the terminal closes.
   With no model chosen in Pi, the provider shows signed out and says to choose a model in Pi.
+- **API key:** a provider whose **Signs in with** names an Anthropic or OpenAI key from **Settings › API keys** runs on that key.
+  The list names each key's vendor, as in "The OpenAI API key Work".
+  While the provider's Pi runs, its profile's `auth.json` has an entry for the key's vendor that runs TeamRun's key helper; the key itself is never in the file.
+  TeamRun removes that entry when Pi ends, and right away when you change the provider's key, profile folder or state, which also stops a sign-in check still running.
+  TeamRun never replaces a sign-in of your own: when the profile already has one for the key's vendor, the check and every reply fail and say to sign out of that vendor first with `pi auth logout`, as the dialog says too.
+
+![Pi's Edit provider dialog: its type, name and profile folder, then Signs in with set to the Anthropic API key Work, with the note about Pi's own sign-in](/screenshots/providers-pi-key.png)
+
 - **Update:** updates are yours, with `pi update`.
 
 ## Grok

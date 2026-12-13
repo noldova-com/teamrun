@@ -27,6 +27,10 @@ export class SessionResets {
     return SessionResets.paramsOf(context).map(t => `${t.chatId}/${t.teammateId ?? "default"}`);
   }
 
+  public static sessionsOf(context: FakeWindowPartContext): (string | null)[] {
+    return SessionResets.paramsOf(context).map(t => t.nativeSessionId);
+  }
+
   public static time(): string {
     return formatDate(SampleData.timestamp, Resources.noteLineTimeFormat, TestBed.inject(LOCALE_ID));
   }

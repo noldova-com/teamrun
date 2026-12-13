@@ -97,6 +97,10 @@ Signed out, offline, or with the GitHub module off, a link stays a plain link, a
 
 ![A reply with a pull request chip, its card open: Open, the repository and number, the title, the author, and the changes](/screenshots/git-chip.png)
 
+![A reply with chips for a GitHub Actions run and a commit, the run's card open: Passed, the repository, branch and commit, CI, who started it, 2 passed jobs and how long it took](/screenshots/git-run-card.png)
+
+![The same reply with the commit's card open: Commit, the repository and commit, Fix the greeting, its author, +12 −3 and 2 files](/screenshots/git-commit-card.png)
+
 ## In the Organization view
 
 A teammate's card can show its **Git branch** and **Pull requests**: see [Choose what cards show](organization.md#choose-what-cards-show).

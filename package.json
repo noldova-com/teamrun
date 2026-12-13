@@ -20,6 +20,9 @@
     "build": "node scripts/installs/root-install.ts && node scripts/build.ts",
     "build:app": "node scripts/app.ts build",
     "build:docs": "npm run docs:build --workspace src/noldova.teamrun.docs",
+    "docs:shots": "npm run build && npm run install:app && npm run build:app && npm run docs:shots:window && npm run docs:shots:app",
+    "docs:shots:app": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/docs-shots.config.ts",
+    "docs:shots:window": "node --env-file=src/noldova.teamrun.window/tests/docs-shots.env scripts/test.ts --filter noldova.teamrun.window/tests/docs-shots/",
     "format:documents": "node scripts/format-documents.ts",
     "install:app": "node scripts/app.ts install",
     "install:root": "node scripts/installs/root-install.ts --with-scripts",
@@ -51,9 +54,9 @@
     "@noldova/context.exceptions": "0.0.20",
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
-    "@noldova/desktop.cli": "0.0.51",
-    "@noldova/desktop.protocol": "0.0.51",
-    "@noldova/desktop.runtime": "0.0.51",
+    "@noldova/desktop.cli": "0.0.53",
+    "@noldova/desktop.protocol": "0.0.53",
+    "@noldova/desktop.runtime": "0.0.53",
     "@noldova/terminal.protocol": "0.0.24"
   },
   "devDependencies": {

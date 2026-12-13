@@ -38,6 +38,19 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
+  public async showsTheErrorAFailedReplyEndedWithAfterItsText(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const details = [SampleData.detail(0, DetailKind.Text, "Reading."), SampleData.detail(1, DetailKind.Command, "> ls"),
+      SampleData.detail(2, DetailKind.Error, "The provider's turn failed: Prompt refused")];
+    const page = new MessagePage([SampleData.reply("m1", "c1", 0, MessageStatus.Failed, details, SampleData.alice)], false, false, 1);
+    context.answer("teamrun.messagePage", () => page.toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual("#0 Alice (Failed): Reading. The provider's turn failed: Prompt refused", result.text);
+  }
+
+  @TestMethod
   public async notesHowMuchOfAClippedTextItShowsAndWhereToReadTheRest(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     const clipped = new MessageDetail(0, DetailKind.Text, "Start", null, SampleData.time, null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);

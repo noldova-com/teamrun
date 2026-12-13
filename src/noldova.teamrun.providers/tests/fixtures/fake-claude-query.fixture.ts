@@ -64,6 +64,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public readonly permissionModeHangs: Set<PermissionMode> = new Set();
   public permissionModeGate: GateStep | null = null;
   public permissionModeAsks: number = 0;
+  public readonly permissionModeAsked: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public readonly modesAtInputs: string[] = [];
   public serversFailure: Error | null = null;
   public serversErrors: Record<string, string> = {};
@@ -169,6 +170,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
 
   public async setPermissionMode(mode: PermissionMode): Promise<void> {
     this.permissionModeAsks += 1;
+    this.permissionModeAsked.resolve();
     await this.permissionModeGate?.opened;
     const failure = this.permissionModeFailures.get(mode);
     if (!Object.isUndefined(failure))

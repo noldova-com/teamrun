@@ -51,4 +51,13 @@ export class TurnResultTests {
     for (const outcome of [TurnOutcome.Completed, TurnOutcome.Interrupted])
       Assert.areEqual("limit", Assert.throws(() => new TurnResult(outcome, null, TurnResultTests.observed, null, null, null, limit), ArgumentException).parameterName);
   }
+
+  @TestMethod
+  public holdsAProvidersErrorCodeOnlyForAFailure(): void {
+    Assert.areEqual(-32603, new TurnResult(TurnOutcome.Failed, null, TurnResultTests.observed, "failed", null, null, null, -32603).code);
+    Assert.isNull(new TurnResult(TurnOutcome.Failed, null, TurnResultTests.observed, "other").code);
+    for (const outcome of [TurnOutcome.Completed, TurnOutcome.Interrupted])
+      Assert.areEqual("code",
+        Assert.throws(() => new TurnResult(outcome, null, TurnResultTests.observed, null, null, null, null, 1), ArgumentException).parameterName);
+  }
 }
