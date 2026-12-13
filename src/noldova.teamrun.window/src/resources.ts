@@ -681,6 +681,9 @@ export class Resources {
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly foldedRowEnd: string = "folded";
+  public static readonly lineRowEnd: string = "line";
+  public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
