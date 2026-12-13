@@ -68,6 +68,9 @@ More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.
 Choose it to open the file.
 Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
+Rest the pointer on a chip for the file's card, with when the file last changed and its first lines; TeamRun reads at most the first 4 KB, and never follows a symbolic link.
+A reply that is only such a link shows the card under it.
+On the card, the file's name opens the file, and the folder's name shows it in the file manager; right-click either for the same menu.
 The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
 In that row, a link in a reply from another chat names the file in that chat's folder.
 
@@ -154,9 +157,44 @@ TeamRun also stops it in two more cases, and the note on the reply gives the rea
 Your next message starts Grok again in the chat's current mode.
 A screenshot of such a stopped reply follows with #1142.
 
+### A teammate as a sub-agent
+
+A teammate can also hand part of its work to another teammate of the chat, which runs on its own provider, model and role and answers as a helper.
+It never runs in a mode above the one of the reply that started it: when its own mode is higher, TeamRun runs it in a lower one, and its row and its approvals say "Capped at" that mode.
+A plain helper is capped the same way, on the provider the reply really runs on, even after [Sustain](sustain.md) moved the reply to another one.
+Below unrestricted, its approvals offer only one-time answers.
+
+![Sol, a sub-agent working on Clean the build, asks to run a command, capped at Default below its own mode, Full Access, with Allow and Deny](/screenshots/sub-agent-capped-card.png)
+
+### When Plan first is turned on
+
+Turning [Plan first](permissions.md#plan-first) on while a reply works stops a sub-agent of that reply that could change files, teammate or helper, when one of these has a plan mode, that is, offers Plan first:
+
+- the provider the reply runs on;
+- for a teammate, its own provider.
+
+When neither does, as for a helper on a provider without a plan mode under a reply on the same provider, the sub-agent carries on.
+An explorer, which only reads, always carries on.
+
+Stopping a sub-agent also stops the background commands it started, even one its provider reports only after the sub-agent ended.
+An approval it had open is withdrawn, and an answer that arrives after that counts as a denial.
+
+Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
+A sub-agent that had already ended gets no such note; only its commands that were still running are stopped.
+
+![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
+
+When a background command won't stop, the reply warns which one still runs and may still change files.
+TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Background tasks**, or turn Plan first off and on again to try once more.
+
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
+Before each one starts, a high-risk card asks you, in every mode, unrestricted ones included, and names the command, the folder it runs in and what it's for.
+In an unrestricted mode, the card also says why it still asks: a command that keeps running after the turn always needs you.
+
+![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
+
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
@@ -212,6 +250,13 @@ A card shows up to 12 lines of details, and **Show all N lines** for a longer on
 For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
 **Show all N lines** expands that preview.
 A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
+A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
+A secret keeps its label and shows as hidden.
+
+A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
+A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
+A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -226,6 +271,14 @@ The folder is where its links lead.
 If any of that changes before the message is sent, such as the chat's folder or a teammate's provider, nothing is sent and a new card asks you again with what changed.
 
 ![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
+
+### A start in a mode that allows more
+
+A hand-off, or a message a teammate sends to another chat, can start a teammate in a mode that allows more than the sender's own.
+TeamRun then asks you first, on a High risk card such as "Start Bob in Allow all, a mode that allows more than the hand-off's sender", whose **From** and **To** name each teammate and its mode.
+Only **Allow once** lets the reply start.
+If you deny, the reply says the teammate didn't start, and why.
+A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 

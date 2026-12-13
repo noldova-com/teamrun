@@ -12,7 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MovableCommand, Resources, TurnDetail } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  ChatSessionResetParams, CommandMoveParams, CommandMoveResult, DepartmentCreateParams, DepartmentMemberSetParams, DetailKind, ErrorCode, Harness,
+  ChatIdParams, ChatSessionResetParams, CommandMoveParams, CommandMoveResult, DepartmentCreateParams, DepartmentMemberSetParams, DetailKind, ErrorCode, Harness,
   Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams,
   MethodName, OrganizationParent, ReportCommandMoveParams, Request, RequestedSettings, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
@@ -55,6 +55,39 @@ export class CommandMovesTests {
     Assert.isTrue(moved[0]?.details.some(t => t.text === Resources.formatCommandMoved(null)) === true);
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyNotRunning(replyId)}`, `${ended.info?.name} ${ended.info?.message}`);
     Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
+  }
+
+  @TestMethod
+  public async movesARunningCommandAskingNoCardEvenInAModeThatAsks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    host.allowsCommands = false;
+    const chat = await host.createChatAsync();
+    const bob = await CommandMovesTests.teammateAsync(host, "Bob");
+    const moves: string[] = [];
+    const answers: string[] = [];
+    host.adapter.holdTurn = async () => {
+      const listener = host.adapter.lastListener;
+      await listener?.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run serve", { toolUseId: "tu1" }, "command-1"));
+      listener?.onCommandMovable?.(new MovableCommand("tu1", () => {
+        moves.push("tu1");
+        return Promise.resolve(true);
+      }));
+      const reply = await CommandMovesTests.replyOfAsync(host, chat.id, bob);
+      if (Object.isUndefined(reply))
+        return;
+      const response = await CommandMovesTests.dispatchAsync(host, MethodName.MessageCommandMove,
+        new CommandMoveParams(reply.id, reply.details.findIndex(t => t.text === "npm run serve")).toJson());
+      answers.push(response.info?.name ?? "moved");
+    };
+
+    await CommandMovesTests.askAsync(host, chat.id, "@Bob serve the site", bob);
+
+    Assert.areEqual("tu1", moves.join(","));
+    Assert.areEqual("moved", answers.join(","));
+    Assert.areEqual(0, host.commandCards.length);
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
   }
 
   @TestMethod

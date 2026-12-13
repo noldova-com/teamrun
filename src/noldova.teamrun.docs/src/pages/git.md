@@ -8,6 +8,7 @@ The Git view also shows a repository's pull request and checks from GitHub or Az
 The **Git** view, a tab beside **Explorer** on the left, shows the repositories that the chat on screen works in.
 Its picker lists the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside it.
 The repository you pick stays for each chat, after a restart too.
+**Add repositories** doesn't look inside protected folders such as Desktop, Documents and Downloads on macOS, and Git never watches a worktree that is your home folder or holds it.
 
 ## Sign in to GitHub
 
@@ -90,6 +91,10 @@ A link to a GitHub Actions run, one of its jobs, or a commit shows as a chip too
 Signed out, offline, or with the GitHub module off, a link stays a plain link, and nothing asks you to sign in.
 
 ![A reply with a pull request chip, its card open: Open, the repository and number, the title, the author, and the changes](/screenshots/git-chip.png)
+
+![A reply with chips for a GitHub Actions run and a commit, the run's card open: Passed, the repository, branch and commit, CI, who started it, 2 passed jobs and how long it took](/screenshots/git-run-card.png)
+
+![The same reply with the commit's card open: Commit, the repository and commit, Fix the greeting, its author, +12 −3 and 2 files](/screenshots/git-commit-card.png)
 
 ## In the Organization view
 

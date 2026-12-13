@@ -25,10 +25,13 @@ export class SubAgent {
   public readonly durationMs: number | null;
   public readonly summary: string | null;
   public readonly isTeamRun: boolean;
+  public readonly teammate: string | null;
+  public readonly mode: string | null;
+  public readonly cappedFrom: string | null;
 
   public constructor(toolUseId: string | null, type: string | null, description: string, model: string | null, status: SubAgentStatus, isBackground: boolean,
     toolUses: number | null = null, tokens: number | null = null, durationMs: number | null = null, summary: string | null = null,
-    isTeamRun: boolean = false) {
+    isTeamRun: boolean = false, teammate: string | null = null, mode: string | null = null, cappedFrom: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(description, Resources.descriptionField);
     for (const [name, value] of [[Resources.toolUsesField, toolUses], [Resources.tokensField, tokens], [Resources.durationMsField, durationMs]] as const)
       if (!Object.isNull(value) && (!Number.isInteger(value) || value < 0))
@@ -45,6 +48,9 @@ export class SubAgent {
     this.durationMs = durationMs;
     this.summary = String.isNullOrWhitespace(summary) ? null : summary;
     this.isTeamRun = isTeamRun;
+    this.teammate = String.isNullOrWhitespace(teammate) ? null : teammate;
+    this.mode = String.isNullOrWhitespace(mode) ? null : mode;
+    this.cappedFrom = String.isNullOrWhitespace(cappedFrom) ? null : cappedFrom;
   }
 
   public get isRunning(): boolean {
@@ -67,13 +73,16 @@ export class SubAgent {
       reader.readNullableInteger(Resources.tokensField),
       reader.readNullableInteger(Resources.durationMsField),
       reader.readNullableString(Resources.summaryField),
-      reader.hasField(Resources.isTeamRunField) && reader.readBoolean(Resources.isTeamRunField));
+      reader.hasField(Resources.isTeamRunField) && reader.readBoolean(Resources.isTeamRunField),
+      SubAgent.optionalOf(reader, Resources.teammateField),
+      SubAgent.optionalOf(reader, Resources.modeField),
+      SubAgent.optionalOf(reader, Resources.cappedFromField));
   }
 
   public with(changes: Partial<Pick<SubAgent, "model" | "status" | "isBackground" | "toolUses" | "tokens" | "durationMs" | "summary">>): SubAgent {
     return new SubAgent(this.toolUseId, this.type, this.description, changes.model ?? this.model, changes.status ?? this.status, changes.isBackground ?? this.isBackground,
       changes.toolUses ?? this.toolUses, changes.tokens ?? this.tokens, changes.durationMs ?? this.durationMs, changes.summary ?? this.summary,
-      this.isTeamRun);
+      this.isTeamRun, this.teammate, this.mode, this.cappedFrom);
   }
 
   public toJson(): JsonObject {
@@ -88,7 +97,14 @@ export class SubAgent {
       [Resources.tokensField]: this.tokens,
       [Resources.durationMsField]: this.durationMs,
       [Resources.summaryField]: this.summary,
-      ...(this.isTeamRun ? { [Resources.isTeamRunField]: true } : {})
+      ...(this.isTeamRun ? { [Resources.isTeamRunField]: true } : {}),
+      ...(Object.isNull(this.teammate) ? {} : { [Resources.teammateField]: this.teammate }),
+      ...(Object.isNull(this.mode) ? {} : { [Resources.modeField]: this.mode }),
+      ...(Object.isNull(this.cappedFrom) ? {} : { [Resources.cappedFromField]: this.cappedFrom })
     };
+  }
+
+  private static optionalOf(reader: JsonReader, field: string): string | null {
+    return reader.hasField(field) ? reader.readNullableString(field) : null;
   }
 }

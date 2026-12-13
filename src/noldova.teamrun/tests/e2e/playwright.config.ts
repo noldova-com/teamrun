@@ -15,6 +15,7 @@ const output = path.resolve(import.meta.dirname, "..", "..", "..", "..", "_build
 export default defineConfig({
   testDir: import.meta.dirname,
   testMatch: "*.spec.ts",
+  testIgnore: process.env["GITHUB_EVENT_NAME"] === "pull_request" ? "docs-shots/**" : [],
   timeout: 300_000,
   globalTimeout: 2_100_000,
   workers: 1,

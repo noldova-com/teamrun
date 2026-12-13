@@ -189,6 +189,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly delivery: CodexKeyDelivery;
   private readonly keyStarts: Map<Promise<AppServerClient>, CodexKeyStart> = new Map();
   private readonly stops: Map<AppServerClient, Promise<void>> = new Map();
+  private readonly releasing: Set<Promise<void>> = new Set();
   private readonly silences: Map<Deadline, string> = new Map();
   private readonly kept: Map<Deadline, CodexKeptThread> = new Map();
   private readonly releases: Set<CodexThreadRelease> = new Set();
@@ -378,7 +379,7 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isNull(refused))
       return CodexAdapter.noteOnlyAsync(listener, refused, asked.resumeNativeSessionId);
     if (!Object.isNull(command) && !command.isReview)
-      return this.runThreadCommand(asked, command, listener);
+      return this.runThreadCommand(asked, command, listener, signal);
     const ticket = this.delivery.ticketOf(asked.provider, signal);
     let request: TurnRequest;
     try {
@@ -410,7 +411,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
   }
 
-  private async runThreadCommand(request: TurnRequest, command: CodexCommand, listener: ITurnListener): Promise<TurnResult> {
+  private async runThreadCommand(request: TurnRequest, command: CodexCommand, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const threadId = request.resumeNativeSessionId;
     if (Object.isNull(threadId))
       return CodexAdapter.noteOnlyAsync(listener, Resources.formatCodexCommandNeedsSession(command.shown), null);
@@ -419,36 +420,38 @@ export class CodexAdapter implements IProviderAdapter {
     let nativeSessionId: string;
     try {
       nativeSessionId = await this.useClient(request.provider, async client => {
+        signal.throwIfAborted();
         if (command.name === Resources.codexArchiveCommand)
           await this.closeSessions([threadId]);
-        const release = await this.lockThread(threadId, true, null);
+        const release = await this.lockThread(threadId, true, signal);
         try {
-          return await this.runOnThread(client, request, command, threadId);
+          signal.throwIfAborted();
+          return await this.runOnThread(client, request, command, threadId, signal);
         }
         finally {
           release();
         }
-      });
+      }, signal);
     }
     catch (error) {
-      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
     const note = command.name === Resources.codexForkCommand ? Resources.codexForked
       : command.name === Resources.codexRenameCommand ? Resources.formatCodexRenamed(command.argument) : Resources.codexArchived;
     return CodexAdapter.noteOnlyAsync(listener, note, nativeSessionId);
   }
 
-  private async runOnThread(client: AppServerClient, request: TurnRequest, command: CodexCommand, threadId: string): Promise<string> {
+  private async runOnThread(client: AppServerClient, request: TurnRequest, command: CodexCommand, threadId: string, signal: AbortSignal): Promise<string> {
     switch (command.name) {
       case Resources.codexForkCommand: {
         if (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider))
           await this.checkKeyRouteAsync(client, request.workingDirectory);
         const servers = await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
         const params = { ...CodexAdapter.createThreadParams(request.workingDirectory, request.requested, servers), [Resources.threadIdField]: threadId };
-        return (await this.openExisting(client, Resources.threadForkMethod, params, threadId)).threadId;
+        return (await this.openExisting(client, Resources.threadForkMethod, params, threadId, signal)).threadId;
       }
       case Resources.codexRenameCommand:
-        await this.renameThread(client, threadId, command.argument);
+        await this.renameThread(client, threadId, command.argument, signal);
         return threadId;
       default:
         await client.request(Resources.threadArchiveMethod, { [Resources.threadIdField]: threadId }, this.timings.requestTimeout);
@@ -456,7 +459,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
   }
 
-  private async renameThread(client: AppServerClient, threadId: string, name: string): Promise<void> {
+  private async renameThread(client: AppServerClient, threadId: string, name: string, signal: AbortSignal): Promise<void> {
     const params = { [Resources.threadIdField]: threadId, [Resources.nameField]: name };
     try {
       await client.request(Resources.threadNameSetMethod, params, this.timings.requestTimeout);
@@ -464,12 +467,14 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       if (!FailureDescriber.describe(error).includes(Resources.threadNotFoundMarker))
         throw error;
+      signal.throwIfAborted();
       try {
         await client.request(Resources.threadUnarchiveMethod, { [Resources.threadIdField]: threadId }, this.timings.requestTimeout);
       }
       catch {
         throw error;
       }
+      signal.throwIfAborted();
       await client.request(Resources.threadNameSetMethod, params, this.timings.requestTimeout);
     }
   }
@@ -704,7 +709,7 @@ export class CodexAdapter implements IProviderAdapter {
         [Resources.threadIdField]: request.nativeSessionId,
         [Resources.lastTurnIdField]: request.lastTurnId
       };
-      const forked = await this.openExisting(client, Resources.threadForkMethod, params, request.nativeSessionId);
+      const forked = await this.openExisting(client, Resources.threadForkMethod, params, request.nativeSessionId, null);
 
       return new ForkedSession(this.descriptor.id, request.provider?.id ?? null, forked.threadId);
     });
@@ -725,13 +730,27 @@ export class CodexAdapter implements IProviderAdapter {
         starting.push(client);
       this.clients.delete(key);
     }
+    const release = this.stopReleasedProviderAsync(provider.id, starting);
+    this.releasing.add(release);
+    try {
+      await release;
+    }
+    finally {
+      this.releasing.delete(release);
+    }
+  }
+
+  private async stopReleasedProviderAsync(providerId: string, starting: readonly Promise<AppServerClient>[]): Promise<void> {
     const settled = await Promise.allSettled(starting);
-    await this.joinStopsAsync(provider.id);
-    const released = new Set([...this.retired, ...this.leased].filter(t => this.clientProviders.get(t) === provider.id));
+    await this.joinStopsAsync(providerId);
+    const released = new Set([...this.retired, ...this.leased].filter(t => this.clientProviders.get(t) === providerId));
     for (const result of settled)
       if (result.status === Resources.fulfilledStatus)
         released.add(result.value);
-    await Promise.all([...released].map(t => this.stopReleasedAsync(t)));
+    const stops = await Promise.allSettled([...released].map(t => this.stopReleasedAsync(t)));
+    for (const stop of stops)
+      if (stop.status === Resources.rejectedStatus)
+        throw stop.reason;
   }
 
   private async stopReleasedAsync(client: AppServerClient): Promise<void> {
@@ -777,6 +796,7 @@ export class CodexAdapter implements IProviderAdapter {
     await Promise.all([tasks, ...lists.filter(t => t instanceof CodexSubAgents).map(t => t.stopAll(tasks, this.timings.interruptTimeout))]);
     await delivering;
     await this.joinStopsAsync(null);
+    await Promise.allSettled(this.releasing);
     const starting = [...this.clients.values(), ...[...this.retired].map(t => Promise.resolve(t))];
     this.clients.clear();
     this.retired.clear();
@@ -1236,13 +1256,15 @@ export class CodexAdapter implements IProviderAdapter {
         .catch(() => undefined);
   }
 
-  private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>): Promise<T> {
-    const ticket = this.delivery.ticketOf(provider);
+  private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>, signal: AbortSignal | null = null): Promise<T> {
+    const ticket = this.delivery.ticketOf(provider, signal);
     try {
       this.delivery.check(ticket);
       const check = this.checkCurrent(provider, ticket);
-      if (!Object.isNull(check))
+      if (!Object.isNull(check) && Object.isNull(signal))
         await check;
+      else if (!Object.isNull(check) && !Object.isNull(signal) && !await CodexAdapter.waitUnlessAborted(check, signal))
+        signal.throwIfAborted();
       const client = await this.connect(provider, ticket);
       return await this.useLeased(client, () => work(client));
     }
@@ -1669,13 +1691,15 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private resumeThread(client: AppServerClient, params: JsonObject, threadId: string): Promise<ThreadStartResult> {
-    return this.openExisting(client, Resources.threadResumeMethod, { ...params, [Resources.threadIdField]: threadId }, threadId);
+    return this.openExisting(client, Resources.threadResumeMethod, { ...params, [Resources.threadIdField]: threadId }, threadId, null);
   }
 
-  private async openExisting(client: AppServerClient, method: string, request: JsonObject, threadId: string): Promise<ThreadStartResult> {
+  private async openExisting(client: AppServerClient, method: string, request: JsonObject, threadId: string,
+    signal: AbortSignal | null): Promise<ThreadStartResult> {
     let unarchived = false;
     let tries = 0;
     for (;;) {
+      CodexAdapter.throwIfStopped(signal);
       try {
         return ThreadStartResult.fromJson(await client.request(method, request, this.timings.requestTimeout), Resources.resultPath);
       }
@@ -1683,6 +1707,7 @@ export class CodexAdapter implements IProviderAdapter {
         const description = FailureDescriber.describe(error);
         if (description.includes(Resources.archivedMarker) && !unarchived) {
           unarchived = true;
+          CodexAdapter.throwIfStopped(signal);
           await client.request(Resources.threadUnarchiveMethod, { threadId }, this.timings.requestTimeout);
           continue;
         }
@@ -1692,6 +1717,11 @@ export class CodexAdapter implements IProviderAdapter {
         await new Promise(resolve => setTimeout(resolve, this.timings.resumeRetryDelay));
       }
     }
+  }
+
+  private static throwIfStopped(signal: AbortSignal | null): void {
+    if (!Object.isNull(signal))
+      signal.throwIfAborted();
   }
 
   private async startThread(client: AppServerClient, params: JsonObject): Promise<ThreadStartResult> {
