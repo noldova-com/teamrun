@@ -462,6 +462,7 @@ export class ModeGatePathsTests {
       if (checked && !lowered && args[0] === replyId) {
         lowered = true;
         await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+        host.engine.modeChanged(bob.id, chat.id);
       }
       return found;
     });
@@ -748,6 +749,7 @@ export class ModeGatePathsTests {
       granting.mock.restore();
       const generation = this.modeGeneration;
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+      host.engine.modeChanged(bob.id, chat.id);
       return new ModeGateVerdict(null, false, generation);
     });
     return granting;
