@@ -8017,7 +8017,14 @@ export declare class Resources {
   public static formatCodexWakeExceedsLaunch(threadId: string): string;
 
   /**
-   * Formats the log line for a Codex wake that TeamRun ended although reporting it, or running it, failed.
+   * Formats the log line for a wake stopped because reading what its session may still reach failed.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatWakeReachUnread(error: string): string;
+
+  /**
+   * Formats the log line for a Codex wake that TeamRun ended although reporting it, or getting it to its turn, failed.
    * @param threadId The thread.
    * @param error The failure.
    * @returns The text.
@@ -15288,10 +15295,16 @@ export declare class AcpTerminalLaunch {
  */
 export declare class LaunchReach {
   /**
-   * The launch's account, or `null` for the provider's own sign-in.
+   * The launch's account, or `null` when the turn ran on its kind's usual provider, as `WakeTurn.provider` gives it.
    */
   public readonly providerId: string | null;
+  /**
+   * The API key the launch's account ran on, or `null` for its own sign-in or when the turn ran on its kind's usual provider.
+   */
   public readonly apiKeyId: string | null;
+  /**
+   * The profile folder the launch's account ran in, or `null` for the default one or when the turn ran on its kind's usual provider.
+   */
   public readonly profileDir: string | null;
   /**
    * The model server the launch's account talks to, or `null` for the provider's own.
@@ -15306,6 +15319,14 @@ export declare class LaunchReach {
    */
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
+  /**
+   * @param providerId The launch's account, or `null` when the turn ran on its kind's usual provider.
+   * @param apiKeyId The account's API key, or `null` for none.
+   * @param profileDir The account's profile folder, or `null` for the default one.
+   * @param serverAddress The account's model server, or `null` for the provider's own.
+   * @param ownServers Whether the session started the provider's own MCP servers.
+   * @param sharedServers The shared MCP server definitions the session was given; the reach keeps its own copy.
+   */
   public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
     sharedServers: readonly SharedMcpServerDefinition[]);
 
@@ -15321,10 +15342,11 @@ export declare class LaunchReach {
    * The note a wake stops with when it may no longer use what its session launched with, reading the wake's reach only when the launch is known.
    * @param launched What the session launched with, or `undefined` when no launch is known, so the wake runs.
    * @param wake The wake.
+   * @param log Where a failed read of the reach is written with its cause, or `null` for nowhere.
    * @returns `CoreResources.wakeExceedsLaunch` when the wake's reach is known and {@link LaunchReach.exceeds} the launch,
    * `CoreResources.wakeReachUnread` when reading the reach fails, so the wake never runs on a reach nobody checked, and `null` when it may run.
    */
-  public static stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<string | null>;
+  public static stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn, log: ILog | null): Promise<string | null>;
 
   /**
    * Whether a wake may no longer use what the session launched with: a read-only wake while the session has any MCP server, a shared

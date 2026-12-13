@@ -1561,7 +1561,8 @@ export class ClaudeAdapterTests {
   public async closesTheSessionAtOnceWhenItRefusesAWakeClaudeBeganOnItsOwnEvenIfItsInterruptFailsOrItsReachCantBeRead(hangs: boolean, unread: boolean)
     : Promise<void> {
     using host = new ClaudeTestHost();
-    const adapter = host.createAdapter();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, log);
     const gate = new GateStep();
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
@@ -1594,6 +1595,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(1, closes);
     Assert.areEqual(unread ? CoreResources.wakeReachUnread : CoreResources.wakeExceedsLaunch,
       follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(unread, log.lines.includes(Resources.formatWakeReachUnread("database is locked")));
   }
 
   @TestMethod

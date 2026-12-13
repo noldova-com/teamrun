@@ -7,8 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { Resources as CoreResources, type TurnRequest, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type ILog, type TurnRequest, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
 import type { SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
+import { Resources } from "../resources.js";
+import { FailureDescriber } from "../services/failure-describer.js";
 
 export class LaunchReach {
   public readonly providerId: string | null;
@@ -35,14 +37,16 @@ export class LaunchReach {
       : new LaunchReach(provider.id, provider.apiKeyId, provider.profileDir, provider.serverAddress, ownServers, shared);
   }
 
-  public static async stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<string | null> {
+  public static async stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn, log: ILog | null): Promise<string | null> {
     if (Object.isUndefined(launched))
       return null;
     let reach: WakeReach | null;
     try {
       reach = await wake.reachAsync();
     }
-    catch {
+    catch (error) {
+      if (!Object.isNull(log))
+        log.write(Resources.formatWakeReachUnread(FailureDescriber.describe(error)));
       return CoreResources.wakeReachUnread;
     }
     return !Object.isNull(reach) && launched.exceeds(reach) ? CoreResources.wakeExceedsLaunch : null;

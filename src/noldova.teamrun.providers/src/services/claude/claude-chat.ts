@@ -569,7 +569,7 @@ export class ClaudeChat {
       this.interruptQuery();
       return;
     }
-    const stop = await LaunchReach.stopNoteAsync(this.reach, wake);
+    const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);
     if (!Object.isNull(stop)) {
       await this.endExceededWakeAsync(wake, stop);
       return;
@@ -600,7 +600,7 @@ export class ClaudeChat {
       this.closeWhenIdle();
       return;
     }
-    const stop = await LaunchReach.stopNoteAsync(this.reach, wake);
+    const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);
     if (!Object.isNull(stop)) {
       await this.endExceededWakeAsync(wake, stop);
       return;

@@ -953,35 +953,45 @@ export class CodexAdapter implements IProviderAdapter {
     signal: AbortSignal): Promise<void> {
     const release = await this.lockThread(parent.threadId, false, null);
     try {
+      if (!await this.beginWakeAsync(client, parent, target, held, starts, signal))
+        return;
+      const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval));
+      target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
+        this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
+        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
+    }
+    finally {
+      release();
+    }
+  }
+
+  private async beginWakeAsync(client: AppServerClient, parent: CodexTurn, target: WakeTurn, held: ICodexHold, starts: number | undefined,
+    signal: AbortSignal): Promise<boolean> {
+    try {
       if (signal.aborted || this.turnStarts.get(parent.threadId) !== starts) {
         await this.endUnrun(client, parent, target, held, signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed,
           signal.aborted ? null : Resources.codexWakeTaken);
-        return;
+        return false;
       }
-      const stop = await LaunchReach.stopNoteAsync(this.reaches.get(parent.threadId), target);
+      const stop = await LaunchReach.stopNoteAsync(this.reaches.get(parent.threadId), target, this.log);
       if (!Object.isNull(stop)) {
         if (!Object.isNull(this.log))
           this.log.write(Resources.formatCodexWakeExceedsLaunch(parent.threadId));
         held.reload = true;
         await this.closeSessions([parent.threadId]);
         await this.endUnrun(client, parent, target, held, TurnOutcome.Completed, stop);
-        return;
+        return false;
       }
       if (!Object.isNull(held.sender) && !target.adoptSender(held.sender))
         await this.refuseSenderAsync(target, parent.threadId);
       await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
       await target.onObservedAsync(parent.observed);
-      const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval));
-      target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
-        this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
-        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
+      return true;
     }
     catch (error) {
       this.logWakeFailure(parent.threadId, error);
-      target.end(CodexAdapter.fail(FailureDescriber.describe(error), null));
-    }
-    finally {
-      release();
+      await this.endUnrun(client, parent, target, held, TurnOutcome.Failed, null, FailureDescriber.describe(error));
+      return false;
     }
   }
 
@@ -1017,7 +1027,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async endUnrun(client: AppServerClient, parent: CodexTurn, target: WakeTurn, held: ICodexHold, outcome: TurnOutcome,
-    note: string | null): Promise<void> {
+    note: string | null, error: string | null = null): Promise<void> {
     try {
       await this.unhold(client, parent.threadId, held, false);
       if (!Object.isNull(note)) {
@@ -1029,7 +1039,7 @@ export class CodexAdapter implements IProviderAdapter {
       this.logWakeFailure(parent.threadId, error);
     }
     finally {
-      target.end(new TurnResult(outcome, parent.threadId, parent.observed, null));
+      target.end(new TurnResult(outcome, parent.threadId, parent.observed, error));
     }
   }
 

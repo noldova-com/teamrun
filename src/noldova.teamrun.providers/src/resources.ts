@@ -3463,6 +3463,10 @@ export class Resources {
     return `Codex thread ${threadId} stopped a wake and reloads: the wake may no longer reach the servers or the account the thread launched with.`;
   }
 
+  public static formatWakeReachUnread(error: string): string {
+    return `A wake stopped because what its session may still reach couldn't be read: ${error}`;
+  }
+
   public static formatCodexWakeFailed(threadId: string, error: string): string {
     return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
   }

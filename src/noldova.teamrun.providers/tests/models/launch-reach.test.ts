@@ -9,7 +9,8 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { AuthStatus, Provider, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { LaunchReach } from "@noldova/teamrun.providers";
+import { LaunchReach, Resources } from "@noldova/teamrun.providers";
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 
 @TestClass
 export class LaunchReachTests {
@@ -34,14 +35,20 @@ export class LaunchReachTests {
       return Promise.resolve(reach);
     });
 
-    const unknownLaunch = await LaunchReach.stopNoteAsync(undefined, wake(new WakeReach(true, null, [])));
+    const log = new RecordingLog();
+    const unknownLaunch = await LaunchReach.stopNoteAsync(undefined, wake(new WakeReach(true, null, [])), log);
     const askedFirst = asked;
-    const unknownReach = await LaunchReach.stopNoteAsync(launched, wake(null));
-    const readOnly = await LaunchReach.stopNoteAsync(launched, wake(new WakeReach(true, null, [])));
-    const unread = await LaunchReach.stopNoteAsync(launched, new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("database is locked"))));
+    const unknownReach = await LaunchReach.stopNoteAsync(launched, wake(null), log);
+    const readOnly = await LaunchReach.stopNoteAsync(launched, wake(new WakeReach(true, null, [])), log);
+    const logged = log.lines.length;
+    const unread = await LaunchReach.stopNoteAsync(launched, new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("database is locked"))),
+      log);
+    const unlogged = await LaunchReach.stopNoteAsync(launched, new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("store is closed"))),
+      null);
 
-    Assert.areEqual(JSON.stringify([null, 0, null, CoreResources.wakeExceedsLaunch, 2, CoreResources.wakeReachUnread]),
-      JSON.stringify([unknownLaunch, askedFirst, unknownReach, readOnly, asked, unread]));
+    Assert.areEqual(JSON.stringify([null, 0, null, CoreResources.wakeExceedsLaunch, 2, CoreResources.wakeReachUnread, CoreResources.wakeReachUnread]),
+      JSON.stringify([unknownLaunch, askedFirst, unknownReach, readOnly, asked, unread, unlogged]));
+    Assert.areEqual(JSON.stringify([0, Resources.formatWakeReachUnread("database is locked")]), JSON.stringify([logged, ...log.lines]));
   }
 
   @TestMethod

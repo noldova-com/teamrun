@@ -7,7 +7,7 @@
  */
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
@@ -876,24 +876,32 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async endsTheWakeAsFailedAndLogsWhyWhenTheReplyRefusesToRecordAStepBeforeTheWakeTurnRuns(): Promise<void> {
+  public async endsTheWakeAsFailedReleasesItsThreadAndRevokesTheTurnsGrantWhenTheReplyRefusesToRecordAStepBeforeTheWakeTurnRuns(): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
+    const endpoint = new RecordingMcpEndpoint(new SessionTokens(), "turn-1");
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
     reply.refusedDetail = Resources.codexSenderRefused;
     listener.wakeTurn = new WakeTurn({}, false, () => false);
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const unsubscribed = host.directory.resolve("profile", "unsubscribed");
     try {
-      const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [],
-        null, null, SenderEnvironment.of("first-turn")), listener, new AbortController().signal);
+      const request = new TurnRequest(host.createProvider(), host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [],
+        null, null, SenderEnvironment.of("first-turn"), false, CodexSubAgentsTests.tools(endpoint));
+      const result = await adapter.runTurn(request, listener, new AbortController().signal);
+      const heldAfterTurn = JSON.stringify([existsSync(unsubscribed), endpoint.isLive(endpoint.lastIssued)]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const ended = await wake;
+      host.idleTimer.advance(host.timings.idleLimit);
+      await Wait.until(() => existsSync(unsubscribed) && !endpoint.isLive(endpoint.lastIssued), "The thread was not released after its failed wake.");
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The listener refused the detail."]), JSON.stringify([ended.outcome, ended.error]));
       Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
       Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The listener refused the detail.")));
+      Assert.areEqual(JSON.stringify([false, true]), heldAfterTurn);
+      Assert.areEqual(String(result.nativeSessionId), readFileSync(unsubscribed, "utf8"));
     }
     finally { await adapter.shutdown(); }
   }
@@ -1060,6 +1068,7 @@ export class CodexSubAgentsTests {
       Assert.isTrue(log.lines.some(t => t.includes(Resources.formatCodexWakeExceedsLaunch(String(result.nativeSessionId)))));
       Assert.areEqual(unrecorded, log.lines.some(t => t === Resources.formatCodexWakeFailed(String(result.nativeSessionId),
         "The listener refused the detail.")));
+      Assert.areEqual(unread, log.lines.includes(Resources.formatWakeReachUnread("database is locked")));
       Assert.areEqual(JSON.stringify([result.nativeSessionId]), JSON.stringify(JsonReader.parse(echoed).toJson()["archives"]));
     }
     finally { await adapter.shutdown(); }
