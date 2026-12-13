@@ -907,6 +907,40 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  public async endsTheWakeAsFailedLogsWhyAndReleasesItsThreadOnceWhenItsTurnFailsAfterItsOwnErrorHandling(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const unsubscribed = host.directory.resolve("profile", "unsubscribed");
+    const flushAsync = CodexTurn.prototype.flushAsync;
+    try {
+      const request = new TurnRequest(host.createProvider(), host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [],
+        null, null, {}, false, null);
+      const result = await adapter.runTurn(request, listener, new AbortController().signal);
+      CodexTurn.prototype.flushAsync = function (this: CodexTurn): Promise<void> {
+        return this.isComplete ? Promise.reject(new Error("The stream could not be flushed.")) : flushAsync.call(this);
+      };
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const ended = await wake;
+      CodexTurn.prototype.flushAsync = flushAsync;
+      host.idleTimer.advance(host.timings.idleLimit);
+      await Wait.until(() => existsSync(unsubscribed), "The thread was not released after its failed wake.");
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The stream could not be flushed."]), JSON.stringify([ended.outcome, ended.error]));
+      Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The stream could not be flushed.")));
+      Assert.areEqual(String(result.nativeSessionId), readFileSync(unsubscribed, "utf8"));
+    }
+    finally {
+      CodexTurn.prototype.flushAsync = flushAsync;
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async wakesTheChatOnceATurnOnItsParentThreadEndsWhenTheSubAgentEndsDuringThatTurnsFinalAnswer(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));

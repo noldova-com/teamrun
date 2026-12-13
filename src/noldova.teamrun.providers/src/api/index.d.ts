@@ -11822,6 +11822,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @returns Whether it was denied.
    */
   public hasDeclined(itemId: string): boolean;
+
+  /**
+   * Writes the text still buffered in the turn's stream; a failure to write it fails the turn once it completes.
+   */
+  public flushAsync(): Promise<void>;
 }
 
 /**
