@@ -33,8 +33,8 @@ export class StepRows {
     const glyph = Required.of(row.querySelector(`${selector.split(" ").at(-1)}-glyph`)).getBoundingClientRect();
     const title = Required.of(row.querySelector(`${selector.split(" ").at(-1)}-title`));
     const style = getComputedStyle(title);
-    return [style.fontSize, style.lineHeight, ...[box.left, box.height, glyph.left, glyph.width, glyph.top + glyph.height / 2 - box.top, title.getBoundingClientRect().left]
-      .map(t => Math.round(t * 2) / 2)];
+    const places = [box.left, box.height, glyph.left, glyph.width, glyph.top + glyph.height / 2 - box.top, title.getBoundingClientRect().left];
+    return [style.fontSize, style.lineHeight, ...places.map(t => Math.round(t * 2) / 2)];
   }
 
   private rowOf(selector: string, index: number): Element {
