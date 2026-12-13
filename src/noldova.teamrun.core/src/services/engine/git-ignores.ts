@@ -25,8 +25,15 @@ export class GitIgnores {
       return false;
     const lastSecond = Math.floor(since / Resources.millisecondsPerSecond) - 1;
     const args = [...Resources.gitHistoryArguments, `${Resources.gitMinimumAgeOption}${lastSecond}`, Resources.gitHeadFileName];
-    const commit = await GitIgnores.runAsync(git, folder, args, String.empty, Resources.gitListedExitCodes, signal).catch(() => String.empty);
-    return commit.trim().length > 0;
+    try {
+      const commit = await GitIgnores.runAsync(git, folder, args, String.empty, Resources.gitListedExitCodes, signal);
+      return commit.trim().length > 0;
+    }
+    catch (error) {
+      if (error instanceof GitCheckException)
+        return false;
+      throw error;
+    }
   }
 
   public async ignoredAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<IgnoredPaths> {
@@ -190,7 +197,6 @@ export class GitIgnores {
         else
           reject(new GitCheckException());
       };
-      signal?.addEventListener(Resources.abortEvent, stop, { once: true });
       child.stdout.setEncoding(Resources.utf8Encoding);
       child.stdout.on(Resources.dataEvent, (text: string) => {
         output += text;
@@ -199,6 +205,7 @@ export class GitIgnores {
       child.once(Resources.errorEvent, settle);
       child.once(Resources.closeEvent, settle);
       child.stdin.end(input);
+      signal?.addEventListener(Resources.abortEvent, stop, { once: true });
     });
   }
 }
