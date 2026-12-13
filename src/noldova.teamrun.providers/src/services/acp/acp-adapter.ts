@@ -137,6 +137,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.backgroundSubAgentsNote;
   }
 
+  public get subAgentUnavailable(): string | undefined {
+    return this.agent.subAgentUnavailable;
+  }
+
   public sharedServerUnavailable(server: SharedMcpServerDefinition, provider: Provider | null = null, workingDirectory: string | null = null)
     : SharedMcpRefusal | null {
     return AcpAdapter.launch.refusalOf(server, this.descriptor.displayName)
@@ -322,6 +326,7 @@ export class AcpAdapter implements IProviderAdapter {
     const turnClient = new CurrentAcpClient();
     let launchEnvironment: NodeJS.ProcessEnv = this.agent.baseEnvironment;
     let sessionId: string | null = null;
+    let hooked = true;
     let observed = new ObservedSettings(kindId, null, null, null);
     let confirming: Promise<boolean> | null = null;
     const interruptWait = new AbortController();
@@ -337,27 +342,27 @@ export class AcpAdapter implements IProviderAdapter {
     let keeping: AcpKeptSession | null = null;
     let unreported = false;
     const approvedTools = request.tools?.approvedTools ?? [];
-    const readOnlyMode = this.agent.modes.find(t => t.id === asked.requested.mode && t.readOnly && t.id !== this.planMode);
-    const readOnlyChat = !Object.isUndefined(readOnlyMode);
-    const restartsPlan = readOnlyChat && asked !== request && this.agent.plans?.leavesPlan === true;
+    const readOnlyMode = this.readOnlyModeOf(asked);
     const restarts = new Set<string>();
     const held: AcpHeldSteer[] = [];
-    const leave = (t: string): Promise<void> => {
-      if (!restartsPlan)
-        return this.leavePlan(client, t, asked, request);
+    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string) => Promise<void>) => (t: string): Promise<void> => {
+      if (Object.isUndefined(this.readOnlyModeOf(policy)) || policy === planned || this.agent.plans?.leavesPlan !== true)
+        return this.leavePlan(client, t, policy, planned);
       this.sessionModes.set(client, this.agent.defaultMode);
       restarts.add(t);
       turn.restartAfterCancel();
       client?.notify(Resources.acpSessionCancel, { sessionId: t });
       return Promise.resolve();
     };
-    const createTurn = (target: ITurnListener, turnSignal: AbortSignal): AcpTurn => new AcpTurn(kindId, this.descriptor.displayName, this.agent.toolTitle,
+    const createTurn = (target: ITurnListener, turnSignal: AbortSignal, policy: TurnRequest = asked, planned: TurnRequest = request): AcpTurn =>
+      new AcpTurn(kindId, this.descriptor.displayName, this.agent.toolTitle,
       target, turnSignal, this.timings.streamInterval, (tool, session) => this.savedImages?.read(tool, session, request.provider, request.workingDirectory) ?? null,
       this.agent.routedMcpTool, async t => (await request.tools?.host.listToolsAsync(t) ?? []).map(u => String(u[Resources.nameField])),
       (tool, session) => this.agent.toDos?.read(tool, session, request.provider) ?? null, tool => this.savedImages?.failureOf(tool) ?? null, this.agent.questions,
-      this.agent.plans ?? null, leave, approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
+      this.agent.plans ?? null, leaveFor(policy, planned), approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
       async t => Object.isNull(request.tools) ? [] : ReadOnlyMcpTools.listAsync(request.tools, t),
-      !Object.isUndefined(this.agent.allowAllMode) && asked.requested.mode === this.agent.allowAllMode, asked !== request, this.agent.toDoList ?? null, readOnlyChat,
+      !Object.isUndefined(this.agent.allowAllMode) && policy.requested.mode === this.agent.allowAllMode, policy !== planned, this.agent.toDoList ?? null,
+      !Object.isUndefined(this.readOnlyModeOf(policy)),
       this.agent.toolGate ?? null, request.scratchDirectory);
     const turn = createTurn(listener, signal);
     const sender = SenderEnvironment.read(request.environment);
@@ -371,9 +376,15 @@ export class AcpAdapter implements IProviderAdapter {
       });
       if (!Object.isNull(sender))
         t.adoptSender(sender);
-      await this.noteWakeModeAsync(client, request.requested.mode, t);
-      const woken = createTurn(t, u);
-      woken.switchingMode(this.switchWakeMode(client, sessionId, t));
+      const policy = AcpAdapter.wakePolicyOf(asked, t);
+      const planned = this.plannedOf(policy);
+      await this.noteWakeModeAsync(client, planned, t);
+      const woken = createTurn(t, u, policy, planned);
+      const unchecked = hooked ? undefined : this.readOnlyModeOf(planned);
+      woken.switchingMode(this.keepsLaunchMode(request, planned)
+        ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
+        : Object.isUndefined(unchecked) ? this.switchWakeMode(client, sessionId, t, planned)
+          : this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForUncheckedMode(this.descriptor.displayName, unchecked.name)));
       return woken;
     },
       t => client?.notify(Resources.acpSessionCancel, { sessionId: t }), (reason, session, seen) => this.wakeResult(reason, session, seen), this.descriptor.displayName,
@@ -399,7 +410,7 @@ export class AcpAdapter implements IProviderAdapter {
       const key = request.isolated ? null : AcpAdapter.keyOf(request, this.agent.extraFolderOption, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-        launchArguments, !request.isolated, request.isolated);
+        launchArguments, !request.isolated, request.isolated, request.delegates);
       client = turnClient.set(launched.client);
       launchEnvironment = launched.environment;
       const initialized = taken?.initialized ?? await this.initialize(client);
@@ -413,7 +424,8 @@ export class AcpAdapter implements IProviderAdapter {
           : new ModelListException(Resources.formatModelsNotLoaded(this.descriptor.displayName, request.requested.model));
       if (!Object.isNull(request.requested.effort) && !Object.isNullOrUndefined(selected?.effortLevels) && !selected.effortLevels.includes(request.requested.effort))
         throw new SettingUnavailableException(Resources.formatUnknownEffort(request.requested.effort, selected.displayName));
-      if (!Object.isUndefined(readOnlyMode) && !Object.isUndefined(this.agent.toolGate) && Object.isNull(this.agent.toolGate.metaOf(initialized)))
+      hooked = Object.isUndefined(this.agent.toolGate) || !Object.isNull(this.agent.toolGate.metaOf(initialized));
+      if (!Object.isUndefined(readOnlyMode) && !hooked)
         throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, readOnlyMode.name));
       if (this.agent.authenticates && !this.canAuthenticate(initialized))
         throw new SignInException(this.agent.formatSignIn(request.provider));
@@ -440,7 +452,7 @@ export class AcpAdapter implements IProviderAdapter {
         if (shutdowns !== this.shutdowns)
           throw failure;
         const relaunched = await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-          launchArguments, !request.isolated, request.isolated);
+          launchArguments, !request.isolated, request.isolated, request.delegates);
         client = turnClient.set(relaunched.client);
         launchEnvironment = relaunched.environment;
         await this.initialize(client);
@@ -974,24 +986,55 @@ export class AcpAdapter implements IProviderAdapter {
       this.sessionModes.set(client, mode);
   }
 
-  private async noteWakeModeAsync(client: AcpClient | null, launched: string | null, wake: WakeTurn): Promise<void> {
-    const mode = wake.mode ?? this.agent.defaultMode;
-    if (!Object.isNull(launched) && launched === this.agent.launchMode && mode !== launched)
-      await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWakeStillApproves(this.descriptor.displayName), null, null));
-    if (this.sessionModeOf(wake.mode) !== this.sessionModes.get(client))
+  private async noteWakeModeAsync(client: AcpClient | null, planned: TurnRequest, wake: WakeTurn): Promise<void> {
+    if (this.sessionModeOf(planned.requested.mode) !== this.sessionModes.get(client))
       await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWakeBeganInEarlierMode(this.descriptor.displayName), null, null));
   }
 
-  private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn): Promise<void> {
-    const modeId = this.sessionModeOf(wake.mode);
-    let switched = Promise.resolve();
+  private keepsLaunchMode(launched: TurnRequest, planned: TurnRequest): boolean {
+    const launchMode = this.agent.launchMode;
+    return !Object.isNull(launchMode) && launched.requested.mode === launchMode && planned.requested.mode !== launchMode;
+  }
+
+  private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, planned: TurnRequest): Promise<string | null> {
+    const modeId = this.sessionModeOf(planned.requested.mode);
+    let switched = Promise.resolve<string | null>(null);
     if (!Object.isNull(client) && !Object.isNull(sessionId) && !Object.isNull(modeId))
       switched = client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
         this.sessionModes.set(client, modeId);
-      }, (error: unknown) =>
-        wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWakeModeKept(this.descriptor.displayName, FailureDescriber.describe(error)), null, null)))
-        .catch((error: unknown) => this.sessionLog?.write(Resources.formatWakeModeNoteLost(this.descriptor.id, FailureDescriber.describe(error))));
+        return modeId === this.planMode ? null : this.recheckPlanFirstAsync(client, sessionId, wake);
+      }, (error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
+        FailureDescriber.describe(error))));
     return switched;
+  }
+
+  private async recheckPlanFirstAsync(client: AcpClient, sessionId: string, wake: WakeTurn): Promise<string | null> {
+    const plansFirst = await wake.plansFirstNowAsync().catch((error: unknown) => FailureDescriber.describe(error));
+    if (plansFirst === false)
+      return null;
+    const name = this.descriptor.displayName;
+    return this.stopWakeAsync(client, sessionId, wake, plansFirst === true ? Resources.formatWakeStoppedForPlanFirst(name)
+      : Resources.formatWakeStoppedForPlanFirstUnread(name, plansFirst));
+  }
+
+  private async stopWakeAsync(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, note: string): Promise<string> {
+    if (!Object.isNull(sessionId)) {
+      await this.closeSessions([sessionId]);
+      client?.notify(Resources.acpSessionCancel, { sessionId });
+    }
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null))
+      .catch((error: unknown) => this.sessionLog?.write(Resources.formatWakeModeNoteLost(this.descriptor.id, FailureDescriber.describe(error))));
+    return note;
+  }
+
+  private readOnlyModeOf(asked: TurnRequest): ProviderMode | undefined {
+    return this.agent.modes.find(t => t.id === asked.requested.mode && t.readOnly && t.id !== this.planMode);
+  }
+
+  private static wakePolicyOf(asked: TurnRequest, wake: WakeTurn): TurnRequest {
+    const requested = asked.requested;
+    return asked.withRequested(new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, wake.mode, wake.planFirst,
+      requested.contextWindow));
   }
 
   private sessionModeOf(mode: string | null): string | null {
@@ -1067,19 +1110,20 @@ export class AcpAdapter implements IProviderAdapter {
   private async createClient(provider: Provider | null, requested: RequestedSettings | null, signingIn: boolean = false,
     environment: Readonly<Record<string, string>> = {}, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
     shutdowns: number = this.shutdowns, extraArguments: readonly string[] = [], chatTurn: boolean = false,
-    titleSession: boolean = false): Promise<LaunchedAcpClient> {
+    titleSession: boolean = false, delegates: boolean = true): Promise<LaunchedAcpClient> {
     const base = await this.starter.readEnvironmentAsync(this.agent.baseEnvironment);
     if (shutdowns !== this.shutdowns)
       throw new ProviderStoppedException(Resources.formatStoppedForShutdown(this.descriptor.displayName));
     if (this.signingOut.has(provider?.id ?? null))
       throw new SignOutException(Resources.formatSigningOut(this.descriptor.displayName));
-    return this.launchClient(provider, requested, base, signingIn, environment, workingDirectory, approvedTools, extraArguments, chatTurn, titleSession);
+    return this.launchClient(provider, requested, base, signingIn, environment, workingDirectory, approvedTools, extraArguments, chatTurn, titleSession,
+      delegates);
   }
 
   private launchClient(provider: Provider | null, requested: RequestedSettings | null, base: NodeJS.ProcessEnv, signingIn: boolean = false,
     environment: Readonly<Record<string, string>> = {}, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
-    extraArguments: readonly string[] = [], chatTurn: boolean = false, titleSession: boolean = false): LaunchedAcpClient {
-    const launch = this.agent.launch(provider, requested, workingDirectory, approvedTools, base, chatTurn, titleSession);
+    extraArguments: readonly string[] = [], chatTurn: boolean = false, titleSession: boolean = false, delegates: boolean = true): LaunchedAcpClient {
+    const launch = this.agent.launch(provider, requested, workingDirectory, approvedTools, base, chatTurn, titleSession, delegates);
     if (!signingIn && this.agent.isSignedIn(provider) === false)
       throw new SignInException(this.agent.formatSignIn(provider));
     const command = launch.command.withArguments(...extraArguments).withOrigin(this.originOf(provider)).inOwnGroup();
@@ -1224,7 +1268,7 @@ export class AcpAdapter implements IProviderAdapter {
       return models;
     const current = speeds.speedOf(option.currentValue);
     return models.map(t => new ProviderModel(t.id, t.displayName, t.description, t.effortLevels, t.isDefault, t.resolvedModel, t.supportsImages, t.defaultEffort,
-      t.effortNames, speeds.speeds, current, t.contextWindows, t.unavailableReason, t.configuredEffort));
+      t.effortNames, speeds.speeds, current, t.contextWindows, t.unavailableReason, t.configuredEffort, t.effortNotes));
   }
 
   private async withListedLevels(provider: Provider | null, environment: NodeJS.ProcessEnv, models: readonly ProviderModel[]): Promise<readonly ProviderModel[]> {
@@ -1366,7 +1410,7 @@ export class AcpAdapter implements IProviderAdapter {
   private static keyOf(request: TurnRequest, extraFolderOption: string | undefined, approvedTools: readonly string[], tools: readonly string[] | null): string {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([request.provider?.id ?? null, request.provider?.profileDir ?? null, request.provider?.binaryPath ?? null, request.requested.toJson(),
-      request.workingDirectory, Object.isUndefined(extraFolderOption) ? [] : request.extraDirectories, approvedTools, tools, environment]);
+      request.workingDirectory, Object.isUndefined(extraFolderOption) ? [] : request.extraDirectories, approvedTools, tools, environment, request.delegates]);
   }
 
   private async take(key: string | null, request: TurnRequest, sender: string | null): Promise<AcpKeptSession | null> {

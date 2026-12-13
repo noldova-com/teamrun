@@ -88,6 +88,19 @@ export class CopilotAgentTests {
   }
 
   @TestMethod
+  public launchesATurnThatDelegatesNothingWithoutCopilotsOwnSubAgentToolsAndOtherTurnsWithThem(): void {
+    using directory = new TemporaryDirectory();
+    const agent = new CopilotAgent(new ProcessCommand("/bin/copilot", []), { PATH: "/bin", HOME: "/people/person-1" }, directory.resolve("work"), () => null,
+      directory.resolve("home"));
+
+    const excluded = [false, true].map(d => agent.launch(null, null, null, null, agent.baseEnvironment, true, false, d).command.arguments
+      .filter(t => t.startsWith("--excluded-tools")).join(" "));
+
+    Assert.areEqual(["task", "run_dynamic_workflow", "dynamic_workflows_manage", "write_agent", "skill"].map(t => `--excluded-tools=${t}`).join(" ") + ",",
+      excluded.join(","));
+  }
+
+  @TestMethod
   public async turnsOffItsBuiltInServersAndEachServerItsProfileItsPluginsAndTheTurnsFolderUpToItsRepositoryNameUnlessAChatTurnKeepsThem(): Promise<void> {
     using directory = new TemporaryDirectory();
     const home = directory.resolve("home");

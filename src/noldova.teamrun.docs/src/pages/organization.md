@@ -13,7 +13,9 @@ The next two say how to [build your organization](organization-build.md) and how
 - **Unit:** a group in your organization, such as a team or a department.
   TeamRun calls them all units.
 - **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
-  Each type can have an icon and a colour, and a unit's buttons use its type's name, such as **Delete Team**.
+  Each type has a colour, and can have an icon.
+  A unit takes its type's colour unless you give it its own.
+  The **Delete** button and confirmation name the unit itself, such as **Delete App**.
 - **Leader:** the teammate who leads a unit.
   A unit can also have no leader: it only groups people, and its members, and the leaders of units inside it, report to the nearest leader above it, or to you.
 - **Reports to:** whom a teammate or a unit answers to: a unit's leader, another teammate, or you.
@@ -50,7 +52,7 @@ You move around the tree like a map:
 
 ![The canvas's zoom, Fit, 100% and overview map controls](/screenshots/organization-canvas-controls.png)
 
-A unit's card shows its type's icon and colour, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
+A unit's card shows its type's icon in the unit's colour, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
 A unit's **Hide App's members** button (named after the unit) folds it, so its cards hide behind a line such as `3 members hidden`; **Show App's members** opens it again.
 TeamRun keeps which units you folded across a restart.
 
@@ -77,18 +79,23 @@ By default a card shows its **Status** and its **Current activity**: the chat it
 Choose **Cards show** in the header to choose the fields for every card, under **Every card shows**:
 
 - **Status**
-- **Current activity**
+- **Current activity:** the chat's name on one line, ending in `…` when it doesn't fit, with its time beside it, or under it when both don't fit.
 - **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%.
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
-- **Last message:** the start of its latest finished reply.
+- **Last message:** the start of its latest finished reply, up to two lines, as plain text without its Markdown marks.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.
-- **Git branch** of the folder it works in, and **Pull requests** of the folders it works in.
-- **Documents:** the names of the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
+- **Git branch** of the folder it works in, or **No Git repository** when the folder isn't one, and **Pull requests** of the folders it works in.
+  A line too long for the card ends in `…`; point at it to read all of it.
+- **Documents:** the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
+  The line shows how many and the first two names, such as `20 files · NOTE.md, 1080.md, +18`.
+  With more than two files, choose the line to list every name, and choose it again to fold the list.
 - **Artifacts:** the pages and canvases it edited, such as `Canvas: Pricing`, or **No artifacts yet**; see [Tools teammates use](tools.md#teamruns-own-tools).
 
 To choose for one card only, open that card's own menu (its tune button) and tick its fields under, for example, **Builder's card shows**.
 A card's own choice wins over the header's; **Use what every card shows** goes back, and **Clear every card's own choice**, in the header's menu, does it for every card.
 TeamRun keeps the fields you chose across a restart.
+
+![Ray's card working in Organization · DEV9, with its last message as plain text, No Git repository, and 20 files · NOTE.md, 1080.md, +18](/screenshots/organization-card-fields.png)
 
 ![The Cards show menu open, with Every card shows and its fields](/screenshots/organization-cards-show.png)
 
@@ -106,9 +113,9 @@ Point at a card, or reach it with Tab, to see its details:
 
 ## Messages you can watch
 
-When you send a message, you can watch it travel along the lines of the tree: a faint flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
+When you send a message, you can watch it travel along the lines of the tree: a dotted flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
 Teammates' messages to each other show the same way.
-A line takes the colour of the unit the message goes to, or else of the one it comes from.
+A line takes the colour of the unit the message comes from, or else of the one it goes to.
 
 If you'd rather the tree stayed still, turn off **Show messages moving in the organization** in [Settings](settings.md#organization).
 It also stays still while your system asks for reduced motion.

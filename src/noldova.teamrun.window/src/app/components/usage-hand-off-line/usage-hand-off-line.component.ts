@@ -16,7 +16,8 @@ import { FormatterService } from "../../services/formatter.service";
 @Component({
   selector: "nol-teamrun-usage-hand-off-line",
   templateUrl: "./usage-hand-off-line.component.html",
-  styleUrls: ["../note-line.css", "./usage-hand-off-line.component.css"]
+  styleUrls: ["../column.css", "../note-line.css", "./usage-hand-off-line.component.css"],
+  host: { class: "nol-teamrun-column" }
 })
 export class UsageHandOffLineComponent {
   public readonly note: InputSignal<MessageDetail> = input.required<MessageDetail>();

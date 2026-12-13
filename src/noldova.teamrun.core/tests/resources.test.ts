@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
+import { InstructionKey } from "@noldova/teamrun.protocol";
 
 import { CodedError } from "./fixtures/coded-error.fixture.js";
 import { NumberCodedError } from "./fixtures/number-coded-error.fixture.js";
@@ -233,6 +234,8 @@ export class ResourcesTests {
     Assert.areEqual(Resources.subAgentInstructions, Resources.formatSubAgentInstructions(null));
     Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}`, Resources.formatSubAgentInstructions("Review."));
     Assert.areEqual("No sub-agent named \"reviewer\" can run here; start \"explorer\" or \"helper\".", Resources.formatSubAgentUnavailable("reviewer"));
+    Assert.areEqual("A sub-agent can't run on Cursor: It can't turn its own sub-agents off.",
+      Resources.formatSubAgentOnProviderUnavailable("Cursor", "It can't turn its own sub-agents off."));
     Assert.areEqual("An explorer can't run on Grok, which has no read-only mode TeamRun can enforce; start \"helper\" instead.",
       Resources.formatExplorerUnavailable("Grok", null));
     Assert.areEqual("An explorer can't run on Codex: It can't promise read-only. Start \"helper\" instead.",
@@ -398,5 +401,11 @@ export class ResourcesTests {
       Resources.formatReplyFailed("codex", null, Resources.failedTurnKind));
     Assert.areEqual("The sign-in check of codex for the provider ending in \"23456789abcd\" failed: the provider reported an error.",
       Resources.formatSignInCheckFailed("codex", "0192f3a4-5b6c-7d8e-9f01-23456789abcd", Resources.signInCheckErrorKind));
+  }
+
+  @TestMethod
+  public namesSeveralMissingVariablesAndKeepsTokensItHasNoValueFor(): void {
+    Assert.areEqual("Keep {a} and {b} in the text: TeamRun fills them in.", Resources.formatInstructionVariablesMissing(["a", "b"]));
+    Assert.areEqual(Resources.instructionDefaultOf(InstructionKey.Scratch), Resources.formatInstruction(InstructionKey.Scratch, new Map(), new Map()));
   }
 }

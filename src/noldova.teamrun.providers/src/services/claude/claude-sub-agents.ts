@@ -120,6 +120,7 @@ export class ClaudeSubAgents {
       return description;
     }
     this.tasks.delete(message.task_id);
+    entry.owner.turnListener.onWakeOwed?.(message.task_id);
     await this.endTaskAsync(entry, message.task_id, Resources.claudeTaskStatuses[message.status]);
     const current = this.runningOf(entry);
     if (!Object.isUndefined(current))

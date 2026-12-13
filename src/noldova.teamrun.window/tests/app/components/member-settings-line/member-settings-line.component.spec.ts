@@ -49,6 +49,11 @@ describe("MemberSettingsLineComponent", () => {
     ]);
   });
 
+  it("names a model whose id is a file path by its file name in the note", async () => {
+    expect(await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", null, "/models/Qwen2.5-7B-Instruct/", null, null, SampleData.timestamp)))
+      .toBe(`You set Bob's model Qwen2.5-7B-Instruct for this chat · ${SessionResets.time()}`);
+  });
+
   it("says the teammate's model and effort were cleared for this chat when the note set none, by you or by a teammate", async () => {
     expect([
       await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp)),

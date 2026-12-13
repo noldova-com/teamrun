@@ -1,0 +1,19 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-teamrun-avatar-gap: var(--nol-space-3);
+  --nol-teamrun-column-min-side: calc(var(--nol-teamrun-avatar-gap) + var(--nol-avatar) + var(--nol-teamrun-avatar-gap));
+  --nol-teamrun-column-side: max(var(--nol-teamrun-column-min-side), calc((100cqw - var(--nol-teamrun-column-width)) / 2));
+  --nol-teamrun-message-end: calc(var(--nol-message-block-gap) + var(--nol-text-message) * var(--nol-line-message) - 1cap + var(--nol-icon));
+}
+
+:host(.nol-teamrun-column) {
+  max-width: var(--nol-teamrun-column-width);
+  margin-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-side) - (100cqw - 100%));
+}

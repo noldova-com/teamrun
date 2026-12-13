@@ -26,7 +26,7 @@ export class ReplyHeader {
   }
 
   public texts(): string[] {
-    return [...this.find(".nol-message-header").children].filter(t => !t.classList.contains("nol-message-time")).map(t => t.textContent?.trim() ?? String.empty);
+    return [...this.find(".nol-message-header").children].filter(t => !t.matches(".nol-message-time, .nol-message-avatar")).map(t => t.textContent?.trim() ?? String.empty);
   }
 
   public text(): string | null {
