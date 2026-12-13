@@ -236,7 +236,7 @@ If the reply is removed before TeamRun can save the note, the command still move
 
 When a teammate wants to do something its mode doesn't allow by itself, the reply shows a permission card, and the teammate waits.
 
-![A Run a command in a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
+![An Open a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
 
 A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**.
 A request from one of TeamRun's modules is headed by what it asks for.

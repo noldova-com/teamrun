@@ -47,7 +47,7 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await built.locator("[aria-expanded='false']").first().click();
     await built.getByRole("button", { name: "Ran a command", exact: true }).click({ timeout: 60_000 });
     await expect(built.getByText("npm test").first()).toBeVisible({ timeout: 60_000 });
-    await DocsShot.takeAsync(page, "approving-reply", built);
+    await DocsShot.takeRowAsync(page, "approving-reply", built);
 
     await app.sendAsync(`@${DocsTeam.REVIEWER} ${ChatFlow.REVIEW}`);
     await expect(team.panel.getByText(ChatFlow.REVIEWED, { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -88,6 +88,6 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await run.click({ timeout: 60_000 });
     const terminal = team.panel.locator("nol-teamrun-inline-terminal");
     await expect(terminal).toContainText("12.4 km in all", { timeout: 60_000 });
-    await DocsShot.takeAsync(page, "terminals-run", team.panel.locator("nol-teamrun-history-message").filter({ hasText: "Count them with" }).last());
+    await DocsShot.takeRowAsync(page, "terminals-run", team.panel.locator("nol-teamrun-history-message").filter({ hasText: "Count them with" }).last());
     expect(app.unexpectedFailures).toEqual([]);
   });

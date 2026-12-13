@@ -29,6 +29,25 @@ export class DocsShot {
 
   public static async takeAsync(page: Page, name: string, target: Locator | null = null,
     showAsync: (() => Promise<void>) | null = null): Promise<void> {
+    await DocsShot.shootAsync(page, name, showAsync, () => Object.isNull(target)
+      ? page.screenshot({ animations: "disabled", caret: "hide" })
+      : target.screenshot({ animations: "disabled", caret: "hide" }));
+  }
+
+  public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
+    await DocsShot.shootAsync(page, name, null,
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.rowOfAsync(message) }));
+  }
+
+  private static async rowOfAsync(message: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+    return message.evaluate(t => {
+      const box = t.getBoundingClientRect();
+      const gutter = Number.parseFloat(getComputedStyle(t).marginInlineStart);
+      return { x: box.x - gutter, y: box.y, width: box.width + gutter, height: box.height };
+    });
+  }
+
+  private static async shootAsync(page: Page, name: string, showAsync: (() => Promise<void>) | null, shootAsync: () => Promise<Buffer>): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     expect(name.endsWith(DocsShot.DARK_SUFFIX), "a docs shot's name, which gets -dark added for its dark twin").toBe(false);
     const folder = DocsShot.folder;
@@ -44,9 +63,7 @@ export class DocsShot {
         await document.fonts.ready;
         await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
       });
-      const shot = Object.isNull(target)
-        ? await page.screenshot({ animations: "disabled", caret: "hide" })
-        : await target.screenshot({ animations: "disabled", caret: "hide" });
+      const shot = await shootAsync();
       expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
       if (!Object.isNull(folder)) {
         mkdirSync(folder, { recursive: true });

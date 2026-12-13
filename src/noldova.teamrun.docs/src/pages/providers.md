@@ -18,7 +18,7 @@ What each provider can do once it runs is on [What each provider can do](provide
    If TeamRun needs to install the tool, you can follow the progress or choose **Cancel**.
    See [Sign in](#sign-in) for what happens next.
 
-![The Providers tab's Add provider panel with the provider cards, the Name field and Add and sign in](/screenshots/providers-add.png)
+![The Providers tab's Add provider panel with the provider cards, the Name field, Skip for now and Continue](/screenshots/providers-add.png)
 
 A provider you already use outside TeamRun shows under **Found on this computer**: **Add** on it adds it as it is, with its sign-in.
 The arrow after its title folds the section away, and TeamRun keeps it folded, as it does the sidebar's sections.
