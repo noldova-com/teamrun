@@ -157,6 +157,13 @@ export class WakeTurn implements ITurnListener {
     this.forward(t => t.onPlanLeft?.());
   }
 
+  public onPlanReturned(): void {
+    this.forward(t => {
+      if (!Object.isUndefined(t.onPlanReturned))
+        t.onPlanReturned();
+    });
+  }
+
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     return this.relayAsync(t => t.onQuestionsAsked(ask, signal));
   }
@@ -175,6 +182,10 @@ export class WakeTurn implements ITurnListener {
 
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
     return this.forwardAsync(t => t.onPlanUsageAsync(windows, readAt));
+  }
+
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    return this.forwardAsync(t => t.onPlanLeftAsync(mode));
   }
 
   public onTaskStartedAsync(start: TaskStart): Promise<void> {

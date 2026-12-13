@@ -15,16 +15,22 @@ import { Resources } from "../resources.js";
 import { ModeLevels } from "./mode-levels.js";
 
 export class ModeCeiling {
-  private readonly work: number;
-  private readonly workName: string;
   private readonly planName: string | null;
+  private readonly modes: readonly ProviderMode[];
+  private readonly planId: string | null;
   private readonly watchers: Set<ICeilingWatcher> = new Set();
+  private work: number;
+  private workName: string;
   private planning: boolean;
+  private planRequests: number = 0;
 
-  public constructor(work: number, workName: string, planName: string | null = null, planning: boolean = false) {
+  public constructor(work: number, workName: string, planName: string | null = null, planning: boolean = false, modes: readonly ProviderMode[] = [],
+    planId: string | null = null) {
     this.work = work;
     this.workName = workName;
     this.planName = planName;
+    this.modes = modes;
+    this.planId = planId;
     this.planning = planning && !Object.isNull(planName);
   }
 
@@ -48,9 +54,11 @@ export class ModeCeiling {
     const listed = adapter.modes.find(t => t.id === id);
     const mode = Object.isUndefined(listed) ? null : listed;
     const planMode = adapter.planMode;
-    const plan = adapter.modes.find(t => t.id === planMode);
-    const planName = Object.isNullOrUndefined(planMode) || String.isNullOrWhitespace(planMode) ? null : Object.isUndefined(plan) ? planMode : plan.name;
-    return new ModeCeiling(ModeLevels.of(mode, Resources.handOffReadOnlyLevel), ModeCeiling.nameOf(mode, id), planName, requested.planFirst);
+    const planId = Object.isNullOrUndefined(planMode) || String.isNullOrWhitespace(planMode) ? null : planMode;
+    const plan = adapter.modes.find(t => t.id === planId);
+    const planName = Object.isNull(planId) ? null : Object.isUndefined(plan) ? planId : plan.name;
+    return new ModeCeiling(ModeLevels.of(mode, Resources.handOffReadOnlyLevel), ModeCeiling.nameOf(mode, id), planName, requested.planFirst, adapter.modes,
+      planId);
   }
 
   public static readOnly(): ModeCeiling {
@@ -63,12 +71,26 @@ export class ModeCeiling {
     return Object.isNull(id) ? Resources.handOffModeUnknown : Resources.formatHandOffModeUnlisted(id);
   }
 
+  public grantLeave(): number {
+    return this.planRequests;
+  }
+
   public planFirst(): void {
+    this.planRequests += 1;
     if (this.planning || Object.isNull(this.planName))
       return;
     this.planning = true;
     for (const watcher of [...this.watchers])
       watcher.onCeilingLowered();
+  }
+
+  public leavePlan(mode: string, grant: number): void {
+    const listed = this.modes.find(t => t.id === mode);
+    if (!this.planning || grant !== this.planRequests || Object.isUndefined(listed) || listed.id === this.planId)
+      return;
+    this.planning = false;
+    this.work = ModeLevels.of(listed, Resources.handOffReadOnlyLevel);
+    this.workName = listed.name;
   }
 
   public watch(watcher: ICeilingWatcher): void {

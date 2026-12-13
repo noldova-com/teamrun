@@ -77,9 +77,13 @@ export class ClaudeHiddenListener implements ITurnListener {
     return this.#listener.onPlanUsageAsync(windows, readAt);
   }
 
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    return this.#listener.onPlanLeftAsync(mode);
+  }
+
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     return this.#listener.onTaskStartedAsync(new TaskStart(start.taskId, this.#diagnostics.hide(start.command), () => this.stopAsync(start),
-      start.subAgentId, start.hasOwnStop));
+      start.subAgentId, start.hasOwnStop, Object.isNull(start.description) ? null : this.#diagnostics.hide(start.description)));
   }
 
   public onTaskOutput(taskId: string, text: string): void {
@@ -132,6 +136,11 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onPlanLeft(): void {
     this.#listener.onPlanLeft?.();
+  }
+
+  public onPlanReturned(): void {
+    if (!Object.isUndefined(this.#listener.onPlanReturned))
+      this.#listener.onPlanReturned();
   }
 
   public onWakeOwed(taskId: string | null): void {

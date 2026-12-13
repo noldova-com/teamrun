@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
 } @else if (source(); as source) {
   <nol-virtual-list [source]="source" [label]="resources.historyLabel" [kind]="feed" [position]="position()" [busy]="isBusy()" [readAhead]="resources.historyReadAhead"
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)">
-    <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId">
+    <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (usageHandOffOf(item); as note) {
         <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" />
       } @else if (sessionResetOf(item); as reset) {
@@ -28,15 +28,16 @@ LICENSE file in the root directory of this source tree.
       } @else if (sessionCompactedOf(item); as compacted) {
         <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" />
       } @else if (wakeOf(item); as received) {
-        <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" />
+        <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (chatReplyOf(item); as received) {
         @let flashed = flashedRepliesOf(item, received);
         @for (reply of received.replies; track $index) {
           <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [labelId]="$first ? labelId : null"
+            [nolVirtualRowEnd]="resources.lineRowEnd" [class.after-folded]="$first && previousEnd === resources.foldedRowEnd"
             [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null" (flashReady)="startFlash()" />
         }
       } @else {
-        <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [labelId]="labelId"
+        <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [labelId]="labelId" [class.after-line]="previousEnd !== null"
           [flashStart]="item.id === flashRowId() ? flashStart() : null"
           [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
           [revealsText]="item.id === flashRowId() ? flashText() : null"
