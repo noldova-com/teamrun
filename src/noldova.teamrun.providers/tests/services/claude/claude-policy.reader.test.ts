@@ -43,8 +43,8 @@ export class ClaudePolicyReaderTests {
   }
 
   @TestMethod
-  public async sitsBesideTheKeyHelperAndLoadingItsScriptDoesNothing(): Promise<void> {
-    const script = new URL("read-claude-policy.js", pathToFileURL(new ApiKeyCommand(process.platform).script));
+  public async sitsInClaudesFolderBesideTheKeyHelpersFolderAndLoadingItsScriptDoesNothing(): Promise<void> {
+    const script = new URL("../claude/read-claude-policy.js", pathToFileURL(new ApiKeyCommand(process.platform).script));
 
     await import(script.href);
 
