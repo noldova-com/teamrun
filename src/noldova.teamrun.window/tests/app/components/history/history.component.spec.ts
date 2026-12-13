@@ -74,6 +74,7 @@ import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RevealTrip } from "../../../fixtures/reveal-trip.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SteeredMessage } from "../../../fixtures/steered-message.fixture";
 import { StepLine } from "../../../fixtures/step-line.fixture";
 import { WakeChat } from "../../../fixtures/wake-chat.fixture";
@@ -2017,6 +2018,41 @@ describe("HistoryComponent", () => {
       AppearanceFixture.expectPixels(Required.of(lines()[1]).getBoundingClientRect().top - opened, AppearanceFixture.measureLook("message-block-gap"));
       AppearanceFixture.expectPixels(Number(gaps()[1]), AppearanceFixture.measureLook("space-1"));
     });
+
+    it("sets a From line row a space-1 under a reply that ends on a folded To line, and a message a message end under a row of From lines or such a reply",
+      async () => {
+        const at = SampleData.timestamp;
+        const sentOn = (id: string, sequence: number, asked: string): Message => new Message(id, "c3", sequence, MessageAuthor.Provider, asked,
+          MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Sending it on."),
+            SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "@Bob check it" }),
+            SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", ["Bob"], []).toJson()))], SampleData.provenance, at, at, at);
+        const asked = (id: string, sequence: number): Message => new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+          [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at);
+        const messages = [asked("q0", 0), sentOn("r1", 1, "q0"),
+          HistorySamples.chatWakeOf("w2", 2, [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }]), asked("q3", 3),
+          sentOn("r4", 4, "q3"), asked("q5", 5)];
+        context
+          .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+            ? new MessagePage(messages, false, false, 6).toJson() : listed.pageOf(t));
+
+        fixture.componentRef.setInput("chatId", "c3");
+        await feed.openAsync("c3");
+        await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-history-message")).toHaveLength(5));
+        await feed.settleAsync();
+        const padding = (selector: string): number => Number.parseFloat(getComputedStyle(Required.of(feed.element().querySelector<HTMLElement>(selector)))
+          .paddingBlockStart);
+        const probe = feed.element().appendChild(document.createElement("div"));
+        probe.style.paddingBlockStart = "var(--nol-teamrun-message-end)";
+        const end = Number.parseFloat(getComputedStyle(probe).paddingBlockStart);
+        probe.remove();
+
+        AppearanceFixture.expectPixels(padding("nol-teamrun-reply-line"), AppearanceFixture.measureLook("space-1"));
+        for (const id of ["q3", "q5"])
+          AppearanceFixture.expectPixels(padding(`nol-teamrun-history-message[data-message-id="${id}"]`), end);
+        for (const id of ["r1", "r4"])
+          AppearanceFixture.expectPixels(padding(`nol-teamrun-history-message[data-message-id="${id}"]`), 0);
+        expect(end).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+      });
 
     it("draws a From line on a reply's To line's left edge, font, colour and height, with no avatar, at a width where the avatar hangs", async () => {
       const at = SampleData.timestamp;

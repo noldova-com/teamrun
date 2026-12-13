@@ -388,7 +388,3 @@ span.sender-place {
 .activity-line:not(.footer-work) > .activity-dot {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
-
-:host ::ng-deep .nol-message-part:has(.sent-text) + .nol-message-part-attached {
-  margin-block-start: var(--nol-space-2);
-}
