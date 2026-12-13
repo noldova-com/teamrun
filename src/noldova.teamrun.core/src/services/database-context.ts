@@ -25,6 +25,8 @@ import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
 import { InstructionEditStore } from "./instructions/instruction-edit-store.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { ProjectActivity } from "./projects/project-activity.js";
+import { SearchIndexRebuild } from "./search-index-rebuild.js";
+import { StepPace } from "./step-pace.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
@@ -39,7 +41,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private isReclaimRunning: boolean = false;
   private isReclaimPending: boolean = false;
   private isVacuumed: boolean = false;
-  private isMessageTextRemade: boolean = false;
+  private isRenumbered: boolean = false;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null) {
     super(options, MigrationCatalog.all);
@@ -59,7 +61,6 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
-      await context.resumeSearchIndexAsync();
       return context;
     }
     catch (error) {
@@ -81,28 +82,6 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   public async oweReclaimAsync(transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.oweReclaims));
-  }
-
-  public async remakeOwedSearchIndexAsync(): Promise<void> {
-    const index = (await this.readOwedAsync()).get(Resources.indexWork);
-    if (!Object.isUndefined(index))
-      await this.remakeMessageTextAsync(index);
-  }
-
-  public async resumeSearchIndexAsync(): Promise<void> {
-    const index = (await this.readOwedAsync()).get(Resources.indexWork);
-    if (Object.isUndefined(index))
-      return;
-    try {
-      await this.remakeMessageTextAsync(index);
-    }
-    catch (error) {
-      this.log?.write(Resources.formatSearchIndexStillOwed(Resources.formatDatabaseFailure(error)));
-    }
-  }
-
-  public async isSearchIndexOwedAsync(transaction: SqlTransaction): Promise<boolean> {
-    return (await transaction.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).some(t => t.readString(Resources.workColumn) === Resources.indexWork);
   }
 
   public reclaimSpace(): void {
@@ -145,9 +124,9 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       const owed = await this.oweAsync();
       if (owed.size === 0)
         return;
-      await DatabaseContext.yieldAsync();
-      await this.remakeOwedSearchIndexAsync();
-      const isMerged = await this.mergeOwedAsync(owed.get(Resources.mergeWork), signal);
+      await StepPace.yieldAsync();
+      const isIndexed = !owed.has(Resources.indexWork) || await this.remakeSearchIndexAsync(signal);
+      const isMerged = isIndexed && await this.mergeOwedAsync(owed.get(Resources.mergeWork), signal);
       const vacuum = owed.get(Resources.vacuumWork);
       if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
@@ -178,6 +157,19 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     await this.database.connection.executeAsync(new SqlQuery(Resources.forgetReclaim, [work, generation]));
   }
 
+  private async remakeSearchIndexAsync(signal: AbortSignal): Promise<boolean> {
+    try {
+      const isDone = await new SearchIndexRebuild(this.database.connection).runAsync(signal);
+      if (isDone)
+        this.log?.write(Resources.messageTextRemade);
+      return isDone;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatMessageTextNotRemade(Resources.formatDatabaseFailure(error)));
+      return false;
+    }
+  }
+
   private async mergeOwedAsync(generation: number | undefined, signal: AbortSignal): Promise<boolean> {
     if (Object.isUndefined(generation))
       return true;
@@ -191,7 +183,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted; step++) {
       if (!await this.mergeStepAsync())
         return true;
-      await DatabaseContext.yieldAsync();
+      await StepPace.yieldAsync();
     }
     return false;
   }
@@ -204,29 +196,34 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
       const started = performance.now();
       await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
-      pages = DatabaseContext.nextStepPages(pages, performance.now() - started);
-      await DatabaseContext.yieldAsync();
+      pages = StepPace.next(pages, Resources.vacuumStepPages, performance.now() - started);
+      await StepPace.yieldAsync();
     }
     return !signal.aborted;
   }
 
   private async vacuumWholeAsync(signal: AbortSignal): Promise<boolean> {
     this.isVacuumed = false;
-    this.isMessageTextRemade = false;
+    this.isRenumbered = false;
     try {
       const isDone = await this.database.connection.runInTransactionAsync(t => this.vacuumInTurnAsync(t, signal));
-      if (this.isMessageTextRemade)
-        this.log?.write(Resources.messageTextRemade);
+      if (this.isRenumbered) {
+        this.log?.write(Resources.messagesRenumbered);
+        this.isReclaimPending = true;
+      }
       return isDone;
     }
     catch (error) {
       const reason = Resources.formatDatabaseFailure(error);
       this.log?.write(this.isVacuumed ? Resources.formatMessageTextNotRemade(reason) : Resources.formatVacuumFailed(reason));
+      this.isReclaimPending ||= this.isVacuumed;
       return this.isVacuumed;
     }
   }
 
   private async vacuumInTurnAsync(transaction: SqlTransaction, signal: AbortSignal): Promise<boolean> {
+    if (await SearchIndexRebuild.isOwedAsync(transaction))
+      return false;
     const [file] = await transaction.queryAsync(new SqlQuery(Resources.selectVacuumInputs));
     if (Object.isUndefined(file))
       throw new DataException(Resources.formatCountUnread(Resources.selectVacuumInputs));
@@ -256,24 +253,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       await transaction.executeAsync(new SqlQuery(Resources.beginStatement));
     }
     this.isVacuumed = true;
-    if (await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) === gaps)
+    this.isRenumbered = await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) !== gaps;
+    if (!this.isRenumbered)
       await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
-    else {
-      await this.remakeMessageTextInTurnAsync(transaction, index);
-      this.isMessageTextRemade = true;
-    }
     return true;
-  }
-
-  private async remakeMessageTextAsync(generation: number): Promise<void> {
-    await this.database.connection.runInTransactionAsync(t => this.remakeMessageTextInTurnAsync(t, generation));
-    this.log?.write(Resources.messageTextRemade);
-  }
-
-  private async remakeMessageTextInTurnAsync(transaction: SqlTransaction, generation: number): Promise<void> {
-    await transaction.executeAsync(new SqlQuery(Resources.clearMessageText));
-    await transaction.executeAsync(new SqlQuery(Resources.indexMessageText));
-    await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, generation]));
   }
 
   private async checkpointAsync(): Promise<boolean> {
@@ -325,14 +308,6 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private static measureFreeBytes(folder: string): number {
     const space = statfsSync(folder);
     return space.bavail * space.bsize;
-  }
-
-  private static nextStepPages(pages: number, milliseconds: number): number {
-    return Math.max(1, Math.min(pages * 2, Resources.vacuumStepPages, Math.floor(pages * Resources.vacuumStepMilliseconds / Math.max(milliseconds, 1))));
-  }
-
-  private static yieldAsync(): Promise<void> {
-    return new Promise<void>(resolve => setImmediate(resolve));
   }
 
   private static assertCompatible(applied: readonly string[]): void {

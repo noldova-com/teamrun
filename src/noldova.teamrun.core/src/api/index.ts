@@ -147,6 +147,8 @@ export { SendAsk } from "../models/send-ask.js";
 export { OrganizationChatOpening } from "../models/organization-chat-opening.js";
 export { SendAllowance } from "../models/send-allowance.js";
 export { VacuumRoom } from "../models/vacuum-room.js";
+export { SearchIndexRebuild } from "../services/search-index-rebuild.js";
+export { StepPace } from "../services/step-pace.js";
 export { OutsideReply } from "../models/outside-reply.js";
 export { OutsideReplyState } from "../enums/outside-reply-state.js";
 export { EventSubscription } from "../models/event-subscription.js";

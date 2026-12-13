@@ -19,6 +19,7 @@ export class OwedReclaimsMigration extends SqlMigration {
     builder.createTable(Resources.owedReclaimsTable, table => {
       table.addColumn(Resources.workColumn, Resources.textColumnType);
       table.addColumn(Resources.generationColumn, Resources.integerColumnType);
+      table.addColumn(Resources.positionColumn, Resources.integerColumnType).hasDefaultValue(0);
     }, constraints => constraints.addPrimaryKey(Resources.workColumn));
     for (const statement of Resources.replaceMessageTextInsert)
       builder.executeSql(statement);

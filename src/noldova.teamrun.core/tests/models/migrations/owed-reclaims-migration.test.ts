@@ -26,6 +26,7 @@ export class OwedReclaimsMigrationTests {
     let columns = "";
     let owed = "";
     let indexed = "";
+    let position = "";
     try {
       database.exec("CREATE TABLE messages (id TEXT PRIMARY KEY, status TEXT NOT NULL, json TEXT NOT NULL)");
       for (const operation of builder.toOperations())
@@ -33,6 +34,12 @@ export class OwedReclaimsMigrationTests {
       for (const work of [Resources.vacuumWork, Resources.mergeWork, Resources.vacuumWork])
         database.prepare(Resources.oweReclaim).run(work);
       database.exec(Resources.oweReclaims);
+      database.prepare(Resources.oweIndex).get();
+      database.prepare(Resources.advanceIndex).run(7);
+      position = `${Object.values(database.prepare(Resources.selectOwedIndex).get() ?? {}).join(" ")}`;
+      database.prepare(Resources.oweIndex).get();
+      position += ` ${Object.values(database.prepare(Resources.selectOwedIndex).get() ?? {}).join(" ")}`;
+      database.prepare(Resources.forgetReclaim).run(Resources.indexWork, 2);
       database.prepare(Resources.forgetReclaim).run(Resources.mergeWork, 2);
       database.prepare(Resources.forgetReclaim).run(Resources.vacuumWork, 2);
       columns = database.prepare(`SELECT name FROM pragma_table_info('${Resources.owedReclaimsTable}')`).all().map(t => String(t["name"])).join(",");
@@ -47,7 +54,8 @@ export class OwedReclaimsMigrationTests {
 
     Assert.areEqual("20261213100000_OwedReclaims", migration.id);
     Assert.isTrue(migration.id > Resources.listedApprovalsIndexMigrationId);
-    Assert.areEqual(`${Resources.workColumn},${Resources.generationColumn}`, columns);
+    Assert.areEqual(`${Resources.workColumn},${Resources.generationColumn},${Resources.positionColumn}`, columns);
+    Assert.areEqual("1 7 2 0", position);
     Assert.areEqual(`${Resources.vacuumWork} 3`, owed);
     Assert.areEqual("1 Saved", indexed);
   }

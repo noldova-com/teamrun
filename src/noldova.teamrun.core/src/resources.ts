@@ -388,10 +388,13 @@ export class Resources {
   public static readonly vacuumWork: string = "vacuum";
   public static readonly indexWork: string = "index";
   public static readonly generationColumn: string = "generation";
+  public static readonly positionColumn: string = "position";
   public static readonly selectOwedReclaims: string = "SELECT work, generation FROM owedReclaims";
   public static readonly oweReclaim: string = "INSERT INTO owedReclaims (work, generation) VALUES (?, 1) ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
   public static readonly oweIndex: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.indexWork}', 1) `
-    + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1 RETURNING generation AS count";
+    + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1, position = 0 RETURNING generation AS count";
+  public static readonly selectOwedIndex: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.indexWork}'`;
+  public static readonly advanceIndex: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.indexWork}'`;
   public static readonly oweReclaims: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.mergeWork}', 1), ('${Resources.vacuumWork}', 1) `
     + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
   public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ? AND generation = ?";
@@ -936,10 +939,20 @@ export class Resources {
     `CREATE TRIGGER messageTextInsert AFTER INSERT ON messages WHEN ${Resources.formatSettled("new")} BEGIN DELETE FROM messageText WHERE rowid = new.rowid; `
     + `INSERT INTO messageText (rowid, text) VALUES (new.rowid, ${Resources.formatMessageText("new")}); END`
   ];
-  public static readonly clearMessageText: string = "DELETE FROM messageText";
+  public static readonly selectIndexStepRows: string = "SELECT id, sum(bytes) AS bytes FROM ("
+    + "SELECT * FROM (SELECT rowid AS id, octet_length(json) AS bytes FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?) UNION ALL "
+    + "SELECT * FROM (SELECT rowid AS id, octet_length(text) AS bytes FROM messageText WHERE rowid > ? ORDER BY rowid LIMIT ?)) GROUP BY id ORDER BY id LIMIT ?";
+  public static readonly clearMessageTextRange: string = "DELETE FROM messageText WHERE rowid > ? AND rowid <= ?";
+  public static readonly indexMessageTextRange: string = `${Resources.indexMessageText} AND m.rowid > ? AND m.rowid <= ?`;
+  public static readonly bytesColumn: string = "bytes";
+  public static readonly indexStepRows: number = 256;
+  public static readonly indexStepBytes: number = 1_048_576;
+  public static readonly firstIndexStepBytes: number = 65_536;
   public static readonly selectMessageRowidGaps: string = "SELECT coalesce(max(rowid), 0) - count(*) AS count FROM messages";
-  public static readonly searchIndexOwed: string = "a cleanup just renumbered the messages";
-  public static readonly messageTextRemade: string = "VACUUM renumbered the messages, so the reclaim made the search index again.";
+  public static readonly searchNotReady: string =
+    "Search isn't ready yet: TeamRun is making its search index again in the background. Try again in a few minutes.";
+  public static readonly messagesRenumbered: string = "VACUUM renumbered the messages, so the reclaim makes the search index again; search isn't ready until then.";
+  public static readonly messageTextRemade: string = "The reclaim made the search index again, so search is ready.";
   public static readonly selectMessagesMatching: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
     + "ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
   public static readonly countMessagesMatching: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? LIMIT ?)";
@@ -1020,7 +1033,7 @@ export class Resources {
   public static readonly gapsColumn: string = "gaps";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly vacuumStepMilliseconds: number = 50;
+  public static readonly reclaimStepMilliseconds: number = 50;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
@@ -1922,15 +1935,7 @@ export class Resources {
   }
 
   public static formatMessageTextNotRemade(reason: string): string {
-    return `VACUUM renumbered the messages, but the search index couldn't be made again: ${reason}; a search makes it again first, or the next reclaim does.`;
-  }
-
-  public static formatSearchIndexStillOwed(reason: string): string {
-    return `The search index couldn't be made again at this start: ${reason}; search is unavailable until a search or the next reclaim makes it again.`;
-  }
-
-  public static formatSearchUnavailable(reason: string): string {
-    return `Search is unavailable until the search index is made again: ${reason}.`;
+    return `The search index couldn't be made again: ${reason}; search isn't ready until the next search, delete or start has the reclaim carry on.`;
   }
 
   public static formatVacuumFailed(reason: string): string {

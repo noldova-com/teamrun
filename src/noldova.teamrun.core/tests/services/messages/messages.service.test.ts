@@ -53,6 +53,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { LastReplies } from "../../fixtures/last-replies.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
@@ -633,24 +634,21 @@ export class MessagesServiceTests {
   public async savesMessagesAndListsTheRightLastRepliesWhenTheDiskFillsBetweenAVacuumAndTheSearchIndexItRenumbered(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const provider = await host.createProviderAsync();
+    const replies = new LastReplies(host, chat.id, (await host.createProviderAsync()).id);
     const connection = host.context.database.connection;
-    const teammate = async (name: string): Promise<string> =>
-      (await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null))).id;
-    const [ada, bob] = [await teammate("Ada"), await teammate("Bob")];
-    const text = (value: string): MessageDetail => new MessageDetail(0, DetailKind.Text, value, null, "t");
-    const listed = async (): Promise<string> => (await host.messages.listTeammateLastRepliesAsync()).map(t => `${t.messageId} ${t.text}`).sort().join("|");
-    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, ada, MessageStatus.Completed, "2026-11-20T10:00:00.000Z", [text("Ada dug a tunnel")]));
-    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 2, bob, MessageStatus.Completed, "2026-11-20T11:00:00.000Z", [text("Bob built a bridge")]));
-    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 3, ada, MessageStatus.Completed, "2026-11-20T11:30:00.000Z", [text(" ")]));
-    await connection.executeAsync(new SqlQuery(Resources.clearMessageText));
+    const ada = await replies.createTeammateAsync("Ada");
+    const bob = await replies.createTeammateAsync("Bob");
+    await replies.saveAsync(1, ada, "2026-11-20T10:00:00.000Z", "Ada dug a tunnel");
+    await replies.saveAsync(2, bob, "2026-11-20T11:00:00.000Z", "Bob built a bridge");
+    await replies.saveAsync(3, ada, "2026-11-20T11:30:00.000Z", " ");
+    await connection.executeAsync(new SqlQuery("DELETE FROM messageText"));
     await connection.executeAsync(new SqlQuery(Resources.indexMessageText.replace("SELECT m.rowid,", "SELECT m.rowid + 1,")));
     await connection.executeAsync(new SqlQuery("CREATE TABLE filler (text TEXT)"));
     await connection.executeAsync(new SqlQuery("INSERT INTO filler (text) VALUES (?)", ["x".repeat(Resources.vacuumStepPages * 2 * 4096)]));
     await connection.executeAsync(new SqlQuery("DROP TABLE filler"));
     await connection.runInTransactionAsync(t => host.context.oweReclaimAsync(t));
     const trap = new StatementTrap(connection, t => {
-      if (t.text === Resources.indexMessageText)
+      if (t.text === Resources.indexMessageTextRange)
         throw new DataException("The disk is full.");
       return t.text === Resources.selectMessageRowidGaps ? new SqlQuery("SELECT -1 AS count") : t;
     });
@@ -658,24 +656,26 @@ export class MessagesServiceTests {
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const owed = (await connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).map(t => t.readString(Resources.workColumn)).join(",");
-    const before = await listed();
+    const before = await replies.listAsync();
     await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 4, "Is the tunnel done?"));
-    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 5, ada, MessageStatus.Completed, "2026-11-20T12:00:00.000Z", [text("The tunnel is done")]));
-    const after = await listed();
+    await replies.saveAsync(5, ada, "2026-11-20T12:00:00.000Z", "The tunnel is done");
+    const after = await replies.listAsync();
     const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
+    await host.context.whenReclaimedAsync();
     const vacuums = trap.count(Resources.vacuumStatement);
     trap[Symbol.dispose]();
+    host.context.reclaimSpace();
+    await host.context.whenReclaimedAsync();
     const found = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10));
 
     Assert.areEqual(1, vacuums);
     Assert.areEqual(Resources.indexWork, owed);
     Assert.areEqual("reply-1 Ada dug a tunnel|reply-2 Bob built a bridge", before);
     Assert.areEqual("reply-2 Bob built a bridge|reply-5 The tunnel is done", after);
-    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatSearchUnavailable("DataException")}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.searchNotReady}`, `${refused.info.name} ${refused.message}`);
     Assert.areEqual("5,4,1", found.hits.map(t => t.sequence).join(","));
-    Assert.areEqual(after, await listed());
+    Assert.areEqual(after, await replies.listAsync());
   }
-
   @TestMethod
   public async readsAChatsSubAgentRepliesThroughTheirIndexInEitherOrder(): Promise<void> {
     await using host = await CoreHost.createAsync();

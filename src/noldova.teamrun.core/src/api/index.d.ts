@@ -4039,18 +4039,24 @@ export declare class Resources {
   /** The work of giving the free pages back and checkpointing the write-ahead log, owed after any delete. */
   public static readonly vacuumWork: string;
   /**
-   * The work of making the `messageText` search index again, owed right before a `VACUUM` that may renumber the messages and cleared in
-   * the transaction that remakes the index, so a remake a crash or a full disk stopped runs at the next reclaim.
+   * The work of making the `messageText` search index again, owed right before a `VACUUM` that may renumber the messages and cleared once
+   * `SearchIndexRebuild` went through every row, or at once when the `VACUUM` renumbered nothing.
    */
   public static readonly indexWork: string;
   /** The column of the generation a kind of owed work is at: 1 when first owed, one more each time it's owed again. */
   public static readonly generationColumn: string;
+  /** The column of the last rowid `SearchIndexRebuild` has done, on the `indexWork` row; 0 before its first step, and on the other rows. */
+  public static readonly positionColumn: string;
   /** Reads the kinds of reclaim work owed, each with its generation. */
   public static readonly selectOwedReclaims: string;
   /** Records a kind of reclaim work as owed, at generation 1, or raises its generation when it's owed already. */
   public static readonly oweReclaim: string;
-  /** Records `indexWork` as owed, as `oweReclaim` does, and reads its generation back as `countColumn`. */
+  /** Records `indexWork` as owed, as `oweReclaim` does, from the first rowid again, and reads its generation back as `countColumn`. */
   public static readonly oweIndex: string;
+  /** Reads the generation and the position of the owed `indexWork`; no row when it isn't owed. */
+  public static readonly selectOwedIndex: string;
+  /** Records the last rowid a step of `SearchIndexRebuild` did. */
+  public static readonly advanceIndex: string;
   /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
   public static readonly oweReclaims: string;
   /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
@@ -4375,16 +4381,34 @@ export declare class Resources {
    * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
    */
   public static readonly replaceMessageTextInsert: readonly string[];
-  /** Empties `messageText` before `indexMessageText` makes it again. */
-  public static readonly clearMessageText: string;
+  /**
+   * Reads the next rowids after a position that `messages` or `messageText` holds, in order, each with the bytes a step reads for it, so a
+   * step also covers entries whose message is gone, after the last message too. It takes the position and the limit for each of the two,
+   * and the limit of them all.
+   */
+  public static readonly selectIndexStepRows: string;
+  /** Removes the entries of `messageText` after one rowid, up to another, before `indexMessageTextRange` makes them again. */
+  public static readonly clearMessageTextRange: string;
+  /** Fills `messageText` as `indexMessageText` does, from the messages after one rowid, up to another. */
+  public static readonly indexMessageTextRange: string;
+  /** The column of `selectIndexStepRows` with the bytes of a row's JSON and entry. */
+  public static readonly bytesColumn: string;
+  /** The most rows one step of `SearchIndexRebuild` does. */
+  public static readonly indexStepRows: number;
+  /** The most bytes one step of `SearchIndexRebuild` does, unless its one row holds more. */
+  public static readonly indexStepBytes: number;
+  /** The bytes the first step of a `SearchIndexRebuild` does, at most, before a step's time sizes the next. */
+  public static readonly firstIndexStepBytes: number;
   /**
    * Reads how many rowids below the largest one `messages` lacks; a `VACUUM` that renumbers rows packs them, so the count drops
    * unless it kept them.
    */
   public static readonly selectMessageRowidGaps: string;
-  /** Why a search is refused when a `VACUUM` left the index owed right after the search made it again. */
-  public static readonly searchIndexOwed: string;
-  /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim made the search index again. */
+  /** The message of a search refused while the search index is owed, which says it isn't ready yet and to try again in a few minutes. */
+  public static readonly searchNotReady: string;
+  /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim makes the search index again. */
+  public static readonly messagesRenumbered: string;
+  /** The log line for a reclaim that made the search index again. */
   public static readonly messageTextRemade: string;
   /**
    * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
@@ -5079,11 +5103,11 @@ export declare class Resources {
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
   /**
-   * The time one vacuum step may hold the runtime's thread: each next step gives back as many pages as the last step's pace fits in it, at
-   * most twice the last step's and at most `vacuumStepPages`, and at least one. A step that must move live pages down past a long free
+   * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
+   * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
-  public static readonly vacuumStepMilliseconds: number;
+  public static readonly reclaimStepMilliseconds: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -7245,26 +7269,11 @@ export declare class Resources {
   public static formatVacuumSpaceUnread(reason: string): string;
 
   /**
-   * Composes the log line for a `VACUUM` that renumbered the messages whose search index remake in the same turn failed, so the
-   * remake stays owed.
+   * Composes the log line for a reclaim that couldn't make the search index again, so it stays owed.
    * @param reason Why it failed.
    * @returns The line.
    */
   public static formatMessageTextNotRemade(reason: string): string;
-
-  /**
-   * Composes the log line for a start whose remake of an owed search index failed, so TeamRun starts with search unavailable.
-   * @param reason Why it failed.
-   * @returns The line.
-   */
-  public static formatSearchIndexStillOwed(reason: string): string;
-
-  /**
-   * Composes the message of a search refused while the search index a `VACUUM` left owed can't be made again.
-   * @param reason Why it couldn't.
-   * @returns The message.
-   */
-  public static formatSearchUnavailable(reason: string): string;
 
   /**
    * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
@@ -9083,6 +9092,57 @@ export declare class OutsideReply {
 }
 
 /**
+ * Makes the `messageText` search index again after a `VACUUM` renumbered the messages it's keyed by, in bounded steps, so it never holds the
+ * runtime's thread for the whole of it. `DatabaseContext`'s reclaim is the only caller, and runs one at a time.
+ */
+export declare class SearchIndexRebuild {
+  /**
+   * @param connection The database's connection.
+   */
+  public constructor(connection: SqlConnection);
+
+  /**
+   * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
+   * reads the index asks in the same transaction, so no `VACUUM` comes in between.
+   * @param transaction The transaction that reads the index next.
+   * @returns A promise of whether it's owed.
+   */
+  public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Takes steps until no row is left, each in its own transaction, yielding to the event loop after each, so other statements get their turn.
+   * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
+   * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
+   * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
+   * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
+   * @param signal Stops it before its next step.
+   * @returns A promise of whether it's done, or false when the signal stopped it.
+   * @throws DataException when a step fails; the work stays owed from that step's first row.
+   */
+  public runAsync(signal: AbortSignal): Promise<boolean>;
+}
+
+/**
+ * The pace of background work done in steps on the runtime's thread.
+ */
+export declare class StepPace {
+  /**
+   * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
+   * @param size The last step's size.
+   * @param largest The most a step may be.
+   * @param milliseconds How long the last step took.
+   * @returns At least 1, at most twice the last size and at most the largest.
+   */
+  public static next(size: number, largest: number, milliseconds: number): number;
+
+  /**
+   * Lets the event loop turn, so waiting requests run before the next step.
+   * @returns A promise that resolves at its next turn.
+   */
+  public static yieldAsync(): Promise<void>;
+}
+
+/**
  * Whether the disks hold what one `VACUUM` of the database needs, and whether the database is small enough for one.
  */
 export declare class VacuumRoom {
@@ -9771,8 +9831,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
-   * directory and file when absent, and applies pending migrations, each in its own transaction. Then it makes the `messageText` search
-   * index again when `Resources.indexWork` is owed, as `resumeSearchIndexAsync` does, so a remake that fails doesn't fail the opening.
+   * directory and file when absent, and applies pending migrations, each in its own transaction. A search index a
+   * `VACUUM` left owed stays owed: only a reclaim makes it again, so it never holds an opening.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
@@ -9781,35 +9841,6 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * as for a database a newer version wrote.
    */
   public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
-
-  /**
-   * Does what `remakeOwedSearchIndexAsync` does as the database opens, but a remake that fails, as on a disk that is still full, is logged
-   * with `Resources.formatSearchIndexStillOwed` and stays owed instead of failing the start: messages save and read without the index, and
-   * the next search or reclaim tries again. `openAsync` calls it, and the runtime calls it right after it attaches to Noldova Desktop's
-   * module database.
-   * @returns A promise that resolves once the index is made again, nothing was owed or the failure is logged.
-   * @throws DataException when what is owed can't be read.
-   */
-  public resumeSearchIndexAsync(): Promise<void>;
-
-  /**
-   * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
-   * reads the index asks in the same transaction, so no `VACUUM` comes in between.
-   * @param transaction The transaction that reads the index next.
-   * @returns A promise of whether it's owed.
-   */
-  public isSearchIndexOwedAsync(transaction: SqlTransaction): Promise<boolean>;
-
-  /**
-   * Makes the `messageText` search index again when `Resources.indexWork` is owed, as after a `VACUUM` that renumbered the messages
-   * whose remake a crash or a full disk stopped: in one transaction it runs `Resources.clearMessageText`, then
-   * `Resources.indexMessageText`, then clears `Resources.indexWork` at the generation it read, and logs `Resources.messageTextRemade`.
-   * Nothing owed does nothing. Each reclaim calls it first, and `ChatsService.searchMessagesAsync` calls it before each search, so search
-   * never runs on an index keyed by rowids the messages no longer have.
-   * @returns A promise that resolves once the index is made again, or nothing was owed.
-   * @throws DataException when the remake fails; the work stays owed.
-   */
-  public remakeOwedSearchIndexAsync(): Promise<void>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -9853,13 +9884,14 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
    * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
    * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
-   * the `VACUUM` renumbered the messages, and it makes the index again in that same transaction, as `remakeOwedSearchIndexAsync` does,
-   * so no search or write queued on the connection runs on the old rowids, and logs `Resources.messageTextRemade` once it committed. A
-   * remake that fails there rolls back, keeping `Resources.indexWork` owed, is logged with `Resources.formatMessageTextNotRemade` and
-   * counts the `VACUUM` as done; the next search or reclaim makes the index again first, as a reclaim does whenever it finds
-   * `Resources.indexWork` owed. Else, when a
+   * the `VACUUM` renumbered the messages, so `Resources.indexWork` stays owed, which refuses each search, it logs
+   * `Resources.messagesRenumbered`, and one more reclaim runs after this one. A reclaim that finds `Resources.indexWork` owed first makes the
+   * index again with `SearchIndexRebuild`, in steps that yield to the event loop, and logs `Resources.messageTextRemade`; nothing else makes
+   * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
+   * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
+   * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
-   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.vacuumStepMilliseconds`, yielding between them too and
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, yielding between them too and
    * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
    * starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
    * writes `Resources.restartLog`, which restarts and truncates the write-ahead log when the checkpoint copied it all and no reader holds
@@ -10590,12 +10622,12 @@ export declare class ChatsService implements IChatsService {
    * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
-   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. It first makes the index again when
-   * a `VACUUM` left it owed, as `DatabaseContext.remakeOwedSearchIndexAsync` does.
+   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
+   * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
+   * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text, trimmed, and the most messages.
    * @returns The messages and their total.
-   * @throws ServiceException with unavailable and `Resources.formatSearchUnavailable` when an owed index can't be made again, as on a
-   * full disk, or when a `VACUUM` leaves it owed again before the search reads it; the work stays owed and the next search tries again.
+   * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
   public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
 }
@@ -10714,7 +10746,7 @@ export declare class MessagesService implements IMessagesService {
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
    * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
-   * the index is owed, as `DatabaseContext.isSearchIndexOwedAsync` says in the same transaction.
+   * the index is owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction.
    */
   public listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
 

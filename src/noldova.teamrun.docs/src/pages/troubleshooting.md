@@ -69,6 +69,11 @@ That took about 8 seconds for 2 GB on our test Mac; how long it takes on yours d
 It does so only when the disk has room for the rewritten copy, its log and a new search index, a little over three times what's left.
 Otherwise, when the disk's free space can't be read, or if the rewrite fails, the log says why, and TeamRun gives the space back in small steps instead, a few minutes for several gigabytes, without pausing.
 
+**Search says messages can't be searched right now.**
+That rewrite can leave TeamRun to make its search index again, which it does in the background, in small steps that don't pause chats or replies.
+Try the search again in a few minutes; chats are still found by their title meanwhile.
+If the disk is full, free some space and search again, and TeamRun carries on where it stopped.
+
 **The file is still large after a restart.**
 When you quit TeamRun before the file shrank, or while a tool was reading the database, the next start carries on.
 **Help › Open log folder** shows what each start did.

@@ -280,7 +280,7 @@ export class RuntimePartTests {
       database.run(insert, message.id, chat.id, i, JSON.stringify(message.toJson()));
     }
     const last = Number(database.read("SELECT max(rowid) AS last FROM messages")?.["last"]);
-    database.run(Resources.clearMessageText);
+    database.run("DELETE FROM messageText");
     database.run("INSERT INTO messageText (rowid, text) VALUES (?, 'a stale entry')", last + 1);
     database.readAll(Resources.oweIndex);
     database.run(Resources.vacuumStatement);
@@ -288,23 +288,27 @@ export class RuntimePartTests {
     database.readAll(`PRAGMA max_page_count = ${pages + 100}`);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
-    const search = (): Promise<unknown> => RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
 
     await part.activateAsync(context);
-    const logged = context.lines.filter(t => t === Resources.formatSearchIndexStillOwed("ERR_SQLITE_ERROR, database or disk is full")).length;
+    const started = Number(database.read(Resources.selectOwedIndex)?.["position"]);
+    const refused = await Assert.throwsAsync(() => RuntimePartTests.searchSavedAsync(context), MethodFailureException);
+    await context.whenLogged(Resources.formatMessageTextNotRemade("ERR_SQLITE_ERROR, database or disk is full"));
+    database.readAll(`PRAGMA max_page_count = ${Number(database.read("PRAGMA page_count")?.["page_count"]) + 100}`);
     const ended = context.whenAwakeEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, `@Alice ${ReportingAdapter.task}`, null, null, [], [alice.id]).toJson(), ShellClients.mainProcess);
     await ended;
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, 199).toJson()));
-    const refused = await Assert.throwsAsync(search, MethodFailureException);
     database.readAll(`PRAGMA max_page_count = ${pages * 10}`);
-    const found = JSON.stringify(await search());
+    const remade = context.whenLogged(Resources.messageTextRemade);
+    await Assert.throwsAsync(() => RuntimePartTests.searchSavedAsync(context), MethodFailureException);
+    await remade;
+    const found = JSON.stringify(await RuntimePartTests.searchSavedAsync(context));
     await part.deactivateAsync();
 
-    Assert.areEqual(1, logged, context.lines.join("\n"));
+    Assert.areEqual(0, started);
     Assert.isTrue(listed.includes(ReportingAdapter.task) && listed.includes(ReportingAdapter.answer), listed);
-    Assert.isTrue(refused.message.includes(Resources.formatSearchUnavailable("ERR_SQLITE_ERROR, database or disk is full")), refused.message);
+    Assert.isTrue(refused.message.includes(Resources.searchNotReady), refused.message);
     Assert.isTrue(found.includes("\"messageId\":\"m199\""), found);
     Assert.areEqual(0, database.readAll(Resources.selectOwedReclaims).length);
   }
@@ -3172,6 +3176,10 @@ export class RuntimePartTests {
         ShellClients.mainProcess);
     };
     return asked;
+  }
+
+  private static searchSavedAsync(context: RecordingPartContext): Promise<unknown> {
+    return RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {

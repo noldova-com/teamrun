@@ -1349,52 +1349,28 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
-  public async reportsSearchUnavailableWhileAnOwedSearchIndexCannotBeMadeAgainAndFindsTheRightMessagesOnceItCan(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync(await host.openProjectAsync(), "Tunnels");
-    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("m1", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Text, "Digging a tunnel", null, "t1")], provenance, "t1", "t1", "t1"));
-    const connection = host.context.database.connection;
-    await connection.runInTransactionAsync(async transaction => {
-      await transaction.queryAsync(new SqlQuery(Resources.oweIndex));
-      await transaction.executeAsync(new SqlQuery(Resources.clearMessageText));
-    });
-    const trap = new StatementTrap(connection, t => {
-      if (t.text === Resources.clearMessageText)
-        throw new DataException("The disk is full.");
-      return t;
-    });
-
-    const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
-    trap[Symbol.dispose]();
-    const found = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10));
-    const owed = await connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims));
-
-    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatSearchUnavailable("DataException")}`, `${refused.info.name} ${refused.message}`);
-    Assert.areEqual("m1", found.hits.map(t => t.messageId).join(","));
-    Assert.areEqual(0, owed.length);
-  }
-
-  @TestMethod
-  public async refusesASearchWhoseIndexAVacuumLeftOwedRightAfterTheSearchMadeItAgain(): Promise<void> {
+  public async saysSearchIsNotReadyWhileItsIndexIsOwedHasTheReclaimMakeItAgainOnceAndThenFindsTheMessages(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(await host.openProjectAsync(), "Tunnels");
     await host.messages.insertAsync(new Message("m1", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Digging a tunnel", null, "t1")], null, "t1", null, "t1"));
     const connection = host.context.database.connection;
-    const remake = mock.method(host.context, "remakeOwedSearchIndexAsync", async () => {
-      await connection.queryAsync(new SqlQuery(Resources.oweIndex));
-    });
+    await connection.executeAsync(new SqlQuery("DELETE FROM messageText"));
+    await connection.queryAsync(new SqlQuery(Resources.oweIndex));
+    const trap = new StatementTrap(connection);
 
-    const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
-    remake.mock.restore();
+    const first = Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10)), ServiceException);
+    const second = Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tu", 10)), ServiceException);
+    const refused = await Promise.all([first, second]);
+    await host.context.whenReclaimedAsync();
+    trap[Symbol.dispose]();
     const found = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 10));
 
-    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatSearchUnavailable(Resources.searchIndexOwed)}`, `${refused.info.name} ${refused.message}`);
+    const expected = `${ErrorCode.Unavailable} ${Resources.searchNotReady}`;
+    Assert.areEqual([expected, expected].join("|"), refused.map(t => `${t.info.name} ${t.message}`).join("|"));
+    Assert.areEqual(1, trap.count(Resources.clearMessageTextRange));
     Assert.areEqual("m1", found.hits.map(t => t.messageId).join(","));
   }
-
   @TestMethod
   public async indexesAReplyOnceItSettlesLeavingTheIndexAloneWhileItStreamsAndDroppingItWhenItReopens(): Promise<void> {
     await using host = await CoreHost.createAsync();
