@@ -11,9 +11,11 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 type Json = { [key: string]: unknown };
+type DoubleTurn = { readonly threadId: string; readonly turnId: string };
 
 interface IMcpClient {
   readonly transport: string;
@@ -157,8 +159,8 @@ export class CodexDouble {
     const params = message.hasField("params") ? message.readNullableObject("params") : null;
     if (typeof method === "string" && (typeof id === "number" || typeof id === "string"))
       this.handleRequest(id, method, params ?? JsonReader.fromValue({}));
-    const asked = typeof id === "string" && method === null ? this.asks.get(id) : undefined;
-    if (asked !== undefined && typeof id === "string") {
+    const asked = Object.isString(id) && Object.isNull(method) ? this.asks.get(id) : undefined;
+    if (!Object.isUndefined(asked) && Object.isString(id)) {
       this.asks.delete(id);
       asked(message.hasField("result") ? message.readObject("result") : JsonReader.fromValue({}));
     }
@@ -426,20 +428,20 @@ export class CodexDouble {
     }
   }
 
-  private async handToTeammateAsync(turn: { threadId: string; turnId: string }, teammate: string, brief: string): Promise<void> {
+  private async handToTeammateAsync(turn: DoubleTurn, teammate: string, brief: string): Promise<void> {
     const client = this.connect(turn.threadId);
     try {
       await client.startAsync();
       const [started, failure] = await this.callOrFailAsync(client, turn, "start", "teamrun_start_sub_agent",
         { agent: "helper", description: CodexDouble.SUB_AGENT_DESCRIPTION, brief, teammate });
-      if (started === null) {
+      if (Object.isNull(started)) {
         this.answer(turn, `${CodexDouble.SUB_AGENT_PREFIX}${failure}`);
         return;
       }
       for (let attempt = 1; ; attempt++) {
         const waited = JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, `wait-${attempt}`, "teamrun_wait_sub_agents", { seconds: 30 })));
         const ended = waited.readObjectArray("ended")[0];
-        if (ended !== undefined) {
+        if (!Object.isUndefined(ended)) {
           this.answer(turn, `${CodexDouble.SUB_AGENT_PREFIX}${ended.readNullableString("summary") ?? "no summary"}`);
           return;
         }
@@ -450,7 +452,7 @@ export class CodexDouble {
     }
   }
 
-  private async askApprovalAsync(turn: { threadId: string; turnId: string }, command: string): Promise<void> {
+  private async askApprovalAsync(turn: DoubleTurn, command: string): Promise<void> {
     this.askCounter += 1;
     const id = `double-ask-${this.askCounter}`;
     const answered = new Promise<JsonReader>(resolve => this.asks.set(id, resolve));

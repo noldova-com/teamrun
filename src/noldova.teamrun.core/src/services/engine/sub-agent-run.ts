@@ -30,6 +30,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
 import type { HandedTeammate } from "../../models/handed-teammate.js";
+import { JsonObjects } from "../../models/json-objects.js";
 import type { ModeCeiling } from "../../models/mode-ceiling.js";
 import { QuestionAsk } from "../../models/question-ask.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
@@ -405,14 +406,14 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   private named(payload: JsonValue): JsonValue {
     if (Object.isNull(this.handed))
-      return SubAgentRun.isJsonObject(payload) ? { [Resources.subAgentField]: this.row.description, ...payload } : payload;
+      return JsonObjects.is(payload) ? { [Resources.subAgentField]: this.row.description, ...payload } : payload;
     const names: JsonObject = {
       [Resources.subAgentField]: this.row.description,
       [Resources.subAgentTeammateField]: this.handed.teammate.name,
       [Resources.subAgentModeField]: this.handed.mode,
       ...Object.isNull(this.handed.cappedFrom) ? {} : { [Resources.subAgentCappedFromField]: this.handed.cappedFrom }
     };
-    if (!SubAgentRun.isJsonObject(payload))
+    if (!JsonObjects.is(payload))
       return Object.isNull(payload) ? names : { [Resources.subAgentPayloadField]: payload, ...names };
     const own = Object.fromEntries(Object.entries(payload).filter(t => !SubAgentRun.reserved.has(t[0])));
     const native = payload[Resources.subAgentField];
@@ -441,9 +442,5 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private static taskStatusOf(status: SubAgentStatus): BackgroundTaskStatus {
     return status === SubAgentStatus.Completed ? BackgroundTaskStatus.Completed
       : status === SubAgentStatus.Failed ? BackgroundTaskStatus.Failed : BackgroundTaskStatus.Stopped;
-  }
-
-  private static isJsonObject(value: JsonValue): value is JsonObject {
-    return typeof value === "object" && !Object.isNull(value) && !Array.isArray(value);
   }
 }
