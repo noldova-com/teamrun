@@ -24,6 +24,7 @@ export class ActiveRun {
   private closed: boolean = false;
   private kept: boolean = false;
   private firstStart: string | null = null;
+  private stopText: string | null = null;
 
   public readonly messageId: string;
 
@@ -53,6 +54,14 @@ export class ActiveRun {
 
   public get isAwaitingDecision(): boolean {
     return this.decisions.size > 0;
+  }
+
+  public get stopNote(): string | null {
+    return this.stopText;
+  }
+
+  public noteStop(note: string): void {
+    this.stopText = note;
   }
 
   public get isOpen(): boolean {

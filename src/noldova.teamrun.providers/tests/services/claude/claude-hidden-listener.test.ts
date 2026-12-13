@@ -9,9 +9,9 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
-  TurnStart, TurnSteer, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionAnswer,
-  QuestionOption, ReplyUsage } from "@noldova/teamrun.protocol";
+  TurnStart, TurnSteer, TurnTools, TurnWake, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider,
+  QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
@@ -92,6 +92,22 @@ export class ClaudeHiddenListenerTests {
 
     Assert.isNull(wake);
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
+  }
+
+  @TestMethod
+  public async readsTheWakesReachEachTimeSoTheChatCanTellWhatTheWakeMayReachNow(): Promise<void> {
+    const provider = new Provider("acc-1", "claude", "Home", "/profiles/acc-1", AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    const docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+    const reaches = [new WakeReach(false, provider, [docs]), new WakeReach(true, provider, [])];
+    const turn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(reaches.shift() ?? null));
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const wake = new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, diagnostics), diagnostics);
+
+    const first = await wake.reachAsync();
+    const second = await wake.reachAsync();
+
+    Assert.areEqual("false:docs,true:", [first, second].map(t => `${t?.readOnly}:${t?.sharedServers.map(s => s.name).join("+")}`).join(","));
+    Assert.areEqual(provider, second?.provider);
   }
 
   @TestMethod
@@ -285,7 +301,7 @@ export class ClaudeHiddenListenerTests {
     const key = ClaudeHiddenListenerTests.key;
     const diagnostics = ClaudeHiddenListenerTests.diagnostics();
     const inner = new RecordingTurnListener();
-    const wakeTurn = new WakeTurn({});
+    const wakeTurn = new WakeTurn({}, false, () => false, null, undefined, () => Promise.resolve(true));
     inner.wakeTurn = wakeTurn;
     const wakeTarget = new RecordingTurnListener();
     const wakeResult = wakeTurn.follow(wakeTarget, new AbortController().signal);
@@ -305,6 +321,7 @@ export class ClaudeHiddenListenerTests {
     const moved = await inner.movables[0]!.move();
     const refused = await Assert.throwsAsync(() => inner.movables[1]!.move(), Error);
     const wakeRefused = await Assert.throwsAsync(() => wakeTarget.movables[0]!.move(), Error);
+    const plansFirst = await wake!.plansFirstNowAsync();
     wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
     await wakeResult;
 
@@ -315,6 +332,37 @@ export class ClaudeHiddenListenerTests {
       JSON.stringify([inner.owedTasks, inner.droppedTasks, wakeTarget.owedTasks, wakeTarget.droppedTasks]));
     Assert.isFalse(refused.message.includes(key), refused.message);
     Assert.isFalse(wakeRefused.message.includes(key), wakeRefused.message);
+    Assert.isTrue(plansFirst);
+  }
+
+  @TestMethod
+  public async passesAPlanExitCheckAndItsConfirmationOnInAReplyAndAWakeAndRefusesTheExitWhenTheListenerDoesntCheck(): Promise<void> {
+    const inner = new RecordingTurnListener();
+    const wakeTurn = new WakeTurn({});
+    inner.wakeTurn = wakeTurn;
+    const wakeTarget = new RecordingTurnListener();
+    wakeTarget.leavesPlan = false;
+    void wakeTurn.follow(wakeTarget, new AbortController().signal);
+    const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
+    const unchecked = new RecordingTurnListener();
+    Object.assign(unchecked, { onPlanLeavingAsync: undefined, onPlanLeft: undefined, wakeTurn: new WakeTurn({}) });
+    const bare = new ClaudeHiddenListener(unchecked, ClaudeHiddenListenerTests.diagnostics());
+
+    const leaves = await hidden.onPlanLeavingAsync();
+    hidden.onPlanLeft();
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
+    const wakeLeaves = await wake?.onPlanLeavingAsync();
+    wake?.onPlanLeft();
+    const bareLeaves = await bare.onPlanLeavingAsync();
+    bare.onPlanLeft();
+    const bareWake = await bare.onWakeAsync(new TurnWake("task-2", null));
+    const hiddenBare = new ClaudeHiddenWake(new WakeTurn({}), unchecked, ClaudeHiddenListenerTests.diagnostics());
+    const hiddenBareLeaves = await hiddenBare.onPlanLeavingAsync();
+    hiddenBare.onPlanLeft();
+
+    Assert.areEqual("true false false false 1 1 1 1", [leaves, wakeLeaves, bareLeaves, hiddenBareLeaves, inner.planLeavings, inner.planLefts,
+      wakeTarget.planLeavings, wakeTarget.planLefts].map(String).join(" "));
+    Assert.isTrue(bareWake instanceof ClaudeHiddenWake);
   }
 
   private static showsPieceOf(text: string, key: string): boolean {

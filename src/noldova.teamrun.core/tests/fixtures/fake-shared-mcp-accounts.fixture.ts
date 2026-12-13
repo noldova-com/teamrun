@@ -16,11 +16,16 @@ export class FakeSharedMcpAccounts implements ISharedMcpAccounts {
   public readonly consents: (ISharedMcpAccountConsent | null)[] = [];
   public access: SharedMcpAccess = SharedMcpAccess.granted("github-token-7c41a9", null);
   public refusal: string | null = null;
+  public hold: ((consent: ISharedMcpAccountConsent | null) => Promise<void>) | null = null;
 
-  public accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess> {
+  public async accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess> {
     this.reads.push(account);
     this.directories.push(workingDirectory);
     this.consents.push(consent);
-    return Object.isNull(this.refusal) ? Promise.resolve(this.access) : Promise.reject(new Error(this.refusal));
+    if (!Object.isNull(this.hold))
+      await this.hold(consent);
+    if (!Object.isNull(this.refusal))
+      throw new Error(this.refusal);
+    return this.access;
   }
 }

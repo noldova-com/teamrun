@@ -180,7 +180,7 @@ export class ChangeSignalTests {
     await using host = await CoreHost.createAsync();
     const waited = host.until("the command", () => host.commands.started.length === 1);
 
-    host.commands.start("npm test", host.directory.path, () => undefined);
+    host.commands.start("npm test", host.directory.path, () => undefined, new AbortController().signal);
 
     await waited;
   }
@@ -188,7 +188,7 @@ export class ChangeSignalTests {
   @TestMethod
   public async wakesOnAStoppedCommand(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const command = host.commands.start("npm test", host.directory.path, () => undefined);
+    const command = host.commands.start("npm test", host.directory.path, () => undefined, new AbortController().signal);
     const waited = host.until("the stop", () => command.stops === 1);
 
     await command.stopAsync();

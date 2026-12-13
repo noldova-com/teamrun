@@ -66,6 +66,7 @@ export class Resources {
   public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
   public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
   public static readonly maximumDismissedCheckpointNotes: number = 200;
+  public static readonly maximumShownImages: number = 4;
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
@@ -92,7 +93,7 @@ export class Resources {
   public static readonly trueValue: string = "true";
   public static readonly filesTransferType: string = "Files";
   public static readonly composerLabel: string = "Message";
-  public static readonly composerPlaceholder: string = "Describe the work. Enter sends, Shift+Enter adds a line.";
+  public static readonly composerPlaceholder: string = "Describe the work…";
   public static readonly mentionListLabel: string = "Teammates";
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
@@ -165,6 +166,7 @@ export class Resources {
   public static readonly refreshModelsLabel: string = "Refresh models";
   public static readonly settingsMenuWidth: number = 15.75;
   public static readonly sendLabel: string = "Send";
+  public static readonly sendTooltip: string = "Send (Enter) · New line (Shift+Enter)";
   public static readonly stopLabel: string = "Stop";
   public static readonly addGlyph: IconName = "add";
   public static readonly removeGlyph: IconName = "close";
@@ -198,7 +200,6 @@ export class Resources {
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
-  public static readonly hangingHistoryWidth: number = 65;
   public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly defaultOpenFailedSteps: boolean = false;
@@ -679,6 +680,7 @@ export class Resources {
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
+  public static readonly liveStepSlot: string = "live-step";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
@@ -694,8 +696,9 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
-  public static readonly foldedMessageSlot: string = "foldedMessage";
   public static readonly resumeNoteSlot: string = "resumeNote";
+  public static readonly outcomeSlot: string = "outcome";
+  public static readonly backgroundEndedSlot: string = "backgroundEnded";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
   public static readonly planActionsInset: string = "calc(var(--nol-space-2) + var(--nol-border-width) + (var(--nol-code-header-height) - var(--nol-icon-button-target)) / 2)";
@@ -808,13 +811,12 @@ export class Resources {
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
-  public static readonly replyTag: string = "reply";
-  public static readonly replyKeySeparator: string = "#";
   public static readonly sentChatGone: string = "in a deleted chat";
   public static readonly sentToggleChatGone: string = "to a deleted chat";
   public static readonly sentTeammateName: string = "a teammate";
   public static readonly sentToWord: string = "To";
   public static readonly replyToWords: string = "Reply to";
+  public static readonly replyFromWord: string = "From";
   public static readonly sentSendTool: string = "teamrun_send_message";
   public static readonly sentReportTool: string = "teamrun_message_report";
   public static readonly sentChatIdField: string = "chat_id";
@@ -880,6 +882,9 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly subAgentTeammateField: string = "subAgentTeammate";
+  public static readonly subAgentModeField: string = "subAgentMode";
+  public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -1046,6 +1051,8 @@ export class Resources {
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
+  public static readonly linkedPathTrailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly linkedPathLeadingSeparatorsPattern: RegExp = /^[\\/]+/u;
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffContextPrefix: string = " ";
@@ -1150,6 +1157,9 @@ export class Resources {
   public static readonly planApproved: string = "Approved";
   public static readonly approvePlanLabel: string = "Approve plan";
   public static readonly moveToBackgroundLabel: string = "Move to background";
+  public static readonly columnWidth: number = 55;
+  public static readonly columnWidthProperty: string = "--nol-teamrun-column-width";
+  public static readonly liveStepRunningLabel: string = "Running";
   public static readonly planViewIcon: IconName = "checklist";
   public static readonly backgroundTasksViewName: string = "teamrun.backgroundTasks";
   public static readonly pagesViewName: string = "teamrun.pages";
@@ -1163,6 +1173,7 @@ export class Resources {
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
   public static readonly backgroundTasksHeadingLevel: number = 3;
   public static readonly runningTasksTitle: string = "Running";
+  public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
@@ -1871,7 +1882,8 @@ export class Resources {
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
-    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. Leave it empty to use your Codex sign-in."]
+    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
+      + "Leave it empty to use your Codex sign-in or the API key under Signs in with."]
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
@@ -2063,12 +2075,6 @@ export class Resources {
 
   private static formatCount(count: number, one: string, many: string): string {
     return `${count} ${count === 1 ? one : many}`;
-  }
-
-  public static formatUnconfirmedImages(count: number): string {
-    const one = count === 1;
-    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
-      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
   }
 
   public static formatTeammateChanges(count: number): string {
@@ -2391,6 +2397,10 @@ export class Resources {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
 
+  public static formatPermissionDetailHeading(label: string): string {
+    return `${label}:`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }
@@ -2463,6 +2473,10 @@ export class Resources {
 
   public static formatSentNames(names: readonly string[], reply: boolean = false): string {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static formatReplyFrom(name: string): string {
+    return `${Resources.replyFromWord} ${name}`;
   }
 
   public static formatSentChat(title: string): string {
@@ -2653,6 +2667,10 @@ export class Resources {
     return `${name} could not be loaded.`;
   }
 
+  public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be loaded; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
   public static formatProfileFolderNotShown(reason: string): string {
     return `TeamRun couldn't show the profile folder. ${reason}`;
   }
@@ -2663,6 +2681,15 @@ export class Resources {
 
   public static formatLinkedFileFailed(name: string): string {
     return `${name} could not be opened or shown in its folder; it may have been moved or deleted.`;
+  }
+
+  public static formatLinkedFileFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be opened or shown in its folder; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
+  private static pathListOf(paths: readonly string[]): string {
+    const quoted = paths.map(t => `"${t}"`);
+    return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} and ${quoted.slice(-1).join(String.empty)}`;
   }
 
   public static formatLinkedFileRefused(name: string): string {
@@ -3148,6 +3175,15 @@ export class Resources {
     return `${name} asks`;
   }
 
+  public static formatTeammateSubAgentAsks(teammate: string, description: string, mode: string, cappedFrom: string | null): string {
+    const asks = `${teammate}, a sub-agent working on ${description}, asks`;
+    return Object.isNull(cappedFrom) ? `${asks} in ${mode}.` : `${asks}. Capped at ${mode}, below its own mode, ${cappedFrom}.`;
+  }
+
+  public static formatSubAgentModeNote(mode: string, cappedFrom: string | null): string {
+    return Object.isNull(cappedFrom) ? mode : `Capped at ${mode}, below its own ${cappedFrom}`;
+  }
+
   public static formatOtherStepCount(count: number, alone: boolean): string {
     if (alone)
       return Resources.formatSteps(count);
@@ -3161,6 +3197,17 @@ export class Resources {
 
   public static formatRunningTasks(count: number): string {
     return count === 1 ? "1 task running" : `${count} tasks running`;
+  }
+
+  public static formatRunningWork(tasks: number, agents: number): string {
+    const agentCount = agents === 1 ? "1 agent" : `${agents} agents`;
+    if (agents === 0)
+      return Resources.formatRunningTasks(tasks);
+    return tasks === 0 ? `${agentCount} running` : `${tasks === 1 ? "1 task" : `${tasks} tasks`}, ${agentCount} running`;
+  }
+
+  public static formatBackgroundEnded(duration: string): string {
+    return `The background work went on for ${duration} after this reply.`;
   }
 
   public static formatSteps(count: number): string {

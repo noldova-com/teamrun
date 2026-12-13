@@ -65,6 +65,21 @@ export class SubAgentTests {
   }
 
   @TestMethod
+  public namesTheTeammateItsModeAndTheModeItWasCappedFromOnlyWhenGivenAndKeepsThemThroughChanges(): void {
+    const capped = new SubAgent("sub-1", "Dana", "Fix it", null, SubAgentStatus.Running, true, null, null, null, null, true, "Dana", "Ask", "Bypass");
+    const ended = capped.with({ status: SubAgentStatus.Completed });
+    const restored = SubAgent.fromJson(ended.toJson());
+    const plain = SubAgent.fromJson(SubAgentTests.running);
+    const blank = new SubAgent("sub-2", null, "Look", null, SubAgentStatus.Running, true, null, null, null, null, true, " ", " ", " ");
+
+    Assert.areEqual(JSON.stringify([["Dana", "Ask", "Bypass"], ["Dana", "Ask", "Bypass"], [null, null, null], [null, null, null]]),
+      JSON.stringify([ended, restored, plain, blank].map(t => [t.teammate, t.mode, t.cappedFrom])));
+    Assert.areEqual(JSON.stringify(["Dana", "Ask", "Bypass"]), JSON.stringify([capped.toJson()["teammate"], capped.toJson()["mode"], capped.toJson()["cappedFrom"]]));
+    Assert.areEqual(JSON.stringify([false, false, false]), JSON.stringify(["teammate", "mode", "cappedFrom"].map(t => Object.hasOwn(plain.toJson(), t))));
+    Assert.throws(() => SubAgent.fromJson({ ...SubAgentTests.running, cappedFrom: 5 }), JsonException);
+  }
+
+  @TestMethod
   public rejectsABlankDescriptionAndCountsThatArentNonNegativeIntegers(): void {
     Assert.throws(() => new SubAgent(null, null, " ", null, SubAgentStatus.Running, false), ArgumentException);
     for (const count of [-1, 1.5])

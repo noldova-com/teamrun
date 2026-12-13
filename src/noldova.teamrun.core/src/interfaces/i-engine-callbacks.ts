@@ -7,13 +7,15 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
-  RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
+import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance, Provider,
+  ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
+import type { ModeGatePath } from "../enums/mode-gate-path.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SendAllowance } from "../models/send-allowance.js";
 import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
+import type { WakeReach } from "../models/wake-reach.js";
 import type { WorkFolder } from "../models/work-folder.js";
 import type { ReplyRun } from "../services/engine/reply-run.js";
 
@@ -29,6 +31,7 @@ export interface IEngineCallbacks {
   nameOf(reply: Message): string;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings>;
+  currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
   findGroup(chatId: string): ReplyWork[] | null;
@@ -46,21 +49,26 @@ export interface IEngineCallbacks {
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
+  unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>>;
+  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
+  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<RequestedSettings>;
   canReply(provider: Provider | null): boolean;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
   wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
+  wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach>;
   adoptSender(token: string, own: string): boolean;
   holdWake(messageId: string, chatId: string, folder: string): () => void;
   interruptUnstartedAsync(reply: Message): Promise<void>;
   runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void;
-  createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message?: Message): ReplyRun;
+  createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message?: Message, handed?: RequestedSettings): ReplyRun;
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
   resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
+  restrictionEpochOf(chatId: string): number;
 }

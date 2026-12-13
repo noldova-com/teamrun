@@ -33,6 +33,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ClaudeRun } from "../../models/claude-run.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LaunchReach } from "../../models/launch-reach.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -81,6 +82,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   public readonly defaultMode: string = Resources.acceptEditsPermissionMode;
   public readonly explorerMode: string = Resources.planPermissionMode;
   public readonly planMode: string = Resources.planPermissionMode;
+  public readonly planExitKind: string = Resources.claudeExitPlanModeTool;
   private readonly commands: CommandSource;
   private readonly baseEnvironment: NodeJS.ProcessEnv;
   private kind: ProviderKind;
@@ -508,15 +510,19 @@ export class ClaudeAdapter implements IProviderAdapter {
     return request.requested.planFirst ? Resources.planPermissionMode : ClaudeModes.of(request.requested.mode);
   }
 
-  public async plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
-    for (const chat of [...this.chats].filter(t => !t.isClosed && !t.isPlanning && nativeSessionIds.some(s => s === t.sessionId))) {
-      try {
-        await chat.returnToPlan();
+  public async plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]> {
+    const refused: string[] = [];
+    for (const session of nativeSessionIds)
+      for (const chat of [...this.chats].filter(t => !t.isClosed && !t.isPlanning && t.sessionId === session)) {
+        try {
+          await chat.returnToPlan();
+        }
+        catch (error) {
+          this.diagnostics.write(Resources.formatClaudePlanModeNotReturned(session, this.diagnostics.describe(error)));
+          refused.push(session);
+        }
       }
-      catch (error) {
-        this.diagnostics.write(Resources.formatClaudePlanModeNotReturned(chat.sessionId, this.diagnostics.describe(error)));
-      }
-    }
+    return refused;
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
@@ -766,7 +772,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
       undefined, served?.token ?? null, this.diagnostics, this.timings.requestTimeout,
       withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named]) : null,
-      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
+      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, LaunchReach.of(request, ClaudeAdapter.startsOwnServers(request)));
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
@@ -1059,6 +1065,10 @@ export class ClaudeAdapter implements IProviderAdapter {
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
             ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
       },
+      hooks: { [Resources.preToolUseHookEvent]: [{ timeout: Resources.claudeToolGateHookSeconds,
+        hooks: [async (input, _toolUseId, options) => await chat.admitsToolAsync(!Object.isUndefined(input.agent_id), options.signal) ? {}
+          : { hookSpecificOutput: { hookEventName: Resources.preToolUseHookEvent, permissionDecision: Resources.denyBehavior,
+            permissionDecisionReason: Resources.claudeUnownedToolDenied } }] }] },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
       perTaskStopAffordance: true,

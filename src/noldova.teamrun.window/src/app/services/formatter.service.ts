@@ -492,7 +492,8 @@ export class FormatterService {
       && asked.some(t => t.isCallOf(payload?.[ProtocolResources.servedToolField], payload?.[ProtocolResources.servedInputField]));
     const title = isLive ? this.latestThought(detail) : Object.isNull(browser) ? this.stepTitle(entry, rootPath, status) : browser.title(Resources.browserStepPhases[status]);
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
-    return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
+    const shown = String.isNullOrWhitespace(title) || this.categoryOf(detail) === StepCategory.Command ? title : FormatterService.shortPaths(title);
+    return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(shown) ? fallback : shown, FormatterService.kindOf(this.categoryOf(detail)),
       status, { ...(Object.isNull(input) ? {} : { input }),
         ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, detail.sequence, clips.filter(t => t !== detail.sequence)) }
           : Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
@@ -523,6 +524,7 @@ export class FormatterService {
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
+      ...Object.isNull(agent.mode) ? {} : { note: Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom) },
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...clips.length > 0 ? { outputState: Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(message.id, detail.sequence, clips.filter(t => t !== detail.sequence)) }
         : output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
@@ -576,6 +578,24 @@ export class FormatterService {
     return this.checklistOf(this.planAsShown(ReplyPlan.ofDetails(message.details, sequence), isRunning));
   }
 
+  public backgroundAgentsOf(message: Message): readonly SubAgent[] {
+    return message.details.flatMap(t => {
+      const agent = this.subAgentOf(t);
+      return agent?.isBackground === true ? [agent] : [];
+    });
+  }
+
+  public backgroundEndOf(message: Message): number | null {
+    const rows = message.details.filter(t => this.subAgentOf(t)?.isBackground === true);
+    const agents = new Set(rows.map(t => t.sequence));
+    const times = [...message.details.filter(t => !Object.isNull(t.parentSequence) && agents.has(t.parentSequence)).map(t => Date.parse(t.createdAt)),
+      ...rows.flatMap(t => {
+        const duration = this.subAgentOf(t)?.durationMs ?? null;
+        return Object.isNull(duration) ? [] : [Date.parse(t.createdAt) + duration];
+      })];
+    return times.length === 0 ? null : Math.max(...times);
+  }
+
   public subAgentOf(detail: MessageDetail): SubAgent | null {
     if (detail.kind !== DetailKind.SubAgent)
       return null;
@@ -608,7 +628,7 @@ export class FormatterService {
       return null;
     const step = this.stepOf(entry, rootPath);
     const title = this.callsOf(message, [entry], rootPath, isGrowing).map(t => t.title).join("");
-    return new ActivityStep(step.sequence, title, step.category, step.glyph, step.body, step.isFailed, step.isDenied);
+    return new ActivityStep(step.sequence, title, step.category, step.glyph, step.body, step.isFailed, step.isDenied, step.title);
   }
 
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus): string {
@@ -903,6 +923,14 @@ export class FormatterService {
     if (Object.isString(title) && !String.isNullOrWhitespace(title))
       return title;
     return Object.isNull(tool) ? null : Resources.formatUsedTool(tool);
+  }
+
+  private static shortPaths(text: string): string {
+    return text.split(" ").map(t => {
+      const isAbsolute = t.startsWith("/") || /^[A-Za-z]:[\\/]/.test(t);
+      const end = Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\"));
+      return isAbsolute && end >= 0 && end < t.length - 1 ? t.slice(end + 1) : t;
+    }).join(" ");
   }
 
   private static firstLineOf(text: string): string {

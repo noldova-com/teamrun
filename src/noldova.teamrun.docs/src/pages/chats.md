@@ -96,12 +96,12 @@ The docks around the chat show its **Background tasks**, **Pages**, **Git**, **P
 
 ## Follow a reply
 
-While a teammate works, look under **Working for** to see its latest step.
+While a teammate works, look just above **Working for** to see its latest step.
 A command shows its description when the provider gives one.
 Otherwise TeamRun names the action when it recognizes it, such as **Read index.ts**, or shows **Running a command**.
 If the provider shares thoughts, you can also see the first sentence of the latest thought.
 
-![The live step says Running a command under Working for](/screenshots/chats-activity-live.png)
+![The live step says Running a command above Working for](/screenshots/chats-activity-live.png)
 
 When the steps fold into a summary, open it to see the steps in order.
 

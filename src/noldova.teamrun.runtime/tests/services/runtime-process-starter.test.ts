@@ -51,6 +51,7 @@ export class RuntimeProcessStarterTests {
     Assert.areEqual("tool", context.requests[0]?.program);
     Assert.areEqual("--flag", context.requests[0]?.arguments.join(" "));
     Assert.areEqual("/work", context.requests[0]?.workingFolder);
+    Assert.isNull(context.requests[0]?.expectedFolder);
     Assert.areEqual("{\"KEPT\":\"1\"}", JSON.stringify(context.requests[0]?.environment));
     Assert.areEqual(false, context.requests[0]?.isVerbatim);
     Assert.isNull(context.requests[0]?.secretInput);
