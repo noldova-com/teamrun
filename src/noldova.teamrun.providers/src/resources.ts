@@ -1281,6 +1281,7 @@ export class Resources {
   public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
   public static readonly codexOpenAiProviderId: string = "openai";
   public static readonly fulfilledStatus: "fulfilled" = "fulfilled";
+  public static readonly rejectedStatus: "rejected" = "rejected";
   public static readonly codexOpenAiBaseUrl: string = "https://api.openai.com/v1";
   public static readonly codexOpenAiBaseUrlSetting: string = "openai_base_url";
   public static readonly codexCredentialsStoreSetting: string = "cli_auth_credentials_store";
