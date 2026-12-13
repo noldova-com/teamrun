@@ -56,6 +56,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FooterFollowerCase } from "../../../fixtures/footer-follower-case.fixture";
 import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { JumpToLatest } from "../../../fixtures/jump-to-latest.fixture";
@@ -2132,39 +2133,19 @@ describe("HistoryComponent", () => {
       expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)])).toEqual([[false, 0], [true, 0], [false, 0], [false, 1], [true, 0], [false, 0], [false, 0]]);
     });
 
-    it.each([
-      ["the note that its reply went to the message that was waiting", Resources.messageFooterAlways, "note"],
-      ["the note that its reply went to the message that was waiting", "On hover", "note"],
-      ["its text", Resources.messageFooterAlways, "text"],
-      ["its text", "On hover", "text"],
-      ["the wake that started it", Resources.messageFooterAlways, "wake"],
-      ["the wake that started it", "On hover", "wake"],
-      ["a background command's wake row", Resources.messageFooterAlways, "alone"],
-      ["a background command's wake row", "On hover", "alone"]
-    ])("starts the row after a reply's footer, with %s first, the block gap below that footer's row and clear of its buttons, with the footer shown %s",
-      async (_first, footer, kind) => {
-      const at = (seconds: number): string => WakeChat.at(seconds);
-      const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.",
-        { source: "wake", description: "Run the tests" }, at(12));
-      const next = kind === "note"
-        ? new Message("r2", "c3", 2, MessageAuthor.Provider, "q0", MessageStatus.Completed,
-          [SampleData.detail(0, DetailKind.Note, "Claude Code didn't answer this: its reply went to the message that was waiting.")],
-          SampleData.provenance, at(12), at(12), at(13))
-        : kind === "text" ? WakeChat.reply("r2", 2, "q0", "And the list is tidy.", 12, 1, [])
-          : kind === "wake" ? new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed,
-            [woke, SampleData.detail(1, DetailKind.Text, "The tests passed.")], SampleData.provenance, at(12), at(12), at(13))
-            : HistorySamples.taskWake("w2", 2, "Your background command \"Run the tests\" (bg-7) exited with code 0.",
-              HistorySamples.wakeTask("command", "Run the tests", "exited with code 0", "2 passed"));
+    it.each(FooterFollowerCase.every)(
+      "starts the row after a reply's footer, with $first first, the block gap below that footer's row and clear of its buttons, with the footer shown $shown",
+      async ({ next, joined, footerAlways }) => {
       const messages = [WakeChat.asked("q0", 0, "Tidy the notes.", 0), WakeChat.reply("r1", 1, "q0", "Sent it to DEV4.", 1, 10, []), next];
       context
         .answer(MethodName.MessagePage,
           t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, messages.length).toJson() : listed.pageOf(t));
-      if (footer === Resources.messageFooterAlways)
-        context.changeSetting(Resources.messageFooterSetting, footer);
+      if (footerAlways)
+        context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      const firstOf = (): HTMLElement | null => kind === "alone" ? feed.element().querySelector<HTMLElement>("nol-teamrun-wake-line .wake-line")
+      const firstOf = (): HTMLElement | null => !joined ? feed.element().querySelector<HTMLElement>("nol-teamrun-wake-line .wake-line")
         : rows.lastRow()?.querySelector<HTMLElement>(".nol-message-content > .nol-message-part:not(:empty)") ?? null;
       await Wait.until(() => expect([rows.replyOf("Sent it to DEV4."), firstOf()]).toEqual([expect.anything(), expect.anything()]));
       await feed.settleAsync();
@@ -2173,7 +2154,7 @@ describe("HistoryComponent", () => {
       const buttons = [...earlier?.querySelectorAll(".nol-message-footer .nol-icon-button-glyph") ?? []].map(t => t.getBoundingClientRect().bottom);
       const gap = AppearanceFixture.measureLook("message-block-gap");
 
-      expect([earlier?.contains(first), buttons.length > 0, kind === "alone" || KitMessage.isContinuation(rows.lastRow())]).toEqual([false, true, true]);
+      expect([earlier?.contains(first), buttons.length > 0, !joined || KitMessage.isContinuation(rows.lastRow())]).toEqual([false, true, true]);
       AppearanceFixture.expectPixels(first.getBoundingClientRect().top - ReplyRows.bounds(earlier).bottom, gap);
       expect(MessageGlyphs.capsTopOf(first) - Math.max(...buttons)).toBeGreaterThanOrEqual(gap - 0.5);
     });
