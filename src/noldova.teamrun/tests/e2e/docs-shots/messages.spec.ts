@@ -20,6 +20,7 @@ class Messages {
   public static readonly REVIEW: string = "Review the distance field change.";
   public static readonly REVIEWED: string = "The change reads well. One point: round the distance to one decimal before showing it.";
   public static readonly TESTS: string = "Run the tests before the review.";
+  public static readonly WHEEL_STEP: number = 40;
   public static readonly WAITING: readonly string[] = ["Then add an elevation field the same way.", "Keep the README's feature list in step."];
 }
 
@@ -64,8 +65,13 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   const waiting = team.panel.getByRole("region", { name: "Waiting messages", exact: true });
   await expect(waiting.getByText(Messages.WAITING[1] ?? "", { exact: true })).toBeVisible({ timeout: 60_000 });
   const asked = team.panel.locator("nol-teamrun-history-message").filter({ hasText: Messages.TESTS });
-  if (Object.isNull(DocsShot.folder))
-    await asked.scrollIntoViewIfNeeded();
+  if (Object.isNull(DocsShot.folder)) {
+    await team.panel.getByRole("feed", { name: "Messages", exact: true }).hover();
+    await expect(async () => {
+      await page.mouse.wheel(0, -Messages.WHEEL_STEP);
+      await expect(asked).toBeInViewport({ ratio: 1, timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+  }
   const first = `More actions for "${Messages.WAITING[0] ?? ""}"`;
   await waiting.getByRole("button", { name: first, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Send now" })).toBeVisible();
