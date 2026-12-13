@@ -285,6 +285,7 @@ export class ChatStoreService {
   private readonly kindWatchers: Set<() => void> = new Set();
   private announcedShownId: string | null = null;
   private readonly deletedIds: Set<string> = new Set();
+  private readonly movedCommands: Map<string, number> = new Map();
   private readonly confirmations: Map<string, Promise<boolean>> = new Map();
   private readonly approvalsSignal: WritableSignal<readonly Approval[]> = signal([]);
   private readonly approvalsByMessage: Signal<ReadonlyMap<string, readonly Approval[]>> = computed(() => ChatStoreService.byMessage(this.approvalsSignal()));
@@ -1589,9 +1590,24 @@ export class ChatStoreService {
   }
 
   public async moveCommand(message: Message, sequence: number): Promise<boolean> {
-    return this.perform(async () => {
+    this.movedCommands.set(message.id, (this.movedCommands.get(message.id) ?? 0) + 1);
+    const isMoved = await this.perform(async () => {
       await this.request(MethodName.MessageCommandMove, new CommandMoveParams(message.id, sequence).toJson());
     }, this.actionFailed(ChatAction.MoveCommand, message.id, message.chatId));
+    if (!isMoved)
+      this.takeMovedCommand(message.id);
+    return isMoved;
+  }
+
+  public takeMovedCommand(messageId: string): boolean {
+    const count = this.movedCommands.get(messageId);
+    if (Object.isUndefined(count))
+      return false;
+    if (count > 1)
+      this.movedCommands.set(messageId, count - 1);
+    else
+      this.movedCommands.delete(messageId);
+    return true;
   }
 
   public async findChats(query: string): Promise<ChatFindResult> {

@@ -195,7 +195,9 @@ In an unrestricted mode, the card also says why it still asks: a command that ke
 
 ![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
 
-The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
+The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
+A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
+A task with no description is named by its command.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
@@ -227,7 +229,7 @@ On Claude Code, a command that holds up a reply shows **Move to background** on 
 
 ![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
-It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
+It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
 If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.

@@ -9312,6 +9312,11 @@ export declare class TaskStart {
    * so neither its sub-agent's row nor the Background tasks view shows a Stop for it.
    */
   public readonly hasOwnStop: boolean;
+  /**
+   * What the task is for, as the provider describes it apart from its command, or `null`; the reply's step
+   * then names it when it can.
+   */
+  public readonly description: string | null;
 
   /**
    * Initializes the start.
@@ -9320,9 +9325,11 @@ export declare class TaskStart {
    * @param stop How to stop the task.
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param hasOwnStop Whether the task has a stop of its own; `true` by default.
+   * @param description What the task is for, or `null`, the default; blank is `null`.
    * @throws ArgumentException when `taskId` or `command` is blank.
    */
-  public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId?: string | null, hasOwnStop?: boolean);
+  public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId?: string | null, hasOwnStop?: boolean,
+    description?: string | null);
 }
 
 /**

@@ -881,6 +881,53 @@ describe("BackgroundTasksViewComponent", () => {
     expect([host.isConnected, host.scrollTop]).toEqual([true, 0]);
   });
 
+  it("scrolls to a task the person moved to the background, the last of two moved from one reply, but not after a move that failed", async () => {
+    const host = await createScrollingAsync();
+    context.answer(MethodName.MessageCommandMove, () => null);
+    const store = ChatStoreService.of(context);
+    const reply = SampleData.wake("r1", SampleData.conversation.id, 1, "Run it");
+    host.scrollTop = 0;
+    await settle();
+
+    context.fail(MethodName.MessageCommandMove, "The command ended.");
+    expect(await store.moveCommand(reply, 1)).toBe(false);
+    await startAsync("n1", "watch", 0);
+    expect(host.scrollTop).toBe(0);
+
+    context.answer(MethodName.MessageCommandMove, () => null);
+    expect([await store.moveCommand(reply, 1), await store.moveCommand(reply, 2)]).toEqual([true, true]);
+    context.emit(EventName.BackgroundTaskUpdated, task("n2", "serve", BackgroundTaskStatus.Running, null, 1, null).toJson());
+    context.emit(EventName.BackgroundTaskUpdated, task("n3", "tail -f log", BackgroundTaskStatus.Running, null, 2, null).toJson());
+    await Wait.until(() => expect(titles(running()).at(-1)).toBe("tail -f log"));
+    await settle();
+
+    expect(host.scrollTop).toBeGreaterThan(0);
+    expect(row("tail -f log").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
+    expect(store.takeMovedCommand("r1")).toBe(false);
+  });
+
+  it("names a task by what it is for, with its command on hover over its row and in its details, and a task with no description by its command", async () => {
+    const described = new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "mk(){ printf '%s' \"$2\" > d.md; }; mk a b",
+      BackgroundTaskStatus.Running, null, at(-5), null, "", null, false, "File the browser issues");
+    tasks.push(described, task("t8", "npm run lint", BackgroundTaskStatus.Running, null, -4, null));
+    await create();
+    const hovered = async (target: Element): Promise<string | null> => {
+      await userEvent.hover(target);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+      const shown = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
+      await userEvent.unhover(target);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+      return shown;
+    };
+
+    expect(titles(running())).toEqual(["File the browser issues", "npm run lint"]);
+    expect(await hovered(one(".nol-tool-call-toggle", row("File the browser issues")))).toBe(described.command);
+    one<HTMLElement>(".nol-tool-call-toggle", row("File the browser issues")).click();
+    await settle();
+    expect(row("File the browser issues").querySelector(".nol-tool-call-input")?.textContent).toContain("mk(){ printf");
+    expect(row("npm run lint").querySelector(".nol-tool-call-input")).toBeNull();
+  });
+
   it("stops a task through the runtime with no Cancel while it stops, then shows it Cancelled under Finished", async () => {
     await create();
     await Wait.until(() => expect(titles(running())).toHaveLength(2));

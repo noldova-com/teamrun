@@ -182,6 +182,7 @@ export class ChildRunsTests {
     Assert.areEqual(`Your background command "Build" (${first.id}) was ended by SIGKILL, with no output.`, wake.details[0]?.text);
     Assert.areEqual(wake.id, woken.inReplyTo);
     Assert.isNull(task.exitCode);
+    Assert.areEqual("Build", task.description);
     Assert.areEqual("Delivered", await ChildRunsTests.statesAsync(host));
   }
 
