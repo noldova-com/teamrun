@@ -52,9 +52,9 @@ npm run seed:large -- --gigabytes 10
 ```
 
 It takes the same data folder as the stress chat does, with the same refusals, and also refuses a folder that already has a TeamRun database, or a disk without room for the size and a tenth more.
+The chats it writes first take about 1 GB, so that's the smallest database it writes, and the room it needs, whatever smaller size you give.
 TeamRun's own services first write 16 chats in five projects: ten of 40 messages, five of 500 and one of 10,000.
-Their replies hold steps, file reads, command output, file changes with diffs of up to 24,000 lines, every 25th reply 300 commands, and the chats hold approvals, attached images, a page and the change history each write leaves.
+Their replies hold steps, file reads, command output, file changes with diffs of up to 24,000 lines, every 25th reply 300 commands, and the chats hold approvals, background tasks with the wakes that waited for them, attached images, a page and the change history each write leaves.
 Then it copies those chats' rows in SQL, each copy under ids and a day of its own, until the database has the size; the chat of 10,000 messages is copied once every hundred rounds.
 Each person's message names its chat's mark, the last 12 characters of the chat's id, so a search for a mark finds one chat among all of them.
-Background tasks and wakes are not written.
 Delete the data folder when you're done with it.

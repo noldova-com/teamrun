@@ -33,6 +33,7 @@ import {
   MessagePage,
   MessagePageParams,
   MessageSendParams,
+  MessageStatus,
   MethodName,
   PageMethodName,
   TeammateCreateParams,
@@ -42,6 +43,7 @@ import {
 import { HostedMigrations, ModuleDatabaseProvider, Resources, RuntimePart } from "@noldova/teamrun.runtime";
 import { QueryPlanCheck, StatementRecorder, StressChatComposer } from "@noldova/teamrun.runtime/development";
 
+import { AllowedRead } from "../../fixtures/allowed-read.fixture.js";
 import { CheckpointsModule } from "../../fixtures/checkpoints-module.fixture.js";
 import { GivenRegistries } from "../../fixtures/given-registries.fixture.js";
 import { IdentifiedResult } from "../../fixtures/identified-result.fixture.js";
@@ -54,14 +56,20 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 export class DailyPathsTests {
   private static readonly PAIRS: number = 100;
   private static readonly PAGE: number = 50;
-  private static readonly BOUNDED: readonly string[] = [CoreResources.selectMessagesContaining, CoreResources.countMessagesContaining, CoreResources.countLatestIndexed,
-    CoreResources.selectChatsContaining];
-  private static readonly SMALL: readonly string[] = [
-    "SCAN m USING INDEX IX_messages_chatId_sequence_attachments",
-    "SCAN messages USING INDEX IX_messages_chatId_sequence_open",
-    "SCAN m USING INDEX IX_messages_chatId_sequence_runningSubAgents",
-    "SCAN approvals USING INDEX IX_approvals_id_unsent",
-    "SCAN pages USING COVERING INDEX IX_pages_chatId"
+  private static readonly NEWEST: string = "FROM messageText ORDER BY rowid DESC LIMIT ?";
+  private static readonly BOUNDED: readonly AllowedRead[] = [
+    new AllowedRead("messageText", CoreResources.selectMessagesContaining, null),
+    new AllowedRead("messageText", CoreResources.countMessagesContaining, null),
+    new AllowedRead("messageText", CoreResources.countLatestIndexed, null),
+    new AllowedRead("messageText", CoreResources.selectChatsContaining, null)
+  ];
+
+  private static readonly SMALL: readonly AllowedRead[] = [
+    new AllowedRead("messages", CoreResources.selectAttachmentPaths, "IX_messages_chatId_sequence_attachments"),
+    new AllowedRead("messages", CoreResources.selectOpenReplies, "IX_messages_chatId_sequence_open"),
+    new AllowedRead("messages", CoreResources.selectRepliesWithRunningSubAgents, "IX_messages_chatId_sequence_runningSubAgents"),
+    new AllowedRead("approvals", CoreResources.selectUnsentAnswers, "IX_approvals_id_unsent"),
+    new AllowedRead("pages", "SELECT DISTINCT chatId FROM pages", "IX_pages_chatId")
   ];
 
   @TestMethod
@@ -105,6 +113,9 @@ export class DailyPathsTests {
       await DailyPathsTests.callAsync(daily, MethodName.MessageSend,
         new MessageSendParams(chat, `@Alice ${ReportingAdapter.task}`, null, null, [], [teammate]).toJson());
       await ended;
+      const answered = MessagePage.fromJson(await DailyPathsTests.callAsync(daily, MethodName.MessagePage,
+        new MessagePageParams(chat, null, null, DailyPathsTests.PAGE).toJson())).messages.at(-1);
+      Assert.areEqual(`${MessageStatus.Completed} ${ReportingAdapter.answer}`, `${answered?.status} ${answered?.details.map(t => t.text).join()}`);
       recorder.startPath("Deleting a chat");
       await DailyPathsTests.callAsync(daily, MethodName.ChatDelete, new ChatDeleteParams(chat).toJson());
     }
@@ -114,9 +125,9 @@ export class DailyPathsTests {
 
     const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
 
-    Assert.areEqual("", scans.filter(t => !DailyPathsTests.BOUNDED.includes(t.statement.text) && !DailyPathsTests.SMALL.includes(t.step)).map(t => t.toString()).join("\n"));
-    Assert.areEqual("", DailyPathsTests.BOUNDED.filter(t => !scans.some(u => u.statement.text === t)).join("\n"));
-    Assert.areEqual("", DailyPathsTests.SMALL.filter(t => !scans.some(u => u.step === t)).join("\n"));
+    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.BOUNDED, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
+      scans.join("\n"));
+    Assert.isTrue(DailyPathsTests.BOUNDED.every(t => t.statement.includes(DailyPathsTests.NEWEST)));
   }
 
   private static async readCatalogAsync(context: RecordingPartContext, project: string): Promise<void> {

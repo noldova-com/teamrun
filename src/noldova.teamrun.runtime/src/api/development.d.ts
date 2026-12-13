@@ -118,7 +118,9 @@ export declare class QueryPlanCheck {
 
   /**
    * Reads each statement's query plan. A scan that a full-text match or a row's id narrows is not a full scan; a scan of an index is one,
-   * since the index grows with its table, and so is an index SQLite builds for the one statement.
+   * since the index grows with its table, and so is an index SQLite builds for the one statement. So is a search that nothing narrows, or
+   * only one end of a range of row ids does, since such a range can hold every row. What a statement's triggers run isn't in its plan, so it
+   * isn't checked.
    * @param statements The statements; one that SQLite doesn't plan, such as a `PRAGMA`, is left out.
    * @returns Each step that reads a whole large table, in the statements' order.
    * @throws Error when the database can't explain a statement.
@@ -134,6 +136,7 @@ export declare class QueryPlanResources {
   public static readonly plannedPattern: RegExp;
   public static readonly scanPattern: RegExp;
   public static readonly builtIndexPattern: RegExp;
+  public static readonly wholeSearchPattern: RegExp;
   public static readonly detailColumn: string;
 
   /**
@@ -196,7 +199,7 @@ export declare class LargeDatabaseCommand {
 
   /**
    * Writes the database.
-   * @param commandArguments `--gigabytes` and the size, such as `10` or `0.5`.
+   * @param commandArguments `--gigabytes` and the size, such as `10` or `2.5`.
    * @returns 0 when it wrote the database; 1 when the variable names a relative folder or the installed app's, TeamRun is running on the
    * folder, the folder already has a TeamRun database or the disk has no room; 2 for other arguments, after the usage.
    * @throws Error, as a rejection, when the folder, the app's `package.json` or the module's database can't be read or written.
@@ -218,12 +221,13 @@ export declare class LargeDatabaseSeeder {
 
   /**
    * Takes the folder as Noldova Desktop's runtime does and migrates the module's database as the app does. It writes each shape's chats through
-   * TeamRun's services, with their replies' steps, tool output, file changes and long diffs, approvals, attachments, a page and change history,
+   * TeamRun's services, with their replies' steps, tool output, file changes and long diffs, approvals, background tasks and their wakes, attachments, a page and
+   * change history,
    * then copies their rows in SQL, under new ids and earlier days, in rounds of one transaction each, until the database has the size.
    * The database's own triggers index each copy for search.
    * @param bytes The size, which the last round passes.
    * @throws RuntimePartException, as a rejection, when TeamRun is running on the folder, the folder already has a TeamRun database or the disk
-   * has no room for the size and a tenth more.
+   * has no room for the size, or for the chats it writes first when they take more, and a tenth more.
    */
   public seedAsync(bytes: number): Promise<void>;
 }

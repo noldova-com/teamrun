@@ -45,6 +45,9 @@ export class LargeDatabaseSeederTests {
     const messages = await new MessagesService(context).listAsync(new MessageListParams(copy.id, null));
     const approvals = await context.database.connection.queryAsync(new SqlQuery("SELECT m.sequence FROM approvals a JOIN messages m ON m.id = a.messageId AND m.chatId = a.chatId "
       + "AND m.id = json_extract(a.json, '$.messageId') WHERE a.chatId = ? ORDER BY m.sequence", [copy.id]));
+    const woken = await context.database.connection.queryAsync(new SqlQuery("SELECT m.sequence FROM chatWakes w JOIN backgroundTasks b ON b.id = json_extract(w.json, '$.watchedIds[0]') "
+      + "AND b.chatId = w.chatId JOIN messages m ON m.id = json_extract(w.json, '$.sourceMessageId') AND m.id = json_extract(b.json, '$.messageId') AND m.chatId = w.chatId "
+      + "WHERE w.chatId = ? AND json_extract(w.json, '$.id') = w.id AND json_extract(b.json, '$.id') = b.id ORDER BY m.sequence", [copy.id]));
     const found = await new ChatsService(context).searchMessagesAsync(new ChatSearchParams(copy.id.slice(-12), 50));
     const rows = await context.database.connection.queryAsync(new SqlQuery("SELECT (SELECT count(*) FROM messages) AS messages, (SELECT count(*) FROM messageText) AS texts, "
       + "(SELECT count(*) FROM pages) AS pages, (SELECT count(*) FROM pageVersions v JOIN pages p ON p.id = v.pageId AND p.chatId = v.chatId) AS versions, "
@@ -60,6 +63,7 @@ export class LargeDatabaseSeederTests {
     Assert.areEqual(messages[0]?.id, messages[1]?.inReplyTo);
     Assert.areNotEqual(template.id, copy.id);
     Assert.areEqual(messages.filter(t => t.sequence % 20 === 1).map(t => t.sequence).join(), approvals.map(t => t.readInteger("sequence")).join());
+    Assert.areEqual(approvals.map(t => t.readInteger("sequence")).join(), woken.map(t => t.readInteger("sequence")).join());
     Assert.isTrue(found.hits.length > 0 && found.hits.every(t => t.chatId === copy.id));
     Assert.isTrue(LargeDatabaseSeederTests.kindsOf(messages).isSupersetOf(new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.Note, DetailKind.Reasoning, DetailKind.Text])));
     Assert.areEqual(counts.readInteger("messages"), counts.readInteger("texts"));
@@ -68,6 +72,18 @@ export class LargeDatabaseSeederTests {
     Assert.areEqual(counts.readInteger("chats"), counts.readInteger("versions"));
     Assert.areEqual(0, counts.readInteger("broken"));
     Assert.isTrue(output.text.includes(`Wrote ${file}: 0.0`));
+  }
+
+  @TestMethod
+  public async writesAChangeOf24000LinesInEveryHundredthReply(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+
+    await new LargeDatabaseSeeder(directory, new RecordingOutput(), [new LargeChatShape(1, 100, 1)]).seedAsync(1);
+
+    const { messages } = await SeededChat.readAsync(directory);
+    const large = messages.filter(t => JSON.stringify(t.toJson()).includes("@@ -1,24000 +1,24000 @@"));
+    Assert.areEqual("199", large.map(t => t.sequence).join());
   }
 
   @TestMethod

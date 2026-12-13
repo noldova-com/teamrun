@@ -12,10 +12,12 @@ import { join } from "node:path";
 import type { Writable } from "node:stream";
 
 import { type DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desktop.runtime";
-import { ApprovalsService, AttachmentStore, ChatsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService }
+import { ApprovalsService, AttachmentStore, ChatsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService,
+  Resources as CoreResources }
   from "@noldova/teamrun.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, ChatCreateParams, type Message, ProjectOpenParams }
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ChatCreateParams, type Message, ProjectOpenParams }
   from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../../exceptions/runtime-part.exception.js";
@@ -51,18 +53,23 @@ export class LargeDatabaseSeeder {
     const started = Date.now();
     const folder = this.directory.locateModuleFolder(LargeDatabaseResources.moduleId);
     mkdirSync(folder, { recursive: true });
-    LargeDatabaseSeeder.requireRoom(folder, bytes * LargeDatabaseResources.roomFactor);
+    LargeDatabaseSeeder.requireRoom(folder, Math.max(bytes, LargeDatabaseResources.templateBytesOf(this.shapes)) * LargeDatabaseResources.roomFactor);
 
-    await using resources = new AsyncDisposableStack();
-    resources.use(OwnershipLock.acquire(this.directory));
-    const database = resources.use(await ModuleDatabase.openAsync(this.directory, LargeDatabaseResources.moduleId, HostedMigrations.all, new Date(), this.output));
-    const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource(Resources.dataSourceName, folder));
-    const context = resources.use(DatabaseContext.attach(options, folder));
-    const day = new Date().toISOString().slice(0, LargeDatabaseResources.dayLength);
-    const copier = new ChatCopier(database, day);
-    const templates = await this.writeTemplatesAsync(context, folder, day, copier);
-    this.copyUntil(bytes, templates, copier, started);
-    this.output.write(LargeDatabaseResources.formatSeeded(file, copier.size, templates.length + copier.copies, Date.now() - started));
+    const resources = new AsyncDisposableStack();
+    try {
+      resources.use(OwnershipLock.acquire(this.directory));
+      const database = resources.use(await ModuleDatabase.openAsync(this.directory, LargeDatabaseResources.moduleId, HostedMigrations.all, new Date(), this.output));
+      const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource(Resources.dataSourceName, folder));
+      const context = resources.use(DatabaseContext.attach(options, folder));
+      const day = new Date().toISOString().slice(0, LargeDatabaseResources.dayLength);
+      const copier = new ChatCopier(database, day);
+      const templates = await this.writeTemplatesAsync(context, folder, day, copier);
+      this.copyUntil(bytes, templates, copier, started);
+      this.output.write(LargeDatabaseResources.formatSeeded(file, copier.size, templates.length + copier.copies, Date.now() - started));
+    }
+    finally {
+      await resources.disposeAsync();
+    }
   }
 
   private copyUntil(bytes: number, templates: readonly TemplateChat[], copier: ChatCopier, started: number): void {
@@ -111,8 +118,19 @@ export class LargeDatabaseSeeder {
           await approvals.insertAsync(new Approval(LargeDatabaseResources.formatApprovalId(message.sequence, mark), message.id, ApprovalKind.Command,
             LargeDatabaseResources.commandTool, LargeDatabaseResources.command, null, options, ApprovalStatus.Approved, LargeDatabaseResources.allowedDecision,
             message.createdAt, message.createdAt), transaction);
+        if (message.sequence % (LargeDatabaseResources.taskInterval * 2) === 1)
+          await LargeDatabaseSeeder.writeTaskAsync(message, mark, transaction);
       }
     });
+  }
+
+  private static async writeTaskAsync(message: Message, mark: string, transaction: SqlTransaction): Promise<void> {
+    const task = new BackgroundTask(LargeDatabaseResources.formatTaskId(message.sequence, mark), message.chatId, message.id, LargeDatabaseResources.taskKind,
+      LargeDatabaseResources.command, BackgroundTaskStatus.Completed, 0, message.createdAt, message.createdAt, LargeDatabaseResources.formatCommandOutput(message.sequence, 0));
+    const wakeId = LargeDatabaseResources.formatWakeId(message.sequence, mark);
+    await transaction.executeAsync(new SqlQuery(CoreResources.saveBackgroundTask, [task.id, task.chatId, JSON.stringify(task.withoutOutput().toJson()), task.output]));
+    await transaction.executeAsync(new SqlQuery(CoreResources.insertChatWake, [wakeId, message.chatId, LargeDatabaseResources.wakeState,
+      LargeDatabaseResources.formatWake(wakeId, message.chatId, message.id, task.id, message.createdAt), message.createdAt]));
   }
 
   private static requireRoom(folder: string, needed: number): void {

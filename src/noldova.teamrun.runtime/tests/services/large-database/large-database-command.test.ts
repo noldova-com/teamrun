@@ -19,7 +19,7 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 
 @TestClass
 export class LargeDatabaseCommandTests {
-  private static readonly USAGE: string = "Usage: npm run seed:large -- --gigabytes <size>, with a size above 0, such as 10 or 0.5.\n";
+  private static readonly USAGE: string = "Usage: npm run seed:large -- --gigabytes <size>, with a size above 0, such as 10 or 2.5; the smallest database it writes is about 1 GB.\n";
 
   @TestMethod
   public async writesTheDatabaseIntoTheFolderTheVariableNames(): Promise<void> {

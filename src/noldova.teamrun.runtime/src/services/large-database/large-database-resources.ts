@@ -13,9 +13,9 @@ export class LargeDatabaseResources {
   public static readonly sizeOption: string = "--gigabytes";
   public static readonly sizePattern: RegExp = /^\d{1,6}(?:\.\d{1,3})?$/u;
   public static readonly bytesPerGigabyte: number = 1_000_000_000;
-  public static readonly usage: string = "Usage: npm run seed:large -- --gigabytes <size>, with a size above 0, such as 10 or 0.5.\n";
+  public static readonly usage: string = "Usage: npm run seed:large -- --gigabytes <size>, with a size above 0, such as 10 or 2.5; the smallest database it writes is about 1 GB.\n";
   public static readonly shapes: readonly LargeChatShape[] = [new LargeChatShape(10, 20, 1), new LargeChatShape(5, 250, 1), new LargeChatShape(1, 5000, 100)];
-  public static readonly copiedTables: readonly string[] = ["chats", "messages", "approvals", "pages", "pageVersions", "__changes"];
+  public static readonly copiedTables: readonly string[] = ["chats", "messages", "approvals", "backgroundTasks", "chatWakes", "pages", "pageVersions", "__changes"];
   public static readonly projects: number = 5;
   public static readonly days: number = 730;
   public static readonly millisecondsPerDay: number = 86_400_000;
@@ -27,6 +27,7 @@ export class LargeDatabaseResources {
   public static readonly writtenShare: number = 0.9;
   public static readonly progressSteps: number = 10;
   public static readonly roomFactor: number = 1.1;
+  public static readonly templateBytesPerPair: number = 150_000;
   public static readonly nameColumn: string = "name";
   public static readonly typeColumn: string = "type";
   public static readonly keyColumn: string = "pk";
@@ -47,6 +48,10 @@ export class LargeDatabaseResources {
   public static readonly pageRows: number = 1000;
   public static readonly attachmentInterval: number = 25;
   public static readonly approvalInterval: number = 10;
+  public static readonly taskInterval: number = 10;
+  public static readonly taskKind: string = "command";
+  public static readonly wakeKind: string = "Command";
+  public static readonly wakeState: string = "Delivered";
   public static readonly longReplyInterval: number = 25;
   public static readonly longReplySteps: number = 300;
   public static readonly largeDiffInterval: number = 100;
@@ -82,6 +87,25 @@ export class LargeDatabaseResources {
 
   public static formatApprovalId(sequence: number, mark: string): string {
     return `${LargeDatabaseResources.formatSequence(sequence)}-0000-7001-8000-${mark}`;
+  }
+
+  public static formatTaskId(sequence: number, mark: string): string {
+    return `${LargeDatabaseResources.formatSequence(sequence)}-0000-7002-8000-${mark}`;
+  }
+
+  public static formatWakeId(sequence: number, mark: string): string {
+    return `${LargeDatabaseResources.formatSequence(sequence)}-0000-7003-8000-${mark}`;
+  }
+
+  public static formatWake(id: string, chatId: string, messageId: string, taskId: string, createdAt: string): string {
+    return JSON.stringify({
+      id, kind: LargeDatabaseResources.wakeKind, chatId, sourceMessageId: messageId, watchedChatId: chatId, watchedIds: [taskId], state: LargeDatabaseResources.wakeState,
+      text: LargeDatabaseResources.command, hop: null, turns: null, continued: [], createdAt
+    });
+  }
+
+  public static templateBytesOf(shapes: readonly LargeChatShape[]): number {
+    return shapes.reduce((total, t) => total + t.chats * t.pairs * LargeDatabaseResources.templateBytesPerPair, 0);
   }
 
   public static formatRequest(turn: number, mark: string): string {
