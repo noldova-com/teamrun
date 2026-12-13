@@ -12,6 +12,7 @@ import { JsonException, JsonReader, type JsonObject } from "@noldova/context.jso
 
 import { OrganizationNodeKind } from "../enums/organization-node-kind.js";
 import { Resources } from "../resources.js";
+import { NodeType } from "./node-type.js";
 import { OrganizationParent } from "./organization-parent.js";
 
 export class Department {
@@ -23,6 +24,7 @@ export class Department {
   public readonly order: number;
   public readonly createdAt: string;
   public readonly updatedAt: string;
+  public readonly color: string | null;
 
   public constructor(
     id: string,
@@ -32,7 +34,8 @@ export class Department {
     leaderId: string | null,
     order: number,
     createdAt: string,
-    updatedAt: string) {
+    updatedAt: string,
+    color: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     Department.validateName(name);
     ArgumentException.throwIfNullOrWhitespace(typeId, Resources.typeIdField);
@@ -43,6 +46,7 @@ export class Department {
     Department.validateOrder(order);
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
     ArgumentException.throwIfNullOrWhitespace(updatedAt, Resources.updatedAtField);
+    NodeType.validateColor(color);
 
     this.id = id;
     this.name = name;
@@ -52,10 +56,15 @@ export class Department {
     this.order = order;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
+    this.color = color;
   }
 
   public get parentId(): string | null {
     return this.parent.kind === OrganizationNodeKind.Department ? this.parent.id : null;
+  }
+
+  public colorOf(type: NodeType | null): string | null {
+    return this.color ?? (Object.isNull(type) ? null : type.color);
   }
 
   public static validateName(name: string): void {
@@ -88,7 +97,8 @@ export class Department {
       reader.readNullableString(Resources.leaderIdField),
       reader.readInteger(Resources.orderField),
       reader.readNonBlankString(Resources.createdAtField),
-      reader.readNonBlankString(Resources.updatedAtField));
+      reader.readNonBlankString(Resources.updatedAtField),
+      reader.hasField(Resources.colorField) ? NodeType.readColor(reader) : null);
   }
 
   public toJson(): JsonObject {
@@ -100,7 +110,8 @@ export class Department {
       [Resources.leaderIdField]: this.leaderId,
       [Resources.orderField]: this.order,
       [Resources.createdAtField]: this.createdAt,
-      [Resources.updatedAtField]: this.updatedAt
+      [Resources.updatedAtField]: this.updatedAt,
+      ...Object.isNull(this.color) ? {} : { [Resources.colorField]: this.color }
     };
   }
 

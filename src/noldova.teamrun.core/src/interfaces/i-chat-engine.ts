@@ -85,12 +85,17 @@ export interface IChatEngine {
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
+  modeChanged(teammateId: string | null, chatId: string | null): void;
+  regateAsync(teammateId: string, chatId: string | null): Promise<void>;
+  restrict(chatId: string | null): void;
+  restrictionEpochOf(chatId: string): number;
   planFirstAsync(chatId: string): Promise<void>;
   decideAsync(params: ApprovalDecideParams): Promise<Approval>;
   rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
   rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(chatId: string): Promise<void>;
   releaseProjectAsync(project: Project): Promise<void>;
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
   countProjectCheckpointsAsync(project: Project): Promise<number | null>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;

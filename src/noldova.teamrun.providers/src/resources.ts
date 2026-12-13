@@ -600,6 +600,10 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatClaudeStoredKeyUnreadable(reason: string): string {
+    return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
+  }
+
   public static formatClaudeCompactSummaryNotText(file: string): string {
     return `The compact summary in ${file} isn't text.`;
   }
@@ -1274,6 +1278,31 @@ export class Resources {
   public static readonly codexLoginStatusArguments: readonly string[] = ["login", "status"];
   public static readonly codexConfigArgument: string = "-c";
   public static readonly codexAppsOffArgument: string = "features.apps=false";
+  public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
+  public static readonly codexOpenAiProviderId: string = "openai";
+  public static readonly fulfilledStatus: "fulfilled" = "fulfilled";
+  public static readonly codexOpenAiBaseUrl: string = "https://api.openai.com/v1";
+  public static readonly codexOpenAiBaseUrlSetting: string = "openai_base_url";
+  public static readonly codexCredentialsStoreSetting: string = "cli_auth_credentials_store";
+  public static readonly codexEphemeralStore: string = "ephemeral";
+  public static readonly codexKeyRouteArguments: readonly string[] = ["-c", "model_provider=\"openai\"", "-c", "openai_base_url=\"https://api.openai.com/v1\"",
+    "-c", "cli_auth_credentials_store=\"ephemeral\""];
+  public static readonly configRequirementsReadMethod: string = "configRequirements/read";
+  public static readonly requirementsField: string = "requirements";
+  public static readonly cliAuthCredentialsStoreField: string = "cliAuthCredentialsStore";
+  public static readonly modelProviderField: string = "modelProvider";
+  public static readonly allowedModelProvidersField: string = "allowedModelProviders";
+  public static readonly codexKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store, so it didn't start Codex. "
+    + "Check the key in Settings, API keys.";
+  public static readonly codexKeyRouteManaged: string = "Codex's managed requirements set where its requests go or where it keeps its sign-in, "
+    + "so TeamRun didn't hand Codex the provider's API key.";
+  public static readonly codexKeyRouteUnread: string = "TeamRun couldn't read Codex's settings, so it didn't hand Codex the provider's API key.";
+  public static readonly codexKeyLoginRefused: string = "Codex refused the API key sign-in. Check the key in Settings, API keys.";
+  public static readonly codexKeyLoginFailed: string = "Codex stopped or didn't answer while TeamRun signed it in with the provider's API key.";
+  public static readonly codexKeyedStopFailed: string = "TeamRun couldn't confirm that Codex stopped after its API key sign-in failed; "
+    + "it stops Codex again when TeamRun closes.";
+  public static readonly codexUnnamedKey: string = "of this provider";
+  public static readonly codexLogoutArgument: string = "logout";
   public static readonly codexServerProviderId: string = "teamrun-server";
   public static readonly codexModelProviderSetting: string = "model_provider";
   public static readonly codexServerNameSetting: string = "model_providers.teamrun-server.name";
@@ -2013,6 +2042,8 @@ export class Resources {
   public static readonly logoutMethod: string = "account/logout";
   public static readonly loginCompletedMethod: string = "account/login/completed";
   public static readonly chatGptLoginType: string = "chatgpt";
+  public static readonly apiKeyLoginType: string = "apiKey";
+  public static readonly apiKeyField: string = "apiKey";
   public static readonly loginIdField: string = "loginId";
   public static readonly authUrlField: string = "authUrl";
   public static readonly codexSignInHost: string = "auth.openai.com";
@@ -2369,6 +2400,11 @@ export class Resources {
   public static readonly codexErrorInfoField: string = "codexErrorInfo";
   public static readonly codexContextWindowExceeded: string = "contextWindowExceeded";
   public static readonly codexUsageLimitExceeded: string = "usageLimitExceeded";
+  public static readonly codexUnauthorized: string = "unauthorized";
+  public static readonly codexErrorInfoKinds: readonly string[] = ["contextWindowExceeded", "usageLimitExceeded", "serverOverloaded", "httpConnectionFailed",
+    "responseStreamConnectionFailed", "internalServerError", "unauthorized", "badRequest", "threadRollbackFailed", "sandboxError", "responseStreamDisconnected",
+    "responseTooManyFailedAttempts", "other"];
+  public static readonly httpStatusCodeField: string = "httpStatusCode";
   public static readonly imageGenerationItemType: string = "imageGeneration";
   public static readonly collabAgentToolCallItemType: string = "collabAgentToolCall";
   public static readonly subAgentActivityItemType: string = "subAgentActivity";
@@ -2836,9 +2872,19 @@ export class Resources {
   public static readonly appServerExitedDuringSignIn: string = "The Codex app-server exited during the sign-in.";
   public static readonly codexSignInCancelled: string = "The Codex sign-in was cancelled.";
   public static readonly codexShutDown: string = "Codex was stopped because TeamRun is closing.";
+  public static readonly codexProviderReleased: string = "Codex was stopped because its provider changed. Try again.";
+  public static readonly codexProviderDisabled: string = "Codex wasn't started because its provider is turned off and runs on an API key.";
+  public static readonly codexStartWithdrawn: string = "Codex wasn't signed in with the API key, because nothing waits for it any more.";
+  public static readonly codexKeyRouteOverridden: string =
+    "Codex chose another provider than OpenAI's for this API key, as a managed requirement can, so TeamRun didn't send the turn.";
   public static readonly codexSignInNotCompleted: string = "the sign-in did not complete";
   public static readonly codexSignInPageRefused: string = "Codex asked to open a sign-in page that isn't on auth.openai.com over HTTPS, so TeamRun didn't open it.";
   public static readonly codexSignInUnreadable: string = "Codex reported the end of the sign-in in a form TeamRun can't read.";
+  public static readonly codexKeyedSignInMessages: readonly string[] = [Resources.codexKeyUnreadable, Resources.codexKeyLoginRefused,
+    Resources.codexKeyLoginFailed, Resources.codexKeyRouteUnread, Resources.codexKeyRouteManaged, Resources.codexKeyedStopFailed,
+    Resources.codexSignInCancelled, Resources.codexSignInPageRefused, Resources.codexSignInUnreadable, Resources.appServerExitedDuringSignIn,
+    Resources.formatCodexKeyRouteChanged(Resources.codexModelProviderSetting), Resources.formatCodexKeyRouteChanged(Resources.codexOpenAiBaseUrlSetting),
+    Resources.formatCodexKeyRouteChanged(Resources.codexCredentialsStoreSetting)];
   public static readonly claudeNoResult: string = "Claude Code ended without a result message.";
   public static readonly claudeChatNotStarted: string = "The Claude chat has no Claude Code query yet, so it can't run a turn.";
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";
@@ -3418,6 +3464,11 @@ export class Resources {
     return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
   }
 
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
+    return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
+      + "launched with.";
+  }
+
   public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string {
     return `Claude's chat on session ${sessionId} asks for a wake for background tasks ${taskIds}, which ended after its turn's last request.`;
   }
@@ -3442,6 +3493,10 @@ export class Resources {
     return `A Codex app-server whose start failed did not stop: ${kind}.`;
   }
 
+  public static formatCodexStopFailed(kind: string): string {
+    return `A Codex app-server TeamRun let go did not stop, so TeamRun keeps it until it exits or its provider is released again: ${kind}.`;
+  }
+
   public static formatProcessEnvironmentPath(processId: number): string {
     return `/proc/${String(processId)}/environ`;
   }
@@ -3453,6 +3508,18 @@ export class Resources {
 
   public static formatSessionNotCarried(kind: string, sessionId: string, error: string): string {
     return `${kind}'s session ${sessionId} wasn't carried into the other account's profile, so the move hands over to a new session: ${error}`;
+  }
+
+  public static formatCodexWakeExceedsLaunch(threadId: string): string {
+    return `Codex thread ${threadId} stopped a wake and reloads: the wake may no longer reach the servers or the account the thread launched with.`;
+  }
+
+  public static formatWakeReachUnread(error: string): string {
+    return `A wake stopped because what its session may still reach couldn't be read: ${error}`;
+  }
+
+  public static formatCodexWakeFailed(threadId: string, error: string): string {
+    return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
   }
 
   public static formatCodexHeldSenderRefused(threadId: string): string {
@@ -3485,6 +3552,19 @@ export class Resources {
 
   public static formatClaudePlanModeStayed(error: string): string {
     return `Claude Code may still be in its plan mode, though this reply doesn't plan first: ${error}`;
+  }
+
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string {
+    return `TeamRun stopped this reply because Claude Code couldn't switch to its ${mode} mode, so it could still be in a mode that allows more: ${error}`;
+  }
+
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
+  }
+
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun ended it, and its background tasks with it, then restarted it in that mode and `
+      + `resumed the conversation for this reply: ${error}`;
   }
 
   public static formatClaudeWakePlanModeRefused(error: string): string {
@@ -3745,8 +3825,30 @@ export class Resources {
     return `Claude Code didn't finish signing out within ${milliseconds / 1000} s.`;
   }
 
+  public static formatCodexSignOutFailed(output: string | null): string {
+    return Object.isNull(output) ? "Codex didn't sign out." : `Codex didn't sign out: ${output}`;
+  }
+
+  public static formatCodexSignOutTimedOut(milliseconds: number): string {
+    return `Codex didn't finish signing out within ${milliseconds / 1000} s.`;
+  }
+
   public static formatClaudeModeSwitchTimedOut(mode: string, timeout: number): string {
     return `Claude Code didn't switch to its ${mode} mode within ${timeout} ms.`;
+  }
+
+  public static formatCodexKeyRefused(label: string): string {
+    return `OpenAI refused the API key ${label}. Check the key in Settings, API keys.`;
+  }
+
+  public static formatCodexKeyRouteChanged(setting: string): string {
+    return `Codex's ${setting} setting sends its requests or keeps its sign-in elsewhere, so TeamRun didn't hand Codex the provider's API key.`;
+  }
+
+  public static formatCodexKeyedFailure(kind: string | null, status: number | null): string {
+    const named = Object.isNull(kind) ? "an error" : `the error ${kind}`;
+    const coded = Object.isNull(status) ? "" : ` (HTTP ${status})`;
+    return `Codex reported ${named}${coded}. TeamRun doesn't show Codex's own text for a provider that runs on an API key.`;
   }
 
   public static formatClaudeKeyRefused(label: string): string {
@@ -4623,12 +4725,29 @@ export class Resources {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }
 
-  public static formatWakeStillApproves(kind: string): string {
-    return `${kind} was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from ${kind}'s next reply.`;
+  public static formatWakeStoppedForLaunchMode(kind: string): string {
+    return `${kind} was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before it ran `
+      + `any tool. Your next message starts ${kind} again in the chat's current mode.`;
   }
 
-  public static formatWakeModeKept(kind: string, reason: string): string {
-    return `${kind} couldn't switch this reply to the chat's current mode, so it runs in the mode it had: ${reason}`;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string {
+    return `${kind} couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts ${kind} `
+      + `again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForPlanFirst(kind: string): string {
+    return `Plan first was turned on while ${kind} switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool. `
+      + `Your next message starts ${kind} again in plan mode.`;
+  }
+
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string {
+    return `TeamRun couldn't read whether this chat plans first once ${kind} switched this reply's mode, so it stopped the reply before it ran any tool. `
+      + `Your next message starts ${kind} again in the chat's current mode. ${reason}`;
+  }
+
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string {
+    return `${kind} offers TeamRun no way to check its tools in this session, which the mode ${mode} needs, so TeamRun stopped this reply before it ran `
+      + `any tool.`;
   }
 
   public static formatWakeBeganInEarlierMode(kind: string): string {

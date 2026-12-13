@@ -23,9 +23,10 @@ export class RecordingCliContext implements ICliPartContext {
   public readonly requests: (readonly [method: string, payload: JsonValue])[] = [];
   public readonly signals: AbortSignal[] = [];
 
-  public static async activateAsync(environment: Readonly<Record<string, string | undefined>> = {}, input: string | Readable = String.empty): Promise<RecordingCliContext> {
+  public static async activateAsync(environment: Readonly<Record<string, string | undefined>> = {}, input: string | Readable = String.empty,
+    platform: NodeJS.Platform = "linux"): Promise<RecordingCliContext> {
     const context = new RecordingCliContext();
-    await new CliPart(environment, Object.isString(input) ? Readable.from([Buffer.from(input)]) : input).activateAsync(context);
+    await new CliPart(environment, Object.isString(input) ? Readable.from([Buffer.from(input)]) : input, platform).activateAsync(context);
     return context;
   }
 

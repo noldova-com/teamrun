@@ -30,7 +30,11 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.263",
     "@anthropic-ai/sdk": "0.127.0",
     "@noldova/teamrun.core": "__VERSION__",
-    "@noldova/teamrun.protocol": "__VERSION__"
+    "@noldova/teamrun.protocol": "__VERSION__",
+    "@noldova/teamrun.services": "__VERSION__"
+  },
+  "devDependencies": {
+    "@openai/codex": "0.177.4"
   },
   "peerDependencies": {
     "@noldova/context.collections": ">=0.0.20 <0.1.0",

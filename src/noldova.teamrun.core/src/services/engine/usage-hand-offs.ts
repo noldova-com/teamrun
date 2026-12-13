@@ -37,6 +37,8 @@ export class UsageHandOffs {
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly cancelPendingAsync: IEngineCallbacks["cancelPendingAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
+  private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
+  private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
 
   public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, readHopLimit: () => number,
     readTurnLimit: () => number) {
@@ -53,17 +55,21 @@ export class UsageHandOffs {
     this.canReply = callbacks.canReply;
     this.cancelPendingAsync = callbacks.cancelPendingAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
+    this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
+    this.answersOutsideAsync = callbacks.answersOutsideAsync;
   }
 
   public async handOffUsageAsync(item: ReplyWork, work: ReplyWork[], index: number): Promise<boolean> {
     const reply = item.message;
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !await this.sustain.isOutAsync(teammate))
+    const outside = await this.answersOutsideAsync(reply);
+    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !await this.isOutAsync(teammate, reply.chatId, outside))
       return false;
     const order = teammate.usageHandOffs;
     const candidates: Teammate[] = [];
     for (const candidate of await this.teammates.listAsync())
-      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync(candidate.providerId)) && !await this.sustain.isOutAsync(candidate))
+      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync(candidate.providerId))
+        && !await this.isOutAsync(candidate, reply.chatId, outside))
         candidates.push(candidate);
     if (item.run.isCancelled) {
       await this.cancelPendingAsync(item);
@@ -106,5 +112,9 @@ export class UsageHandOffs {
       this.events.publish(new Event(EventName.StateInvalidated, null));
     item.end();
     return true;
+  }
+
+  private async isOutAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<boolean> {
+    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, outside));
   }
 }

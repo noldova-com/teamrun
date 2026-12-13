@@ -18,7 +18,8 @@ import { ChatStoreService } from "../../services/chat-store.service";
 @Component({
   selector: "nol-teamrun-session-compacted-line",
   templateUrl: "./session-compacted-line.component.html",
-  styleUrls: ["./session-compacted-line.component.css"]
+  styleUrls: ["../column.css", "./session-compacted-line.component.css"],
+  host: { class: "nol-teamrun-column" }
 })
 export class SessionCompactedLineComponent {
   public readonly note: InputSignal<SessionCompactedNote> = input.required<SessionCompactedNote>();

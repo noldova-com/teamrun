@@ -18,4 +18,11 @@ export class WakeReceived {
   public isChatReply(): boolean {
     return !Object.isNull(this.chatId) && Object.isNull(this.task) && Object.isNull(this.end) && this.replies.some(t => !Object.isNull(t.text));
   }
+
+  public repliesHolding(phrase: string | null): readonly number[] {
+    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
+    const holding = this.replies.flatMap((t, index) => wanted.length > 0 && t.text?.toLowerCase().includes(wanted) === true ? [index] : []);
+
+    return holding.length > 0 ? holding : this.replies.map((_, index) => index);
+  }
 }

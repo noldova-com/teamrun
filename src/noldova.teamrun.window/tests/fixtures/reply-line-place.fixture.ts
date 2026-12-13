@@ -20,20 +20,19 @@ export class ReplyLinePlace {
 
   public isUnderContent(): boolean {
     const shown = [...this.element().querySelectorAll(".nol-markdown-view, .run-toggle")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")));
+    const start = this.element().querySelector(".activity-step")?.getBoundingClientRect() ?? this.line();
 
-    return this.line().top >= Required.of(shown.at(-1)).getBoundingClientRect().bottom - 0.5;
+    return start.top >= Required.of(shown.at(-1)).getBoundingClientRect().bottom - 0.5;
   }
 
-  public isStepUnderLine(): boolean {
+  public isStepAboveLine(): boolean {
     const step = this.element().querySelector(".activity-step");
 
-    return Object.isNull(step) || step.getBoundingClientRect().top >= this.line().bottom - 0.5;
+    return Object.isNull(step) || step.getBoundingClientRect().bottom <= this.line().top + 0.5;
   }
 
   public isInContent(): boolean {
-    const end = this.element().querySelector(".activity-step") ?? this.element().querySelector(".activity-line");
-
-    return Required.of(end).getBoundingClientRect().bottom <= this.boxOf(".nol-message-content").bottom + 0.5;
+    return this.line().bottom <= this.boxOf(".nol-message-content").bottom + 0.5;
   }
 
   public textBox(text: string): DOMRect {

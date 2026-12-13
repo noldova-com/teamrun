@@ -19,13 +19,15 @@ export class ReplyPrinter {
   private readonly texts: Map<string, Map<number, MessageDetail>> = new Map();
   private readonly printed: Map<string, readonly [number, number]> = new Map();
   private readonly waiting: Set<string> = new Set();
+  private readonly powerShell: boolean;
   private watched: readonly string[] = [];
   private wake: () => void = () => undefined;
 
-  public constructor(console: ICliCommandConsole, chatId: string, readRestAsync: (message: Message) => Promise<Message>) {
+  public constructor(console: ICliCommandConsole, chatId: string, readRestAsync: (message: Message) => Promise<Message>, powerShell: boolean) {
     this.console = console;
     this.chatId = chatId;
     this.readRestAsync = readRestAsync;
+    this.powerShell = powerShell;
   }
 
   public take(message: Message): void {
@@ -101,7 +103,7 @@ export class ReplyPrinter {
         continue;
       const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
       if (!Object.isUndefined(clip))
-        this.console.writeLine(Resources.formatReplyClipped(message.id, detail.sequence, clip));
+        this.console.writeLine(Resources.formatReplyClipped(message.id, detail.sequence, clip, this.powerShell));
       [sequence, length] = [detail.sequence + 1, 0];
     }
     if (shows)

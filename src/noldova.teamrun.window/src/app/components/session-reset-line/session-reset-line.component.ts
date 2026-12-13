@@ -16,7 +16,8 @@ import type { SessionResetNote } from "../../models/session-reset-note";
 @Component({
   selector: "nol-teamrun-session-reset-line",
   templateUrl: "./session-reset-line.component.html",
-  styleUrls: ["./session-reset-line.component.css"]
+  styleUrls: ["../column.css", "./session-reset-line.component.css"],
+  host: { class: "nol-teamrun-column" }
 })
 export class SessionResetLineComponent {
   public readonly note: InputSignal<SessionResetNote> = input.required<SessionResetNote>();
