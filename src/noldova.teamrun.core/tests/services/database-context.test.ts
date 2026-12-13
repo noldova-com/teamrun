@@ -692,6 +692,7 @@ export class DatabaseContextTests {
     Assert.areEqual([Resources.messagesRenumbered, Resources.messageTextRemade].join("|"), log.lines.join("|"));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
   }
+
   @TestMethod
   public async keepsTheMergeAndTheVacuumOwedWithoutRewritingTheFileWhileTheSearchIndexCannotBeMadeAgain(): Promise<void> {
     using directory = new TemporaryDataDirectory();
@@ -761,6 +762,7 @@ export class DatabaseContextTests {
     Assert.areEqual(Resources.indexWork, await DatabaseContextTests.owedAsync(reopened.database.connection));
     Assert.areEqual("", log.lines.join("|"));
   }
+
   @TestMethod
   public async opensWithTheSearchIndexStillOwedAndOnlyTheReclaimMakesItAgain(): Promise<void> {
     using directory = new TemporaryDataDirectory();
@@ -779,6 +781,7 @@ export class DatabaseContextTests {
     Assert.areEqual("", await DatabaseContextTests.owedAsync(context.database.connection));
     Assert.areEqual(Resources.messageTextRemade, log.lines.join("|"));
   }
+
   @TestMethod
   public async givesTheFreePagesBackInStepsWithoutAVacuumWhenThePagesInUseHoldMoreThanItsLimit(): Promise<void> {
     using directory = new TemporaryDataDirectory();

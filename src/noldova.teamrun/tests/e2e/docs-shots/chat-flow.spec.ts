@@ -33,7 +33,7 @@ class ChatFlow {
   ];
 }
 
-test("the chats, approving, terminals and projects pages' shots: a message search, a reply's steps, a permission card, a Run block and Rewind",
+test("the chats, approving, terminals and projects pages' shots: a message search, one while the index is made again, a reply's steps, a permission card, a Run block and Rewind",
   async ({ app }) => {
     const scene = new DocsScene().reply(ChatFlow.BUILD, ChatFlow.BUILT, ChatFlow.STEPS).reply(ChatFlow.REVIEW, ChatFlow.REVIEWED)
       .command(ChatFlow.TESTS, "npm test", "Two tests fail.");
@@ -67,6 +67,19 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     }).toPass({ timeout: 30_000 });
     await expect(pane.getByRole("option")).toHaveCount(3);
     await DocsShot.takeAsync(page, "chats-search", pane);
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(search).toBeHidden({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+
+    app.oweSearchIndex();
+    await page.getByRole("button", { name: /^Search chats, messages, commands and settings/u }).click();
+    await expect(search).toBeFocused();
+    await search.fill(DocsTeam.CHAT);
+    await expect(pane.getByRole("option").filter({ hasText: "Messages can't be searched right now" })).toBeVisible({ timeout: 60_000 });
+    await expect(pane.getByRole("option").filter({ hasText: DocsTeam.CHAT }).first()).toBeVisible();
+    await search.hover();
+    await DocsShot.takeAsync(page, "troubleshooting-search-not-ready", pane);
     await expect(async () => {
       await page.keyboard.press("Escape");
       await expect(search).toBeHidden({ timeout: 1_000 });

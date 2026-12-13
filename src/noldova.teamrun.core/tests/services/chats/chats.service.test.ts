@@ -1373,6 +1373,7 @@ export class ChatsServiceTests {
     Assert.areEqual(1, trap.count(Resources.clearMessageTextRange));
     Assert.areEqual("m1", found.hits.map(t => t.messageId).join(","));
   }
+
   @TestMethod
   public async indexesAReplyOnceItSettlesLeavingTheIndexAloneWhileItStreamsAndDroppingItWhenItReopens(): Promise<void> {
     await using host = await CoreHost.createAsync();
