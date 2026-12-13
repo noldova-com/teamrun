@@ -476,7 +476,6 @@ export class PagesStoreTests {
     pages.file("real.png", inside);
     symlinkSync(outside, join(pages.work, "away.png"));
     symlinkSync("real.png", join(pages.work, "near.png"));
-    symlinkSync("loop.png", join(pages.work, "loop.png"));
     symlinkSync(pages.work, join(pages.work, "self"));
     const refused = ["away.png", outside, `${outside}.gone`, "/etc/hosts"];
     const followed = ["near.png", join(pages.work, "real.png"), "self/self/near.png"];
@@ -486,15 +485,23 @@ export class PagesStoreTests {
 
       Assert.areEqual(PagesStoreTests.refusalOf(`${source} isn't in the chat's folders`), await PagesStoreTests.refusedPageAsync(pages));
     }
+    pages.file("page.html", followed.map(t => `<img src="${t}">`).join(String.empty));
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+    Assert.areEqual(`<img src="data:image/png;base64,${inside.toString("base64")}">`.repeat(3),
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async refusesALinkThatLeadsToItselfOrToAFolderAndANameNoFileCanHaveAsMissing(): Promise<void> {
+    using pages = new PagesHarness();
+    symlinkSync(join(pages.work, "loop.png"), join(pages.work, "loop.png"), "junction");
+    symlinkSync(pages.work, join(pages.work, "self"), "junction");
+
     for (const source of ["loop.png", "self", "a%00b.png"]) {
       pages.file("page.html", `<img src="${source}">`);
 
       Assert.areEqual(PagesStoreTests.refusalOf(`${source} doesn't exist or isn't a file`), await PagesStoreTests.refusedPageAsync(pages));
     }
-    pages.file("page.html", followed.map(t => `<img src="${t}">`).join(String.empty));
-    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
-    Assert.areEqual(`<img src="data:image/png;base64,${inside.toString("base64")}">`.repeat(3),
-      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
   }
 
   @TestMethod
