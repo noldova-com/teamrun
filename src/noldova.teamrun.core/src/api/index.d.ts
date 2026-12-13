@@ -726,11 +726,12 @@ export interface IProviderAdapter {
 
   /**
    * Tells the provider that the member of these sessions plans first again, so any query it keeps open for them, such as one whose background
-   * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that keeps no query open between turns. It
-   * never rejects: a query that doesn't switch is left for its next turn to handle.
+   * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that can't switch a running session. The engine stops
+   * the reply of each session it returns, and of every session when it is absent or rejects, and starts that member's next turn in a new session.
    * @param nativeSessionIds The sessions.
+   * @returns The sessions that didn't confirm the switch, such as one whose switch was refused or timed out.
    */
-  plansFirst?(nativeSessionIds: readonly string[]): Promise<void>;
+  plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Says why the provider can't take a shared MCP server, in a full sentence and in a few words as the panel shows them, or `null` when it can;
@@ -6088,6 +6089,19 @@ export declare class Resources {
     scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
+   * The log line when a provider's switch of a chat's running replies to planning rejects, with the provider's kind and the failure's kind.
+   */
+  public static formatPlanFirstSwitchFailed(kind: string, failureKind: string): string;
+  /**
+   * The log line when a step stopping a reply whose provider didn't confirm its switch to planning fails, with the reply's id and the failure's kind; the
+   * other steps still run.
+   */
+  public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
+  /**
+   * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
+   */
+  public static formatPlanFirstNotConfirmed(provider: string): string;
+  /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
    */
   public static formatTurnStopped(reason: string): string;
@@ -7761,6 +7775,17 @@ export declare class ActiveRun {
    * True while `awaitDecision` is pending.
    */
   public get isAwaitingDecision(): boolean;
+
+  /**
+   * The note the reply ends with once its turn is cancelled, as {@link noteStop} kept it, or null.
+   */
+  public get stopNote(): string | null;
+
+  /**
+   * Keeps the note the reply ends with once its turn is cancelled, written by the reply's own run so no later write of the reply drops it.
+   * @param note The note.
+   */
+  public noteStop(note: string): void;
 
   /**
    * True until the run's decisions close: at {@link close}, unless {@link keepOpen} came first, and then at
@@ -12413,6 +12438,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeft(helper?: string | null): void;
 
   /**
+   * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
+   * @param helper The helper.
+   */
+  public trackHelper(helper: ITrackedSubAgent): void;
+
+  /**
    * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
    */
   public get modeGeneration(): string;
@@ -14029,6 +14060,20 @@ export declare class SharedMcpFailure {
    */
   public get key(): string;
   public constructor(providerId: string, providerLabel: string, server: string, kind: SharedMcpFailureKind, reason?: string | null);
+}
+
+/**
+ * A helper of a reply, as {@link ReplyRun} checks its asks.
+ */
+export interface ITrackedSubAgent {
+  /**
+   * The helper's id.
+   */
+  readonly id: string;
+  /**
+   * The handed teammate's own planning, or `null` for a helper that plans with its reply.
+   */
+  readonly planner: HelperPlanner | null;
 }
 
 /**
@@ -15894,6 +15939,10 @@ export declare class ModeGateItem {
    * Whether the reply planned first and has left its plan mode since the person approved the plan; Plan first then no longer refuses it.
    */
   public readonly leftPlan: boolean;
+  /**
+   * The handed teammate whose own Plan first a helper's ask is checked against, or `null` for the reply's own.
+   */
+  public readonly planner: HelperPlanner | null;
 
   /**
    * Creates the item.
@@ -15903,8 +15952,36 @@ export declare class ModeGateItem {
    * @param mode The mode the kind will use, or its working mode while it plans first; `null` for the kind's default.
    * @param planning Whether the reply plans first.
    * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
+   * @param planner The handed teammate whose own Plan first the check reads for a helper's ask, or `null` (the default) for the reply's.
    */
-  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean);
+  public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean,
+    planner?: HelperPlanner | null);
+}
+
+/**
+ * A handed teammate's own planning, which {@link ModeGate} reads for that helper's asks instead of the reply's.
+ */
+export declare class HelperPlanner {
+  /**
+   * The handed teammate's id, whose Plan first is read.
+   */
+  public readonly teammateId: string;
+  /**
+   * The kind the helper runs on.
+   */
+  public readonly kind: string;
+  /**
+   * Whether the helper plans first.
+   */
+  public readonly planning: boolean;
+
+  /**
+   * Creates the planner.
+   * @param teammateId The handed teammate's id.
+   * @param kind The kind the helper runs on.
+   * @param planning Whether the helper plans first.
+   */
+  public constructor(teammateId: string, kind: string, planning: boolean);
 }
 
 /**

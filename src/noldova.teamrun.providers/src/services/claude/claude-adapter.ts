@@ -510,15 +510,19 @@ export class ClaudeAdapter implements IProviderAdapter {
     return request.requested.planFirst ? Resources.planPermissionMode : ClaudeModes.of(request.requested.mode);
   }
 
-  public async plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
-    for (const chat of [...this.chats].filter(t => !t.isClosed && !t.isPlanning && nativeSessionIds.some(s => s === t.sessionId))) {
-      try {
-        await chat.returnToPlan();
+  public async plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]> {
+    const refused: string[] = [];
+    for (const session of nativeSessionIds)
+      for (const chat of [...this.chats].filter(t => !t.isClosed && !t.isPlanning && t.sessionId === session)) {
+        try {
+          await chat.returnToPlan();
+        }
+        catch (error) {
+          this.diagnostics.write(Resources.formatClaudePlanModeNotReturned(session, this.diagnostics.describe(error)));
+          refused.push(session);
+        }
       }
-      catch (error) {
-        this.diagnostics.write(Resources.formatClaudePlanModeNotReturned(chat.sessionId, this.diagnostics.describe(error)));
-      }
-    }
+    return refused;
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
