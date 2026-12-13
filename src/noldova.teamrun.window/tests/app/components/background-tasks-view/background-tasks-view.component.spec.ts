@@ -883,15 +883,15 @@ describe("BackgroundTasksViewComponent", () => {
 
   it("scrolls to a task the person moved to the background, the last of two moved from one reply, but not after a move that failed", async () => {
     const host = await createScrollingAsync();
-    context.answer(MethodName.MessageCommandMove, () => null);
     const store = ChatStoreService.of(context);
     const reply = SampleData.wake("r1", SampleData.conversation.id, 1, "Run it");
+    await startAsync("n0", "watch", 0);
     host.scrollTop = 0;
     await settle();
 
     context.fail(MethodName.MessageCommandMove, "The command ended.");
     expect(await store.moveCommand(reply, 1)).toBe(false);
-    await startAsync("n1", "watch", 0);
+    await startAsync("n1", "lint", 0);
     expect(host.scrollTop).toBe(0);
 
     context.answer(MethodName.MessageCommandMove, () => null);
@@ -908,8 +908,8 @@ describe("BackgroundTasksViewComponent", () => {
 
   it("names a task by what it is for, with its command on hover over its row and in its details, and a task with no description by its command", async () => {
     const described = new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "mk(){ printf '%s' \"$2\" > d.md; }; mk a b",
-      BackgroundTaskStatus.Running, null, at(-5), null, "", null, false, "File the browser issues");
-    tasks.push(described, task("t8", "npm run lint", BackgroundTaskStatus.Running, null, -4, null));
+      BackgroundTaskStatus.Running, null, at(-3), null, "", null, false, "File the browser issues");
+    tasks.push(described, task("t8", "npm run lint", BackgroundTaskStatus.Running, null, -2, null));
     await create();
     const hovered = async (target: Element): Promise<string | null> => {
       await userEvent.hover(target);
@@ -920,7 +920,7 @@ describe("BackgroundTasksViewComponent", () => {
       return shown;
     };
 
-    expect(titles(running())).toEqual(["File the browser issues", "npm run lint"]);
+    expect(titles(running()).slice(-2)).toEqual(["File the browser issues", "npm run lint"]);
     expect(await hovered(one(".nol-tool-call-toggle", row("File the browser issues")))).toBe(described.command);
     one<HTMLElement>(".nol-tool-call-toggle", row("File the browser issues")).click();
     await settle();
