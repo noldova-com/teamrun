@@ -281,7 +281,7 @@ export class ChildRuns {
     let task: BackgroundTask;
     try {
       const saved = await tasks.startAsync(chatId, turn.message.id, turn.provenance.requested.kind,
-        new TaskStart(run.key, params.command, () => this.stopCommand(run)), turn.message.teammateId);
+        new TaskStart(run.key, params.command, () => this.stopCommand(run), null, true, params.description), turn.message.teammateId);
       if (Object.isNull(saved))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
       task = saved;

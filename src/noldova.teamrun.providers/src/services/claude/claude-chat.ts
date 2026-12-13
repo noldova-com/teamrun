@@ -83,6 +83,7 @@ export class ClaudeChat {
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
   private leaveTo: PermissionMode | null = null;
+  private leaving: Promise<void> | null = null;
   private readonly requestTimeout: number;
   private readonly token: string | null;
   private readonly diagnostics: ClaudeDiagnostics;
@@ -154,6 +155,10 @@ export class ClaudeChat {
     return this.mode === Resources.planPermissionMode;
   }
 
+  public get isLeavingPlan(): boolean {
+    return !Object.isNull(this.leaving);
+  }
+
   public allowIdleCompaction(allowed: boolean): void {
     this.compactsWhenIdle = allowed;
   }
@@ -187,13 +192,32 @@ export class ClaudeChat {
 
   public async setPermissionMode(mode: PermissionMode): Promise<void> {
     this.leaveTo = mode;
-    await this.switchTo(mode);
+    this.leaving = this.switchTo(mode);
+    try {
+      await this.leaving;
+    }
+    finally {
+      this.leaving = null;
+    }
     this.leaveTo = null;
   }
 
+  public async leavePlan(mode: PermissionMode): Promise<string> {
+    await this.setPermissionMode(mode);
+    return mode;
+  }
+
+  public async leaveReturnedPlan(mode: PermissionMode): Promise<string | null> {
+    return this.isPlanning && mode !== Resources.planPermissionMode ? await this.leavePlan(mode) : null;
+  }
+
   public async returnToPlan(): Promise<void> {
+    await Promise.allSettled([this.leaving]);
     this.leaveTo = this.mode ?? this.leaveTo;
     await this.switchTo(Resources.planPermissionMode);
+    const listener = this.listener;
+    if (this.isPlanning && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
+      listener.onPlanReturned();
   }
 
   public async ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null> {
@@ -689,8 +713,7 @@ export class ClaudeChat {
   private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = ClaudeModes.of(wake.mode);
-    const left = wake.planFirst ? asked : null;
-    const turn = this.beginWake(wake, Object.isNull(left) ? null : () => this.setPermissionMode(left));
+    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked));
     if (!await this.refreshedAsync(turn))
       return false;
     const token = this.token;
@@ -1056,7 +1079,7 @@ export class ClaudeChat {
     }
   }
 
-  private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
+  private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
       Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);

@@ -561,7 +561,7 @@ export class ClaudeTurnTests {
     let left = 0;
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined, () => {
       left += 1;
-      return Promise.resolve();
+      return Promise.resolve(null);
     });
     const query = new FakeClaudeQuery([
       SdkMessages.init("s-8", "none", null, []),
@@ -599,7 +599,7 @@ export class ClaudeTurnTests {
       let left = 0;
       const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined, () => {
         left++;
-        return Promise.resolve();
+        return Promise.resolve(null);
       });
       const query = new FakeClaudeQuery([
         SdkMessages.init("s-8", "none", null, []),
@@ -641,7 +641,7 @@ export class ClaudeTurnTests {
   @TestMethod
   public async notesThatClaudeCodeKeptItsPlanModeWhenLeavingItFailsAfterThePersonApprovedThePlan(): Promise<void> {
     const listener = new RecordingTurnListener();
-    let failure: Promise<void> = Promise.resolve();
+    let failure: Promise<string | null> = Promise.resolve(null);
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined,
       () => failure = Promise.reject(new Error("Claude Code isn't reading input.")));
     const query = new FakeClaudeQuery([
@@ -665,7 +665,7 @@ export class ClaudeTurnTests {
   @TestMethod
   public async notesThatClaudeCodeKeptItsPlanModeWhenLeavingItDoesntAnswerWithinTheRequestTime(): Promise<void> {
     const listener = new RecordingTurnListener();
-    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, 5, undefined, undefined, () => new Promise<void>(() => undefined));
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, 5, undefined, undefined, () => new Promise<string | null>(() => undefined));
     const query = new FakeClaudeQuery([
       SdkMessages.init("s-8", "none", null, []),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Move the cache" })], "claude-opus-5"),

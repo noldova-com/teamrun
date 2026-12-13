@@ -31,6 +31,13 @@ export class TaskStartTests {
   }
 
   @TestMethod
+  public keepsWhatTheTaskIsForAndReadsABlankDescriptionAsNone(): void {
+    Assert.areEqual("Start the dev server", new TaskStart("item-1", "npm run dev", () => Promise.resolve(), null, true, "Start the dev server").description);
+    Assert.isNull(new TaskStart("item-1", "npm run dev", () => Promise.resolve(), null, true, " ").description);
+    Assert.isNull(new TaskStart("item-1", "npm run dev", () => Promise.resolve()).description);
+  }
+
+  @TestMethod
   public rejectsABlankIdOrCommand(): void {
     Assert.areEqual("taskId", Assert.throws(() => new TaskStart(" ", "npm run dev", () => Promise.resolve()), ArgumentException).parameterName);
     Assert.areEqual("command", Assert.throws(() => new TaskStart("item-1", String.empty, () => Promise.resolve()), ArgumentException).parameterName);

@@ -1647,6 +1647,24 @@ export class GrokAdapterTests {
     }, abilities);
   }
 
+  @TestMethod
+  @TestData("default", "default 1")
+  @TestData("ask", " 1")
+  @TestData("none", " 0")
+  public async reportsTheModeAnApprovedPlanLeftForOnlyWhenGrokNamesTheModeItLeftPlanFor(reported: string, expected: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_MODE: reported });
+    const asked = host.request("plan-left-for-default", null, null, null, null, null);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption, "allow-once");
+
+    const turn = await adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+    Assert.areEqual(expected, `${listener.leftPlans.join(",")} ${String(listener.planLefts)}`);
+  }
+
   private static async leavePlanAsync(host: GrokTestHost, mode: string, setMode: string | null): Promise<string> {
     const adapter = host.createAdapter(Object.isNull(setMode) ? host.environment : { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: setMode });
     const asked = host.request("plan-left-for-default", null, null, null, null, mode);

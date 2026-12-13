@@ -16,7 +16,8 @@ import { BackgroundTask, BackgroundTaskStatus, Resources } from "@noldova/teamru
 export class BackgroundTaskTests {
   private static readonly running: object = {
     id: "task-1", chatId: "conv-1", messageId: "msg-1", kind: "codex", command: "npm run dev", status: "Running", exitCode: null,
-    startedAt: "2026-10-21T10:00:00.000Z", endedAt: null, output: "ready\n", subAgentId: null, commandCut: false
+    startedAt: "2026-10-21T10:00:00.000Z", endedAt: null, output: "ready\n", subAgentId: null, commandCut: false,
+    description: null
   };
 
   @TestMethod
@@ -32,6 +33,20 @@ export class BackgroundTaskTests {
     Assert.areEqual("ready\n", task.output);
     Assert.areEqual(String.empty, empty.withoutOutput().output);
     Assert.areEqual(task.command, left.command);
+  }
+
+  @TestMethod
+  public keepsTheDescriptionThroughJsonAndEveryCopyAndReadsABlankOrMissingOneAsNone(): void {
+    const task = BackgroundTask.fromJson({ ...BackgroundTaskTests.running, command: `${"a".repeat(Resources.maximumListedCommand)}b`,
+      description: "Start the dev server" });
+
+    const copies = [BackgroundTask.fromJson(task.toJson()), task.withOutput("x"), task.withoutOutput(), task.withCommandCut(),
+      task.withEnd(BackgroundTaskStatus.Completed, 0, "2026-10-21T10:01:00.000Z")];
+
+    Assert.isTrue(copies.every(t => t.description === "Start the dev server"));
+    Assert.isNull(BackgroundTask.fromJson({ ...BackgroundTaskTests.running, description: "  " }).description);
+    Assert.isNull(BackgroundTask.fromJson(JSON.parse(JSON.stringify({ ...BackgroundTaskTests.running, description: undefined }))).description);
+    Assert.throws(() => BackgroundTask.fromJson({ ...BackgroundTaskTests.running, description: 7 }), JsonException);
   }
 
   @TestMethod

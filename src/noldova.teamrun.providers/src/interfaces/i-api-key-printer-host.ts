@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClaudeKeyPrinter } from "./claude-key-printer.js";
+import type { Writable } from "node:stream";
 
-await new ClaudeKeyPrinter().runAsync(import.meta.main, process.argv.slice(2));
+export interface IApiKeyPrinterHost {
+  readonly stdout: Writable;
+  exit(code: number): void;
+}
