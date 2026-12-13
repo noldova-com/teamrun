@@ -2267,6 +2267,30 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async describesABackgroundTaskByItsOwnDescriptionOrElseItsStepsTitleUnlessThatTitleRepeatsTheCommand(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const step = (id: string, command: string, title: string | null): TurnDetail =>
+      new TurnDetail(DetailKind.Command, command, { command, toolUseId: id, ...(Object.isNull(title) ? {} : { title }) }, id);
+    host.adapter.extraDetails = [step("dev", "npm run dev", "Start the dev server"), step("test", "npm test", "`npm test`"), step("lint", "npm run lint", null),
+      step("fmt", "npm run fmt", " ")];
+    host.adapter.afterDetails = async () => {
+      const listener = ReplyRunTests.listenerOf(host);
+      const starts = [["dev", "npm run dev"], ["test", "npm test"], ["lint", "npm run lint"], ["fmt", "npm run fmt"], ["e2e", "npm run e2e"]] as const;
+      for (const [id, command] of starts)
+        await listener.onTaskStartedAsync(new TaskStart(id, command, () => Promise.resolve()));
+      await listener.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, true, "Rebuild on change"));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const listed = await host.tasks.listAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual("npm run watch:Rebuild on change,npm run e2e:null,npm run fmt:null,npm run lint:null,npm test:null,npm run dev:Start the dev server",
+      listed.map(t => `${t.command}:${t.description}`).join());
+  }
+
+  @TestMethod
   public async showsStoppedOnASubAgentWithNoTaskWhenTheReplyWhoseTurnEndedIsCancelledSoTheReplyEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

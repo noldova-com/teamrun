@@ -491,6 +491,25 @@ export class BackgroundTasksServiceTests {
   }
 
   @TestMethod
+  public async keepsWhatATaskIsForThroughItsStartTheDatabaseAndAReadOfItsOutput(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const start = new TaskStart("t1", "npm run dev", () => Promise.resolve(), null, true, "Start the dev server");
+    const described = await host.tasks.startAsync(chat.id, "m1", "fake", start);
+    Assert.isNotNull(described);
+    const bare = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t2", "npm test");
+
+    await host.tasks.closeAsync();
+    const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
+    const listed = await restarted.listAsync(new ChatIdParams(chat.id));
+    const read = await restarted.readAsync(new BackgroundTaskIdParams(described.id));
+
+    Assert.areEqual("Start the dev server", described.description);
+    Assert.areEqual(`${bare.id}:null,${described.id}:Start the dev server`, listed.map(t => `${t.id}:${t.description}`).join());
+    Assert.areEqual("Start the dev server", read.description);
+  }
+
+  @TestMethod
   public async listsAChatsFinishedTasksAndOneTheCloseStoppedWithTheirStateExitCodeAndOutputAfterARestart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

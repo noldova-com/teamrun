@@ -4592,6 +4592,11 @@ export declare class BackgroundTask {
    * `BackgroundTaskRead` gives the whole command.
    */
   public readonly commandCut: boolean;
+  /**
+   * What the task is for, as the provider or the reply's step describes it, or `null` when it has
+   * no description apart from its command.
+   */
+  public readonly description: string | null;
 
   /**
    * Initializes the task.
@@ -4607,6 +4612,7 @@ export declare class BackgroundTask {
    * @param output The latest output, or `null` where it is left out.
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param commandCut Whether a list cut the command; `false` by default.
+   * @param description What the task is for, or `null`, the default; blank is `null`.
    * @throws ArgumentException when `id`, `chatId`, `messageId`, `kind`, `command` or
    * `startedAt` is blank, when a running task has an end time or an ended one has none, or when a
    * running task has an exit code.
@@ -4623,7 +4629,8 @@ export declare class BackgroundTask {
     endedAt: string | null,
     output: string | null,
     subAgentId?: string | null,
-    commandCut?: boolean);
+    commandCut?: boolean,
+    description?: string | null);
 
   /**
    * Whether the task still runs.
@@ -4634,7 +4641,7 @@ export declare class BackgroundTask {
    * Reads the task from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `chatId`, `messageId`,
    * `kind`, `command`, `status`, the nullable integer `exitCode`, `startedAt`, the nullable
-   * `endedAt`, and `output`, and optionally `subAgentId` and the boolean `commandCut`, `false` when missing.
+   * `endedAt`, and `output`, and optionally `subAgentId`, the boolean `commandCut`, `false` when missing, and the nullable `description`, `null` when missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The task.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -4645,7 +4652,7 @@ export declare class BackgroundTask {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `chatId`, `messageId`, `kind`, `command`, `status`,
-   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId` and `commandCut`.
+   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId`, `commandCut` and the nullable `description`.
    */
   public toJson(): JsonObject;
 

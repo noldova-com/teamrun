@@ -1210,6 +1210,9 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
+  public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
+  public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
+  public static readonly taskCommandLanguage: string = "shell";
   public static readonly noChangesText: string = "No files were edited in this chat.";
   public static readonly noFolderChangesText: string = "No files changed in this chat's folder.";
   public static readonly noActivityText: string = "No activity in this chat.";
