@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, untracked } from "@angular/core";
+import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, ContentClip, DetailKind, type Message, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -51,6 +51,7 @@ export class ReplyLineComponent {
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly fallback: MessageControlState = new MessageControlState();
   private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
+  private readonly shown: Signal<Message> = computed(() => this.clipped.withLoaded(this.message()));
 
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly received: InputSignal<WakeReceived> = input.required<WakeReceived>();
@@ -78,14 +79,14 @@ export class ReplyLineComponent {
       : Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text);
   });
   protected readonly texts: Signal<readonly (MessageDetail | MessageText)[]> = computed(() => {
-    const message = this.message();
+    const message = this.shown();
     if (FormatterService.wakeReceivedOf(message)?.isChatReply() === true) {
       const text = this.reply().text;
       return Object.isNull(text) ? [] : [new MessageText(text)];
     }
     return message.details.filter(t => t.kind === DetailKind.Text);
   });
-  private readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
+  private readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.shown().details.flatMap(t => {
     const clip = t.kind === DetailKind.Text ? t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
@@ -102,6 +103,12 @@ export class ReplyLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.clipped.release(this));
+    effect(() => {
+      const message = this.message();
+      if (this.isOpen())
+        untracked(() => this.clipped.loadShown(this, message));
+    });
     effect(() => {
       const message = this.message();
       const controls = this.controls();

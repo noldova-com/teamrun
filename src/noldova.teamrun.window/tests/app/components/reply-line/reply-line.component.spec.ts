@@ -93,11 +93,9 @@ describe("ReplyLineComponent", () => {
     { index: 0, outcomes: ["Bob's reply failed."], texts: 0, notes: [] },
     { index: 1, outcomes: [], texts: 1, notes: ["Woken when a sub-agent or background command of this chat ended."] }
   ])("says once opened whether reply $index failed, and shows the wake's notes only under its last reply", async ({ index, outcomes, texts, notes }) => {
-    const message = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "hello"),
-      SampleData.detail(1, DetailKind.Note, "Woken when a sub-agent or background command of this chat ended.")], null,
-      SampleData.timestamp, null, SampleData.timestamp);
-    part = await ReplyLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Failed, null), reply], null, null), index,
-      () => undefined, message);
+    const received = new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Failed, null), reply], null, null);
+    part = await ReplyLinePart.createAsync(received, index, () => undefined,
+      ReplyLinePart.wakeOf(received, ["Woken when a sub-agent or background command of this chat ended."]));
 
     await userEvent.click(PartReads.one(part.root, ".sent-toggle"));
     await Wait.until(() => expect(part.root.querySelectorAll(".sent-text .nol-markdown-view").length).toBe(texts), MarkdownWait.coldImport);

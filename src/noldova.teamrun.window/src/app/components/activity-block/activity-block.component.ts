@@ -196,6 +196,10 @@ export class ActivityBlockComponent implements OnInit {
     return this.showsAll(sequence) ? body : body.split(Resources.lineSeparator).slice(0, Resources.previewLineCount).join(Resources.lineSeparator);
   }
 
+  protected keyOf(sequence: number): string {
+    return String(sequence);
+  }
+
   protected sequenceOf(id: string): number {
     return Number(id);
   }

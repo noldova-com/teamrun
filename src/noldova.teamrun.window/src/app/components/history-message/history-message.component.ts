@@ -75,6 +75,7 @@ import {
   type ShellRunState,
   SpinnerComponent,
   ToolCallOutputState,
+  ToolCallStatus,
   TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -490,9 +491,36 @@ export class HistoryMessageComponent implements OnInit {
     const entry = this.stepEntries().find(t => t.detail.sequence === step.sequence);
     return !Object.isUndefined(entry) && this.formatter.isStepRunning(this.message(), entry) ? step.sequence : null;
   });
+  private readonly liveEntry: Signal<ActivityEntry | null> = computed(() => {
+    const step = this.latestStep();
+    const running = this.runningMember();
+    if (Object.isNull(step) || Object.isNull(running))
+      return null;
+    return (running === this.message() ? this.stepEntries() : this.formatter.activity(running)).find(t => t.detail.sequence === step.sequence) ?? null;
+  });
+  private readonly liveStatus: Signal<ToolCallStatus | null> = computed(() => {
+    const entry = this.liveEntry();
+    const running = this.runningMember();
+    if (Object.isNull(entry) || Object.isNull(running))
+      return null;
+    const own = running === this.message();
+    return this.formatter.callsOf(running, [entry], this.rootPath(), false, own && this.isAsking(), own ? this.askers() : null, this.catalog(), own ? this.asked() : [])
+      .at(0)?.status ?? null;
+  });
+  protected readonly liveWaiting: Signal<string | null> = computed(() => {
+    const status = this.liveStatus();
+    return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
+  });
+  private readonly openedLiveStep: WritableSignal<number | null> = signal(null);
+  protected readonly isLiveStepOpen: Signal<boolean> = computed(() => !Object.isNull(this.liveEntry()) && this.openedLiveStep() === this.latestStep()?.sequence);
+  protected readonly liveCardMessage: Signal<Message> = computed(() => this.runningMember() ?? this.message());
+  protected readonly liveCardEntries: Signal<readonly ActivityEntry[]> = computed(() => {
+    const entry = this.liveEntry();
+    return Object.isNull(entry) ? [] : [entry];
+  });
   protected readonly liveMovable: Signal<number | null> = computed(() => {
     const step = this.latestStep();
-    if (Object.isNull(step) || !this.movesCommands())
+    if (Object.isNull(step) || !this.movesCommands() || this.liveStatus() !== ToolCallStatus.Running)
       return null;
     const detail = this.message().details.find(t => t.sequence === step.sequence);
     const movable = detail?.kind === DetailKind.Command
@@ -694,6 +722,7 @@ export class HistoryMessageComponent implements OnInit {
     });
     effect(() => {
       this.hasStepLine();
+      this.isGroupActive();
       untracked(() => this.holdReaderBelowStepLine());
     });
     effect(onCleanup => {
@@ -822,6 +851,8 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected async moveCommand(sequence: number): Promise<void> {
+    if (this.movingSteps().has(sequence))
+      return;
     this.movingSteps.update(t => new Set([...t, sequence]));
     try {
       await this.store.moveCommand(this.message(), sequence);
@@ -829,6 +860,10 @@ export class HistoryMessageComponent implements OnInit {
     finally {
       this.movingSteps.update(t => new Set([...t].filter(u => u !== sequence)));
     }
+  }
+
+  protected toggleLiveStep(sequence: number): void {
+    this.openedLiveStep.set(this.isLiveStepOpen() ? null : sequence);
   }
 
   protected isHandoverOpen(sequence: number): boolean {
@@ -866,7 +901,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private finishedEntriesOf(segment: ReplySegment): readonly ActivityEntry[] {
-    const live = this.liveOwnStep();
+    const live = this.isLiveRun(segment.key) ? this.liveOwnStep() : null;
     return Object.isNull(live) ? segment.entries : segment.entries.filter(t => t.detail.sequence !== live);
   }
 
@@ -1004,9 +1039,7 @@ export class HistoryMessageComponent implements OnInit {
     if (Object.isNull(view) || Object.isNull(line))
       return;
     const { top } = view.getBoundingClientRect();
-    if (line.getBoundingClientRect().bottom > top)
-      return;
-    const part = [...this.host.querySelectorAll(Resources.anyElementSelector)].find(t => {
+    const part = line.getBoundingClientRect().bottom > top ? this.partAtTop(top) : [...this.host.querySelectorAll(Resources.anyElementSelector)].find(t => {
       const box = t.getBoundingClientRect();
       return box.height > 0 && box.bottom > top && (line.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     });
@@ -1014,10 +1047,19 @@ export class HistoryMessageComponent implements OnInit {
       this.rowReveal?.holdPart(this.message().sequence, part);
   }
 
+  private partAtTop(top: number): Element | undefined {
+    if (this.host.getBoundingClientRect().top >= top)
+      return undefined;
+    return [...this.host.querySelectorAll(Resources.anyElementSelector)].findLast(t => {
+      const box = t.getBoundingClientRect();
+      return box.height > 0 && box.top <= top && box.bottom > top;
+    });
+  }
+
   private replyBlocks(): readonly MessageBlock[] {
     const segments = this.segments();
     const blocks: MessageBlock[] = [];
-    const live = this.hasLiveLine() ? [new MessageSlot(Resources.liveStepSlot)] : [];
+    const live = this.hasLiveLine() && this.carriesLine() ? [new MessageSlot(Resources.liveStepSlot)] : [];
     const activity = this.hasWorkLine() && !this.isWorkInFooter() ? [new MessageSlot(Resources.activitySlot)] : [];
     const working = [...live, ...activity];
     const steps = this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen() ? [new MessageSlot(Resources.stepsSlot)] : [];

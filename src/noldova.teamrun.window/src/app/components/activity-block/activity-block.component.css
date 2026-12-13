@@ -144,6 +144,10 @@
   font-size: var(--nol-text-label);
 }
 
+.steps .step-move {
+  margin-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
+}
+
 .step-screenshot {
   max-width: 15rem;
 }

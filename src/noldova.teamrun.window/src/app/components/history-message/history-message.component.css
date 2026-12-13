@@ -362,6 +362,33 @@ span.sender-place {
   color: var(--nol-text-muted);
 }
 
+.step-live-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.step-live-toggle:hover {
+  color: var(--nol-text);
+}
+
+.step-live-waiting {
+  color: var(--nol-text-muted);
+  white-space: nowrap;
+}
+
+.activity-line:not(.footer-work) > .activity-dot {
+  margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
+}
+
 :host ::ng-deep .nol-message-part:has(.sent-text) + .nol-message-part-attached {
   margin-block-start: var(--nol-space-2);
 }

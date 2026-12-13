@@ -20,6 +20,10 @@ LICENSE file in the root directory of this source tree.
             <span class="step-status">{{ resources.deniedStepLabel }}</span>
           }
         </button>
+        @if (movableSteps().has(keyOf(step.sequence))) {
+          <button type="button" nol-button class="step-move" [variant]="text" [size]="smallButton" [attr.aria-disabled]="movingSteps().has(step.sequence) ? 'true' : null"
+            (click)="moveClicked(keyOf(step.sequence))">{{ resources.moveToBackgroundLabel }}</button>
+        }
         @if (isOpen(step) && step.body !== null) {
           @if (step.isThought) {
             <nol-markdown-view class="step-thought" [text]="linked(step.body)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"

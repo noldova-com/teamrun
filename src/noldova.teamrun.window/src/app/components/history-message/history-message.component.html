@@ -358,16 +358,35 @@ LICENSE file in the root directory of this source tree.
 <ng-template #liveStep>
   @if (latestStep(); as step) {
     <p class="activity-step">
-      <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-      <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+      @if (liveCardEntries().length > 0) {
+        <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
+          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        </button>
+      } @else {
+        <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+        <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+      }
       <span class="step-live-end">
-        @if (liveMovable(); as sequence) {
-          <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="movingSteps().has(sequence) ? 'true' : null"
-            (click)="moveCommand(sequence)">{{ resources.moveToBackgroundLabel }}</button>
+        @let movable = liveMovable();
+        @if (movable !== null) {
+          <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="movingSteps().has(movable) ? 'true' : null"
+            (click)="moveCommand(movable)">{{ resources.moveToBackgroundLabel }}</button>
         }
-        <span class="step-live-state" role="img" [attr.aria-label]="resources.liveStepRunningLabel"><nol-spinner /></span>
+        @if (liveWaiting(); as waiting) {
+          <span class="step-live-waiting">{{ waiting }}</span>
+        } @else {
+          <span class="step-live-state" role="img" [attr.aria-label]="resources.liveStepRunningLabel"><nol-spinner /></span>
+        }
       </span>
     </p>
+    @if (isLiveStepOpen()) {
+      <nol-teamrun-activity-block class="live-step-card" [message]="liveCardMessage()" [entries]="liveCardEntries()" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+        [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()"
+        [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
+        (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
+        [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" [movesCommands]="false" />
+    }
   } @else {
     <p class="activity-step" aria-hidden="true"></p>
   }
