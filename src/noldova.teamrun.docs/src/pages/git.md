@@ -46,6 +46,8 @@ Choose a folder or the file to show it in your file manager, or the arrow after 
 The colour of a line number and a stripe at the edge of the gutter mark a changed line.
 Choose **Show 12 unchanged lines**, for example, to see the lines between two changes.
 
+![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
+
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
   A folder's buttons act on every file under it.
 - Each group's header folds it, and its buttons act on the whole group: **Stage all** and **Discard all** on Changes, **Unstage all** on Staged.
