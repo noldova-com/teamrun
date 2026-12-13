@@ -2386,6 +2386,34 @@ describe("HistoryComponent", () => {
         expect(grown).toBeGreaterThan(0);
       });
 
+    it("counts a reply's running background agents with its running task on its header, and once they end after it, says how long the work went on by the agent that ended last", async () => {
+      const agentOf = (sequence: number, description: string, status: SubAgentStatus, durationMs: number | null): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.SubAgent, description, new SubAgent(`a${sequence}`, "Explore", description, null, status, true, null, null, durationMs).toJson(),
+          WakeChat.at(20));
+      const working = [agentOf(2, "Search the code", SubAgentStatus.Running, null), agentOf(3, "Read the docs", SubAgentStatus.Running, null)];
+      const reply = WakeChat.reply("r1", 1, "q0", "Started the search.", 0, 60, working);
+      const running = new BackgroundTask("b1", "c3", "r1", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(30), null, "");
+      context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+        ? new MessagePage([WakeChat.asked("q0", 0, "Find the old API calls.", 0), reply], false, false, 2).toJson() : listed.pageOf(t));
+      clock.advance(230_000);
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("1 task, 2 agents running"));
+      expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")).toBeNull();
+
+      context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(70)).toJson());
+      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("2 agents running"));
+      const ended = [agentOf(2, "Search the code", SubAgentStatus.Completed, 40_000), agentOf(3, "Read the docs", SubAgentStatus.Completed, 130_000)];
+      context.emit(EventName.MessageUpdated, new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [...ended, ...reply.details.slice(2)],
+        SampleData.provenance, WakeChat.at(0), WakeChat.at(0), WakeChat.at(60)).toJson());
+
+      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")?.textContent?.trim())
+        .toBe(Resources.formatBackgroundEnded(Resources.formatDuration(90_000))));
+      expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull();
+    });
+
     it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";

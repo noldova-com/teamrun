@@ -29,6 +29,7 @@ import {
   type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
@@ -532,8 +533,7 @@ export class HistoryMessageComponent implements OnInit {
     if (Object.isNull(step) || !this.movesCommands() || this.liveStatus() !== ToolCallStatus.Running)
       return null;
     const detail = this.message().details.find(t => t.sequence === step.sequence);
-    const movable = detail?.kind === DetailKind.Command
-      && Object.entries(detail.payload ?? {}).some(([key, value]) => key === Resources.movableField && value === true);
+    const movable = detail?.kind === DetailKind.Command && HistoryMessageComponent.isJsonObject(detail.payload) && detail.payload[Resources.movableField] === true;
     return movable ? step.sequence : null;
   });
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
@@ -658,8 +658,10 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly endsFolded: Signal<boolean> = computed(() => {
     const last = this.blocks().at(-1);
-    const sent = this.sentMessages().some(t => last instanceof MessageSlot && Resources.formatSentSlot(t.sequence) === last.id);
-    return sent && !this.isGroupActive() && this.lineOpens().get((last as MessageSlot).id) === false;
+    if (!(last instanceof MessageSlot))
+      return false;
+    const sent = this.sentMessages().some(t => Resources.formatSentSlot(t.sequence) === last.id);
+    return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
   protected readonly footerless: Signal<boolean> = computed(() => this.endsFolded());
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
@@ -1212,6 +1214,10 @@ export class HistoryMessageComponent implements OnInit {
       default:
         return new Author(Resources.moduleId, name, MessageAuthorKind.System);
     }
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
   private static endsAlone(message: Message): boolean {
