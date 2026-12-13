@@ -51,7 +51,8 @@ test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer,
   await dialog.locator("nol-select.nol-teamrun-context-window").getByRole("button").click();
   await page.getByRole("listbox", { name: "Context window" }).getByRole("option", { name: "Custom" }).click();
   const contextWindow = dialog.locator(".nol-teamrun-field").filter({ has: page.locator("nol-select.nol-teamrun-context-window") });
-  await expect(contextWindow).toContainText("Type a size of 100K or more, with K or M after it.");
+  await contextWindow.getByRole("textbox").fill("400K");
+  await expect(contextWindow).toContainText("Type a size of 64K or more, with K or M after it.");
   await DocsShot.takeAsync(page, "messages-context-window", contextWindow);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
