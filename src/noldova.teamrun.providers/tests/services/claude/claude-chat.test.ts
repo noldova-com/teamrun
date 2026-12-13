@@ -627,6 +627,59 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async startsAReplyOnANewQueryWhenItsWakeIsRefusedWhileTheReplyReadsTheStoredKeysAfterChoosingTheWakesQuery(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const exiting = new GateStep();
+    const switching = new GateStep();
+    const reading = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-537", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      SdkMessages.taskNotification("s-537", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-537", "Started")),
+      exiting,
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    query.permissionModeGate = switching;
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-537", "none", null, []), SdkMessages.success("s-537", "Fresh"),
+      new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.bypassPermissionMode), first, new AbortController().signal);
+      await Wait.until(() => query.permissionModeAsks === 1, "The wake never asked Claude Code to switch its mode.");
+      keys.holding = reading;
+      host.factory.next = fresh;
+      const replying = adapter.runTurn(host.createRequest("Again", null, "s-537", null, null, null, Resources.bypassPermissionMode),
+        new RecordingTurnListener(), new AbortController().signal);
+      await Wait.until(() => keys.held === 1, "The reply never read the stored keys.");
+      switching.open();
+      const wake = await woken;
+      reading.open();
+      exiting.open();
+      const result = await replying;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed, 2, 1, 1, "s-537"]), JSON.stringify([wake.outcome, result.outcome,
+        host.factory.queries.length, query.inputs.length, fresh.inputs.length, String(host.factory.lastOptions?.resume)]));
+    }
+    finally {
+      switching.open();
+      reading.open();
+      exiting.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async startsAReplyInTheModeAnAbortedWakesQueryHeldOnANewQueryOnceTheAbortedOneExitsOrItsWaitEndsRatherThanSendingItToTheAbortedOne(
