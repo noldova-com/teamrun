@@ -82,6 +82,10 @@ export class PagesResources {
   public static readonly cssUrlPattern: RegExp = /url\(\s*("[^"]*"|'[^']*'|[^)\s"']+)\s*\)/giu;
   public static readonly externalSource: RegExp = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu;
   public static readonly sourceSuffix: RegExp = /[?#]/u;
+  public static readonly fragmentMark: string = "#";
+  public static readonly unsafeFragmentCharacters: RegExp = /[\s"'()\\<>&]/gu;
+  public static readonly parentPath: RegExp = /^\.\.(?:[/\\]|$)/u;
+  public static readonly maximumLinks: number = 40;
   public static readonly ampersandEntity: string = "&amp;";
   public static readonly ampersand: string = "&";
   public static readonly imageTypes: ReadonlyMap<string, string> = new Map([[".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"],

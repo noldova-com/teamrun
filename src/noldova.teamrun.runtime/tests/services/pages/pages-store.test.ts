@@ -13,12 +13,14 @@ import { DataDirectory, MethodFailureException, ModuleDatabase } from "@noldova/
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
 import { Pages } from "@noldova/teamrun.runtime";
 
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
 import { PagesServing } from "../../fixtures/pages-serving.fixture.js";
 import { RecordingOutput } from "../../fixtures/recording-output.fixture.js";
+
+const makesPosixLinks = process.platform === "win32" ? Skip("A file link on Windows needs a right this account may lack.") : (): void => undefined;
 
 @TestClass
 export class PagesStoreTests {
@@ -149,7 +151,7 @@ export class PagesStoreTests {
     writeFileSync(join(outside, "x.html"), "x");
     symlinkSync(outside, join(pages.work, "linked"), "junction");
 
-    for (const path of [join(outside, "x.html"), "../outside/x.html", "linked/x.html"])
+    for (const path of [join(outside, "x.html"), "../outside/x.html", "linked/x.html", join(outside, "gone.html"), "../outside/gone.html", "linked/gone.html"])
       Assert.areEqual(PagesStoreTests.OUTSIDE_FOLDER, await pages.failureAsync(PagesHarness.show, { path, title: "X" }));
     Assert.areEqual(0, (await pages.callAsync(PagesHarness.list, {})).readObjectArray("pages").length);
   }
@@ -393,7 +395,7 @@ export class PagesStoreTests {
 
     const html = `<img src="${data("image/png", before)}" alt="b"><img alt='a' src="${data("image/jpeg", after)}"><img src="${data("image/gif", percent)}">`
       + `<img src="${data("image/svg+xml", spaced)}"><div style="background: url(${data("image/png", before)})"></div>`
-      + `<style>.x { background: url(${data("image/jpeg", after)}) }</style>`
+      + `<style>.x { background: url(${data("image/jpeg", after)}#top) }</style>`
       + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g) }</style>";
     Assert.areEqual(html, readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
     Assert.areEqual(Buffer.byteLength(html), page.readInteger("bytes"));
@@ -441,6 +443,91 @@ export class PagesStoreTests {
     Assert.areEqual(PagesStoreTests.TOO_LARGE, await pages.failureAsync(PagesHarness.show, { path: "big.html", title: "B" }));
     Assert.areEqual(PagesStoreTests.TOO_LARGE, await pages.failureAsync(PagesHarness.show, { path: "halves.html", title: "H" }));
     Assert.isTrue((await pages.callAsync(PagesHarness.show, { path: "half.html", title: "H" })).readInteger("bytes") > PagesStoreTests.MAXIMUM_BYTES / 2);
+  }
+
+  @TestMethod
+  public async answersTheSameForAnImageOutsideTheFoldersWhetherItExistsOrNot(): Promise<void> {
+    using pages = new PagesHarness();
+    const outside = pages.directory.resolve("outside");
+    const beside = pages.directory.resolve("workshop");
+    for (const folder of [outside, beside]) {
+      mkdirSync(folder);
+      writeFileSync(join(folder, "x.png"), Buffer.from([2]));
+    }
+    symlinkSync(outside, join(pages.work, "linked"), "junction");
+    symlinkSync(pages.directory.resolve("nowhere"), join(pages.work, "dangling"), "junction");
+    const sources = ["../outside/x.png", "../outside/gone.png", "%2e%2e/outside/x.png", "../workshop/x.png", "../workshop/gone.png", "linked/x.png",
+      "linked/gone.png", "dangling/x.png", "shots/../../outside/x.png"];
+
+    for (const source of sources) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} isn't in the chat's folders`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+  }
+
+  @TestMethod
+  @makesPosixLinks
+  public async refusesAnAbsolutePathAndAFileLinkOutsideTheFoldersAndFollowsALinkInsideThem(): Promise<void> {
+    using pages = new PagesHarness();
+    const outside = pages.directory.resolve("outside.png");
+    writeFileSync(outside, Buffer.from([2]));
+    const inside = Buffer.from([3]);
+    pages.file("real.png", inside);
+    symlinkSync(outside, join(pages.work, "away.png"));
+    symlinkSync("real.png", join(pages.work, "near.png"));
+    symlinkSync("loop.png", join(pages.work, "loop.png"));
+    symlinkSync(pages.work, join(pages.work, "self"));
+    const refused = ["away.png", outside, `${outside}.gone`, "/etc/hosts"];
+    const followed = ["near.png", join(pages.work, "real.png"), "self/self/near.png"];
+
+    for (const source of refused) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} isn't in the chat's folders`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+    for (const source of ["loop.png", "self", "a%00b.png"]) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} doesn't exist or isn't a file`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+    pages.file("page.html", followed.map(t => `<img src="${t}">`).join(String.empty));
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+    Assert.areEqual(`<img src="data:image/png;base64,${inside.toString("base64")}">`.repeat(3),
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsTheViewEachSourceNamesInAnSvgImage(): Promise<void> {
+    using pages = new PagesHarness();
+    const sprite = Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"><view id=\"a\"/><view id=\"b\"/></svg>");
+    pages.file("sprite.svg", sprite);
+    pages.file("page.html", "<img src=\"sprite.svg#a\"><img src=\"sprite.svg?v=1#svgView(viewBox(0,0,8,8))\">"
+      + "<style>.b { background: url('sprite.svg#b') }</style>");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "Views" });
+
+    const data = `data:image/svg+xml;base64,${sprite.toString("base64")}`;
+    Assert.areEqual(`<img src="${data}#a"><img src="${data}#svgView%28viewBox%280,0,8,8%29%29"><style>.b { background: url(${data}#b) }</style>`,
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async stopsAtTheSizeLimitHoweverOftenAPageRepeatsAnImage(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("half.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2));
+    pages.file("gallery.html", "<img src=\"half.png\">".repeat(100_000));
+
+    Assert.areEqual(PagesStoreTests.TOO_LARGE, await pages.failureAsync(PagesHarness.show, { path: "gallery.html", title: "G" }));
+  }
+
+  private static async refusedPageAsync(pages: PagesHarness): Promise<string> {
+    return pages.failureAsync(PagesHarness.show, { path: "page.html", title: "P" });
+  }
+
+  private static refusalOf(reason: string): string {
+    return `Refused The page names images TeamRun can't keep in it: ${reason}. `
+      + "Keep each image in the chat's folders and name it by its path from the page, such as shots/before.png.";
   }
 
   private static async currentAsync(pages: PagesHarness, id: string, chatId: string = "c1"): Promise<string> {

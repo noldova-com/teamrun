@@ -7,8 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
-import { extname, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { extname, resolve } from "node:path";
 
 import { type IModuleLog, ToolFailureCode } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
@@ -23,6 +23,7 @@ import type { PageFolders } from "../../models/pages/page-folders.js";
 import { PageTransaction } from "../../models/pages/page-transaction.js";
 import { PageWrite } from "../../models/pages/page-write.js";
 import type { PageTextEdit } from "../../models/pages/page-text-edit.js";
+import { FolderFiles } from "./folder-files.js";
 import { PagesResources } from "./pages-resources.js";
 import type { PageFiles } from "./page-files.js";
 import { PageImages } from "./page-images.js";
@@ -279,16 +280,15 @@ export class PagesStore {
   }
 
   private static fileIn(folder: string, path: string): string {
-    const resolved = resolve(folder, path);
-    const stat = statSync(resolved, { throwIfNoEntry: false });
-    if (Object.isUndefined(stat) || !stat.isFile())
-      throw new PageException(ToolFailureCode.Refused, PagesResources.fileMissing);
-    const file = realpathSync.native(resolved);
-    if (!file.startsWith(`${realpathSync.native(folder)}${sep}`))
+    const located = new FolderFiles([folder]).locate(resolve(folder, path));
+    if (located.isOutside)
       throw new PageException(ToolFailureCode.Refused, PagesResources.outsideFolder);
+    const file = located.path;
+    if (Object.isNull(file))
+      throw new PageException(ToolFailureCode.Refused, PagesResources.fileMissing);
     if (!PagesResources.extensions.includes(extname(file).toLowerCase()))
       throw new PageException(ToolFailureCode.Refused, PagesResources.notHtml);
-    PagesStore.requireSize(stat.size);
+    PagesStore.requireSize(located.bytes);
     return file;
   }
 
