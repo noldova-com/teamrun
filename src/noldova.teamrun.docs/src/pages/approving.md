@@ -37,7 +37,8 @@ A step you denied shows **Denied**, not Failed.
 
 By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
-With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
+With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, the line stays there as **Worked for**, with the rest folded under it and only the last text shown below it.
+The reply's footer then keeps only its actions.
 
 A command step shows the command as its input and the result as its output.
 When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.
@@ -149,8 +150,16 @@ A teammate can leave a command running in the background, such as a build or a s
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
-A reply's header counts its tasks still running, such as `2 tasks running`.
-A Claude or Codex task can outlive its reply.
+A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
+TeamRun's own sub-agents still running after the reply count there too.
+
+![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
+
+A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
+Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 25s after this reply."
+
+![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
+
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
 When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the chat's mode and goes on with the same conversation.
@@ -166,9 +175,9 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, a command that holds up a reply shows **Move to background** under its step while it runs and Claude Code offers to move it.
+On Claude Code, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and Claude Code offers to move it.
 
-![A running npm run dev step with Move to background under it](/screenshots/approving-move.png)
+![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
 It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
