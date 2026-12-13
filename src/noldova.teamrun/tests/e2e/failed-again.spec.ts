@@ -15,9 +15,8 @@ import { test } from "./fixtures/teamrun-app.fixture.ts";
 
 const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-failing-double.ts");
 const NAME: string = "Failing double";
-const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
 
-test("A reply that fails again in the session its teammate's last reply failed in says so and offers Start a new session", async ({ app }, testInfo) => {
+test("A reply that fails again in the session its teammate's last reply failed in says so and offers Start a new session", async ({ app }) => {
   const page = await app.startAsync();
   const providers = page.locator("nol-teamrun-providers-view");
   await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
@@ -57,11 +56,6 @@ test("A reply that fails again in the session its teammate's last reply failed i
   await expect(again).toContainText("failed again in the session its last reply failed in");
   const start = again.getByRole("button", { name: "Start a new session", exact: true });
   await expect(start).toBeVisible();
-  for (const look of LOOKS) {
-    await page.emulateMedia({ colorScheme: look });
-    await testInfo.attach(`approving-failed-again-${look}`, { body: await again.screenshot(), contentType: "image/png" });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
   await start.click();
   await expect(start).toHaveCount(0);
 
