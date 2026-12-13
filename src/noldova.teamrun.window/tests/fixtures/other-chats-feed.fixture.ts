@@ -176,6 +176,10 @@ export class OtherChatsFeed {
     return [...this.view.element().querySelectorAll<HTMLElement>(selector)];
   }
 
+  public messageIds(): (string | undefined)[] {
+    return this.all("nol-teamrun-history-message").map(t => t.dataset["messageId"]);
+  }
+
   public async clickAsync(selector: string, index: number = 0): Promise<void> {
     Required.of(this.all(selector)[index]).click();
     await this.view.settleAsync();
