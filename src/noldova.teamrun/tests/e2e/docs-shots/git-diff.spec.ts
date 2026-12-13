@@ -27,7 +27,8 @@ class GitDiff {
   public static readonly FORMAT_AFTER: string = "export const locale = \"en-GB\";\n";
 
   private static greetingOf(greeting: string, early: string, day: string): string {
-    return ["import { locale } from \"./format.ts\";", "", "const hours = { morning: 5, noon: 12, evening: 18 };", "", "export function greet(name: string): string {", greeting, "}", "",
+    return ["import { locale } from \"./format.ts\";", "", "const hours = { morning: 5, noon: 12, evening: 18 };", "",
+      "export function greet(name: string): string {", greeting, "}", "",
       "export function partOf(hour: number): string {", "  if (hour < hours.morning)", early, "  if (hour < hours.noon)", "    return \"morning\";",
       "  return hour < hours.evening ? \"afternoon\" : \"evening\";", "}", "", "export function today(date: Date): string {",
       `  return date.toLocaleDateString(locale, { ${day} });`, "}", ""].join("\n");
