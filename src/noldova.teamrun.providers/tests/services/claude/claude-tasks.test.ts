@@ -46,6 +46,8 @@ export class ClaudeTasksTests {
 
     Assert.areEqual("task-1 node probe.ts --all Run the probes|task-2 npm start null|task-3 null null|task-4 npm run check null",
       wakes.map(t => `${t.taskId} ${t.command} ${t.description}`).join("|"));
+    Assert.areEqual("node probe.ts --all Run the probes|npm start null|npm run check null",
+      listener.taskStarts.map(t => `${t.command} ${t.description}`).join("|"));
   }
 
   @TestMethod

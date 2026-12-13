@@ -22,6 +22,7 @@ import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
 import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
+import { ApiKeyResources } from "./services/keys/api-key-resources.js";
 
 export class Resources {
   public static readonly acpBase64Encoding: BufferEncoding = "base64";
@@ -190,6 +191,19 @@ export class Resources {
   public static readonly piSharedServersVariable: string = "TEAMRUN_PI_SHARED_SERVERS";
   public static readonly piOwnVariablePrefix: string = "TEAMRUN_PI_";
   public static readonly piAuthFile: string = "auth.json";
+  public static readonly piEmptyAuth: string = "{}";
+  public static readonly piAuthIndent: number = 2;
+  public static readonly piAuthLockSuffix: string = ".lock";
+  public static readonly piAuthLockAttempts: number = 600;
+  public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthStaleTime: number = 30000;
+  public static readonly piCommandPrefix: string = "!";
+  public static readonly piApiKeyType: string = "api_key";
+  public static readonly piCredentialTypeField: string = "type";
+  public static readonly piCredentialKeyField: string = "key";
+  public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
+  public static readonly piCheckReleased: string = "TeamRun stopped this check because the provider's API key or settings changed. Check again.";
+  public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
@@ -1460,20 +1474,21 @@ export class Resources {
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
   public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
     + "Check the key in Settings, API keys.";
-  public static readonly claudeKeyTokenBytes: number = 32;
-  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
-  public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly apiKeyTokenBytes: number = 32;
+  public static readonly apiKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly apiKeyScriptName: string = "print-api-key.js";
+  public static readonly apiKeyTokenFile: string = "token";
   public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
-  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
-  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
-  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly apiKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly apiKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly apiKeyServerWithoutPort: string = "TeamRun's API key server got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
   public static readonly ownerOnlyFolderMode: number = 0o700;
-  public static readonly loopbackAddress: string = ClaudeKeyResources.loopbackAddress;
+  public static readonly loopbackAddress: string = ApiKeyResources.loopbackAddress;
   public static readonly requestEvent: string = "request";
   public static readonly getMethod: string = "GET";
-  public static readonly okStatus: number = ClaudeKeyResources.okStatus;
+  public static readonly okStatus: number = ApiKeyResources.okStatus;
   public static readonly notFoundStatus: number = 404;
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
@@ -2518,7 +2533,7 @@ export class Resources {
   public static readonly argumentsField: string = "arguments";
   public static readonly claudeStdioServerType: "stdio" = "stdio";
   public static readonly claudeHttpServerType: "http" = "http";
-  public static readonly authorizationHeader: string = ClaudeKeyResources.authorizationHeader;
+  public static readonly authorizationHeader: string = ApiKeyResources.authorizationHeader;
   public static readonly claudeToolTimeout: number = 420_000;
   public static readonly claudeToolGateLimit: number = 45_000;
   public static readonly claudeToolGateHookSeconds: number = 60;
@@ -3675,7 +3690,7 @@ export class Resources {
   }
 
   public static formatBearerValue(token: string): string {
-    return ClaudeKeyResources.formatBearerValue(token);
+    return ApiKeyResources.formatBearerValue(token);
   }
 
   public static formatMcpToolCall(server: string, tool: string): string {
@@ -4797,6 +4812,23 @@ export class Resources {
 
   public static formatPiUnsupported(version: string): string {
     return `Pi ${version} is too old for TeamRun, which works with Pi ${Resources.piMinimumVersion.join(".")} and later. Update Pi, then check again.`;
+  }
+
+  public static formatPiKeyHold(providerId: string, apiKeyId: string | null, profileDir: string): string {
+    return JSON.stringify([providerId, apiKeyId, profileDir]);
+  }
+
+  public static formatPiKeyMarker(tokenFolderStart: string): string {
+    return Resources.quotePosix(tokenFolderStart).slice(0, -1);
+  }
+
+  public static formatPiOwnSignIn(credential: string): string {
+    return `This Pi profile has your own ${credential} sign-in, so TeamRun won't use the provider's API key in its place. `
+      + `To use the key, sign out of ${credential} in this profile with \`pi auth logout ${credential}\`, then try again.`;
+  }
+
+  public static formatPiAuthLocked(path: string): string {
+    return `Pi kept its sign-in file ${path} locked, so TeamRun couldn't set the provider's API key in it. Try again.`;
   }
 
   public static formatPiNotReady(provider: string): string {

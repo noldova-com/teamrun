@@ -8,6 +8,7 @@
 
 import { expect } from "playwright/test";
 
+import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { test } from "../fixtures/teamrun-app.fixture.ts";
@@ -44,6 +45,8 @@ test("the getting started and providers pages' shots: the welcome, Add provider,
     await expect(found).toBeVisible({ timeout: 60_000 });
     await DocsShot.takeAsync(page, "getting-started-welcome");
 
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
     await providers.getByRole("button", { name: "Add provider", exact: true }).click();
     const panel = providers.locator("nol-teamrun-provider-add");
     await panel.locator(".nol-teamrun-kind-card[data-kind='codex']").click();
@@ -52,6 +55,8 @@ test("the getting started and providers pages' shots: the welcome, Add provider,
     await DocsShot.takeAsync(page, "providers-add", panel.locator(".nol-teamrun-add-panel"));
     await panel.locator(".nol-teamrun-add-cancel").click();
     await expect(panel).toBeHidden();
+    await ChatDocks.expandDockAsync(page, "Left");
+    await ChatDocks.expandDockAsync(page, "Right");
 
     await found.click({ timeout: 60_000 });
     await expect(found).toBeHidden({ timeout: 60_000 });

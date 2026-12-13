@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ErrorCode } from "@noldova/teamrun.protocol";
-import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ApiKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
@@ -147,7 +147,7 @@ export class ClaudeKeyHandoffsTests {
       new ClaudeKeyHandoffs(null, folder.resolve("none"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
       new ClaudeKeyHandoffs(new FixedApiKeys(null, null), folder.resolve("empty"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
       new ClaudeKeyHandoffs(failing, folder.resolve("failing"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
-      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ClaudeKeyServer(folder.resolve("server"), new RefusingServer()),
+      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ApiKeyServer(folder.resolve("server"), new RefusingServer()),
         undefined, ClaudeKeyHandoffsTests.noManaged)
     ];
 

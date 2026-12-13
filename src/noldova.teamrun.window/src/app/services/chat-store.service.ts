@@ -196,6 +196,7 @@ import { TeammateColor } from "../models/teammate-color";
 import { TeammateModelSettings } from "../models/teammate-model-settings";
 import { UnsentMessage } from "../models/unsent-message";
 import type { ProviderAction } from "../types/provider-action";
+import { BackgroundTaskStoreService } from "./background-task-store.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
@@ -1589,9 +1590,14 @@ export class ChatStoreService {
   }
 
   public async moveCommand(message: Message, sequence: number): Promise<boolean> {
-    return this.perform(async () => {
+    const tasks = BackgroundTaskStoreService.of(this.context);
+    tasks.expectMove(message.id);
+    const isMoved = await this.perform(async () => {
       await this.request(MethodName.MessageCommandMove, new CommandMoveParams(message.id, sequence).toJson());
     }, this.actionFailed(ChatAction.MoveCommand, message.id, message.chatId));
+    if (!isMoved)
+      tasks.forgetMove(message.id);
+    return isMoved;
   }
 
   public async findChats(query: string): Promise<ChatFindResult> {

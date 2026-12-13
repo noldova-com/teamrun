@@ -53,6 +53,24 @@ describe("DocsShotCheck", () => {
     assert.equal(passed, true);
   });
 
+  it("passes a page's screenshot that a spec takes as a message's row with its avatar", async () => {
+    const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
+      [DocsShotRepository.SPEC]: "await DocsShot.takeRowAsync(page, \"git-chip\", reply);\n",
+      [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
+
+    assert.deepEqual(lines, ["Checked 1 docs shots against 1 screenshots the docs pages show."]);
+    assert.equal(passed, true);
+  });
+
+  it("passes a page's screenshot that a spec takes from a message down to the end of its frame", async () => {
+    const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
+      [DocsShotRepository.SPEC]: "await DocsShot.takeFromAsync(page, \"git-chip\", panel, asked);\n",
+      [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
+
+    assert.deepEqual(lines, ["Checked 1 docs shots against 1 screenshots the docs pages show."]);
+    assert.equal(passed, true);
+  });
+
   it("refuses a page's screenshot that no spec takes, at its line, and counts a dark link as its light shot", async () => {
     const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: "# Git\n\nText.\n![The chip](/screenshots/git-chip-dark.png)\n",
       [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });

@@ -9,13 +9,6 @@
 import "@noldova/context.core";
 
 export class ClaudeKeyResources {
-  public static readonly keyPath: string = "/";
-  public static readonly loopbackAddress: string = "127.0.0.1";
-  public static readonly authorizationHeader: string = "Authorization";
-  public static readonly utf8Encoding: BufferEncoding = "utf8";
-  public static readonly errorEvent: string = "error";
-  public static readonly okStatus: number = 200;
-  public static readonly failedExit: number = 1;
   public static readonly managedSource: string = "managed";
   public static readonly policyClear: string = "clear";
   public static readonly policyReroutes: string = "reroutes";
@@ -32,8 +25,4 @@ export class ClaudeKeyResources {
   public static readonly keyRoute: Readonly<Record<string, string>> = Object.fromEntries([
     ...ClaudeKeyResources.clearedVariables.map(t => [t, String.empty]), [ClaudeKeyResources.baseUrlVariable, ClaudeKeyResources.apiAddress],
     [ClaudeKeyResources.authTokenVariable, String.empty], [ClaudeKeyResources.apiKeyVariable, String.empty]]);
-
-  public static formatBearerValue(token: string): string {
-    return `Bearer ${token}`;
-  }
 }
