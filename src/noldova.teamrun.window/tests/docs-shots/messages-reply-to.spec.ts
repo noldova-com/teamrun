@@ -102,7 +102,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     await Wait.until(() => expect(store.kinds().map(t => t.id)).toEqual(["codex", "claude"]));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(1), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-toggle")).toEqual(["To Bob", "Reply to Bob"]), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations", "· Operations"]), MarkdownWait.coldImport);
     expect(reply()?.querySelector(".sent-text")).toBeNull();

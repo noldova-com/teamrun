@@ -94,10 +94,9 @@ describe("the approving page's docs shot", () => {
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
-    await Wait.until(() => expect(shownIn("nol-teamrun-activity-block .step-move")).not.toBeNull(), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shownIn(".step-move, .step-move-live")?.textContent?.trim()).toBe("Move to background"), MarkdownWait.coldImport);
     reply()?.scrollIntoView({ block: "end" });
-    await Wait.until(() => expect(shownIn(".step-move")).not.toBeNull());
-    expect(shownIn(".nol-tool-call-title")?.textContent).toBe("Run npm run dev");
+    expect(reply()?.textContent ?? "").toContain("npm run dev");
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))

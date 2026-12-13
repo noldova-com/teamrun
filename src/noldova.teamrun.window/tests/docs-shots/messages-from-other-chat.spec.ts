@@ -28,6 +28,7 @@ import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../fixtures/organization-chats.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -81,8 +82,7 @@ describe("the messages page's docs shot of a message from another chat folded to
   });
 
   it("shows Bob · Operations' status report folded to its sender's line, with its time and the chevron that opens it, in light and dark", async () => {
-    const message = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
-      .find(t => t.getAttribute("data-message-id") === "s1");
+    const message = (): HTMLElement | null => element().querySelector<HTMLElement>("nol-teamrun-reply-line");
     const shownIn = (selector: string): Element | null => {
       fixture.detectChanges();
       return message()?.querySelector(selector) ?? null;
@@ -92,13 +92,10 @@ describe("the messages page's docs shot of a message from another chat folded to
     await Wait.until(() => expect(store.kinds().map(t => t.id)).toEqual(["codex", "claude"]));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(1), MarkdownWait.coldImport);
-    await Wait.until(() => expect(shownIn(".sender-fold")).not.toBeNull(), MarkdownWait.coldImport);
-    await Wait.until(() => expect(message()?.textContent ?? "").toContain("Operations"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shownIn(".sent-toggle")?.textContent?.trim()).toBe("From Bob"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shownIn(".sent-chat")?.textContent?.trim()).toBe("· Operations"), MarkdownWait.coldImport);
+    expect(shownIn(".reply-time")).not.toBeNull();
     expect(shownIn(".sent-text")).toBeNull();
-    const framed = message();
-    expect(framed).toBeDefined();
-    if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("messages-from-other-chat", framed);
+    await DocsShot.takeAsync("messages-from-other-chat", Required.of(message()));
   });
 });
