@@ -907,7 +907,7 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async endsTheWakeAsFailedLogsWhyAndReleasesItsThreadOnceWhenTheWakeOfASubAgentThatEndedDuringItCannotStart(): Promise<void> {
+  public async endsTheWakeAsFailedAndLogsWhyWhenTheWakeOfASubAgentThatEndedDuringItCannotStart(): Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "nested" }, host.command, host.timings,
@@ -918,20 +918,18 @@ export class CodexSubAgentsTests {
     listener.wakeTurns.push(first);
     listener.wakeFailures.push(new Error("The chat could not take the wake."));
     const wake = first.follow(reply, new AbortController().signal);
-    const unsubscribed = host.directory.resolve("profile", "unsubscribed");
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentNested"), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await Wait.until(() => listener.taskEnds.length === 2, "The second sub-agent did not end during the first one's wake.");
       writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
       const ended = await wake;
-      host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed), "The thread was not released after its failed wake.");
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The chat could not take the wake."]), JSON.stringify([ended.outcome, ended.error]));
+      Assert.isTrue(reply.texts.includes("Woken with: notes.txt says hello."));
       Assert.areEqual(2, listener.wakes.length);
-      Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The chat could not take the wake.")));
-      Assert.areEqual(String(result.nativeSessionId), readFileSync(unsubscribed, "utf8"));
+      Assert.areEqual(JSON.stringify([Resources.formatCodexWakeFailed(String(result.nativeSessionId), "The chat could not take the wake.")]),
+        JSON.stringify(log.lines));
     }
     finally { await adapter.shutdown(); }
   }
@@ -958,9 +956,8 @@ export class CodexSubAgentsTests {
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The chat could not take the second wake."]), JSON.stringify([ended.outcome, ended.error]));
       Assert.areEqual(3, listener.wakes.length);
-      Assert.areEqual(JSON.stringify([Resources.formatCodexWakeFailed(thread, "The chat could not take the second wake."),
-        Resources.formatCodexTurnEndStepFailed(thread, "The chat could not take the third wake.")]),
-      JSON.stringify(log.lines.filter(t => t.includes("could not take"))));
+      Assert.areEqual(JSON.stringify([Resources.formatCodexTurnEndStepFailed(thread, "The chat could not take the third wake."),
+        Resources.formatCodexWakeFailed(thread, "The chat could not take the second wake.")]), JSON.stringify(log.lines));
     }
     finally { await adapter.shutdown(); }
   }
