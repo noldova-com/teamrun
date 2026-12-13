@@ -3530,10 +3530,9 @@ export declare class Resources {
   public static readonly claudeUtilizationField: string;
   public static readonly claudeResetsAtField: string;
   /**
-   * The sizes Claude Code's `autoCompactWindow` setting takes, in tokens: from 100K to 1M, which it caps at the model's window.
+   * The smallest size Claude Code's auto-compact window takes, in tokens: 100K. TeamRun sets no largest one: Claude Code caps a size at what it takes.
    */
   public static readonly claudeAutoCompactWindowMinimum: number;
-  public static readonly claudeAutoCompactWindowMaximum: number;
   /**
    * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
    * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
@@ -9277,8 +9276,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Lists the models Claude Code offers, with whether its account answer says it is signed in.
    * @param provider The provider, or `null` for the default profile.
    * @returns The models from `supportedModels()`, and the sign-in state from `accountInfo()`, read on its own: `null` when it fails or misses the timeout.
-   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or up to
-   * `Resources.claudeAutoCompactWindowMaximum` before one did, with the presets that fit; none when that window is below the minimum.
+   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
+   * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
 

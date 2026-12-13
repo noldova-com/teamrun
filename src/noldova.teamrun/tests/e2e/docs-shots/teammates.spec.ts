@@ -13,7 +13,7 @@ import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
 import { test } from "../fixtures/teamrun-app.fixture.ts";
 
-test("the teammates page's shots: the Teammates tab with three teammates, Edit teammate for Reviewer and a chat's members bar", async ({ app }) => {
+test("the teammates page's shots: the Teammates tab with three teammates, Edit teammate for Reviewer, its custom context window and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
@@ -30,6 +30,11 @@ test("the teammates page's shots: the Teammates tab with three teammates, Edit t
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(DocsTeam.REVIEWER);
   await DocsShot.takeAsync(page, "teammates-dialog", dialog);
+  await dialog.locator("nol-select.nol-teamrun-context-window").getByRole("button").click();
+  await page.getByRole("listbox", { name: "Context window" }).getByRole("option", { name: "Custom" }).click();
+  const contextWindow = dialog.locator(".nol-teamrun-field").filter({ has: page.locator("nol-select.nol-teamrun-context-window") });
+  await expect(contextWindow).toContainText("Type a size of 100K or more, with K or M after it.");
+  await DocsShot.takeAsync(page, "messages-context-window", contextWindow);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(app.unexpectedFailures).toEqual([]);

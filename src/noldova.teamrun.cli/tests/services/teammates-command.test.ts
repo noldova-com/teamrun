@@ -84,6 +84,7 @@ export class TeammatesCommandTests {
   @TestMethod
   @TestData(null, null, "the model allows any size")
   @TestData(100000, null, "the model allows 100K or more")
+  @TestData(2048, null, "the model allows 2.048K or more")
   @TestData(null, 1000000, "the model allows up to 1M")
   public async namesOnlyTheBoundsTheProviderReportsForATeammatesModel(minimum: number | null, maximum: number | null, named: string): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();

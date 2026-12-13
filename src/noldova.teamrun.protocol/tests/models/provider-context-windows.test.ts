@@ -71,9 +71,13 @@ export class ProviderContextWindowsTests {
   }
 
   @TestMethod
-  public namesSizesInWholeMillionsOrInThousandsToATenth(): void {
-    Assert.areEqual("1M 2M 200K 400K 100K 150.5K 999.9K 1500K",
-      [1_000_000, 2_000_000, 200_000, 400_000, 100_000, 150_500, 999_949, 1_500_000].map(t => ProviderContextWindows.nameOf(t)).join(" "));
+  public namesSizesExactlyInWholeMillionsOrInThousandsSoTheNameReadsBackAsTheSameSize(): void {
+    const sizes = [1_000_000, 2_000_000, 200_000, 400_000, 100_000, 150_500, 999_949, 1_500_000, 2048, 1_048_576, 1];
+
+    const names = sizes.map(t => ProviderContextWindows.nameOf(t));
+
+    Assert.areEqual("1M 2M 200K 400K 100K 150.5K 999.949K 1500K 2.048K 1048.576K 0.001K", names.join(" "));
+    Assert.areEqual(sizes.join(" "), names.map(t => String(ProviderContextWindows.parse(t))).join(" "));
   }
 
   @TestMethod

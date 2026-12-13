@@ -2609,7 +2609,6 @@ export class Resources {
   public static readonly claudeUtilizationField: string = "utilization";
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
-  public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
   public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeBaseUrlVariable: string = "ANTHROPIC_BASE_URL";
   public static readonly claudeAuthTokenVariable: string = "ANTHROPIC_AUTH_TOKEN";

@@ -3970,7 +3970,7 @@ export declare class Resources {
   public static formatSharedMcpAccountAddress(account: string, origin: string): string;
   /** A context window's name in millions of tokens, such as `1M`. */
   public static formatMillionTokens(millions: number): string;
-  /** A context window's name in thousands of tokens, to a tenth, such as `200K`. */
+  /** A context window's exact name in thousands of tokens, such as `200K` or `2.048K`. */
   public static formatThousandTokens(thousands: number): string;
   /**
    * The sentence that says why a provider can't do something, such as `Cursor can't change effort: its models each have one fixed setting.`
@@ -13658,7 +13658,8 @@ export declare class ProviderContextWindows {
   public static isSize(tokens: number): boolean;
 
   /**
-   * Names a size the way the presets are named: whole millions as `1M`, anything else in thousands to a tenth, as `200K` or `150.5K`.
+   * Names a size exactly, the way the presets are named: whole millions as `1M`, anything else in thousands, as `200K` or `2.048K`, so `parse` reads
+   * the same size back.
    * @param tokens The size in tokens.
    * @returns The name.
    */

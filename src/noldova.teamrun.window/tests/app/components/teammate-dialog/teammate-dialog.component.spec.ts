@@ -720,6 +720,23 @@ describe("TeammateDialogComponent", () => {
       .toEqual(["Type a size of 100K or more, with K or M after it.", "Type a size up to 1M, with K or M after it."]);
   });
 
+  it.each([
+    { minimum: 2048, typed: "2.048K", saved: 2048, chosen: 200_000 },
+    { minimum: 100_000, typed: "1.1M", saved: 1_100_000, chosen: 1_000_000 }
+  ])("saves $typed for a model with a minimum of $minimum and no reported maximum, over a saved size of $chosen", async ({ minimum, typed, saved, chosen }) => {
+    await create(windowed(chosen), t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gpt-5", "gpt-5", "Fixture", ["medium", "high"], true, null, true, null, {}, [], null,
+        new ProviderContextWindows([200_000, 400_000, 1_000_000], minimum, null, false))])));
+    await choose("context-window", "custom");
+
+    expect(windowHint()).toContain(Resources.formatContextWindowBounds(ProviderContextWindows.nameOf(minimum), null));
+    await type(".nol-teamrun-context-window-size", typed);
+    expect(save().disabled).toBe(false);
+    await submit();
+
+    expect(stored().contextWindow).toBe(saved);
+  });
+
   it("shows a saved size that is no preset as Custom… with its size, starts Custom… from a chosen preset, and clears the size with Default", async () => {
     await create(windowed(150_000), withWindows({ "gpt-5": 1_000_000 }));
 
