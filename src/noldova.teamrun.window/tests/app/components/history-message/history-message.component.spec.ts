@@ -552,6 +552,22 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")]).toEqual([2, null]);
   });
 
+  it("names a textless reply's only step under its Worked for line while the line is folded, and only in the opened list once it opens, with only a reply's last text shown", async () => {
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const stopped = "TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode";
+    const outcome = (): string[] => [...element().querySelectorAll<HTMLElement>("p.activity-label")].filter(t => Object.isNull(t.closest(".activity-line")))
+      .map(t => t.textContent?.trim() ?? "");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Interrupted, [detail(0, DetailKind.Note, stopped)]));
+    await Wait.until(() => expect(outcome()).toEqual([stopped]));
+
+    await click(element().querySelector(".activity-toggle"));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")?.textContent ?? "").toContain(stopped));
+
+    expect([outcome(), (element().textContent ?? "").split(stopped).length - 1]).toEqual([[], 1]);
+    await click(element().querySelector(".activity-toggle"));
+    await Wait.until(() => expect(outcome()).toEqual([stopped]));
+  });
+
   it("shows every text of a finished reply in its place, folds each run of steps around them into its own closed line that opens to just that run, and lists the files it edited", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
 
