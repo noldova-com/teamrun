@@ -9,7 +9,7 @@ Open it with the Browser button in the top bar, or **Open the chat's Browser pag
 
 **Open browser**, in the Explorer, opens a Browser tab of your own, for your own browsing.
 
-![A chat with its Browser page open beside it, and the reply's Browser step](/screenshots/browser-chat-page.png)
+![A chat with its Browser page open in a tab of its own, Trail conditions, and the reply's Browser steps open](/screenshots/browser-chat-page.png)
 
 ### Follow a link yourself
 

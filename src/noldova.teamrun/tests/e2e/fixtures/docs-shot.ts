@@ -17,6 +17,7 @@ export class DocsShot {
   public static readonly EXTENSION: string = ".png";
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
+  private static readonly ABOVE: number = 12;
 
   public static get folder(): string | null {
     const folder = process.env[DocsShot.FOLDER_VARIABLE];
@@ -39,11 +40,26 @@ export class DocsShot {
       async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.rowOfAsync(message) }));
   }
 
+  public static async takeFromAsync(page: Page, name: string, target: Locator, from: Locator): Promise<void> {
+    await DocsShot.shootAsync(page, name, null,
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }));
+  }
+
+  private static async fromAsync(target: Locator, from: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+    const box = await target.boundingBox();
+    const start = await from.boundingBox();
+    if (Object.isNull(box) || Object.isNull(start))
+      throw new Error("The docs shot's frame or the element it starts at isn't shown.");
+    const top = Math.max(box.y, start.y - DocsShot.ABOVE);
+    return { x: box.x, y: top, width: box.width, height: box.y + box.height - top };
+  }
+
   private static async rowOfAsync(message: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
     return message.evaluate(t => {
       const box = t.getBoundingClientRect();
-      const gutter = Number.parseFloat(getComputedStyle(t).marginInlineStart);
-      return { x: box.x - gutter, y: box.y, width: box.width + gutter, height: box.height };
+      const style = getComputedStyle(t);
+      const gutter = Number.parseFloat(style.marginInlineStart);
+      return { x: box.x - gutter, y: box.y, width: box.width + gutter + Number.parseFloat(style.marginInlineEnd), height: box.height };
     });
   }
 

@@ -63,7 +63,9 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   const first = `More actions for "${Messages.WAITING[0] ?? ""}"`;
   await waiting.getByRole("button", { name: first, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Send now" })).toBeVisible();
-  await DocsShot.takeAsync(page, "messages-waiting", team.panel);
+  const asked = team.panel.locator("nol-teamrun-history-message").filter({ hasText: Messages.TESTS });
+  await expect(asked).toBeInViewport({ ratio: 1 });
+  await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, asked);
   await page.keyboard.press("Escape");
   for (const line of Messages.WAITING) {
     await waiting.getByRole("button", { name: `More actions for "${line}"`, exact: true }).click();

@@ -39,7 +39,7 @@ A row can also say:
 
 3. Choose **Save**.
 
-![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out and Hand off to](/screenshots/teammates-dialog.png)
+![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out, Hand off to and Role](/screenshots/teammates-dialog.png)
 
 The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
 Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
