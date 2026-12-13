@@ -3454,9 +3454,9 @@ export class ClaudeAdapterTests {
     host.factory.next = warm;
     await adapter.runTurn(request(null), new RecordingTurnListener(), new AbortController().signal);
     warm.permissionModeFailures.set("plan", new Error(`plan refused for ${value}`));
-    await adapter.plansFirst(["s-key"]);
+    const unplanned = await adapter.plansFirst(["s-key"]);
     warm.permissionModeFailures.delete("plan");
-    await adapter.plansFirst(["s-key"]);
+    const planned = await adapter.plansFirst(["s-key"]);
     warm.permissionModeFailures.set("acceptEdits", new Error(`mode refused for ${value}`));
     const next = new RecordingTurnListener();
     await adapter.runTurn(request("s-key"), next, new AbortController().signal);
@@ -3471,6 +3471,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(`Claude Code could not start with ${Resources.hiddenProcessSecret}.`, shown[0]);
     Assert.isTrue(log.lines.some(t => t.includes(`plan refused for ${Resources.hiddenProcessSecret}`)), JSON.stringify(log.lines));
+    Assert.areEqual("s-key|", `${unplanned.join(",")}|${planned.join(",")}`);
     Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeStayed(`mode refused for ${Resources.hiddenProcessSecret}`)]), JSON.stringify(notesOf(next)));
     Assert.isTrue(refused.texts.some(t => t.includes(`settings refused ${Resources.hiddenProcessSecret}`)), JSON.stringify(refused.texts));
     Assert.isFalse(shown.some(t => t.includes(value)), JSON.stringify(shown));
@@ -4418,7 +4419,7 @@ export class ClaudeAdapterTests {
       warm.permissionModeHangs.add("plan");
     else
       warm.permissionModeFailures.set("plan", new Error("Mode refused"));
-    await adapter.plansFirst(["s-kept"]);
+    const refused = await adapter.plansFirst(["s-kept"]);
     warm.permissionModeHangs.clear();
     warm.permissionModeFailures.clear();
     gate.open();
@@ -4426,6 +4427,7 @@ export class ClaudeAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
+    Assert.areEqual("s-kept", refused.join(","));
     Assert.areEqual("plan", warm.permissionModes.join(","));
     Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeNotReturned("s-kept", unanswered
       ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused")]),

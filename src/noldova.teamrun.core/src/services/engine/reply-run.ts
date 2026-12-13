@@ -57,6 +57,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
+import type { ITrackedSubAgent } from "../../interfaces/i-tracked-sub-agent.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
@@ -140,7 +141,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly windows: ToolWindows = new ToolWindows();
   private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
   private failedTurn: TurnResult | null = null;
-  private stopNote: string | null = null;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
@@ -155,6 +155,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private leftPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
@@ -374,9 +375,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.helpersLeftPlan.add(helper);
   }
 
+  public trackHelper(helper: ITrackedSubAgent): void {
+    this.helpers.set(helper.id, helper);
+  }
+
   private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
     const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
-    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !left, left);
+    const tracked = Object.isNull(helper) ? undefined : this.helpers.get(helper);
+    const planner = Object.isUndefined(tracked) ? null : tracked.planner;
+    const planning = Object.isNull(planner) ? gated.planning : planner.planning;
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, planning && !left, left, planner);
   }
 
   public get modeGeneration(): string {
@@ -398,7 +406,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public noteStop(reason: string): void {
-    this.stopNote = Resources.formatTurnStopped(reason);
+    this.run.noteStop(Resources.formatTurnStopped(reason));
   }
 
   public async endStoppedAsync(): Promise<void> {
@@ -698,11 +706,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const to = this.steerTo;
     if (Object.isNull(to))
       return false;
-    const refusal = await this.modeRefusalAsync(ModeGatePath.Steer);
-    if (!Object.isNull(refusal)) {
-      this.stopRefused(refusal);
+    const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
+    if (!Object.isNull(verdict.refusal)) {
+      this.stopRefused(verdict.refusal);
       return false;
     }
+    if (this.finished || this.run.signal.aborted || this.steerTo !== to)
+      return false;
+    if (this.modeGeneration !== verdict.generation)
+      return await this.steer(steer);
     try {
       return await to(steer);
     }
@@ -1058,8 +1070,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const status = result.outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
     if (status === MessageStatus.Completed)
       await this.notePlanFromAnswerAsync();
-    if (status === MessageStatus.Cancelled && !Object.isNull(this.stopNote))
-      await this.appendDetailAsync(DetailKind.Note, this.stopNote, null);
+    const stopNote = this.run.stopNote;
+    if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
+      await this.appendDetailAsync(DetailKind.Note, stopNote, null);
     await this.updateAsync(t => t.withStatus(status, ReplyRun.now()));
   }
 
