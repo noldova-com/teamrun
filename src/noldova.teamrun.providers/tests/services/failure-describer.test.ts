@@ -58,6 +58,8 @@ export class FailureDescriberTests {
   public tellsCoresRefusalOfAClosedRunFromOtherFailures(): void {
     Assert.isTrue(FailureDescriber.isClosedRun(Object.assign(new Error("The message is not open."), { info: { name: ErrorCode.Conflict } })));
     Assert.isFalse(FailureDescriber.isClosedRun(Object.assign(new Error("Not found."), { info: { name: ErrorCode.NotFound } })));
+    for (const info of [null, "Conflict", {}])
+      Assert.isFalse(FailureDescriber.isClosedRun(Object.assign(new Error("boom"), { info })));
     Assert.isFalse(FailureDescriber.isClosedRun(new Error("boom")));
     Assert.isFalse(FailureDescriber.isClosedRun({ info: { name: ErrorCode.Conflict } }));
   }

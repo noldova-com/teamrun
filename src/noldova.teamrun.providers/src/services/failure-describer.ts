@@ -36,10 +36,10 @@ export class FailureDescriber {
   }
 
   public static isClosedRun(error: unknown): boolean {
-    return error instanceof Error && (error as Error & { readonly info?: { readonly name?: unknown } }).info?.name === ErrorCode.Conflict;
+    return error instanceof Error && "info" in error && Object.isObject(error.info) && "name" in error.info && error.info.name === ErrorCode.Conflict;
   }
 
   private static isJsonObject(value: JsonValue | null): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }
