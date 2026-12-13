@@ -1863,6 +1863,10 @@ export class Resources {
     return `A cleanup after a chat's deletion failed: ${reason}.`;
   }
 
+  public static formatContentReadFailed(method: string, path: string, code: string, reason: string): string {
+    return `${method} couldn't read ${path} (${code}): ${reason}`;
+  }
+
   public static formatFailureKind(error: unknown): string {
     if (!(error instanceof Error))
       return Resources.typeNameOf(error);

@@ -273,6 +273,20 @@ export class RequestDispatcher {
     return new ServiceResponseInfo(ErrorCode.Internal, error instanceof Error ? error.message : String(error));
   }
 
+  private async readContentAsync(method: string, params: MessageContentReadParams): Promise<JsonValue> {
+    try {
+      if (method === MethodName.MessageCutRead)
+        return (await this.messages.readCutAsync(params)).toJson();
+      return (await this.messages.readContentAsync(params)).toJson();
+    }
+    catch (error) {
+      if (!Object.isNull(this.log))
+        this.log.write(Resources.formatContentReadFailed(method, params.path, RequestDispatcher.describe(error).name,
+          error instanceof ServiceException ? error.info.message : Resources.formatFailureKind(error)));
+      throw error;
+    }
+  }
+
   private async invoke(method: string, payload: JsonValue, signal: AbortSignal | undefined): Promise<JsonValue> {
     switch (method) {
       case MethodName.TeammateList:
@@ -642,9 +656,8 @@ export class RequestDispatcher {
         return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => t.kind !== DetailKind.Text)).toJson();
       }
       case MethodName.MessageContentRead:
-        return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageCutRead:
-        return (await this.messages.readCutAsync(MessageContentReadParams.fromJson(payload))).toJson();
+        return this.readContentAsync(method, MessageContentReadParams.fromJson(payload));
       case MethodName.MessageDetailsPage:
         return (await this.messages.readDetailsPageAsync(MessageDetailsPageParams.fromJson(payload)))?.toJson() ?? null;
       case MethodName.MessageDetailsAfter: {

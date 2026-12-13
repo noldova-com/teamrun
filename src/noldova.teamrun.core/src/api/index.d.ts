@@ -5110,6 +5110,10 @@ export declare class Resources {
    */
   public static readonly selectMessageContent: string;
   /**
+   * Selects the array or object at a path in a message's detail, as `text`: the value's path twice, the detail's sequence path, `id` and the sequence.
+   */
+  public static readonly selectMessageCut: string;
+  /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `chatId`, `sequence`.
    */
   public static readonly selectMessagesByChat: string;
@@ -7102,6 +7106,16 @@ export declare class Resources {
    * Composes the log line for a cleanup step after a chat's deletion that failed; the deletion stands and the next step runs.
    */
   public static formatDeleteCleanupFailed(reason: string): string;
+
+  /**
+   * Composes the log line for a content or cut read that failed, naming its method, path, error code and reason, never the content.
+   * @param method The read's method.
+   * @param path The path it read.
+   * @param code The failure's error code.
+   * @param reason The service's own message, or the failure's kind for any other error.
+   * @returns The log line.
+   */
+  public static formatContentReadFailed(method: string, path: string, code: string, reason: string): string;
 
   /**
    * Composes why a reclaim failed when a count it reads gave no row.

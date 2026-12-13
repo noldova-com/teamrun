@@ -39,6 +39,7 @@ export class Resources {
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
@@ -687,7 +688,7 @@ export class Resources {
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
-  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly linkCardSlot: string = "linkCard";
@@ -2182,6 +2183,10 @@ export class Resources {
 
   public static formatTeammateArtifact(kind: string, title: string): string {
     return `${kind}: ${title}`;
+  }
+
+  public static formatClippedContentUnread(method: string, path: string, code: string, error: string): string {
+    return `${method} couldn't read ${path} (${code}): ${error}`;
   }
 
   public static formatTeammateFolderUnread(folder: string, error: string): string {

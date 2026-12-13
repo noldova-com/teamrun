@@ -1098,6 +1098,56 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsALongCutToItsEndTakingItFromTheStoredRowOnceAndAgainOnceAMessageIsWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const cells = Array.from({ length: 800_000 }, (_, index) => index);
+    const changed = cells.map(t => -t);
+    const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
+      .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells }, "t")]);
+    await host.messages.insertAsync(reply);
+    const query = mock.method(host.context.database.connection, "queryAsync");
+    const taken = (): number => query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageCut).length;
+    const path = ContentClip.pathOf(["payload", "cells"]);
+    const read = (offset: number): Promise<CutRange> => host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, path, offset));
+
+    const first = await read(0);
+    const second = await read(first.next);
+    const third = await read(second.next);
+    const before = taken();
+    await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells: changed }, "t")]));
+    const fourth = await read(third.next);
+    const fifth = await read(fourth.next);
+    const after = taken();
+    query.mock.restore();
+
+    Assert.areEqual(JSON.stringify(cells.slice(0, third.next)), JSON.stringify([first, second, third].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
+    Assert.areEqual(JSON.stringify(changed.slice(third.next, fifth.next)), JSON.stringify([fourth, fifth].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
+    Assert.areEqual(JSON.stringify([1, 2, false]), JSON.stringify([before, after, fifth.isEnd]));
+  }
+
+  @TestMethod
+  public async keepsALongCutWhileAShortOneIsReadBetweenItsRanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const cells = Array.from({ length: 800_000 }, (_, index) => index);
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
+      .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells, few: [1, 2] }, "t")]));
+    const query = mock.method(host.context.database.connection, "queryAsync");
+    const read = (name: string, offset: number): Promise<CutRange> =>
+      host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", name]), offset));
+
+    const first = await read("cells", 0);
+    const short = await read("few", 0);
+    const second = await read("cells", first.next);
+    const taken = query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageCut).length;
+    query.mock.restore();
+
+    Assert.areEqual(JSON.stringify([[1, 2], true, 2]), JSON.stringify([short.value, short.isEnd, taken]));
+    Assert.areEqual(JSON.stringify(cells.slice(0, second.next)), JSON.stringify([first, second].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
+  }
+
+  @TestMethod
   public async readsACutObjectUnderAKeyWithAQuoteAndRefusesAPathWithNoArrayOrObject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
