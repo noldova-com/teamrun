@@ -152,8 +152,8 @@ describe("ReplyLinksService", () => {
 
   it("opens a relative link from the extra folder Core found it in, and names every path it looked at when no folder has it", async () => {
     const found = "E:\\first\\docs\\notes.md";
-    const other = new Message("m9", "c9", 0, linked.author, null, MessageStatus.Completed, linked.details, null, SampleData.timestamp, null,
-      SampleData.timestamp);
+    const other = new Message("m9", "c9", 0, linked.author, null, MessageStatus.Completed, linked.details, linked.provenance,
+      SampleData.timestamp, null, SampleData.timestamp);
     context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["E:\\first\\", "/srv/second"], SampleData.timestamp).toJson())
       .answer(MethodName.LinkedFileRead, t => {
         if (LinkedFileReadParams.fromJson(t).path !== "D:\\repo\\docs/notes.md")

@@ -3998,8 +3998,8 @@ describe("HistoryMessageComponent", () => {
     const done = Required.of(rects[6]);
     const column = sun.width;
     const frame = (index: number): DOMRect => Required.of(Required.of(blocks[index]).querySelector(".nol-teamrun-image-frame")).getBoundingClientRect();
-    expect(names).toEqual(["Here is the sun.", "sun.png", "And the moon, saved in the project.", "moon.png", Resources.formatImageLoadFailed("gone.png"),
-      Resources.imageGenerationFailed, "Done."]);
+    expect(names).toEqual(["Here is the sun.", "sun.png", "And the moon, saved in the project.", "moon.png",
+      Resources.formatImageLoadFailedAt("gone.png", ["D:\\repo\\out\\gone.png"]), Resources.imageGenerationFailed, "Done."]);
     expect([frame(1).width, frame(1).height, frame(3).width, frame(3).height].map(t => t / rem))
       .toEqual([24, 24, column / rem, column / 4 / rem].map(t => expect.closeTo(t, 1)));
     expect(column / rem).toBeGreaterThan(30);
@@ -4355,7 +4355,7 @@ describe("HistoryMessageComponent", () => {
     new LinkedFileCase("opens a file a reply links to with the system's default app", null, null, [linkedFile], [], null),
     new LinkedFileCase("shows a file a reply links to that the system won't open in its folder", "The file's kind isn't opened.", null, [linkedFile], [linkedFile], null),
     new LinkedFileCase("reports a file a reply links to that the system won't open and its folder could not show", "The file's kind isn't opened.", "The file is gone.", [linkedFile],
-      [linkedFile], "notes.md could not be opened or shown in its folder; it may have been moved or deleted.")
+      [linkedFile], "notes.md could not be opened or shown in its folder; TeamRun looked for it at \"D:\\repo\\docs/notes.md\".")
   ])
     it(linked.name, async () => {
       context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());

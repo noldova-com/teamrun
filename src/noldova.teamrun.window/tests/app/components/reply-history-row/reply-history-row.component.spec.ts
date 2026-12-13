@@ -572,7 +572,7 @@ describe("ReplyHistoryRowComponent", () => {
     link()?.click();
 
     await Wait.until(() => expect(context.shownNotices().map(t => [t.title, t.text, t.severity]))
-      .toEqual([["Couldn't open the file", Resources.formatLinkedFileFailed("a.ts"), NotificationSeverity.Error]]));
+      .toEqual([["Couldn't open the file", Resources.formatLinkedFileFailedAt("a.ts", ["D:\\repo\\src/a.ts"]), NotificationSeverity.Error]]));
     expect(context.openedFiles).toEqual(["D:\\repo\\src/a.ts", "D:\\repo\\src/a.ts"]);
   });
 

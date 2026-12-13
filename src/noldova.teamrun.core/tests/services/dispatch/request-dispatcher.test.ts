@@ -1788,7 +1788,7 @@ export class RequestDispatcherTests {
       new WrittenImageReadParams(chat.id, "reply", image).toJson()));
     const missingFile = await host.dispatcher.dispatch(new Request("r2", MethodName.LinkedFileRead, new LinkedFileReadParams(chat.id, file).toJson()));
 
-    Assert.areEqual(`${ErrorCode.NotFound} ${Resources.formatWrittenImageMissing([image, join(added, "captures", "search.png")])}`,
+    Assert.areEqual(`${ErrorCode.NotFound} No image file is at "${image}" or "${join(added, "captures", "search.png")}".`,
       `${missingImage.info?.name} ${missingImage.info?.message}`);
     Assert.areEqual(`${ErrorCode.NotFound} No file in the chat's folders can be read at "${file}" or "${join(added, "captures", "notes.md")}".`,
       `${missingFile.info?.name} ${missingFile.info?.message}`);
