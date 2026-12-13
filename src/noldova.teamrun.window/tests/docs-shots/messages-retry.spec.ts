@@ -55,6 +55,7 @@ describe("the messages page's docs shot of a long message from another chat whos
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
       .answer(MethodName.ApprovalList, () => [])
@@ -71,21 +72,21 @@ describe("the messages page's docs shot of a long message from another chat whos
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
   });
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();
   });
 
   it("shows the opened message with the first 4,096 of 300,000 characters and the Retry button, in light and dark", async () => {
-    const message = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
-      .find(t => t.getAttribute("data-message-id") === "s1");
+    const message = (): HTMLElement | null => element().querySelector<HTMLElement>("nol-teamrun-reply-line");
     const shownIn = (selector: string): string | null => {
       fixture.detectChanges();
       return message()?.querySelector(selector)?.textContent?.trim() ?? null;
@@ -95,13 +96,12 @@ describe("the messages page's docs shot of a long message from another chat whos
     await Wait.until(() => expect(store.kinds().map(t => t.id)).toEqual(["codex", "claude"]));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(1), MarkdownWait.coldImport);
-    await Wait.until(() => expect(shownIn(".sender-place")).toBe("from Second"), MarkdownWait.coldImport);
-    await Wait.until(() => expect(message()?.querySelector(".sender-fold")).not.toBeNull(), MarkdownWait.coldImport);
-    Required.of(message()?.querySelector<HTMLButtonElement>(".sender-fold")).click();
+    await Wait.until(() => expect(shownIn(".sent-toggle")).toBe("From Code Reviewer"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shownIn(".sent-chat")).toBe("in Second"), MarkdownWait.coldImport);
+    Required.of(message()?.querySelector<HTMLButtonElement>(".sent-toggle")).click();
     await Wait.until(() => expect(shownIn(".sent-text strong")).toBe("Linux"), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".clipped-retry")).toBe("Retry"), MarkdownWait.coldImport);
     expect(shownIn(".clipped-note") ?? "").toContain("4,096 of 300,000");
-    await DocsShot.takeAsync("messages-retry", Required.of(message()));
+    await DocsShot.takeAsync("messages-retry", DocsShot.rowOf(Required.of(message())));
   });
 });

@@ -52,7 +52,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     fixture = TestBed.createComponent(ActivityViewComponent);
     element().style.display = "block";
     element().style.width = "420px";
-    element().style.height = "200px";
+    element().style.height = "260px";
     element().style.zoom = "2";
     fixture.autoDetectChanges();
   });
@@ -71,6 +71,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block button.step")).not.toBeNull(), MarkdownWait.coldImport);
     Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block button.step")).click();
     await Wait.until(() => expect(element().querySelector(chip)?.textContent ?? "").toContain("ARCHITECTURE.md"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")?.textContent ?? "").toContain("lays out its parts."));
     await document.fonts.ready;
     const link = Required.of(element().querySelector<HTMLElement>(chip));
     const bounds = Required.of([...link.getClientRects()].at(-1));

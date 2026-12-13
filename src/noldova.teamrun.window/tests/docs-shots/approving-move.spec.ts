@@ -53,6 +53,7 @@ describe("the approving page's docs shot", () => {
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [claude.toJson()])
       .answer(MethodName.ApprovalList, () => [])
@@ -68,13 +69,14 @@ describe("the approving page's docs shot", () => {
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
   });
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();
@@ -94,13 +96,12 @@ describe("the approving page's docs shot", () => {
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
-    await Wait.until(() => expect(shownIn("nol-teamrun-activity-block .step-move")).not.toBeNull(), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shownIn(".step-move, .step-move-live")?.textContent?.trim()).toBe("Move to background"), MarkdownWait.coldImport);
     reply()?.scrollIntoView({ block: "end" });
-    await Wait.until(() => expect(shownIn(".step-move")).not.toBeNull());
-    expect(shownIn(".nol-tool-call-title")?.textContent).toBe("Run npm run dev");
+    expect(reply()?.textContent ?? "").toContain("npm run dev");
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("approving-move", framed);
+      await DocsShot.takeAsync("approving-move", DocsShot.rowOf(framed));
   });
 });

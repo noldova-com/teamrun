@@ -65,6 +65,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
   };
 
   const showAsync = async (shownReply: Message): Promise<void> => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, shownReply], false, false).toJson());
@@ -78,7 +79,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -93,16 +94,17 @@ describe("the chats page's docs shots of a reply's activity", () => {
   const framed = (): HTMLElement => {
     const shown = Required.of(reply());
     shown.scrollIntoView({ block: "end" });
-    return shown;
+    return DocsShot.rowOf(shown);
   };
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();
   });
 
-  it("shows the live step Running a command under Working for, in light and dark", async () => {
+  it("shows the live step Running a command above Working for, in light and dark", async () => {
     await showAsync(running);
     await Wait.until(() => expect(texts(".activity-step-title")).toEqual(["Running a command"]), MarkdownWait.coldImport);
     await DocsShot.takeAsync("chats-activity-live", framed());

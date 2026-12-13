@@ -43,7 +43,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
   const bob = new MessageSender("org-bob", "bob", "Bob");
   const chat = new Chat("c1", "p1", "Trail notes", at, at);
   const asked = new Message("q0", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
-    [SampleData.detail(0, DetailKind.Text, "Is the Ridge loop open again? I need it for Saturday's group.")], null, at, null, at, [], null, null, [], bob);
+    [SampleData.detail(0, DetailKind.Text, "Is the Ridge loop open again? I need it for Saturday's group.")], null, at, null, at);
   const sent = "@Bob the Ridge loop is closed until Friday; I put the detour in the trail notes.";
   const replied = new Message("r1", "c1", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [
     SampleData.detail(0, DetailKind.Text, "I'll check the closures and tell Bob."),
@@ -61,6 +61,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => {
+    DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()]
         : [OrganizationChats.bob, OrganizationChats.alice].map(u => u.toJson()))
@@ -78,13 +79,14 @@ describe("the messages page's docs shot of a message sent to another chat and th
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element().style.width = "478px";
+    element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
   });
 
   afterEach(() => {
+    DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();
@@ -110,6 +112,6 @@ describe("the messages page's docs shot of a message sent to another chat and th
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("messages-reply-to", framed);
+      await DocsShot.takeAsync("messages-reply-to", DocsShot.rowOf(framed));
   });
 });
