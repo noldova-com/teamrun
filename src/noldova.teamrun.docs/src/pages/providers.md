@@ -323,7 +323,7 @@ With no server, it runs model files on this computer with llama-server.
 - **Models:** TeamRun lists the server's models, up to 200, each described as **On** and the server's address.
   It asks LM Studio, Ollama and llama.cpp's server what context each model runs with and whether it can see images, and a model the server doesn't say can see images gets no image.
 - **Context:** a server's model runs with the context the server set for it.
-  When the server names none, you can give any size in the teammate's **Context window**.
+  When the server names none, you can give any size from 2,048 to 10,000,000 tokens in the teammate's **Context window**.
 - **Thinking:** each model offers **Thinking off**, the default, and **Thinking on** as its effort.
 - **Unencrypted addresses:** for an `http://` address that isn't on this computer, such as one on your network, the dialog and the provider's row warn: "This address isn't on this computer and isn't https://, so chats go over the network unencrypted."
   An address on this computer is `localhost`, one starting `127.` or `[::1]`.
@@ -339,7 +339,7 @@ Leave **Server address** empty to run GGUF model files with llama-server, which 
 - `NOLDOVA_MODELS_DIR` moves the `.noldova/models` folder, and `NOLDOVA_LLAMA_SERVER_DIR` moves llama-server's.
 
 TeamRun starts llama-server itself, reachable from this computer only, and each model shows as **On this PC**, with its size and "started by TeamRun".
-A model file runs with the context you choose in the teammate's **Context window**, from 8,192 tokens to the file's own length, and 65,536 or the file's length if smaller by default.
+A model file runs with the context you choose in the teammate's **Context window**, from 2,048 tokens to the file's own length, and 65,536 or the file's length if smaller by default.
 With no file in the folder, a turn says no local model was found, and asks for a GGUF file in the models folder or a server's address on the provider.
 
 ### What a Local models teammate does

@@ -36,7 +36,8 @@ While you're signed in to GitHub, **Add GitHub's server** adds GitHub's MCP serv
 
 With several GitHub accounts, a turn signs in to the server with the account that reaches the repository in the chat's working folder, as its `origin` remote names it.
 The first time a chat would use an account other than the first, TeamRun asks on a card naming the account and the repository; **Allow in this chat** keeps that answer for the chat and that account.
-When TeamRun can't read the folder's `origin`, it asks for the first account.
+**Deny** gives the turn the first account, and TeamRun remembers that answer for the chat and that account, so the card doesn't come back.
+When TeamRun can't read the folder's `origin`, it uses the first account without asking.
 
 ### Sign in to a server
 

@@ -219,7 +219,7 @@ A detail with no label of its own shows as its value alone, with an empty line b
 A secret keeps its label and shows as hidden.
 
 A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
-A tool's input shows as up to 4 `key: value` lines, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 

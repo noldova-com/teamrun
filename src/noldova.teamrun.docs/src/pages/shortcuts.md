@@ -84,6 +84,7 @@ Middle-click or Ctrl+click a link (Cmd+click on macOS) to [open it in a backgrou
 
 | Key | What it does |
 |---|---|
+| Ctrl+R, or F5 on Windows and Linux | Reload |
 | Ctrl+= / Ctrl+- | Zoom in / zoom out |
 | Ctrl+0 | Back to 100% |
 | Ctrl+Shift+1 | Fit the canvas |
