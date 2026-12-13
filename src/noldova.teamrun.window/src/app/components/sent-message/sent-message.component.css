@@ -73,4 +73,3 @@
   border-radius: calc(var(--nol-radius-small) + (var(--nol-icon-button-target) - var(--nol-icon-button)) / 2);
   background-clip: content-box;
 }
-
