@@ -55,6 +55,6 @@ Each row's menu has **Open**, **Open in the system browser**, **Save as file…*
 ### Good to know
 
 - A page runs on your computer, closed off from the rest of TeamRun.
-  It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from Google Fonts.
+  It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from those and Google Fonts.
 - A page's address works only while TeamRun runs.
 - If a page stops responding, TeamRun stops it, and **Reload** runs it again; the rest of TeamRun is fine.
