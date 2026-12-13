@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
     (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
 </p>
 @if (isOpen()) {
-  <div class="sent-text" role="region" [attr.aria-label]="resources.sentRegionLabel">
+  <div class="sent-text" role="region" [attr.aria-label]="sent().isReply ? label() : resources.sentRegionLabel">
     <nol-markdown-view class="sent-markdown" [text]="linked(sent().text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
       (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
   </div>

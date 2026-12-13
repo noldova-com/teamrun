@@ -189,7 +189,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log, undefined, launchDirectory),
       tool(ProviderResources.museKindId, locateMuse, ProviderResources.musePosixInstallCommand, ProviderResources.museWindowsInstallCommand, ProviderResources.museSubscribeUrl,
         hints(null, null, ProviderResources.updatesItselfHint)));
-    registry.register(new LocalAdapter(this.baseEnvironment));
+    registry.register(new LocalAdapter(this.baseEnvironment, starter));
 
     return registry;
   }

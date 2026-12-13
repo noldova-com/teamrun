@@ -14,6 +14,8 @@
 }
 
 nol-virtual-list {
+  --nol-virtual-list-slot-gap: 0px;
+
   height: 100%;
 }
 

@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="message().id" [labelId]="labelId()" [layout]="gutter" [continuation]="grouped()" [flashStart]="ownFlashStart()"
+<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="hanging()" [actionsShown]="footerAlways()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
   [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)"
@@ -16,13 +16,18 @@ LICENSE file in the root directory of this source tree.
     <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="resources.runBodySite" [block]="block" />
   </ng-template>
   @if (senderChat(); as chat) {
-    <button type="button" nolMessageHeader class="sender-chat" (click)="openSenderChat(chat)">{{ senderLine() }}</button>
+    <button type="button" nolMessageHeader class="sender-place sent-chat" [nolTooltip]="resources.formatOpenSenderChat(chat.title)" [nolTooltipSide]="below"
+      (click)="openSenderChat(chat)">{{ senderLine() }}</button>
   } @else if (senderLine(); as line) {
-    <span nolMessageHeader class="sender-chat-gone" [class.sender-outside]="isOutside()">{{ line }}</span>
+    <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
-  @if (senderToggleLabel(); as label) {
-    <button type="button" nolMessageHeader class="sender-toggle material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isSenderOpen()"
-      [attr.aria-label]="label" (click)="toggleSender()">{{ isSenderOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
+  @if (isChatReply()) {
+    <span nolMessageHeader class="reply-tag">{{ resources.replyTag }}</span>
+  }
+  @if (isFoldable()) {
+    <button type="button" nolMessageHeader class="sender-fold material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isMessageOpen()"
+      [attr.aria-label]="foldLabel()"
+      (click)="toggleMessage()">{{ isMessageOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
@@ -35,10 +40,10 @@ LICENSE file in the root directory of this source tree.
   }
   @if (statsLabel(); as label) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"
-      [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipTruncated]="true">{{ label }}</button>
+      [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
   } @else if (stats()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
-      [nolTooltip]="resources.showStatsLabel" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
+      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
   }
   @if (canStop()) {
     <button type="button" nol-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [variant]="secondary" [size]="compact" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()">
@@ -46,9 +51,21 @@ LICENSE file in the root directory of this source tree.
       {{ resources.cancelReplyLabel }}
     </button>
   }
-  @if (isPerson()) {
+  @if (showsFooterWork()) {
+    <div nolMessageFooterStart class="activity-line footer-work">
+      @if (fold().isLastTextOnly && groupHasActivity()) {
+        <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
+          <span class="activity-text">{{ activityLabel() }}</span>
+          <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+        </button>
+      } @else {
+        <p class="activity-label">{{ activityLabel() }}</p>
+      }
+    </div>
+  }
+  @if (isOwnWords()) {
     <button type="button" nol-icon-button nolMessageAction class="nol-teamrun-rewind" [icon]="resources.rewindGlyph" [label]="resources.rewindLabel"
-      [nolTooltip]="resources.rewindLabel" (click)="rewind()"></button>
+      [nolTooltip]="resources.rewindLabel" [nolTooltipSide]="below" (click)="rewind()"></button>
   }
   <ng-template nolMessageImage let-src="src" let-alt="alt">
     @if (markdownImageOf(src); as image) {
@@ -60,12 +77,25 @@ LICENSE file in the root directory of this source tree.
       {{ alt }}
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.foldedSlot" />
   @for (sent of sentMessages(); track sent.sequence) {
     <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)">
       <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
     </ng-template>
   }
+  <ng-template [nolMessageSlot]="resources.foldedMessageSlot">
+    @if (isMessageOpen()) {
+      <div class="sent-text" role="region" [attr.aria-label]="foldLabel()">
+        @for (part of foldedTexts(); track $index) {
+          <nol-markdown-view class="sent-markdown" [text]="part.text" [mentions]="mentions()" [fileLinks]="!isPerson()" [math]="!isPerson()"
+            [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" [folderLinks]="folderLinks()" (linkOpen)="openLink($event)"
+            (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" />
+          @if (clippedNoteOf(part); as clip) {
+            <ng-container [ngTemplateOutlet]="clippedNote" [ngTemplateOutletContext]="{ $implicit: clip }" />
+          }
+        }
+      </div>
+    }
+  </ng-template>
   <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />
@@ -150,13 +180,13 @@ LICENSE file in the root directory of this source tree.
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (linkMenu)="openFileMenu($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
-        (shellRun)="runStepShell($event)" />
+        (shellRun)="runStepShell($event)" [movesCommands]="movesCommands()" [movingSteps]="movingSteps()" (commandMove)="moveCommand($event)" />
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
     <ng-template [nolMessageSlot]="runSlotOf(segment.key)">
       @if (areSlotsShown()) {
-        <button type="button" class="run-toggle" data-nol-resizes-row [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
+        <button type="button" class="run-toggle" [class.under-header]="isRunUnderHeader(segment.key)" data-nol-resizes-row [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
           <span class="run-text">{{ runSummaryOf(segment) }}</span>
           <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
@@ -165,7 +195,8 @@ LICENSE file in the root directory of this source tree.
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
-            [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
+            [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" [movesCommands]="movesCommands()" [movingSteps]="movingSteps()"
+            (commandMove)="moveCommand($event)" />
         }
       }
     </ng-template>
@@ -268,14 +299,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @for (clip of clippedNotes(); track clip.sequence) {
     <ng-template [nolMessageSlot]="clippedSlotOf(clip.sequence)">
-      @if (areSlotsShown()) {
-        <p class="clipped-note nol-teamrun-note-line" role="status">
-          <span class="nol-teamrun-note-line-text">{{ clippedStateOf([clip.sequence]) === loading ? resources.loadingRestLabel : clip.text }}</span>
-          @if (clippedStateOf([clip.sequence]) === failed) {
-            <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped([clip.sequence])">{{ resources.retryLabel }}</button>
-          }
-        </p>
-      }
+      <ng-container [ngTemplateOutlet]="clippedNote" [ngTemplateOutletContext]="{ $implicit: clip }" />
     </ng-template>
   }
   <ng-template [nolMessageSlot]="resources.readingRestSlot">
@@ -324,6 +348,16 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-message>
 <span [nolContextMenuTriggerFor]="fileMenuItems"></span>
+<ng-template #clippedNote let-clip>
+  @if (areSlotsShown()) {
+    <p class="clipped-note nol-teamrun-note-line" role="status">
+      <span class="nol-teamrun-note-line-text">{{ clippedStateOf([clip.sequence]) === loading ? resources.loadingRestLabel : clip.text }}</span>
+      @if (clippedStateOf([clip.sequence]) === failed) {
+        <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped([clip.sequence])">{{ resources.retryLabel }}</button>
+      }
+    </p>
+  }
+</ng-template>
 <ng-template #fileMenuItems>
   @if (fileMenuTarget(); as target) {
     <nol-menu>
@@ -337,6 +371,10 @@ LICENSE file in the root directory of this source tree.
     <nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="shown" />
   }
 </ng-template>
-@if (handOffNote(); as note) {
-  <p class="hand-off-note">{{ note }}</p>
+@if (endNotes().length > 0) {
+  <div class="end-notes">
+    @for (note of endNotes(); track $index) {
+      <p class="hand-off-note">{{ note }}</p>
+    }
+  </div>
 }

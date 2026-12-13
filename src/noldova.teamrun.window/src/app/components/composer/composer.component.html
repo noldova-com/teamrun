@@ -198,6 +198,7 @@ LICENSE file in the root directory of this source tree.
             }
             @for (level of effortLevels(); track level) {
               <button type="button" nol-menu-item [label]="catalog().effortName(chosenModel(), level)"
+                [description]="catalog().effortNote(chosenModel(), level)"
                 [tag]="level === recommendedEffort() ? resources.recommendedEffortTag : null" [checked]="level === selectedEffort()"
                 [disabled]="modelsLoading()" (triggered)="selectEffort(level)"></button>
             }

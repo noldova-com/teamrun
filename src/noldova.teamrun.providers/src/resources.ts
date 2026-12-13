@@ -443,6 +443,7 @@ export class Resources {
   public static readonly grokFallbackModels: readonly string[] = ["grok-4.6", "grok-4.5"];
   public static readonly codexDefaultReasoningEffortField: string = "defaultReasoningEffort";
   public static readonly codexEffortNames: Readonly<Record<string, string>> = { xhigh: "Extra high" };
+  public static readonly codexEffortNotes: Readonly<Record<string, string>> = { persistent: "Can run for hours and uses much more of your plan." };
   public static readonly codexServiceTiersField: string = "serviceTiers";
   public static readonly codexSpeedTiersField: string = "additionalSpeedTiers";
   public static readonly codexDefaultServiceTierField: string = "defaultServiceTier";
@@ -599,6 +600,10 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatClaudeStoredKeyUnreadable(reason: string): string {
+    return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
+  }
+
   public static formatClaudeCompactSummaryNotText(file: string): string {
     return `The compact summary in ${file} isn't text.`;
   }
@@ -633,10 +638,16 @@ export class Resources {
   public static readonly acpSignalField: string = "signal";
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
+  public static readonly acpTerminalPlainArgument: RegExp = /^[^\s"'\\]+$/u;
+  public static readonly acpTerminalBareArgument: RegExp = /^[^\s"']+$/u;
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
+  public static readonly acpTerminalRunOption: string = "teamrun-terminal-run";
+  public static readonly acpTerminalSkipOption: string = "teamrun-terminal-skip";
+  public static readonly acpTerminalAllowName: string = "Run once";
+  public static readonly acpTerminalRejectName: string = "Don't run";
   public static readonly utf8ContinuationMask: number = 0xc0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly acpModeField: string = "mode";
@@ -1392,6 +1403,38 @@ export class Resources {
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
+  public static readonly claudeKeyDescriptorVariable: string = "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR";
+  public static readonly processSecretDescriptor: number = 3;
+  public static readonly secretStdio: readonly "pipe"[] = ["pipe", "pipe", "pipe", "pipe"];
+  public static readonly processSecretBreakPattern: RegExp = /[\r\n\0]/u;
+  public static readonly processSecretBreak: string =
+    "A program reads its secret up to the first line break, so the secret can't hold a line break or a null character.";
+  public static readonly hiddenProcessSecret: string = "[secret]";
+  public static readonly claudeKeyDescriptorVersion: string = ProtocolResources.claudeKeyDescriptorVersion;
+  public static readonly anthropicApiAddress: string = "https://api.anthropic.com";
+  public static readonly claudeManagedSource: string = "managed";
+  public static readonly claudeManagedRoute: string = "Claude Code's managed settings set where API requests go or which key they use, "
+    + "so TeamRun didn't hand Claude Code the provider's API key.";
+  public static readonly claudeManagedRouteUnread: string = "TeamRun couldn't read Claude Code's managed settings, "
+    + "so it didn't hand Claude Code the provider's API key.";
+  public static readonly claudeManagedHelper: string = "Claude Code's managed settings run an administrator's policy helper, which TeamRun can't check, "
+    + "so TeamRun didn't hand Claude Code the provider's API key. Use the profile's own sign-in instead of the key, or ask your administrator.";
+  public static readonly claudePolicyClear: string = "clear";
+  public static readonly claudePolicyReroutes: string = "reroutes";
+  public static readonly claudePolicyHelper: string = "helper";
+  public static readonly claudePolicyVerdicts: readonly string[] = [Resources.claudePolicyClear, Resources.claudePolicyReroutes, Resources.claudePolicyHelper];
+  public static readonly claudePolicyTimeout: number = 30_000;
+  public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
+  public static readonly secretMaskBase: number = 257;
+  public static readonly secretMaskModulus: number = 1_000_000_007;
+  public static readonly secretMaskShortestPiece: number = 24;
+  public static readonly secretMaskRunBreak: RegExp = /\s/u;
+  public static readonly claudeShownQuestionPrefix: string = "question-";
+  public static readonly processSecretSpent: string = "The program's secret was already handed to a process, so it can't be handed over again.";
+  public static readonly processStopGrace: number = 5000;
+  public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
+  public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
+    + "Check the key in Settings, API keys.";
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";
@@ -2546,6 +2589,9 @@ export class Resources {
     "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY",
     "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"];
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = Object.fromEntries([
+    ...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeBaseUrlVariable, Resources.anthropicApiAddress],
+    [Resources.claudeAuthTokenVariable, String.empty], [Resources.claudeApiKeyVariable, String.empty]]);
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
@@ -2735,6 +2781,8 @@ export class Resources {
   public static readonly claudeBypassModeDescription: string = "Runs every tool without asking.";
 
   public static readonly executableParameterName: string = "executable";
+  public static readonly valueParameterName: string = "value";
+  public static readonly keyParameterName: string = "key";
   public static readonly pathParameterName: string = "path";
   public static readonly kindParameterName: string = "kind";
   public static readonly nameParameterName: string = "name";
@@ -3012,6 +3060,13 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
+  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
+  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
+  public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
+  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
   public static readonly copilotExplorerAbility: string = "TeamRun doesn't support this for it yet; Copilot has a read-only mode, but TeamRun names none for it";
@@ -3431,6 +3486,19 @@ export class Resources {
     return `Claude Code may still be in its plan mode, though this reply doesn't plan first: ${error}`;
   }
 
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string {
+    return `TeamRun stopped this reply because Claude Code couldn't switch to its ${mode} mode, so it could still be in a mode that allows more: ${error}`;
+  }
+
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
+  }
+
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string {
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun ended it, and its background tasks with it, then restarted it in that mode and `
+      + `resumed the conversation for this reply: ${error}`;
+  }
+
   public static formatClaudeWakePlanModeRefused(error: string): string {
     return `TeamRun stopped this reply because Claude Code couldn't return to its plan mode while the chat plans first: ${error}`;
   }
@@ -3578,6 +3646,16 @@ export class Resources {
 
   public static formatToolCall(tool: string): string {
     return `Tool ${tool}`;
+  }
+
+  public static formatSleep(milliseconds: number | null): string {
+    if (Object.isNull(milliseconds))
+      return "Waiting";
+    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    if (seconds < 60)
+      return `Waiting up to ${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    return minutes < 60 ? `Waiting up to ${minutes}m ${seconds % 60}s` : `Waiting up to ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   }
 
   public static formatWebSearch(query: string): string {
@@ -3981,6 +4059,22 @@ export class Resources {
 
   public static formatAcpTerminalUnknown(terminalId: string): string {
     return `TeamRun has no terminal ${terminalId} for this session.`;
+  }
+
+  public static formatAcpTerminalRefused(providerName: string, command: string): string {
+    return `TeamRun didn't run ${providerName}'s command ${command}: no running turn of this chat approved it.`;
+  }
+
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${directory}` : `${command} in ${directory} with ${assignments.join(", ")}`;
+  }
+
+  public static formatAcpTerminalQuoted(argument: string): string {
+    return `"${argument.replaceAll("\"", "\\\"")}"`;
+  }
+
+  public static formatAcpTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatAcpTerminalOutside(providerName: string, directory: string): string {

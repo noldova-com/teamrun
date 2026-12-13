@@ -168,6 +168,20 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async saysAWakeIsOwedBeforeItEndsATaskOnlyWhenGrokSaysItsTurnFollows(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined);
+
+    await AcpTasksTests.startAsync(tasks, "quiet", null);
+    await AcpTasksTests.startAsync(tasks, "waking", null);
+    await AcpTasksTests.completeAsync(tasks, { task_id: "quiet", exit_code: 0 }, false);
+    await AcpTasksTests.completeAsync(tasks, { task_id: "waking", exit_code: 0 }, true);
+
+    Assert.areEqual(JSON.stringify([[1], ["waking"]]), JSON.stringify([listener.owedWakes, listener.owedTasks]));
+    Assert.areEqual(2, listener.taskEnds.length);
+  }
+
+  @TestMethod
   public async stopsATaskGrokListsAsRunningThroughItsProcessTreeAndShowsItStoppedWhenItEnds(): Promise<void> {
     const listener = new RecordingTurnListener();
     const ended: number[][] = [];
@@ -885,7 +899,7 @@ export class AcpTasksTests {
     await wakingAdapter.shutdown();
 
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(running.taskEnds.map(t => t.status)));
-    Assert.areEqual(0, expecting.wakes.length);
+    Assert.areEqual(JSON.stringify([0, 1, expecting.owedTasks]), JSON.stringify([expecting.wakes.length, expecting.droppedWakes, expecting.droppedTasks]));
     Assert.areEqual(1, expectingHost.programs.ended.length);
     Assert.areEqual(TurnOutcome.Interrupted, (await woken).outcome);
   }

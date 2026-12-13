@@ -80,6 +80,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
+  public modeNames: ReadonlyMap<string, string> = new Map<string, string>();
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];
   public editsUnaskedModes: readonly string[] = [];
@@ -215,7 +216,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public get modes(): readonly ProviderMode[] {
-    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
+    return this.modeIds.map(t => new ProviderMode(t, this.modeNames.get(t) ?? t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
       this.editsUnaskedModes.includes(t), this.asksBeforeEditsModes.includes(t)));
   }
 

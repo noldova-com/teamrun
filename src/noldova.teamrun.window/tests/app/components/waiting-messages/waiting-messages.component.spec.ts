@@ -158,7 +158,7 @@ describe("WaitingMessagesComponent", () => {
 
       AppearanceFixture.expectPixels(box.width, Math.min(AppearanceFixture.toPixels(width), AppearanceFixture.toPixels(55)));
       AppearanceFixture.expectPixels(box.left - Waiting.box(list.root).left, (Waiting.box(list.root).width - box.width) / 2);
-      expect(Waiting.gutterInsetOf(list.section)).toBeGreaterThan(AppearanceFixture.measureLook("avatar"));
+      expect(Waiting.gutterInsetOf(list.section)).toBe(0);
       AppearanceFixture.expectPixels(Waiting.box(list.section?.querySelector("h2")).left, box.left + Waiting.gutterInsetOf(list.section));
       for (const edge of ["left", "top", "right", "bottom"] as const)
         AppearanceFixture.expectPixels(Waiting.present(note)[edge], Waiting.present(chip)[edge]);

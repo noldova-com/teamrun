@@ -10,11 +10,12 @@ import { FocusMonitor } from "@angular/cdk/a11y";
 import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
 import {
+  AbilityCell,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -36,6 +37,7 @@ import {
   ChatRenameParams,
   ChatRewindParams,
   ChatRewindResult,
+  CommandMoveParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -46,6 +48,7 @@ import {
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
+  MessageContentReadParams,
   MessageDetail,
   MessageIdParams,
   MessagePage,
@@ -58,6 +61,7 @@ import {
   PlanStepStatus,
   Project,
   Provenance,
+  ProviderAbility,
   ProviderKind,
   ProviderModel,
   QuestionAnswer,
@@ -101,6 +105,7 @@ import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-s
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
 import { HeaderLook } from "../../../fixtures/header-look.fixture";
+import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
@@ -171,9 +176,9 @@ describe("HistoryMessageComponent", () => {
   const detail = (sequence: number, kind: DetailKind, text: string, payload: Record<string, unknown> | null = null): MessageDetail =>
     new MessageDetail(sequence, kind, text, Object.isNull(payload) ? null : JSON.parse(JSON.stringify(payload)), SampleData.timestamp);
   const steps = [
-    detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }),
+    detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" }),
     detail(1, DetailKind.Text, "Here is **the** answer."),
-    detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } }),
+    detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", title: "Edited D:\\other\\a.ts", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } }),
     detail(3, DetailKind.Note, "Generated image (completed): out.png", { itemType: "imageGeneration" }),
     detail(4, DetailKind.Text, "Done.")
   ];
@@ -256,7 +261,7 @@ describe("HistoryMessageComponent", () => {
       new Provenance("a1", new RequestedSettings(kind, "gpt-5", "high"), new ObservedSettings(kind, "gpt-5", null, "1.0"), "s1", false, null, null, usage),
       SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
   const everyFigure = new ReplyUsage(260_000, 1_500, 0.0213, new ContextUsage(84_000, 200_000, null), 200_000, 10_000, 600);
-  const statsSelector = ".nol-message-tools .stats-button";
+  const statsSelector = ".nol-message-footer .stats-button";
   const panelSelector = ".cdk-overlay-container nol-teamrun-reply-stats";
   const statsButton = (): HTMLElement | null => element().querySelector<HTMLElement>(statsSelector);
   const panel = (): HTMLElement | null => document.querySelector<HTMLElement>(panelSelector);
@@ -270,7 +275,7 @@ describe("HistoryMessageComponent", () => {
   const planned = (...statuses: PlanStepStatus[]): MessageDetail => detail(1, DetailKind.Plan, "Plan", new ReplyPlan(statuses.map((t, i) =>
     new PlanStep(Required.of(["Read the code", "Fix the bug", "Run the tests"][i]), t, i === 1 ? "Fixing the bug" : null)), null).toJson());
   const planReply = (plan: MessageDetail): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running,
-    [detail(0, DetailKind.Text, "Here's my plan."), plan, detail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }), detail(3, DetailKind.Text, "Done.")]);
+    [detail(0, DetailKind.Text, "Here's my plan."), plan, detail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" }), detail(3, DetailKind.Text, "Done.")]);
   const openConversation = async (): Promise<void> => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -308,12 +313,12 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.reset();
   });
 
-  it("shows the person's message as markdown with its attachments, and opens its links through the window", async () => {
+  it("shows the person's message as markdown in a bubble with no avatar or name, with its attachments, and opens its links through the window", async () => {
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See [the docs](https://example.com/docs).")], null,
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")]));
 
     await Wait.until(() => expect(element().querySelector("a")).not.toBeNull(), MarkdownWait.coldImport);
-    expect([element().querySelector(".nol-message-bubble"), textOf(".nol-message-author"), element().querySelectorAll(".nol-message-gutter .nol-message-avatar").length]).toEqual([null, "You", 1]);
+    expect([Object.isNull(element().querySelector(".nol-message-bubble")), textOf(".nol-message-author"), element().querySelectorAll(".nol-message-avatar").length]).toEqual([false, null, 0]);
     expect(element().querySelector("#label-1")).not.toBeNull();
     expect(textOf(".nol-message-attachment-name")).toBe("notes.txt");
     expect(element().querySelector(".run-toggle, .activity-label")).toBeNull();
@@ -478,7 +483,7 @@ describe("HistoryMessageComponent", () => {
     await userEvent.unhover(smallFrame);
   });
 
-  it("puts a finished reply's line before its answer, closed until asked, opens its steps and the text between them as one block before the answer, and lists the files it edited, with only a reply's last text shown", async () => {
+  it("puts a finished reply's line in its footer under its answer, closed until asked, opens its steps and the text between them as one block before the answer, and lists the files it edited, with only a reply's last text shown", async () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
     const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
@@ -506,12 +511,13 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".activity-chevron")).toBe("keyboard_arrow_down");
     expect(blocks).toHaveLength(1);
     expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent))
-      .toEqual(["> ls", "Edit: D:\\other\\a.ts"]);
+      .toEqual(["Listed the folder", "Edited D:\\other\\a.ts"]);
     await Wait.until(() => expect(blocks[0]?.querySelector(".step-text strong")?.textContent).toBe("the"), MarkdownWait.coldImport);
     const answer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
     expect(answer.textContent?.trim()).toBe("Done.");
     expect(Required.of(blocks[0]).compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(Required.of(toggle).compareDocumentPosition(Required.of(blocks[0])) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(Required.of(answer).compareDocumentPosition(Required.of(toggle)) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(toggle?.closest(".nol-message-footer")).not.toBeNull();
 
     await click(toggle);
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
@@ -568,14 +574,14 @@ describe("HistoryMessageComponent", () => {
     expect([first?.getAttribute("aria-expanded"), last?.getAttribute("aria-expanded"), last?.querySelector(".run-chevron")?.textContent])
       .toEqual(["false", "true", "keyboard_arrow_down"]);
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
-    expect([...block.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Edit: D:\\other\\a.ts"]);
+    expect([...block.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Edited D:\\other\\a.ts"]);
     expect(block.querySelector(".summary")).toBeNull();
     expect(block.getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(last).getBoundingClientRect().bottom - 0.5);
     expect(Required.of(texts[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(block.getBoundingClientRect().bottom - 0.5);
     expect(Required.of(texts[0]).getBoundingClientRect().bottom).toBeLessThanOrEqual(Required.of(last).getBoundingClientRect().top + 0.5);
     await click(first ?? null);
     expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => [...t.querySelectorAll(".nol-tool-call-title")].map(u => u.textContent)))
-      .toEqual([["> ls"], ["Edit: D:\\other\\a.ts"]]);
+      .toEqual([["Listed the folder"], ["Edited D:\\other\\a.ts"]]);
 
     await click(last ?? null);
     await click(first ?? null);
@@ -717,9 +723,9 @@ describe("HistoryMessageComponent", () => {
   });
 
   describe("the text a working reply writes between its steps", () => {
-    const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
+    const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
     const narration = detail(1, DetailKind.Text, "Now the edit.");
-    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
+    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", title: "Edited D:\\other\\a.ts", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
     const running = (...details: MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const shownTexts = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
       .map(t => Required.of(t.textContent).trim());
@@ -735,12 +741,12 @@ describe("HistoryMessageComponent", () => {
       const before = box("nol-teamrun-activity-block");
 
       await show(running(ls, narration, edit));
-      await frames(() => element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")[1]?.textContent === "Edit: D:\\other\\a.ts");
+      await frames(() => element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")[1]?.textContent === "Edited D:\\other\\a.ts");
       const after = box("nol-teamrun-activity-block");
 
       expect(shownTexts()).toEqual([]);
       const order = [...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title, nol-teamrun-activity-block .step-text")].map(t => Required.of(t.textContent).trim());
-      expect(order).toEqual(["> ls", "Now the edit.", "Edit: D:\\other\\a.ts"]);
+      expect(order).toEqual(["Listed the folder", "Now the edit.", "Edited D:\\other\\a.ts"]);
       expect(after.top).toBe(before.top);
       expect(after.height).toBeGreaterThan(before.height);
 
@@ -781,18 +787,18 @@ describe("HistoryMessageComponent", () => {
 
     const place = new ReplyLinePlace(element);
 
-    it("keeps its Working line and live step under its newest text and step, inside its content, as new texts and steps come and once it ends", async () => {
+    it("keeps its Working line and live step under its newest text and step, inside its content, as new texts and steps come, and its Worked for line in its footer once it ends", async () => {
       render(running(ls, narration));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
 
       expect(textOf(".activity-label")).toMatch(/^Working for/u);
-      expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull();
+      expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
       expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit));
       await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(2));
-      await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
+      await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
       expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Checking.")));
@@ -804,13 +810,14 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(textOf(".activity-label")).toMatch(/^Worked for/u));
 
       expect(element().querySelector(".activity-step")).toBeNull();
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, false]);
+      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
     });
 
-    it("keeps its Working line and live step above its texts and steps, running and finished, with only a reply's last text shown", async () => {
+    it("keeps its Working line and live step above its texts and steps while it runs, and its Worked for line in its footer under its answer once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(running(ls, narration, edit));
-      await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
+      await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
 
       expect(box(".activity-line").top - box(".nol-message-header").bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(box(".activity-step").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
@@ -819,13 +826,13 @@ describe("HistoryMessageComponent", () => {
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);
 
-      expect(box(".nol-markdown-view").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
-      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
+      expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
+      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
     });
 
     it("moves its Working line between its top and its end at once as only a reply's last text is turned on and off while it works", async () => {
       render(running(ls, narration, edit));
-      await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
+      await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
       expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       context.changeSetting(Resources.showLastTextOnlySetting, true);
@@ -857,7 +864,7 @@ describe("HistoryMessageComponent", () => {
       expect(shownTexts()).toEqual(["Now the edit."]);
       expect(blockTexts()).toEqual([]);
       expect(runs.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
-      expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls"]);
+      expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["Listed the folder"]);
       expect([box("nol-teamrun-activity-block").top, box(".nol-markdown-view").top]).toEqual([before.top, textBefore.top]);
       expect(Required.of(runs[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
 
@@ -922,7 +929,7 @@ describe("HistoryMessageComponent", () => {
       await show(reply(MessageStatus.Completed));
 
       expect([running, lines(), statsButton()?.getAttribute("aria-label")])
-        .toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+        .toEqual([[null, "Running a command", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
       ChatDetails.release(fresh);
     });
 
@@ -930,11 +937,11 @@ describe("HistoryMessageComponent", () => {
       new ChatDetailCase("why a reply started", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, wake),
       new ChatDetailCase("why an idle compaction started a reply", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, compaction),
       new ChatDetailCase("the live step", Resources.showLiveStepSetting, ".activity-step", MessageStatus.Running, wake)
-    ])("drops only $line with its switch off, at once, and moves what follows up by its height and gap, at the same text start", async ({ setting, selector, status, note }) => {
+    ])("drops only $line with its switch off and moves what follows up, preserving its text start and the summary gap", async ({ setting, selector, status, note }) => {
       render(reply(status, note));
       await fixture.whenStable();
       const line = box(selector);
-      const next = selector === ".activity-step" ? one(".nol-message-content") : Required.of(one(selector).parentElement?.nextElementSibling ?? one(selector).nextElementSibling);
+      const next = selector === ".activity-step" ? one(".nol-message-content") : one(".run-toggle");
       const before = next.getBoundingClientRect();
       const header = box(".nol-message-header");
       const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
@@ -942,11 +949,18 @@ describe("HistoryMessageComponent", () => {
       context.changeSetting(setting, false);
       fixture.detectChanges();
       const after = next.getBoundingClientRect();
-      const gap = selector === ".activity-step" ? line.top - box(".activity-line").bottom : before.top - line.bottom;
 
       expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
         .toEqual([null, ...others]);
-      AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
+      if (selector === ".activity-step") {
+        const gap = line.top - box(".activity-line").bottom;
+        AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
+      } else {
+        const gap = AppearanceFixture.measureLook("message-block-gap");
+        AppearanceFixture.expectPixels(before.top, line.bottom + gap);
+        AppearanceFixture.expectPixels(after.top, header.bottom + gap);
+        AppearanceFixture.expectPixels(after.height, before.height);
+      }
       AppearanceFixture.expectPixels(after.left, before.left);
       expectSameBox(box(".nol-message-header"), header);
 
@@ -1004,11 +1018,11 @@ describe("HistoryMessageComponent", () => {
         ]);
       });
 
-    it("turns the tools' token counts into the stats icon with their switch off, at once, at the same tools height and end, and the panel keeps the tokens", async () => {
+    it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and start, and the panel keeps the tokens", async () => {
       render(reply(MessageStatus.Completed));
       await fixture.whenStable();
-      const tools = box(".nol-message-tools");
-      const end = Required.of(statsButton()).getBoundingClientRect().right;
+      const tools = box(".nol-message-footer");
+      const start = Required.of(statsButton()).getBoundingClientRect().left;
       const time = box(".nol-message-time");
 
       context.changeSetting(Resources.showTokenCountsSetting, false);
@@ -1017,9 +1031,9 @@ describe("HistoryMessageComponent", () => {
 
       expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")])
         .toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
-      AppearanceFixture.expectPixels(box(".nol-message-tools").top, tools.top);
-      AppearanceFixture.expectPixels(box(".nol-message-tools").height, tools.height);
-      AppearanceFixture.expectPixels(button.getBoundingClientRect().right, end);
+      AppearanceFixture.expectPixels(box(".nol-message-footer").top, tools.top);
+      AppearanceFixture.expectPixels(box(".nol-message-footer").height, tools.height);
+      AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
       expectSameBox(box(".nol-message-time"), time);
       await click(button);
       await Wait.until(() => expect(panel()?.textContent).toContain(Resources.tokensInLabel));
@@ -1031,14 +1045,14 @@ describe("HistoryMessageComponent", () => {
     const line = (): HTMLElement | null => element().querySelector<HTMLElement>(".activity-step");
     const stepTitle = (): string | null => textOf(".activity-step-title");
     const glyph = (): string | null => textOf(".activity-step-glyph");
-    const ls = detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
-    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
+    const ls = detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
+    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", title: "Edited D:\\other\\a.ts", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
     const running = (...details: MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
 
     it("shows the step's icon and title in muted text while the turn runs, with no border, status or chevron", async () => {
       render(running(ls));
 
-      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "> ls"]);
+      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "Listed the folder"]);
       const style = getComputedStyle(one(".activity-step"));
       expect(style.color).toBe(getComputedStyle(one(".activity-label")).color);
       expect(style.borderTopWidth).toBe("0px");
@@ -1052,15 +1066,15 @@ describe("HistoryMessageComponent", () => {
 
       await show(running(ls));
       const shown = line();
-      await frames(() => stepTitle() === "> ls");
-      expect(stepTitle()).toBe("> ls");
+      await frames(() => stepTitle() === "Listed the folder");
+      expect(stepTitle()).toBe("Listed the folder");
 
       await show(running(ls, detail(2, DetailKind.Text, "Now the edit.")));
-      expect([line(), stepTitle()]).toEqual([shown, "> ls"]);
+      expect([line(), stepTitle()]).toEqual([shown, "Listed the folder"]);
 
-      await show(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash" })));
-      await frames(() => stepTitle() === "> pwd");
-      expect([line(), stepTitle()]).toEqual([shown, "> pwd"]);
+      await show(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" })));
+      await frames(() => stepTitle() === "Check the working folder");
+      expect([line(), stepTitle()]).toEqual([shown, "Check the working folder"]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls]));
       expect(line()).toBeNull();
@@ -1090,21 +1104,21 @@ describe("HistoryMessageComponent", () => {
     it("shows the newest of several running steps", async () => {
       render(running(detail(1, DetailKind.Command, "> first", { tool: "Bash", toolUseId: "t1" }), detail(2, DetailKind.Command, "> second", { tool: "Bash", toolUseId: "t2" }), edit));
 
-      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Edit], "Edit: D:\\other\\a.ts"]);
+      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Edit], "Edited D:\\other\\a.ts"]);
     });
 
     it("names the newest step not yet ended while an older one runs, and the last step once all have ended", async () => {
-      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", toolUseId: "t1" });
-      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", toolUseId: "t2" });
+      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", title: "Build the app", toolUseId: "t1" });
+      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", title: "Read a", toolUseId: "t2" });
       const readDone = detail(3, DetailKind.Note, "text", { toolUseId: "t2", isError: false });
       render(running(build, read));
-      expect(stepTitle()).toBe("Read: a");
+      expect(stepTitle()).toBe("Read a");
 
       await show(running(build, read, readDone));
-      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "> build"]);
+      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "Build the app"]);
 
       await show(running(build, read, readDone, detail(4, DetailKind.Note, "done", { toolUseId: "t1", isError: false })));
-      expect(stepTitle()).toBe("Read: a");
+      expect(stepTitle()).toBe("Read a");
     });
 
     it("names a running sub-agent over a newer one that has ended", async () => {
@@ -1118,8 +1132,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("offers a cut title's whole text in a tooltip", async () => {
-      const long = `> ${"a very long command ".repeat(60)}`.trimEnd();
-      render(running(detail(1, DetailKind.Command, long, { tool: "Bash" })));
+      const long = "Check the build and its dependencies ".repeat(30).trimEnd();
+      render(running(detail(1, DetailKind.Command, "make", { tool: "Bash", title: long })));
       const title = one(".activity-step-title");
 
       await userEvent.hover(title);
@@ -1137,9 +1151,9 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("streams a new step's title in from its first letter a little each frame, the way the reply's text comes", async () => {
-      const make = detail(2, DetailKind.Command, "> make all", { tool: "Bash" });
+      const make = detail(2, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets" });
       render(running(ls));
-      expect(stepTitle()).toBe("> ls");
+      expect(stepTitle()).toBe("Listed the folder");
 
       await show(running(ls, make));
       const seen = [Required.of(stepTitle())];
@@ -1147,32 +1161,32 @@ describe("HistoryMessageComponent", () => {
         const title = Required.of(stepTitle());
         if (title !== seen.at(-1))
           seen.push(title);
-        return title === "> make all";
+        return title === "Build all targets";
       });
-      expect(seen[0]?.length).toBeLessThan("> make all".length);
+      expect(seen[0]?.length).toBeLessThan("Build all targets".length);
       expect(seen.length).toBeGreaterThan(2);
-      expect(seen.every((title, index) => "> make all".startsWith(title) && title.length > (index === 0 ? 0 : Required.of(seen[index - 1]).length))).toBe(true);
-      expect(seen.at(-1)).toBe("> make all");
+      expect(seen.every((title, index) => "Build all targets".startsWith(title) && title.length > (index === 0 ? 0 : Required.of(seen[index - 1]).length))).toBe(true);
+      expect(seen.at(-1)).toBe("Build all targets");
     });
 
     it("shows whole a step it showed before when that step is the latest again, and every new step under reduced motion", async () => {
-      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", toolUseId: "t1" });
-      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", toolUseId: "t2" });
+      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", title: "Build the app", toolUseId: "t1" });
+      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", title: "Read a", toolUseId: "t2" });
       const readDone = detail(3, DetailKind.Note, "text", { toolUseId: "t2", isError: false });
       render(running());
       await show(running(build));
-      await frames(() => stepTitle() === "> build");
+      await frames(() => stepTitle() === "Build the app");
       await show(running(build, read));
-      await frames(() => stepTitle() === "Read: a");
+      await frames(() => stepTitle() === "Read a");
 
       await show(running(build, read, readDone));
-      expect(stepTitle()).toBe("> build");
+      expect(stepTitle()).toBe("Build the app");
 
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
       try {
         await Wait.until(() => expect(TestBed.inject(MotionPreferenceService).reduced()).toBe(true));
-        await show(running(build, read, readDone, detail(4, DetailKind.Command, "> make all", { tool: "Bash", toolUseId: "t4" })));
-        expect(stepTitle()).toBe("> make all");
+        await show(running(build, read, readDone, detail(4, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets", toolUseId: "t4" })));
+        expect(stepTitle()).toBe("Build all targets");
       }
       finally {
         await EmulatedMediaFixture.resetAsync();
@@ -1185,25 +1199,25 @@ describe("HistoryMessageComponent", () => {
 
       await click(toggle);
       expect(line()).toBeNull();
-      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("> ls");
+      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("Listed the folder");
 
       await show(running(ls, edit));
       expect(line()).toBeNull();
 
       await click(toggle);
       expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
-      expect(stepTitle()).toBe("Edit: D:\\other\\a.ts");
+      expect(stepTitle()).toBe("Edited D:\\other\\a.ts");
     });
 
     it("keeps the line with the latest step while an earlier run is open, and hides it only while the live run is open", async () => {
-      render(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash" })));
-      await frames(() => stepTitle() === "> pwd");
+      render(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" })));
+      await frames(() => stepTitle() === "Check the working folder");
       const toggles = [...element().querySelectorAll<HTMLElement>(".run-toggle")];
 
       await click(toggles[0] ?? null);
       expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
-      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("> ls");
-      expect(stepTitle()).toBe("> pwd");
+      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("Listed the folder");
+      expect(stepTitle()).toBe("Check the working folder");
 
       await click(toggles[1] ?? null);
       expect(line()).toBeNull();
@@ -1225,8 +1239,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("keeps a long title on one line, cut with an ellipsis inside the reply, with the whole title still in the page", async () => {
-      const long = `> ${"a very long command ".repeat(60)}`.trimEnd();
-      render(running(detail(1, DetailKind.Command, long, { tool: "Bash" })));
+      const long = "Check the build and its dependencies ".repeat(30).trimEnd();
+      render(running(detail(1, DetailKind.Command, "make", { tool: "Bash", title: long })));
       const title = one(".activity-step-title");
 
       expect(title.textContent).toBe(long);
@@ -1257,7 +1271,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     const times = (time: string): number => Required.of(element().textContent).split(time).length - 1;
-    expect(element().querySelector(".nol-message-tools :is(.run-toggle, .activity-label, .activity-dot)")).toBeNull();
+    expect(element().querySelector(".nol-message-footer :is(.run-toggle, .activity-label, .activity-dot)")).toBeNull();
     expect(element().querySelectorAll(".activity-line .activity-dot")).toHaveLength(1);
     expect(times("12s")).toBe(1);
 
@@ -1352,11 +1366,11 @@ describe("HistoryMessageComponent", () => {
     expect(controls.expansion.activity()).toBe(open);
   });
 
-  it("streams a working reply's text under its Stop, holding back an emphasis still open", async () => {
+  it("streams a working reply's text above its Stop in its footer, holding back an emphasis still open", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Checking the build **now")]));
 
     await Wait.until(() => expect(one("nol-markdown-view").innerText.trim()).toBe("Checking the build"), MarkdownWait.coldImport);
-    expect(box("nol-markdown-view").top).toBeGreaterThanOrEqual(box(".nol-message-tools .cancel").bottom);
+    expect(box(".nol-message-footer .cancel").top).toBeGreaterThanOrEqual(box("nol-markdown-view").bottom);
   });
 
   for (const paced of [new PaceCase("", 0), new PaceCase(", also when each frame takes 80 ms, as on a loaded runner", 80)])
@@ -1504,6 +1518,39 @@ describe("HistoryMessageComponent", () => {
     expect(error.bottom).toBeLessThanOrEqual(card.bottom);
   });
 
+  it.each([ThemeMode.Light, ThemeMode.Dark])("keeps the command behind the activity chevron in %s", async mode => {
+    AppearanceFixture.apply(undefined, mode);
+    const command = "npm test -- --filter Parser";
+    const step = detail(0, DetailKind.Command, `bash: ${command}`, { tool: "bash", shellCommand: command, toolUseId: "test" });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step]));
+    await fixture.whenStable();
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(textOf(".activity-step-title")).toBe("Running a command");
+    expect((box(".activity-step-title").left - box(".activity-label").left) / rem).toBeCloseTo(0, 2);
+    expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(0.5, 2);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [step,
+      detail(1, DetailKind.Note, "3 tests passed", { toolUseId: "test", isError: false })]));
+    expect(element().textContent).not.toContain(command);
+    await click(one(".run-toggle"));
+    await Wait.until(() => expect(textOf(".nol-tool-call-title")).toBe("Ran a command"));
+    expect(element().textContent).not.toContain(command);
+    await click(one(".nol-tool-call-toggle"));
+    await Wait.until(() => expect(textOf(".nol-tool-call")).toContain(command), MarkdownWait.coldImport);
+    expect(textOf(".nol-tool-call")).toContain("3 tests passed");
+  });
+
+  it.each(["bash", "run_command"])("marks an inline %s error failed and follows Open failed steps", async tool => {
+    const failed = detail(0, DetailKind.Command, `${tool}: make`, { tool, shellCommand: "make", toolUseId: "t1", output: "Build failed", isError: true });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [failed]));
+    await click(one(".run-toggle"));
+    await Wait.until(() => expect(textOf(".nol-tool-call-status")).toBe("Failed"));
+    expect(one(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("false");
+
+    context.changeSetting(Resources.openFailedStepsSetting, true);
+    await Wait.until(() => expect(one(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("true"));
+    expect(textOf(".nol-tool-call-output")).toBe("Build failed");
+  });
+
   it("folds a failed step with its Failed status on its line while Open failed steps is off, opens it in the reply already shown once the setting is on, and keeps a step opened or folded by hand", async () => {
     const failed = (sequence: number): MessageDetail => detail(sequence, DetailKind.Command, `$ npm test ${sequence}\n(exit 1)`, { command: `npm test ${sequence}`, cwd: "D:\\repo", exitCode: 1, status: "failed" });
     const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-tool-call-toggle")];
@@ -1607,7 +1654,7 @@ describe("HistoryMessageComponent", () => {
       const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
 
       expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-      expect(box(".nol-markdown-view").top).toBeGreaterThanOrEqual(box(".activity-toggle").bottom);
+      expect(box(".activity-toggle").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom);
       expect(element().textContent).not.toContain("half an answer");
       expect(Required.of(element().textContent).includes("The provider stopped answering.")).toBe(cutCase.status === MessageStatus.Failed);
       await click(toggle);
@@ -1666,12 +1713,12 @@ describe("HistoryMessageComponent", () => {
       .toEqual([[true, "End"]]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
     expect(element().querySelector(".nol-message-footer-end :is(nol-spinner, .activity-dot)")).toBeNull();
-    expect(textOf(".nol-message-tools .cancel")).toMatch(/Stop$/u);
+    expect(textOf(".nol-message-footer .cancel")).toMatch(/Stop$/u);
     await userEvent.unhover(Required.of(element().querySelector(".nol-message")));
     expect(document.querySelectorAll(".nol-message:is(:hover, :focus-within)")).toHaveLength(0);
-    await Wait.until(() => expect(getComputedStyle(Required.of(element().querySelector(".nol-message-tools"))).opacity).toBe("1"));
+    await Wait.until(() => expect(getComputedStyle(Required.of(element().querySelector(".nol-message-footer"))).opacity).toBe("1"));
 
-    await click(element().querySelector(".nol-message-tools .cancel"));
+    await click(element().querySelector(".nol-message-footer .cancel"));
     await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(running.id).toJson()));
   });
 
@@ -1733,10 +1780,10 @@ describe("HistoryMessageComponent", () => {
       render(running);
       await Wait.until(() => expect(store().loaded()).toBe(true));
       fixture.detectChanges();
-      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-tools .cancel"));
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-footer .cancel"));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
-      const before = [box(".nol-message-tools .cancel"), box(".activity-line")];
+      const before = [box(".nol-message-footer .cancel"), box(".activity-line")];
 
       stop().focus();
       await userEvent.keyboard("{Enter}");
@@ -1748,8 +1795,8 @@ describe("HistoryMessageComponent", () => {
 
       expect([textOf(".activity-label"), stop().getAttribute("aria-disabled"), stop().disabled, document.activeElement === stop(), calls])
         .toEqual(["Stopping…", "true", false, true, 1]);
-      expect(textOf(".nol-message-tools .cancel")).toMatch(/Stop$/u);
-      const afterStop = [box(".nol-message-tools .cancel"), box(".activity-line")];
+      expect(textOf(".nol-message-footer .cancel")).toMatch(/Stop$/u);
+      const afterStop = [box(".nol-message-footer .cancel"), box(".activity-line")];
       const edges: readonly ("left" | "top" | "width" | "height")[] = ["left", "top", "width", "height"];
       for (let index = 0; index < afterStop.length; index++) {
         const earlier = Required.of(before[index]);
@@ -1766,12 +1813,12 @@ describe("HistoryMessageComponent", () => {
     it("keeps a working reply's tools as tall while its Stop shows as once the reply has finished, with the default theme, and Stop the tools' height", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const running = await working();
-      const row = box(".nol-message-tools");
-      const stop = box(".nol-message-tools .cancel");
+      const row = box(".nol-message-footer");
+      const stop = box(".nol-message-footer .cancel");
 
       await show(SampleData.withStatus(running, MessageStatus.Completed, steps.slice(0, 2)));
       await Wait.until(() => expect(element().querySelector(".cancel")).toBeNull());
-      const finished = box(".nol-message-tools");
+      const finished = box(".nol-message-footer");
       expect([row.height > 0, footerEnd()]).toEqual([true, ["stats"]]);
       AppearanceFixture.expectPixels(row.height, finished.height);
       AppearanceFixture.expectPixels(stop.height, finished.height);
@@ -1807,7 +1854,7 @@ describe("HistoryMessageComponent", () => {
     it("draws a working reply's Stop at the theme's button-compact-height, with the fixture theme", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
       await working();
-      AppearanceFixture.expectPixels(box(".nol-message-tools .cancel").height, AppearanceFixture.measureLook("button-compact-height"));
+      AppearanceFixture.expectPixels(box(".nol-message-footer .cancel").height, AppearanceFixture.measureLook("button-compact-height"));
     });
   });
 
@@ -1826,7 +1873,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(context.count(MethodName.ApprovalDecide)).toBe(1);
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
-    expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull();
+    expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
   });
 
   it("says an open step waits for your answer, in the reply chip's words, once only questions wait", async () => {
@@ -1985,7 +2032,7 @@ describe("HistoryMessageComponent", () => {
     render(waiting);
     await Wait.until(() => expect(cards()).toHaveLength(1));
 
-    await click(element().querySelector(".nol-message-tools .cancel"));
+    await click(element().querySelector(".nol-message-footer .cancel"));
     await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(waiting.id).toJson()));
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withCancellation(decidedAt).toJson());
     await show(SampleData.withStatus(waiting, MessageStatus.Cancelled));
@@ -2122,7 +2169,7 @@ describe("HistoryMessageComponent", () => {
     const compactingText = textOf(".activity-label");
     const compactingBox = box(".activity-label");
 
-    await userEvent.click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-tools .cancel")));
+    await userEvent.click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")));
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -2144,9 +2191,9 @@ describe("HistoryMessageComponent", () => {
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Text, "Building now.")]));
     expect(titles()).toEqual(["Weighing a temporary project."]);
 
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" })]));
-    await frames(() => titles().at(-1) === "> ls");
-    expect(titles()).toEqual(["Weighing a temporary project.", "> ls"]);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" })]));
+    await frames(() => titles().at(-1) === "Listed the folder");
+    expect(titles()).toEqual(["Weighing a temporary project.", "Listed the folder"]);
   });
 
   it("shows a reply's plan as a one-line card with its title and progress in its place among its answers, never as a step, and updates it in place", async () => {
@@ -2169,7 +2216,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-plan-card")).toBe(card);
     expect(textOf("nol-teamrun-plan-card .progress")).toBe("1 of 3");
     await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
-    expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls"]);
+    expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["Listed the folder"]);
     expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
     expect(follows(paragraph("Here's my plan."), card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -2222,6 +2269,88 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(context.noticeText()).toContain("The reply has no plan waiting for approval."));
     expect([context.shownNotices().at(-1)?.title, approveButton()?.getAttribute("aria-disabled")])
       .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
+  });
+
+  it("offers Move to background under a running command its provider offered to move, moves it once, and offers none on another step or provider",
+    async () => {
+      const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null,
+        SampleData.abilities({ [ProviderAbility.MoveCommand]: AbilityCell.cannot("it has no request to move one") }));
+      context.answer(MethodName.ProviderKindList, () => [codex.toJson(), claude.toJson(), new ProviderKind("grok", "Grok", true).toJson()]);
+      await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["codex", "claude", "grok"]));
+      const answer = new DeferredResponse();
+      context.answer(MethodName.MessageCommandMove, () => answer.promise);
+      const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
+      const reply = (kind: string, status: MessageStatus, details: readonly MessageDetail[]): Message =>
+        new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
+          new Provenance("a1", new RequestedSettings(kind, null, null), new ObservedSettings(kind, null, null, null), "s1", false),
+          SampleData.timestamp, SampleData.timestamp, null);
+      const move = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+      const open = async (shown: Message): Promise<void> => {
+        await show(shown);
+        await frames(() => !Object.isNull(element().querySelector(".activity-toggle, nol-teamrun-activity-block")));
+        if (Object.isNull(element().querySelector("nol-teamrun-activity-block")))
+          await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+        await frames(() => !Object.isNull(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")));
+      };
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+
+      const tests = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" });
+      const calls = (): Element[] => [...element().querySelectorAll("nol-teamrun-activity-block nol-tool-call")];
+      const placed = (): boolean[] => {
+        const [built, tested] = calls().map(t => t.getBoundingClientRect());
+        const button = Required.of(move()).getBoundingClientRect();
+        return [move()?.previousElementSibling === calls()[0], button.top >= Required.of(built).bottom, button.bottom <= Required.of(tested).top];
+      };
+      render(reply("claude", MessageStatus.Running, [build, tests]));
+      await open(reply("claude", MessageStatus.Running, [build, tests]));
+      expect([move()?.textContent?.trim(), element().querySelectorAll("nol-teamrun-activity-block .step-move").length])
+        .toEqual([Resources.moveToBackgroundLabel, 1]);
+      const wide = placed();
+      element().style.width = "240px";
+      await frames(() => calls().length === 2);
+      expect([wide, placed()]).toEqual([[true, true, true], [true, true, true]]);
+      element().style.width = "";
+      await click(move());
+      await click(move());
+
+      expect([context.count(MethodName.MessageCommandMove), context.parametersOf(MethodName.MessageCommandMove), move()?.getAttribute("aria-disabled")])
+        .toEqual([1, new CommandMoveParams("m2", 0).toJson(), "true"]);
+      answer.resolve(reply("claude", MessageStatus.Running, [build]).toJson());
+      await Wait.until(() => expect(move()?.getAttribute("aria-disabled")).toBeNull());
+
+      const shown: (HTMLButtonElement | null)[] = [];
+      for (const kind of ["codex", "grok", "copilot"]) {
+        await open(reply(kind, MessageStatus.Running, [build]));
+        shown.push(move());
+      }
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.FileChange, "Edit: D:\\repo\\a.ts",
+        { tool: "Edit", input: { file_path: "D:\\repo\\a.ts", old_string: "a", new_string: "b" } })]));
+      shown.push(move());
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]));
+      shown.push(move());
+      expect(shown).toEqual([null, null, null, null, null]);
+    });
+
+  it("says why a command couldn't move to the background, and offers Move to background again", async () => {
+    const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+    context.answer(MethodName.ProviderKindList, () => [claude.toJson()]);
+    await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["claude"]));
+    context.fail(MethodName.MessageCommandMove, "The command already ended.");
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
+    render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [build],
+      new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null));
+    await frames(() => !Object.isNull(element().querySelector(".activity-toggle")));
+    await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+    const move = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");
+    await frames(() => !Object.isNull(move()));
+
+    await click(move());
+
+    await Wait.until(() => expect(context.noticeText()).toContain("The command already ended."));
+    expect([context.shownNotices().at(-1)?.title, move()?.getAttribute("aria-disabled")]).toEqual([Resources.chatActionTitles[ChatAction.MoveCommand], null]);
   });
 
   it("opens a reply's plan in its block, its text then its checklist, shows the Plans view with that reply, and closes it again", async () => {
@@ -2472,7 +2601,7 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".nol-message-avatar")).toBe("B");
   });
 
-  it("names a message a teammate sent from another chat by the teammate, never as the person, with its chain's note, and opens the sending chat", async () => {
+  it("names a message a teammate sent from another chat by the teammate, not the person, with its chain's note, and opens its chat by its place", async () => {
     const note = "The chain stopped after 4 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
     const header = (): string[] => new ReplyHeader(element()).texts();
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -2480,12 +2609,12 @@ describe("HistoryMessageComponent", () => {
 
     expect(header()).toEqual(["Code Reviewer", "from First", Resources.collapsedIcon]);
     expect(textOf(".hand-off-note")).toBe(note);
-    await click(element().querySelector(".sender-chat"));
+    await click(one("button.sender-place"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(sentFrom("c-gone"));
-    expect(header()).toEqual(["Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
-    expect(element().querySelector(".sender-chat")).toBeNull();
+    expect(header()).toEqual(["Code Reviewer", Resources.senderChatGone, Resources.collapsedIcon]);
+    expect(element().querySelector("button.sender-place")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
   });
 
@@ -2497,34 +2626,61 @@ describe("HistoryMessageComponent", () => {
     new OrganizationPlaceCase("its teammate no longer in the organization, by its title", "org-offline", "offline", [], [], "from Organization · Offline"),
     new OrganizationPlaceCase("its teammate in an organization that isn't listed, by its title", "org-elsewhere", "bob", [], [],
       "from Organization · Bob elsewhere")
-  ])("names an Organization chat a message came from with $shown, and opens that chat", async ({ chatId, teammateId, label }) => {
+  ])("names an Organization chat a message came from with $shown, and opens that chat from its place", async ({ chatId, teammateId, label }) => {
     OrganizationChats.answer(context);
     await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
     render(new Message("m9", "c2", 8, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "What changed?")], null, SampleData.timestamp, null,
       SampleData.timestamp, [], null, null, [], new MessageSender(chatId, teammateId, "Bob")));
 
-    await Wait.until(() => expect(textOf(".sender-chat")).toBe(label));
-    await click(element().querySelector(".sender-chat"));
+    await Wait.until(() => expect(textOf(".sender-place")).toBe(label));
+    await click(one("button.sender-place"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: chatId });
   });
 
-  it("folds a message another chat's teammate sent to its header line by default, and opens and folds it from its chevron with a click or Enter", async () => {
+  it("folds a message another chat's teammate sent to its sender's line, opens and folds it from its chevron with a click, Enter or Space", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c1"));
-    const toggle = one(".sender-toggle");
-    const folded = SenderFold.of(toggle, element(), "What changed?");
+    await fixture.whenStable();
+    const fold = one(".sender-fold");
 
-    toggle.click();
-    fixture.detectChanges();
+    expect([SenderFold.of(fold, element(), "What changed?"), fold.getAttribute("aria-label"), element().querySelector(".reply-tag")])
+      .toEqual([new SenderFold("false", Resources.collapsedIcon, false, false), Resources.formatSenderToggleLabel("First"), null]);
+    await click(fold);
     await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
-    const opened = SenderFold.of(toggle, element(), "What changed?");
-    toggle.focus();
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("true", Resources.expandedIcon, true, false));
+    fold.focus();
     await userEvent.keyboard("{Enter}");
     fixture.detectChanges();
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("false", Resources.collapsedIcon, false, false));
+    await userEvent.keyboard(" ");
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"));
+    expect(context.openedDocuments.filter(t => t.instance === "c1")).toEqual([]);
+  });
 
-    expect([folded, opened, SenderFold.of(toggle, element(), "What changed?"), toggle.getAttribute("aria-label")]).toEqual([
-      new SenderFold("false", Resources.collapsedIcon, false, false), new SenderFold("true", Resources.expandedIcon, true, false),
-      new SenderFold("false", Resources.collapsedIcon, false, false), "Message from First"]);
+  it("shows a message another chat's teammate sent open with Messages from other chats set to Open, and folds it from its chevron", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    render(sentFrom("c1"));
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    const fold = one(".sender-fold");
+
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("true", Resources.expandedIcon, true, false));
+    await click(fold);
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("false", Resources.collapsedIcon, false, false));
+  });
+
+  it("opens a folded message from another chat when the chat flashes it, as a search result does", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    await fixture.whenStable();
+    expect(element().textContent).not.toContain("What changed?");
+
+    fixture.componentRef.setInput("flashStart", new Date(clock.now()));
+    fixture.detectChanges();
+
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    expect(one(".sender-fold").getAttribute("aria-expanded")).toBe("true");
   });
 
   it.each(["Folded", "Open"])("shows a message a teammate sent to its own chat open, with no chat line or chevron, with Messages from other chats set to %s",
@@ -2535,42 +2691,68 @@ describe("HistoryMessageComponent", () => {
       render(sentFrom("c2"));
       await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
 
-      expect([[...one(".nol-message-header").children].filter(t => !t.matches(".nol-message-time")).map(t => t.textContent?.trim()),
-        element().querySelector(".sender-toggle"), element().querySelector(".sender-chat"), element().querySelector(".sender-chat-gone")])
+      expect([new ReplyHeader(element()).texts(), element().querySelector(".sender-fold"), element().querySelector(".sender-place"),
+        element().querySelector(".reply-tag")])
         .toEqual([["Code Reviewer"], null, null, null]);
     });
 
-  it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
+  it("folds a message sent from a deleted chat too, naming the chat as deleted, with no link and a chevron named for it", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c-gone"));
-    const folded = SenderFold.of(one(".sender-toggle"), element(), "What changed?");
-    const label = one(".sender-toggle").getAttribute("aria-label");
+    await fixture.whenStable();
+    const fold = one(".sender-fold");
 
-    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-    fixture.detectChanges();
+    expect([textOf("span.sender-place"), fold.getAttribute("aria-label"), SenderFold.of(fold, element(), "What changed?")])
+      .toEqual([Resources.senderChatGone, Resources.formatSenderToggleLabel(null), new SenderFold("false", Resources.collapsedIcon, false, false)]);
+    await click(fold);
     await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
-
-    expect([folded, label, SenderFold.of(one(".sender-toggle"), element(), "What changed?")])
-      .toEqual([new SenderFold("false", Resources.collapsedIcon, false, false), "Message from a deleted chat",
-        new SenderFold("true", Resources.expandedIcon, true, false)]);
   });
 
-  it("shows a sent message open with Messages from other chats set to Open, follows the setting while its chat is open, and keeps a choice made by hand", async () => {
+  it("folds only the answer delivered to the sender, opens its Markdown and links to the sender's department", async () => {
+    OrganizationChats.answer(context);
+    await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+    const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("org-bob", "bob", "Bob").toJson() });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+    await Wait.until(() => expect(element().textContent).toContain("Checking."), MarkdownWait.coldImport);
+    expect([textOf(".sent-toggle"), textOf(".sent-chat"), textOf(".sent-chevron"), element().textContent?.includes("done")])
+      .toEqual(["Reply to Bob", "· Operations", Resources.collapsedIcon, false]);
+    await click(one(".sent-toggle"));
+    await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
+    expect(one(".sent-toggle").getAttribute("aria-expanded")).toBe("true");
+    await click(one(".sent-chevron"));
+    expect(element().querySelector(".sent-text")).toBeNull();
+    fixture.componentRef.setInput("revealsText", "done");
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
+    await click(one(".sent-chat"));
+    expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "org-bob" });
+  });
+
+  it("keeps an answer inline until delivery supplies a readable sender", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.", { replyTo: {} })]));
+    await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("Done."), MarkdownWait.coldImport);
+    expect(element().querySelector(".sent-line")).toBeNull();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Done.", { replyTo: new MessageSender("c1", null, "Codex").toJson() })
+    ]));
+    expect([textOf(".sent-toggle"), element().querySelector(".nol-markdown-view")]).toEqual(["Reply to Codex", null]);
+  });
+
+  it.each([true, false])("keeps the send and its tool before the returned answer with last text only set to %s", async lastOnly => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
-    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-    render(sentFrom("c1"));
-    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
-    const open = one(".sender-toggle").getAttribute("aria-expanded");
-
-    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
-    fixture.detectChanges();
-    const followed = one(".sender-toggle").getAttribute("aria-expanded");
-    one(".sender-toggle").click();
-    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
-    fixture.detectChanges();
-
-    expect([open, followed, one(".sender-toggle").getAttribute("aria-expanded")]).toEqual(["true", "false", "true"]);
+    context.changeSetting(Resources.showLastTextOnlySetting, lastOnly);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Final.", { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Check it" }),
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+    ]));
+    expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["To Bob", "Reply to Codex"]);
+    await click(one(lastOnly ? ".activity-toggle" : ".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+    expect(element().textContent).not.toContain("Final.");
+    await click(one(".sent-toggle"));
+    await Wait.until(() => expect(textOf(".sent-text")).toBe("Check it"), MarkdownWait.coldImport);
+    expect(element().textContent).not.toContain("Final.");
   });
 
   it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
@@ -2618,7 +2800,7 @@ describe("HistoryMessageComponent", () => {
       SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c1", null, "Codex on alpha", true)));
 
     expect(header()).toEqual(["\"Codex on alpha\"", "from outside TeamRun", "Outside"]);
-    expect(element().querySelector(".sender-chat")).toBeNull();
+    expect([element().querySelector(".sender-fold"), element().textContent?.includes("what changed?")]).toEqual([null, true]);
     expect(element().querySelector(".sender-outside")?.textContent?.trim()).toBe("from outside TeamRun");
   });
 
@@ -2644,7 +2826,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("keeps a woken reply's note on one line for a long command, cut at its end, and shows the whole command in a tooltip, taking focus for it", async () => {
-    const command = `node scripts/probe.ts ${"--target noldova-test-linux ".repeat(20)}\nnode scripts/report.ts`;
+    const command = `node scripts/probe.ts ${"--target example-linux-host ".repeat(20)}\nnode scripts/report.ts`;
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Note, `Started when the background task \`${command}\` ended.`, { source: "wake", taskId: "t1", command }),
       detail(1, DetailKind.Text, "The probes ran.")
@@ -2691,9 +2873,9 @@ describe("HistoryMessageComponent", () => {
     expect(fixture.debugElement.query(By.css(".wake-note")).injector.get(TooltipDirective, null, { self: true })).toBeNull();
   });
 
-  it("opens a reply that a chat's wake started with a closed row that names the chat and opens it, shows its replies opened, and shows no ID", async () => {
-    const replies = [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, { name: "Carol", status: MessageStatus.Failed, text: null }];
-    const woken = (chatId: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+  it("opens a reply that a chat's wake brought replies to with no wake row, as the replies show as their own messages, and one whose replies all failed with a closed row that names the chat and opens it, with no ID", async () => {
+    const failed = [{ name: "Carol", status: MessageStatus.Failed, text: null }];
+    const woken = (chatId: string, replies: readonly JsonObject[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: chatId, wakeReplies: replies }),
       detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
       detail(2, DetailKind.Text, "Thanks.")
@@ -2701,29 +2883,47 @@ describe("HistoryMessageComponent", () => {
     const line = (): HTMLElement => one("nol-teamrun-wake-line");
     const shown = (): string => [Required.of(line().textContent), ...[line(), ...line().querySelectorAll("*")].flatMap(t => [...t.attributes].map(u => u.value))].join(" ");
     await Wait.until(() => expect(store().loaded()).toBe(true));
-    render(woken("c1"));
+    render(woken("c1", [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, ...failed]));
+    await Wait.until(() => expect(element().textContent).toContain("Thanks."), MarkdownWait.coldImport);
 
-    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Bob, Carol", "from First", "false"]);
-    expect(element().querySelector(".wake-replies")).toBeNull();
-    await click(one(".wake-toggle"));
-    expect(one(".wake-toggle").getAttribute("aria-expanded")).toBe("true");
-    expect([...element().querySelectorAll(".wake-reply-heading, .wake-reply-text")].map(t => t.textContent?.trim()))
-      .toEqual(["Bob replied:", "The login fix is in.", "Carol's reply failed."]);
-    expect(shown()).not.toMatch(/\bc1\b|teamrun_list_messages/);
-    await click(one(".wake-chevron"));
-    expect(element().querySelector(".wake-replies")).toBeNull();
+    expect([element().querySelector("nol-teamrun-wake-line"), element().textContent?.includes("The login fix is in.")]).toEqual([null, false]);
     await click(one(".run-toggle"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")).not.toBeNull());
     expect(element().querySelector("nol-teamrun-activity-block")?.textContent).not.toContain("Received");
+
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, ...failed]);
+    const replies: (string | null | (string | undefined)[])[][] = [];
+    for (const index of [0, 1]) {
+      render(wake);
+      fixture.componentRef.setInput("replyIndex", index);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      replies.push([textOf(".nol-message-author"), [...element().querySelectorAll(".nol-chip")].map(t => t.textContent?.trim()), [...element().querySelectorAll(".end-notes .hand-off-note")].map(t => t.textContent?.trim())]);
+    }
+    expect(replies).toEqual([["Bob", [], []], ["Carol", ["Failed"], ["Carol's reply failed."]]]);
+    render(woken("c1", [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, ...failed]));
+
+    await show(woken("c1", failed));
+    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Carol", "from First", "false"]);
+    await click(one(".wake-toggle"));
+    expect([...element().querySelectorAll(".wake-reply-heading, .wake-reply-text")].map(t => t.textContent?.trim())).toEqual(["Carol's reply failed."]);
+    expect(shown()).not.toMatch(/\bc1\b|teamrun_list_messages/);
     await click(one(".wake-chat"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
-    await show(woken("c-gone"));
-    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Bob, Carol", "from a deleted chat", null]);
+    await show(woken("c-gone", failed));
+    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Carol", "from a deleted chat", null]);
     expect(shown()).not.toContain("c-gone");
+  });
 
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "No wake")]));
-    expect(element().querySelector("nol-teamrun-wake-line")).toBeNull();
+  it("shows a chat's wake reply that carries no sender in full, with no fold", async () => {
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }]);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(new Message(wake.id, wake.chatId, wake.sequence, wake.author, null, wake.status, wake.details, null, SampleData.timestamp, null,
+      SampleData.timestamp));
+    await Wait.until(() => expect(element().textContent).toContain("The login fix is in."), MarkdownWait.coldImport);
+
+    expect([element().querySelector(".sender-fold"), element().querySelector(".sent-text")]).toEqual([null, null]);
   });
 
   it("says a session that couldn't be resumed as a note about the chat, above the reply, and keeps it out of its Activity", async () => {
@@ -2816,7 +3016,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(textOf(".reply-error-text")).toBe("The files could not be restored.");
     await click(element().querySelector(".run-toggle"));
-    expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => t.querySelector(".nol-tool-call-title")?.textContent)).toEqual(["> ls"]);
+    expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => t.querySelector(".nol-tool-call-title")?.textContent)).toEqual(["Listed the folder"]);
   });
 
   it("ends a finished reply with a stats button that shows its tokens in and out, and drops the separate tokens and time line", async () => {
@@ -2948,6 +3148,23 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-author-unavailable")).not.toBeNull();
   });
 
+  it("draws a chat's wake reply under its own teammate's avatar, greyed when that teammate is unavailable", async () => {
+    const teammates = new TeammateFixture(context);
+    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Alice", status: MessageStatus.Completed, text: "Reviewed." },
+      { name: teammates.unavailable.name, status: MessageStatus.Completed, text: "Checked." }]);
+    const shown: (string | boolean | null)[][] = [];
+    for (const index of [0, 1]) {
+      render(wake);
+      fixture.componentRef.setInput("replyIndex", index);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      shown.push([textOf(".nol-message-author"), element().querySelector(".nol-avatar-unavailable") !== null]);
+    }
+
+    expect(shown).toEqual([["Alice", false], ["Offline", true]]);
+  });
+
   it.each([ThemeMode.Light, ThemeMode.Dark])("shows only a teammate's name in its reply's header for every provider, once when it is the provider's name, its state chip a header gap after it, in a header as tall as an unnamed reply's, in %s", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
     const kinds = [new ProviderKind("codex", "Codex", true), new ProviderKind("claude", "Claude Code", true), new ProviderKind("copilot", "GitHub Copilot", true),
@@ -3036,7 +3253,7 @@ describe("HistoryMessageComponent", () => {
       .toBeLessThanOrEqual(1);
   });
 
-  it("paints each teammate's avatar in the teammate's own colour, as the Explorer does, and the person's own avatar beside the person's message", async () => {
+  it("paints each teammate's avatar in the teammate's own colour, as the Explorer does, and no avatar beside the person's own message", async () => {
     const paint = (): string => one(".nol-message-avatar").style.getPropertyValue("--nol-avatar-fill");
     const avatar = TestBed.createComponent(AvatarComponent);
     avatar.componentRef.setInput("name", "Reviewer");
@@ -3057,7 +3274,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(first).not.toBe(second);
     expect([first, second]).toEqual([kitPaint("t1"), kitPaint("t2")]);
-    expect(element().querySelectorAll(".nol-message-gutter .nol-message-avatar")).toHaveLength(1);
+    expect(element().querySelectorAll(".nol-message-avatar")).toHaveLength(0);
   });
 
   it("draws a reply's avatar with the letter and colours the members row and the composer give its teammate, the Default's for a Default reply", async () => {
@@ -3097,8 +3314,8 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(marks()).toEqual(["@Bob", "@Alice"]));
 
     await show(new Message("m7", "c1", 6, MessageAuthor.User, null, MessageStatus.Completed, text, null, SampleData.timestamp, null, SampleData.timestamp));
-    await Wait.until(() => expect(textOf(".nol-message-author")).toBe("You"));
-    expect(marks()).toEqual(["@Bob", "@Alice"]);
+    await Wait.until(() => expect(element().querySelector(".nol-message-bubble")).not.toBeNull());
+    await Wait.until(() => expect(marks()).toEqual(["@Bob", "@Alice"]));
   });
 
   it("keeps a working reply's newest text in its live step line with no block of its own, each new text or step taking its place in turn, with only a reply's last text shown", async () => {
@@ -3115,15 +3332,15 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(box(".activity-step").top, line.top);
     AppearanceFixture.expectPixels(box(".activity-step").height, line.height);
 
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [text, detail(1, DetailKind.Text, "Then a check."), detail(2, DetailKind.Command, "> ls", { tool: "Bash" })]));
-    await frames(() => textOf(".activity-step-title") === "> ls");
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [text, detail(1, DetailKind.Text, "Then a check."), detail(2, DetailKind.Command, "> ls", { tool: "Bash", title: "Listed the folder" })]));
+    await frames(() => textOf(".activity-step-title") === "Listed the folder");
     expect(ReplyTexts.outsideSteps(element())).toEqual([]);
     AppearanceFixture.expectPixels(box(".activity-step").top, line.top);
     AppearanceFixture.expectPixels(box(".activity-step").height, line.height);
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
-    "keeps a working reply's texts in its live step line until it ends as %s, then shows the text after its last step under its Worked for line and keeps the narration before it folded, with only a reply's last text shown", async status => {
+    "keeps a working reply's texts in its live step line until it ends as %s, then shows the text after its last step above its Worked for line in its footer and keeps the narration before it folded, with only a reply's last text shown", async status => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
@@ -3135,7 +3352,8 @@ describe("HistoryMessageComponent", () => {
 
       await Wait.until(() => expect(ReplyTexts.outsideSteps(element())).toEqual(["Then the rest."]), MarkdownWait.coldImport);
       expect(element().textContent).not.toContain("First a look.");
-      expect(box(".nol-markdown-view").top).toBeGreaterThanOrEqual(box(".activity-toggle").bottom - 0.5);
+      expect(box(".activity-toggle").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
+      expect(element().querySelector(".nol-message-footer .activity-toggle")).not.toBeNull();
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
       await Wait.until(() => expect(textOf("nol-teamrun-activity-block .step-text")).toBe("First a look."), MarkdownWait.coldImport);
@@ -3206,8 +3424,9 @@ describe("HistoryMessageComponent", () => {
 
     await Wait.until(() => expect(replyTexts().map(t => t.textContent?.trim())).toEqual(["First a look.", "Then a check.", "Done."]), MarkdownWait.coldImport);
     expect(replyTexts().map(t => t.classList.contains("nol-message-interim"))).toEqual([false, false, false]);
-    await frames(() => textOf(".activity-step-title") === "> npm test");
-    expect(textOf(".activity-step-title")).toBe("> npm test");
+    const stepTitle = provider === "claude" ? "Running a command" : "Ran a command";
+    await frames(() => textOf(".activity-step-title") === stepTitle);
+    expect(textOf(".activity-step-title")).toBe(stepTitle);
 
     await show(reply(MessageStatus.Completed));
     await expectFolded();
@@ -3234,22 +3453,22 @@ describe("HistoryMessageComponent", () => {
     expect(bar()).toBe(0);
     AppearanceFixture.expectPixels(start(), before);
 
-    await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash" })));
-    await frames(() => textOf(".activity-step-title") === "> ls");
-    expect(textOf(".activity-step-title")).toBe("> ls");
+    await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash", title: "Listed the folder" })));
+    await frames(() => textOf(".activity-step-title") === "Listed the folder");
+    expect(textOf(".activity-step-title")).toBe("Listed the folder");
     expect([...element().querySelectorAll(".nol-markdown-view")].map(t => t.textContent?.trim())).toEqual(["First a look."]);
     AppearanceFixture.expectPixels(start(), before);
     expect(box(".run-toggle").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
-    "keeps a working reply's narration in its place once it ends as %s, the run after it folded and the text after the run, with its Worked for line under them", async status => {
-      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
+    "keeps a working reply's narration in its place once it ends as %s, the run after it folded and the text after the run, with its Worked for line in its footer under them", async status => {
+      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash", title: "Listed the folder" }), detail(2, DetailKind.Text, "Then the rest.")];
       const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
         .map(t => Required.of(t.textContent).trim());
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
       await Wait.until(() => expect(shown()).toEqual(["First a look.", "Then the rest."]), MarkdownWait.coldImport);
-      await frames(() => textOf(".activity-step-title") === "> ls");
+      await frames(() => textOf(".activity-step-title") === "Listed the folder");
       const place = new ReplyLinePlace(element);
       const working = place.topsTo("Then the rest.");
 
@@ -3262,10 +3481,10 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(ended.run, working.run);
       AppearanceFixture.expectPixels(ended.lastText, working.lastText);
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(place.textBox("Then the rest.").bottom - 0.5);
-      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
+      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
-      await Wait.until(() => expect(textOf("nol-teamrun-activity-block .nol-tool-call-title")).toBe("> ls"));
+      await Wait.until(() => expect(textOf("nol-teamrun-activity-block .nol-tool-call-title")).toBe("Listed the folder"));
       expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
     });
 
@@ -3566,7 +3785,7 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("offers Rewind to here before Copy at the person's own message's top end, and rewinds from it in its dialog", async () => {
+  it("offers Rewind to here before Copy in the footer under the person's own bubble, and rewinds from it in its dialog", async () => {
     context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -3576,7 +3795,8 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-teamrun-rewind")?.getAttribute("aria-label")).toBe(Resources.rewindLabel);
     expect(textOf(".nol-teamrun-rewind .nol-icon-button-glyph")).toBe(Resources.rewindGlyph);
     expect(box(".nol-teamrun-rewind").right).toBeLessThanOrEqual(box(".nol-message-copy").left);
-    expect(box(".nol-message-copy").bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
+    expect(box(".nol-message-copy").top).toBeGreaterThanOrEqual(box(".nol-message-content").bottom - 0.5);
+    expect(element().querySelector(".nol-message-footer .nol-teamrun-rewind")).not.toBeNull();
 
     await click(element().querySelector(".nol-teamrun-rewind"));
     expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.rewindTitle);
@@ -4475,7 +4695,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("keeps the reader's choices in the store's message index, so a row made again shows them, with paths relative to the project", async () => {
-    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read" })]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read", title: "Read D:\\repo\\a.ts" })]);
     context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, reply], false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -4484,7 +4704,7 @@ describe("HistoryMessageComponent", () => {
     render(reply);
     await click(element().querySelector(".run-toggle"));
     expect([...store().messageIndex().find(t => t.id === reply.id)?.controls?.openRuns() ?? []]).toEqual([0]);
-    expect(textOf(".nol-tool-call-title")).toBe("Read: .\\a.ts");
+    expect(textOf(".nol-tool-call-title")).toBe("Read .\\a.ts");
 
     fixture.destroy();
     render(reply);
@@ -5019,6 +5239,16 @@ describe("HistoryMessageComponent", () => {
       range.selectNodeContents(view.querySelector("p") ?? view);
       return range.getBoundingClientRect().left;
     };
+    const noteLook = (view: Element): string[] => {
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.fontSize = "var(--nol-text-label)";
+      probe.style.lineHeight = "var(--nol-line-label)";
+      probe.style.color = "var(--nol-text-muted)";
+      const expected = [getComputedStyle(probe).fontSize, getComputedStyle(probe).lineHeight, getComputedStyle(probe).color];
+      probe.remove();
+      const style = getComputedStyle(view);
+      return [style.fontSize, style.lineHeight, forcedColors === "active" ? expected[2] ?? String.empty : style.borderInlineStartColor, ...expected];
+    };
 
     beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
 
@@ -5378,83 +5608,248 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's link in a sent message's header one header gap after the teammate's name, centred on its line, at its size, in the link colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the link colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
-      const link = Required.of(element().querySelector<HTMLElement>(".sender-chat"));
-      const author = Required.of(element().querySelector(".nol-message-author"));
+      const place = one(".sender-place");
+      const author = one(".nol-message-author");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
-      const look = (view: Element): string[] => [getComputedStyle(view).fontSize, getComputedStyle(view).lineHeight, getComputedStyle(view).fontFamily];
 
       try {
-        AppearanceFixture.expectPixels(link.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-2"));
-        expect(Math.abs(middleOf(link.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
-        expect(look(link)).toEqual(look(author));
-        expect(getComputedStyle(link).color).toBe(getComputedStyle(probe).color);
-        expect(getComputedStyle(link).cursor).toBe("pointer");
-        await userEvent.unhover(link);
-        expect(getComputedStyle(link).textDecorationLine).toBe("none");
-        await userEvent.hover(link);
-        expect(getComputedStyle(link).textDecorationLine).toBe("underline");
+        expect(place.textContent?.trim()).toBe("from First");
+        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+        expect(Math.abs(middleOf(place.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
+        expect(getComputedStyle(place).color).toBe(getComputedStyle(probe).color);
+        expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       }
       finally {
-        await userEvent.unhover(link);
         probe.remove();
       }
     });
 
-    it("puts a sent message's chevron one header gap after the chat's link, centred on its line, in the muted colour, with the hover fill", async () => {
+    it("draws a folded message from another chat as its sender's line alone, its place and chevron in a send line's colours, size and gap", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const answer = detail(1, DetailKind.Text, "All done.", { replyTo: new MessageSender("c1", "t1", "Code Reviewer").toJson() });
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+      await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
+      const lookOf = (link: HTMLElement, chevron: HTMLElement): readonly (number | string)[] => {
+        const linkBox = link.getBoundingClientRect();
+        const chevronBox = chevron.getBoundingClientRect();
+        const centred = Math.abs(middleOf(chevronBox) - middleOf(linkBox)) <= 1 ? "centred" : "off";
+        return [chevronBox.width, chevronBox.height, chevronBox.left - linkBox.right, centred,
+          getComputedStyle(chevron).color, getComputedStyle(chevron).fontSize, getComputedStyle(chevron).cursor, getComputedStyle(link).color];
+      };
+      const sent = lookOf(one(".sent-chat"), one(".sent-chevron"));
+
+      await show(sentFrom("c1"));
+      await fixture.whenStable();
+      const folded = lookOf(one("button.sender-place"), one(".sender-fold"));
+
+      for (const index of [0, 1, 2])
+        AppearanceFixture.expectPixels(Number(folded[index]), Number(sent[index]));
+      expect(folded.slice(3)).toEqual(sent.slice(3));
+      expect([element().querySelector(".nol-message-empty"), element().querySelector(".nol-markdown-view"), element().textContent?.includes("What changed?")])
+        .toEqual([null, null, false]);
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
+    it("opens a Reply to line's and a message from another chat's text in its line's muted colour and size, and underlines no place on hover", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("c1", "t1", "Code Reviewer").toJson() });
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+      await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
+      const line = getComputedStyle(one(".sent-line"));
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "CanvasText" : "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      const hoverColor = getComputedStyle(probe).color;
+      probe.remove();
+      const looks = async (link: HTMLElement): Promise<readonly string[]> => {
+        const paragraph = await Wait.until(() => one(".sent-text p"));
+        const style = getComputedStyle(paragraph);
+        const resting = getComputedStyle(link).color;
+        await userEvent.hover(link);
+        const hovered = [getComputedStyle(link).textDecorationLine, getComputedStyle(link).color];
+        await userEvent.unhover(link);
+        return [style.color, style.fontSize, style.lineHeight, ...hovered, resting === Required.of(hovered[1]) ? "same" : "changed"];
+      };
+      const expected = [line.color, line.fontSize, line.lineHeight, "none", hoverColor, "changed"];
+      await click(one(".sent-toggle"));
+      const reply = await looks(one(".sent-chat"));
+
+      await show(sentFrom("c1"));
+      await click(one(".sender-fold"));
+      const received = await looks(one("button.sender-place"));
+
+      expect([reply, received]).toEqual([expected, expected]);
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
+    it("opens clipped text from another chat with each loading note under its preview and retries only the failed read", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const first = new DeferredResponse();
+      const last = new DeferredResponse();
+      const reads: number[] = [];
+      const full = "First".padEnd(4_096) + " **continued**";
+      const clip = new ContentClip(ContentClip.pathOf(["text"]), 300_000);
+      const message = sentFrom("c1", [
+        new MessageDetail(0, DetailKind.Text, full.slice(0, 4_096), null, SampleData.timestamp, null, [clip]),
+        detail(1, DetailKind.Text, "Middle"),
+        new MessageDetail(2, DetailKind.Text, "Last", null, SampleData.timestamp, null, [clip])
+      ]);
+      context.answer(MethodName.MessageContentRead, t => {
+        const sequence = MessageContentReadParams.fromJson(t).sequence;
+        reads.push(sequence);
+        if (sequence === 2)
+          return last.promise;
+        return reads.length === 1 ? first.promise : new ContentRange(full, full.length, true).toJson();
+      });
+      render(message);
+      await fixture.whenStable();
+      expect(element().querySelector(".clipped-note")).toBeNull();
+      await click(one(".sender-fold"));
+      await Wait.until(() => expect(textOf(".sent-markdown")).toBe("First"), MarkdownWait.coldImport);
+      const parts = element().querySelectorAll(".sent-text .sent-markdown, .sent-text .clipped-note");
+      expect([...parts].map(t => t.textContent?.trim())).toEqual(["First", Resources.loadingRestLabel, "Middle", "Last", Resources.loadingRestLabel]);
+
+      first.reject(new RefusedError("Gone.", ErrorCode.NotFound, message.id));
+      const content = TestBed.inject(ClippedContentService);
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(one(".clipped-retry").textContent?.trim()).toBe(Resources.retryLabel);
+      });
+      const preview = box(".sent-markdown");
+      const note = box(".clipped-note");
+      AppearanceFixture.expectPixels(note.left, preview.left);
+      AppearanceFixture.expectPixels(note.top - preview.bottom, AppearanceFixture.measureLook("space-2"));
+      expect(box(".clipped-retry").right).toBeLessThanOrEqual(note.right + 0.5);
+      await click(one(".clipped-retry"));
+      await Wait.until(() => expect(content.withLoaded(message).details[0]?.text).toBe(full));
+      expect(reads).toEqual([0, 2, 0]);
+      last.resolve(new ContentRange("Last line", 9, true).toJson());
+      await Wait.until(() => expect(content.withLoaded(message).details[2]?.text).toBe("Last line"));
+      await show(content.withLoaded(message));
+      await Wait.until(() => expect(textOf(".sent-text strong")).toBe("continued"));
+      const loaded = element().querySelectorAll(".sent-text .sent-markdown");
+      expect([...loaded].slice(1).map(t => t.textContent?.trim())).toEqual(["Middle", "Last line"]);
+      expect(element().querySelector(".clipped-note")).toBeNull();
+      await click(one(".sender-fold"));
+      expect(element().querySelector(".sent-text")).toBeNull();
+      await click(one(".sender-fold"));
+      await Wait.until(() => expect(textOf(".sent-text strong")).toBe("continued"));
+    });
+
+    it("starts a To line's, a Reply to line's and a message from another chat's opened text one paragraph gap below its line", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const text = "First.\n\nSecond.";
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Text, text, { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
+        SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+      ]));
+      await Wait.until(() => expect(element().querySelectorAll(".sent-toggle")).toHaveLength(2));
+      const gaps = async (line: HTMLElement, region: number): Promise<readonly number[]> => {
+        const paragraphs = await Wait.until(() => {
+          const shown = [...element().querySelectorAll<HTMLElement>(".sent-text")].at(region)?.querySelectorAll<HTMLElement>("p") ?? [];
+          expect(shown).toHaveLength(2);
+          return [...shown].map(t => t.getBoundingClientRect());
+        }, MarkdownWait.coldImport);
+        const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight);
+        const lineBottom = middleOf(line.getBoundingClientRect()) + lineHeight / 2;
+        return [Required.of(paragraphs[0]).top - lineBottom, Required.of(paragraphs[1]).top - Required.of(paragraphs[0]).bottom];
+      };
+      const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".sent-toggle")];
+      await click(Required.of(toggles()[0]));
+      const sent = await gaps(Required.of(toggles()[0]), 0);
+      await click(Required.of(toggles()[1]));
+      const reply = await gaps(Required.of(toggles()[1]), 1);
+
+      await show(sentFrom("c1", [detail(0, DetailKind.Text, text)]));
+      await click(one(".sender-fold"));
+      const received = await gaps(one("button.sender-place"), 0);
+
+      for (const [lineGap, paragraphGap] of [sent, reply, received])
+        AppearanceFixture.expectPixels(Number(lineGap), Number(paragraphGap));
+      AppearanceFixture.expectPixels(Number(sent[1]), AppearanceFixture.measureLook("space-2"));
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
+    it("puts a sent message's chevron one header gap after the chat's place, centred on its line, in the muted colour, an icon button's target with the toolbar hover fill", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
-      const link = one(".sender-chat").getBoundingClientRect();
-      const toggle = one(".sender-toggle");
+      const place = one(".sender-place").getBoundingClientRect();
+      const chevron = one(".sender-fold");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "ButtonText" : "var(--nol-text-muted)";
-      probe.style.backgroundColor = "var(--nol-hover)";
-      const resting = getComputedStyle(toggle).backgroundColor;
+      probe.style.backgroundColor = "var(--nol-toolbar-hover)";
+      const resting = getComputedStyle(chevron).backgroundColor;
 
       try {
-        AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-2"));
-        expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
-        expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
-        await userEvent.hover(toggle);
-        const hovered = getComputedStyle(toggle).backgroundColor;
+        AppearanceFixture.expectPixels(chevron.getBoundingClientRect().left - place.right, AppearanceFixture.measureLook("space-2"));
+        expect(Math.abs(middleOf(chevron.getBoundingClientRect()) - middleOf(place))).toBeLessThanOrEqual(1);
+        AppearanceFixture.expectPixels(chevron.getBoundingClientRect().width, AppearanceFixture.measureLook("icon-button-target"));
+        AppearanceFixture.expectPixels(chevron.getBoundingClientRect().height, AppearanceFixture.measureLook("icon-button-target"));
+        expect([getComputedStyle(chevron).cursor, getComputedStyle(chevron).color]).toEqual(["pointer", getComputedStyle(probe).color]);
+        await userEvent.hover(chevron);
+        const hovered = getComputedStyle(chevron).backgroundColor;
         expect([hovered === resting, forcedColors === "active" || hovered === getComputedStyle(probe).backgroundColor]).toEqual([false, true]);
-        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(toggle).borderTopLeftRadius), AppearanceFixture.measureLook("radius-hover"));
       }
       finally {
-        await userEvent.unhover(toggle);
+        await userEvent.unhover(chevron);
         probe.remove();
       }
     });
 
-    it("draws a chat's wake's line in the header's sizes and link colour, its names muted as its chevron and its chat's link one space-1 on, as the approved design does", async () => {
-      await Wait.until(() => expect(store().loaded()).toBe(true));
-      render(sentFrom("c1"));
-      const sent = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
-
-      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }] }),
-        detail(1, DetailKind.Text, "Thanks.")
+    it.each([
+      { sender: new MessageSender("org-bob", "bob", "Bob"), place: "· Operations" },
+      { sender: new MessageSender("c1", "alice", "Alice"), place: "in First" }
+    ])("aligns the returned answer with the send line $place and keeps the same height and control gaps", async ({ sender, place }) => {
+      OrganizationChats.answer(context);
+      await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        SendSteps.call(0, "teamrun_send_message", { chat_id: sender.chatId, text: "Check this" }),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [sender.name], []).toJson())),
+        detail(2, DetailKind.Text, "Checked.", { replyTo: sender.toJson() })
       ]));
-
-      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(HeaderLook.muted(sent, AppearanceFixture.measureLook("space-1")));
+      expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual([`To ${sender.name}`, `Reply to ${sender.name}`]);
+      expect([...element().querySelectorAll(".sent-chat")].map(t => t.textContent?.trim())).toEqual([place, place]);
+      const measures = [...element().querySelectorAll(".sent-line")].map(line => {
+        const name = one(".sent-toggle", line);
+        const link = one(".sent-chat", line);
+        const chevron = one(".sent-chevron", line);
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const bounds = line.getBoundingClientRect();
+        return [HeaderLook.of(name, link, chevron), bounds.height / rem, name.getBoundingClientRect().left / rem,
+          (chevron.getBoundingClientRect().left - link.getBoundingClientRect().right) / rem];
+      });
+      expect(measures).toHaveLength(2);
+      expect(measures[1]).toEqual(measures[0]);
+      expect(one(".sent-line").getBoundingClientRect().height).toBeGreaterThan(0);
     });
 
-    it("draws a sent message's line in a reply in the header's sizes and link colour, its names muted as its chevron and its chat's link one space-1 on, as the approved design does", async () => {
+    it("draws a chat's wake's line in the label size, its names muted as its chevron and its chat's link in the link colour one space-1 on, as a sent message's line in a reply", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
-      render(sentFrom("c1"));
-      const received = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
-
-      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
         SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
         detail(2, DetailKind.Text, "Sent.")
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
+      const sent = HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"));
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
+      probe.style.fontSize = "var(--nol-text-label)";
+      const size = getComputedStyle(probe).fontSize;
+      const link = getComputedStyle(probe).color;
+      probe.remove();
 
-      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(HeaderLook.muted(received, AppearanceFixture.measureLook("space-1")));
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Failed, text: null }] }),
+        detail(1, DetailKind.Text, "Thanks.")
+      ]));
+
+      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
+      expect([sent.gap, sent.nameSize, sent.linkSize, sent.linkColor, sent.nameColor]).toEqual([Math.round(AppearanceFixture.measureLook("space-1")), size, size, link, sent.chevronColor]);
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {
@@ -5512,7 +5907,7 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelectorAll("nol-teamrun-reply-approvals")).toHaveLength(1);
     });
 
-    it("keeps a reply's line right under its name from its start past its end, its spinner at its start while working, and opens its steps right under it, moving nothing above them, with only a reply's last text shown", async () => {
+    it("keeps a reply's line right under its name while it works, its spinner at its start, opens its steps right under it, moving nothing above them, and moves its line into its footer under its text once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2)));
       await frames(() => textOf(".activity-step-title") === "Here is the answer.");
@@ -5540,15 +5935,16 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(one("nol-teamrun-activity-block").querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
-      AppearanceFixture.expectPixels(line().top, start.top);
+      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
+      expect(line().top).toBeGreaterThanOrEqual(box(".nol-message-content").bottom - 0.5);
       AppearanceFixture.expectPixels(line().left, start.left);
       expect(textOf(".activity-text")).toBe("Worked for 0s");
       expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-toggle").left, start.left);
-      AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, opened.top);
+      expect(box("nol-teamrun-activity-block").bottom).toBeLessThanOrEqual(line().top + 0.5);
     });
 
-    it("keeps a reply's line at its end, under its text and above its time row, from its start past its end, its spinner at its start while working, and opens a run's steps right under the run's line, moving nothing above them", async () => {
+    it("keeps a reply's line at its end, under its text, inside its content while it works and in its footer once it ends, its spinner at its start while working, and opens a run's steps right under the run's line, moving nothing above them", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2)));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       const header = box(".nol-message-header");
@@ -5581,14 +5977,14 @@ describe("HistoryMessageComponent", () => {
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
       AppearanceFixture.expectPixels(box(".activity-line").left, start.left);
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
-      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
+      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
       expect(textOf(".activity-label")).toBe("Worked for 0s");
       expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-label").left, start.left);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top - box(".run-toggle").bottom, opened.top - toggled);
     });
 
-    it("shows the note that a hand-off chain stopped as its own muted line after the reply, in the answer's size, from its start edge, outside the reply and its Activity", async () => {
+    it("shows the note that a hand-off chain stopped as its own muted line after the reply, in the label size behind a muted bar, from its start edge, outside the reply and its Activity", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Text, "@Bob yours"), detail(1, DetailKind.Note, note, { source: "handOff" })
       ]));
@@ -5598,7 +5994,6 @@ describe("HistoryMessageComponent", () => {
       const line = element().querySelector(".hand-off-note");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = "var(--nol-text-muted)";
-      const look = (view: Element): string[] => [getComputedStyle(view).fontSize, getComputedStyle(view).lineHeight];
 
       expect([answer.textContent?.trim(), line?.textContent?.trim()]).toEqual(["@Bob yours", note]);
       expect(reply.contains(line)).toBe(false);
@@ -5607,12 +6002,13 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(shownLine.getBoundingClientRect().left, answer.getBoundingClientRect().left);
       AppearanceFixture.expectPixels(textStart(shownLine) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
       expect(getComputedStyle(shownLine).color).toBe(getComputedStyle(probe).color);
-      expect(look(shownLine)).toEqual(look(answer));
+      const shownLook = noteLook(shownLine);
+      expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
       expect(element().querySelector(".run-toggle")).toBeNull();
       probe.remove();
     });
 
-    it("shows a resume note as the reply's first muted line, below its header and above its Activity and answer, in the answer's size, from its start edge", async () => {
+    it("shows a resume note as the reply's first muted line, below its header and above its Activity and answer, in the label size behind a muted bar, from its start edge", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "The native session could not be resumed, so a fresh one was started: Invalid params", { source: "resume" }),
         detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
@@ -5626,7 +6022,6 @@ describe("HistoryMessageComponent", () => {
       const line = Required.of(element().querySelector(".resume-note"));
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = "var(--nol-text-muted)";
-      const look = (view: Element): string[] => [getComputedStyle(view).fontSize, getComputedStyle(view).lineHeight];
       const mark = line.getBoundingClientRect();
 
       expect(reply.contains(line)).toBe(true);
@@ -5637,7 +6032,8 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(mark.left, answer.getBoundingClientRect().left);
       AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
       expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color);
-      expect(look(line)).toEqual(look(answer));
+      const shownLook = noteLook(line);
+      expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
       probe.remove();
     });
 
@@ -5749,11 +6145,11 @@ describe("HistoryMessageComponent", () => {
       probe.remove();
     });
 
-    it("shows a chat's wake as a closed row of one pointer target's height below the reply's header and above its Activity, from the answer's start edge, and its replies below it once opened", async () => {
+    it("shows a chat's wake whose reply failed as a closed row of one pointer target's height below the reply's header and above its Activity, from the answer's start edge, and its replies below it once opened", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, `Received a message from "First".`,
-          { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }] }),
+          { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Failed, text: null }] }),
         detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
         detail(2, DetailKind.Text, "The tests passed.")
       ]));
@@ -5811,7 +6207,7 @@ describe("HistoryMessageComponent", () => {
       expect(rect(".wake-replies").right).toBeLessThanOrEqual(right + 0.5);
     });
 
-    it("shows a woken reply's mark as its first muted line, below its header and above its Activity and answer, in the answer's size, from its start edge, with the command in the code font", async () => {
+    it("shows a woken reply's mark as its first muted line, below its header and above its Activity and answer, in the label size behind a muted bar, from its start edge, with the command in the code font", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" }),
         detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
@@ -5826,7 +6222,6 @@ describe("HistoryMessageComponent", () => {
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = "var(--nol-text-muted)";
       probe.style.fontFamily = "var(--nol-font-mono)";
-      const look = (view: Element): string[] => [getComputedStyle(view).fontSize, getComputedStyle(view).lineHeight];
       const mark = line.getBoundingClientRect();
 
       expect(reply.contains(line)).toBe(true);
@@ -5837,13 +6232,15 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(mark.left, answer.getBoundingClientRect().left);
       AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
       expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color);
-      expect(look(line)).toEqual(look(answer));
+      const shownLook = noteLook(line);
+      expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
       expect(getComputedStyle(Required.of(line.querySelector("code"))).fontFamily).toBe(getComputedStyle(probe).fontFamily);
       probe.remove();
     });
 
     for (const flashed of [
-      new FlashCase("the person's message row, with the row's corners", (): Message => SampleData.userMessage, "nol-message.nol-message-guttered", null, "transparent"),
+      new FlashCase("the person's message bubble, with the bubble's corners", (): Message => SampleData.userMessage, "nol-message.nol-message-bubble .nol-message-content", null,
+        "var(--nol-raised)"),
       new FlashCase("a reply's row, with the row's corners", (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)),
         "nol-message.nol-message-guttered", null, "transparent")
     ])
@@ -5905,7 +6302,7 @@ describe("HistoryMessageComponent", () => {
         expect(flash.effect?.getComputedTiming().duration).toBe(Resources.flashMilliseconds);
         expect([element().getAnimations(), paint(getComputedStyle(element()).backgroundColor)[3], getComputedStyle(element()).outlineStyle])
           .toEqual([[], 0, "none"]);
-        expect(target).toBe(row);
+        expect(target === row || target.parentElement?.closest("nol-message") === row).toBe(true);
         AppearanceFixture.expectPixels(Number.parseFloat(drawn().borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
         if (forcedColors === "active") {
           const outline = getComputedStyle(target, layer ?? "::after");
@@ -5924,22 +6321,22 @@ describe("HistoryMessageComponent", () => {
         }
       });
 
-    it("puts a working reply's Copy and Stop in its tools at its row's top end, on one middle line, above its text, its time on its name line, and drops only Stop once it ends", async () => {
+    it("puts a working reply's Copy and Stop in its footer under its text, Stop at the row's end, on one middle line, its time on its name line, and drops only Stop once it ends", async () => {
       const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2));
       render(running);
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
-      const copy = box(".nol-message-tools .nol-message-copy");
-      const stop = box(".nol-message-tools .cancel");
+      const copy = box(".nol-message-footer .nol-message-copy");
+      const stop = box(".nol-message-footer .cancel");
       const time = box(".nol-message-header .nol-message-time");
       const content = box(".nol-message-content");
 
       AppearanceFixture.expectPixels(stop.right, content.right);
       expect(copy.right).toBeLessThanOrEqual(stop.left + 0.5);
       AppearanceFixture.expectPixels(middleOf(stop), middleOf(copy));
-      expect([time.width > 0, stop.bottom <= content.top + 0.5, element().querySelectorAll(".nol-message-time").length]).toEqual([true, true, 1]);
+      expect([time.width > 0, stop.top >= content.bottom - 0.5, element().querySelectorAll(".nol-message-time").length]).toEqual([true, true, 1]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
-      expect([element().querySelector(".cancel"), footerEnd(), element().querySelectorAll(".nol-message-tools .nol-message-copy").length]).toEqual([null, ["stats"], 1]);
+      expect([element().querySelector(".cancel"), footerEnd(), element().querySelectorAll(".nol-message-footer .nol-message-copy").length]).toEqual([null, ["stats"], 1]);
     });
 
     it("keeps a finished reply's Stop at its tools' end after its stats button, on one middle line, while a sub-agent runs, cancels the reply, and drops it once that ends", async () => {
@@ -5953,7 +6350,7 @@ describe("HistoryMessageComponent", () => {
       const ends = [...element().querySelectorAll(".nol-message-footer-end > *")]
         .map(t => t.classList.contains("stats-button") ? "stats" : t.classList.contains("cancel") ? "cancel" : t.className);
       const stats = box(statsSelector);
-      const stop = box(".nol-message-tools .cancel");
+      const stop = box(".nol-message-footer .cancel");
       const content = box(".nol-message-content");
 
       expect(ends).toEqual(["stats", "cancel"]);
@@ -5961,23 +6358,23 @@ describe("HistoryMessageComponent", () => {
       expect(stats.right).toBeLessThanOrEqual(stop.left + 0.5);
       AppearanceFixture.expectPixels(middleOf(stats), middleOf(stop));
 
-      await click(one(".nol-message-tools .cancel"));
+      await click(one(".nol-message-footer .cancel"));
       await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(running.id).toJson()));
       await show(SampleData.withStatus(finished, MessageStatus.Completed, [...finished.details, agent(SubAgentStatus.Stopped)]));
       expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
     });
 
-    it("puts Copy and the stats button in one row on one middle line above the answer, and opens the panel under the button, end-aligned, inside the window", async () => {
+    it("puts Copy and the stats button in its footer on one middle line under the answer, and opens the panel under the button, across it, inside the window", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
       element().style.marginTop = "6rem";
       await fixture.whenStable();
-      const copy = box(".nol-message-tools .nol-message-copy");
+      const copy = box(".nol-message-footer .nol-message-copy");
       const button = one(statsSelector).getBoundingClientRect();
       const answer = one(".nol-markdown-view p").getBoundingClientRect();
 
       expect([copy.width > 0, button.width > 0]).toEqual([true, true]);
-      expect([copy.right <= button.left + 0.5, button.bottom <= answer.top + 0.5]).toEqual([true, true]);
-      AppearanceFixture.expectPixels(button.left - copy.right, AppearanceFixture.measureLook("space-1"));
+      expect([copy.right <= button.left + 0.5, button.top >= answer.bottom - 0.5]).toEqual([true, true]);
+      AppearanceFixture.expectPixels(button.left - copy.right, 0);
       AppearanceFixture.expectPixels(middleOf(button), middleOf(copy));
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const opened = async (): Promise<DOMRect> => {
@@ -5996,7 +6393,8 @@ describe("HistoryMessageComponent", () => {
         await page.viewport(640, 800);
         const shown = await opened();
 
-        AppearanceFixture.expectPixels(shown.right, one(statsSelector).getBoundingClientRect().right);
+        const button = one(statsSelector).getBoundingClientRect();
+        expect([shown.left <= button.left + 0.5, shown.right >= button.right - 0.5]).toEqual([true, true]);
         expect(inside(shown)).toEqual([true, true, true, true]);
       }
       finally {
@@ -6048,7 +6446,7 @@ describe("HistoryMessageComponent", () => {
     it("keeps the tools shown while the panel opened from the keyboard holds the focus, and after Escape, and hides it once the focus leaves", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
       await fixture.whenStable();
-      const footer = one(".nol-message-tools");
+      const footer = one(".nol-message-footer");
       const opacity = (): string => getComputedStyle(footer).opacity;
       const settled = async (): Promise<void> => {
         for (let running = footer.getAnimations(); running.length > 0; running = footer.getAnimations())
@@ -6219,6 +6617,10 @@ describe("HistoryMessageComponent", () => {
     const reply = (text: string = replyText): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]);
     const own = (text: string = replyText): Message => new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, text)], null,
       SampleData.timestamp, null, SampleData.timestamp);
+    const received = (text: string): Message => new Message("w1", "c2", 8, MessageAuthor.User, null, MessageStatus.Completed,
+      [detail(0, DetailKind.Text, "The work you sent to chat \"First\" (c1) has ended.", { source: "chatWake", wakeId: "w1-wake", wakeSourceMessageId: "q0", wakeChatId: "c1",
+        wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text }] })],
+      null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c1", "bob", "Bob"));
     const chips = (): HTMLAnchorElement[] => [...element().querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-chip")];
     const plainLinks = (): string[] => [...element().querySelectorAll("a.nol-markdown-link:not(.nol-link-reference-chip)")].map(t => Required.of(t.textContent).trim());
     const card = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-link-reference-card");
@@ -6419,26 +6821,19 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("draws links in a reply received from another chat as chips, and opens them through the app's link path", async () => {
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
-          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: replyText }] })
-      ]));
-      await click(one(".wake-toggle"));
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      render(received(replyText));
 
       await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
-      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".nol-message-content")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[0]).click();
 
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
     });
 
     it("draws the references the chat's link references find in the text of a reply received from another chat as chips", async () => {
-      const woken = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
-          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed octocat/hello-world#7." }] })
-      ]);
-      render(woken);
-      await click(one(".wake-toggle"));
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      render(received("Merged octocat/hello-world#42; fixed octocat/hello-world#7."));
 
       await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect(chips().map(t => t.getAttribute("href"))).toEqual([pullUrl, issueUrl]);

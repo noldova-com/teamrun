@@ -42,8 +42,11 @@ export class HostedMigrationsTests {
       "20261211150000-planrepliesindex",
       "20261212090000-createdpullrequests",
       "20261212100000-listedapprovalsindex",
-      "20261212105000-owedreclaims",
-      "20261212110000-coalescedchanges"
+      "20261212190000-removedapikeydigests",
+      "20261212220000-nodetypecolors",
+      "20261213090000-instructionedits",
+      "20261213100000-owedreclaims",
+      "20261213110000-coalescedchanges"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }
@@ -83,7 +86,7 @@ export class HostedMigrationsTests {
   public async leavesTheFeedItsHistoryAndABackupAsTheyWereWhenTheCoalescedChangesMigrationFailsAndAppliesItOnceRetried(): Promise<void> {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);
-    const before = HostedMigrations.all.slice(0, HostedMigrations.all.findIndex(t => t.id === "20261212110000-coalescedchanges"));
+    const before = HostedMigrations.all.slice(0, HostedMigrations.all.findIndex(t => t.id === "20261213110000-coalescedchanges"));
     let feed = "";
     {
       using database = await ModuleDatabase.openAsync(directory, "teamrun", before, new Date("2026-12-12T00:00:00.000Z"), new RecordingOutput());

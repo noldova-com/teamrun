@@ -76,6 +76,8 @@ export class MethodNameTests {
     Assert.areEqual("MessageDetailsPage", MethodName.MessageDetailsPage);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
     Assert.areEqual("MessageApprovePlan", MethodName.MessageApprovePlan);
+    Assert.areEqual("MessageCommandMove", MethodName.MessageCommandMove);
+    Assert.areEqual("ReportCommandMove", MethodName.ReportCommandMove);
     Assert.areEqual("ChatCancel", MethodName.ChatCancel);
     Assert.areEqual("ApprovalList", MethodName.ApprovalList);
     Assert.areEqual("ApprovalDecide", MethodName.ApprovalDecide);

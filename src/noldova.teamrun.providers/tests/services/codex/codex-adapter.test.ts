@@ -50,6 +50,9 @@ class ResumeNoteStoppingListener extends RecordingTurnListener {
 @TestClass
 export class CodexAdapterTests {
   private static readonly stopWaitsForTheWindow: string = "the row says can't, and making the Stop control and stop tool read it isn't built yet";
+  private static readonly persistentModels: string = JSON.stringify({ data: [
+    { model: "gpt-persist", hidden: false, displayName: "Persist", description: "Fixture", isDefault: true, defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "persistent" }] }], nextCursor: null });
   private static readonly configuredModels: string = JSON.stringify({ data: [
     { model: "gpt-5.6-sol", hidden: false, displayName: "Sol", description: "Fixture", isDefault: true, defaultReasoningEffort: "low",
       supportedReasoningEfforts: [{ reasoningEffort: "high" }, { reasoningEffort: "low" }] },
@@ -752,6 +755,72 @@ export class CodexAdapterTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       const expected = [{ type: "text", text: "attachments", text_elements: [] }, { type: "localImage", path: request.attachments[0]!.path }];
       Assert.areEqual(JSON.stringify(expected), listener.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async runsAPersistentTurnWithNoTimerArmedShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    try {
+      const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1 && listener.details.length === 2, running);
+      const pending = host.idleTimer.pendingWithin(host.timings.silenceLimit);
+      const taken = await offers[0]?.(new TurnSteer("Wrap up", []));
+      const result = await running;
+
+      Assert.areEqual(0, pending);
+      Assert.areEqual(true, taken);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify([[DetailKind.Note, "Waiting up to 5m 0s"],
+        [DetailKind.Text, JSON.stringify({ model: "gpt-persist", effort: "persistent" })]]),
+        JSON.stringify(listener.details.slice(0, 2).map(t => [t.kind, t.text])));
+      Assert.areEqual(true, listener.details[2]?.text.includes("Wrap up"));
+      Assert.areEqual(3, listener.details.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async asksForPersistentOnTurnStartWhenAThreadThatRanAnotherEffortTakesIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo", null, null, "gpt-persist", "medium"), new RecordingTurnListener(),
+        new AbortController().signal)).nativeSessionId);
+      const result = await adapter.runTurn(host.createRequest("collaboration", null, threadId, "gpt-persist", "persistent"), listener,
+        new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify({ effort: "persistent" }), JSON.stringify(JsonReader.parse(listener.texts.join("")).toJson()["turnSettings"]));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async stopsAPersistentTurnThroughTurnInterrupt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    const controller = new AbortController();
+    try {
+      const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, controller.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 2, running);
+      controller.abort();
+      const result = await running;
+
+      Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     }
     finally {
       await adapter.shutdown();

@@ -52,6 +52,7 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
+import { Required } from "../../../fixtures/required.fixture";
 
 describe("ConversationComponent", () => {
   const answer = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
@@ -61,6 +62,7 @@ describe("ConversationComponent", () => {
   const elsewhere = new Message("n0", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "From the *second* tab")], null,
     SampleData.timestamp, null, SampleData.timestamp);
   let context: FakeWindowPartContext;
+  let replied: Message = answer;
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<ConversationComponent>;
 
@@ -72,10 +74,11 @@ describe("ConversationComponent", () => {
   };
 
   beforeEach(() => {
+    replied = answer;
     shown = signal(false);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
-      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, answer], false, false)
+      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, replied], false, false)
         .toJson())
       .answer(MethodName.ChatRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
     TestBed.configureTestingModule({
@@ -282,13 +285,13 @@ describe("ConversationComponent", () => {
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
-      await Wait.until(() => expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull(), MarkdownWait.coldImport);
+      await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
       const first = store().stop("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>(".nol-message-tools .cancel")!.click();
+      element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
       expect(await store().stop("c1")).toBe(false);
       expect(context.count(MethodName.ChatCancel)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
@@ -320,6 +323,70 @@ describe("ConversationComponent", () => {
   ])("in $look", ({ mode }) => {
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
     afterEach(() => AppearanceFixture.reset());
+
+    it("spaces the folded activity summary equally between the reply header and the first paragraph", async () => {
+      AppearanceFixture.apply(undefined, mode);
+      replied = SampleData.withStatus(answer, MessageStatus.Completed, [
+        SampleData.detail(0, DetailKind.Reasoning, "Check the parser."),
+        new MessageDetail(1, DetailKind.Command, "git status", { tool: "Bash", shellCommand: "git status", toolUseId: "s" }, SampleData.timestamp),
+        new MessageDetail(2, DetailKind.Note, "Clean", { toolUseId: "s", isError: false }, SampleData.timestamp),
+        new MessageDetail(3, DetailKind.Command, "npm test", { tool: "Bash", shellCommand: "npm test", toolUseId: "t" }, SampleData.timestamp),
+        new MessageDetail(4, DetailKind.Note, "3 tests passed", { toolUseId: "t", isError: false }, SampleData.timestamp),
+        SampleData.detail(5, DetailKind.Text, "All three parser tests passed.")
+      ]);
+      element().style.width = "1024px";
+      shown.set(true);
+      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())?.textContent).toContain("parser tests"), MarkdownWait.coldImport);
+      await settle();
+
+      const reply = Required.of(WaitingListEdges.lastReplyOf(element()));
+      const header = Required.of(reply.querySelector(".nol-message-header")).getBoundingClientRect();
+      const summary = Required.of(reply.querySelector(".run-toggle"));
+      const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
+      expect(summary.getAttribute("aria-expanded")).toBe("false");
+      expect(summary.querySelector(".run-text")?.textContent?.trim()).toBe("Ran 2 commands, thought once");
+      const box = summary.getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const above = (box.top - header.bottom) / rem;
+      const below = (paragraph.top - box.bottom) / rem;
+      expect(above).toBeCloseTo(0.5, 2);
+      expect(below).toBeCloseTo(0.5, 2);
+    });
+
+    it("keeps the original header gap when the reply starts with text and has no steps", async () => {
+      AppearanceFixture.apply(undefined, mode);
+      element().style.width = "1024px";
+      shown.set(true);
+      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())?.textContent).toContain("npm test"), MarkdownWait.coldImport);
+      await settle();
+
+      const reply = Required.of(WaitingListEdges.lastReplyOf(element()));
+      expect(reply.querySelector(".run-toggle")).toBeNull();
+      const header = Required.of(reply.querySelector(".nol-message-header")).getBoundingClientRect();
+      const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      expect((paragraph.top - header.bottom) / rem).toBeCloseTo(0.3125, 4);
+    });
+
+    it.each([
+      { reply: "a finished reply's footer row", status: MessageStatus.Completed },
+      { reply: "a running reply's row with Stop", status: MessageStatus.Running }
+    ])("leaves a space step between $reply, the history's last row, and the composer's top edge", async ({ status }) => {
+      const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
+      replied = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
+      context.answer(MethodName.ApprovalList, () => []);
+      shown.set(true);
+      await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
+      await settle();
+      const gap = (): number => {
+        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
+        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
+          - Required.of(last.querySelector(".nol-message-footer")).getBoundingClientRect().bottom;
+      };
+
+      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+    });
 
     it("starts the history right under the teammate row, with no line between them", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));

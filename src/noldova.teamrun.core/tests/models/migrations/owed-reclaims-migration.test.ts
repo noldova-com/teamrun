@@ -39,7 +39,7 @@ export class OwedReclaimsMigrationTests {
       database.close();
     }
 
-    Assert.areEqual("20261212105000_OwedReclaims", migration.id);
+    Assert.areEqual("20261213100000_OwedReclaims", migration.id);
     Assert.isTrue(migration.id > Resources.listedApprovalsIndexMigrationId);
     Assert.areEqual(`${Resources.workColumn},${Resources.generationColumn}`, columns);
     Assert.areEqual(`${Resources.vacuumWork} 3`, owed);

@@ -4011,7 +4011,8 @@ describe("ComposerComponent", () => {
 
   it("checks the effort the provider's configuration sets while none is chosen, as an unlisted row when the model doesn't list it, and tags the model's own default", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
-      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh"),
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh",
+        { xhigh: "Runs for hours." }),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low", "medium"], false, null, true, "medium", { xhigh: "Extra high" }, [], null, null, null, "xhigh")
     ]));
     await prepare();
@@ -4026,6 +4027,7 @@ describe("ComposerComponent", () => {
     await choose();
     expect([choice()?.effort ?? null, buttonLabel()]).toEqual([null, "Codex · GPT-5 · Extra high"]);
     expect([labels(), checked(), tags()]).toEqual([["Low", "High", "Extra high"], ["Extra high"], [null, Resources.recommendedEffortTag, null]]);
+    expect(rowsOf("efforts").map(t => t.querySelector(".nol-menu-item-description")?.textContent?.trim() ?? null)).toEqual([null, null, "Runs for hours."]);
     await close();
 
     await choose("GPT-5 Mini");
@@ -6254,7 +6256,7 @@ describe("ComposerComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       AppearanceFixture.expectPixels(frame.left - form.left, Math.max(space(4) * 2, (form.width - AppearanceFixture.toPixels(55)) / 2));
       AppearanceFixture.expectPixels(form.right - frame.right, frame.left - form.left);
-      AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+      AppearanceFixture.expectPixels(frame.top - form.top, space(4));
       AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(6));
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), border());
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
@@ -6266,7 +6268,7 @@ describe("ComposerComponent", () => {
       expect(getComputedStyle(field()).borderTopStyle).toBe("none");
     });
 
-    it("insets the card in a panel a space-3 from the sides and bottom and a space-1 from the top, wide and folded tight alike", async () => {
+    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and folded tight alike", async () => {
       await prepare();
       await render();
       fixture.componentRef.setInput("inPanel", true);
@@ -6278,7 +6280,7 @@ describe("ComposerComponent", () => {
         const frame = box(card());
         AppearanceFixture.expectPixels(frame.left - form.left, space(3));
         AppearanceFixture.expectPixels(form.right - frame.right, space(3));
-        AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+        AppearanceFixture.expectPixels(frame.top - form.top, space(4));
         AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(3));
       };
 

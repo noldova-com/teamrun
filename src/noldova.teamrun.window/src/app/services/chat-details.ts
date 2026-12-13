@@ -21,6 +21,8 @@ export class ChatDetails {
   private static readonly lastTextOnlyShown: WritableSignal<boolean> = signal(Resources.defaultShowLastTextOnly);
   private static readonly failedStepsOpened: WritableSignal<boolean> = signal(Resources.defaultOpenFailedSteps);
   private static readonly otherChatsShownOpen: WritableSignal<boolean> = signal(false);
+  private static readonly groupedMinutes: WritableSignal<number> = signal(Resources.defaultGroupMinutes);
+  private static readonly footerShownAlways: WritableSignal<boolean> = signal(false);
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
 
   public static readonly liveStep: Signal<boolean> = ChatDetails.liveStepShown.asReadonly();
@@ -29,6 +31,8 @@ export class ChatDetails {
   public static readonly lastTextOnly: Signal<boolean> = ChatDetails.lastTextOnlyShown.asReadonly();
   public static readonly openFailedSteps: Signal<boolean> = ChatDetails.failedStepsOpened.asReadonly();
   public static readonly otherChatsOpen: Signal<boolean> = ChatDetails.otherChatsShownOpen.asReadonly();
+  public static readonly groupMinutes: Signal<number> = ChatDetails.groupedMinutes.asReadonly();
+  public static readonly footerAlways: Signal<boolean> = ChatDetails.footerShownAlways.asReadonly();
 
   public static register(context: IWindowPartContext): void {
     ChatDetails.watches.set(context, [
@@ -37,7 +41,9 @@ export class ChatDetails {
       ChatDetails.follow(context, Resources.showTokenCountsSetting, ChatDetails.tokenCountsShown, Resources.defaultShowTokenCounts),
       ChatDetails.follow(context, Resources.showLastTextOnlySetting, ChatDetails.lastTextOnlyShown, Resources.defaultShowLastTextOnly),
       ChatDetails.follow(context, Resources.openFailedStepsSetting, ChatDetails.failedStepsOpened, Resources.defaultOpenFailedSteps),
-      ChatDetails.followOpen(context)
+      ChatDetails.followOpen(context),
+      ChatDetails.followMinutes(context),
+      ChatDetails.followFooter(context)
     ]);
   }
 
@@ -51,6 +57,23 @@ export class ChatDetails {
     ChatDetails.lastTextOnlyShown.set(Resources.defaultShowLastTextOnly);
     ChatDetails.failedStepsOpened.set(Resources.defaultOpenFailedSteps);
     ChatDetails.otherChatsShownOpen.set(false);
+    ChatDetails.groupedMinutes.set(Resources.defaultGroupMinutes);
+    ChatDetails.footerShownAlways.set(false);
+  }
+
+  private static followFooter(context: IWindowPartContext): () => void {
+    const apply = (value: JsonValue | undefined): void => ChatDetails.footerShownAlways.set(value === Resources.messageFooterAlways);
+    apply(context.readSetting(Resources.messageFooterSetting));
+    return context.onSettingChanged(Resources.messageFooterSetting, t => apply(t));
+  }
+
+  private static followMinutes(context: IWindowPartContext): () => void {
+    ChatDetails.applyMinutes(context.readSetting(Resources.groupMinutesSetting));
+    return context.onSettingChanged(Resources.groupMinutesSetting, t => ChatDetails.applyMinutes(t));
+  }
+
+  private static applyMinutes(value: JsonValue | undefined): void {
+    ChatDetails.groupedMinutes.set(Number.isInteger(value) && Number(value) >= 0 ? Number(value) : Resources.defaultGroupMinutes);
   }
 
   private static followOpen(context: IWindowPartContext): () => void {

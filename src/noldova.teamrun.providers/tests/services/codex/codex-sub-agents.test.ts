@@ -1001,6 +1001,30 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  public async runsAWakeWithNoModeInTheDefaultModesSandboxRatherThanTheFullAccessItsThreadHeld(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "policy" });
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false);
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    try {
+      const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
+        new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const result = await running;
+      const ended = await wake;
+      const policy = JsonReader.parse(reply.texts.join()).toJson();
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.areEqual(Resources.workspaceWritePolicy, JsonReader.fromValue(policy["sandboxPolicy"] ?? null).toJson()["type"]);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async keepsAPlanFirstWakeInThePlanModesReadOnlySandbox(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "policy" });
@@ -1101,7 +1125,7 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, after.outcome);
       Assert.isTrue(next.texts.includes("Done."));
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(0, listener.wakes.length);
+      Assert.areEqual(JSON.stringify([0, 1, listener.owedTasks]), JSON.stringify([listener.wakes.length, listener.droppedWakes, listener.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -1215,7 +1239,7 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async startsNoWakeWhenThePersonStopsTheTurnOnItsParentThreadThatTheSubAgentEndedDuring(): Promise<void> {
+  public async startsNoWakeAndSaysItDroppedItWhenThePersonStopsTheTurnOnItsParentThreadThatTheSubAgentEndedDuring(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));
     const listener = new RecordingTurnListener();
@@ -1233,7 +1257,7 @@ export class CodexSubAgentsTests {
       await running;
 
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(0, listener.wakes.length);
+      Assert.areEqual(JSON.stringify([0, 1, listener.owedTasks]), JSON.stringify([listener.wakes.length, listener.droppedWakes, listener.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }

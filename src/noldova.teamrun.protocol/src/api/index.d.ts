@@ -666,6 +666,15 @@ export declare enum MethodName {
    */
   OrganizationReportChatOpen = "OrganizationReportChatOpen",
   /**
+   * Moves the commands a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
+   * without asking the person, as a Stop would. The reply notes who moved them. Parameters: `ReportCommandMoveParams`. Result:
+   * `CommandMoveResult`, naming the commands that moved, the ones that had already ended, the ones another move had already taken and the
+   * ones the provider couldn't move, the moved ones whose note couldn't be saved, and whether the caller lost the right to move them midway.
+   * @throws ServiceException `NotFound` when the token, the report or the chat is unknown; `InvalidParams` when the report isn't the
+   * teammate's direct report; `Conflict` when the report runs no reply there or its reply waits on no command that can move.
+   */
+  ReportCommandMove = "ReportCommandMove",
+  /**
    * Adds a teammate to a chat. Parameters: `ChatMemberParams`. Result: `ChatMember`.
    */
   ChatAddMember = "ChatAddMember",
@@ -1166,6 +1175,14 @@ export declare enum MethodName {
    */
   MessageApprovePlan = "MessageApprovePlan",
   /**
+   * Moves a command a running reply waits on to the background, through its provider: the reply carries on, the command shows among the
+   * background tasks, and its end wakes the teammate. Parameters: `CommandMoveParams`, the reply and the sequence of the command's detail.
+   * Result: the reply's `Message`.
+   * @throws ServiceException `NotFound` when the reply doesn't exist; `Conflict` when it isn't running or its command can't move now;
+   * `ProviderError` when the provider refused the move.
+   */
+  MessageCommandMove = "MessageCommandMove",
+  /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
    */
@@ -1323,6 +1340,17 @@ export declare enum MethodName {
   ApiKeyRemove = "ApiKeyRemove",
   /** Chooses an API key for a provider, or none, with `ProviderApiKeySetParams`. */
   ProviderApiKeySet = "ProviderApiKeySet",
+  /** Lists every text TeamRun adds for teammates, each with its default and the person's edit; no parameters. Result: an array of `Instruction`. */
+  InstructionList = "InstructionList",
+  /**
+   * Saves the person's text for an instruction, with `InstructionEditParams`; every teammate gets it from its next turn. A locked instruction, a text that
+   * drops one of its variables or names one TeamRun doesn't know is `InvalidParams`; a text equal to the default removes the edit. Result: `Instruction`.
+   */
+  InstructionEdit = "InstructionEdit",
+  /** Brings back the default of one instruction, or of all of them when the key is `null`, with `InstructionKeyParams`. */
+  InstructionReset = "InstructionReset",
+  /** Keeps the person's text of an instruction whose default changed, so it is marked no more, with `InstructionKeyParams`. Result: `Instruction`. */
+  InstructionKeep = "InstructionKeep",
   /**
    * Starts the OAuth sign-in of a shared HTTP MCP server that signs in: TeamRun finds the server's authorization server from its `401`, registers
    * itself there when it has no client yet, and answers the address the person opens in the browser, with PKCE and a one-use local redirect, or no address
@@ -1483,6 +1511,8 @@ export declare enum EventName {
   ProviderKindsChanged = "ProviderKindsChanged",
   /** The API keys were added, renamed or removed. */
   ApiKeysChanged = "ApiKeysChanged",
+  /** An instruction was edited, reset or kept. */
+  InstructionsChanged = "InstructionsChanged",
   /**
    * A provider's sign-in has a page to open in the browser; the window that started the
    * sign-in opens it. Payload: `SignInLinkPayload`.
@@ -2065,6 +2095,10 @@ export declare class Resources {
    */
   public static readonly wakeReplyField: string;
   /**
+   * Name of the field carrying the message sender a wake returned this answer to: `replyTo`.
+   */
+  public static readonly replyToField: string;
+  /**
    * Name of the field saying why a chat's wake brought no replies back, `lost` or `chatDeleted`, absent when they came back: `wakeEnd`.
    */
   public static readonly wakeEndField: string;
@@ -2188,6 +2222,39 @@ export declare class Resources {
    */
   public static readonly toolUseIdField: string;
   /**
+   * Name of a command step's field saying its provider offers to move the running command to the background: `movable`.
+   */
+  public static readonly movableField: string;
+  /**
+   * Name of a command move note's field naming the moved command's tool call, kept apart from `toolUseId` so the note is never taken as
+   * the command's result: `movedToolUseId`.
+   */
+  public static readonly movedToolUseIdField: string;
+  /**
+   * Name of a command move result's field listing the commands that moved: `moved`.
+   */
+  public static readonly movedField: string;
+  /**
+   * Name of a command move result's field listing the commands that had already ended: `ended`.
+   */
+  public static readonly endedField: string;
+  /**
+   * Name of a command move result's field listing the commands the provider couldn't move, each with its reason: `failed`.
+   */
+  public static readonly failedField: string;
+  /**
+   * Name of a command move result's field listing the commands another move had already taken: `skipped`.
+   */
+  public static readonly skippedField: string;
+  /**
+   * Name of a command move result's field listing the moved commands whose note TeamRun couldn't save: `unrecorded`.
+   */
+  public static readonly unrecordedField: string;
+  /**
+   * Name of a command move result's field telling whether the move stopped before it reached every command: `interrupted`.
+   */
+  public static readonly interruptedField: string;
+  /**
    * The moveKind protocol value.
    */
   public static readonly moveKind: string;
@@ -2301,6 +2368,8 @@ export declare class Resources {
   public static readonly toolField: string;
   public static readonly servedToolField: string;
   public static readonly servedInputField: string;
+  /** Matches a command echoed with a prompt, tool name or quotation marks in a step title. */
+  public static readonly commandTitleWrapper: RegExp;
   /**
    * The shellCommandField protocol value: the payload field of a command step that holds the command it runs, as the person reads it.
    */
@@ -2555,6 +2624,15 @@ export declare class Resources {
    */
   public static readonly protocolVersion: string;
   /**
+   * The first Claude Code version that reads its API key on file descriptor 3, for the provider adapter and the window's note that a key goes through
+   * the helper below it.
+   */
+  public static readonly claudeKeyDescriptorVersion: string;
+  /** `claudeKeyDescriptorVersion`'s major, minor and patch: 2, 1 and 300. */
+  public static readonly claudeKeyDescriptorParts: readonly number[];
+  /** The first `major.minor.patch` in a Claude Code version output, with its prerelease when it has one. */
+  public static readonly claudeVersionPattern: RegExp;
+  /**
    * Separator between the parts of a protocol version: `.`.
    */
   public static readonly versionSeparator: string;
@@ -2692,6 +2770,8 @@ export declare class Resources {
   public static readonly nodeTypeIconPattern: RegExp;
   /** Why a node type's icon is refused. */
   public static readonly invalidNodeTypeIcon: string;
+  /** The kit colors a new node type takes by default, in order: blue, teal, green, amber, orange, red, magenta and purple. */
+  public static readonly nodeTypePalette: readonly string[];
   /** What a node type's color may be: a kit color's name, or a #rrggbb color in lowercase. */
   public static readonly nodeTypeColorPattern: RegExp;
   /** Why a node type's color is refused. */
@@ -3603,6 +3683,8 @@ export declare class Resources {
   public static readonly abilityStopSubAgentName: string;
   /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
   public static readonly abilityBackgroundCommandsName: string;
+  /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
+  public static readonly abilityMoveCommandName: string;
   /** An ability's name, as the table and the Settings page show it: `TeamRun's explorer sub-agent`. */
   public static readonly abilityExplorerName: string;
   /** An ability's name, as the table and the Settings page show it: `Generated images in the reply`. */
@@ -3773,6 +3855,22 @@ export declare class Resources {
   public static readonly invalidApiKeyReference: string;
   /** Why an API key's vendor was refused. */
   public static readonly invalidApiKeyVendor: string;
+  /** Name of an instruction's key field: `key`. */
+  public static readonly instructionKeyField: string;
+  /** Name of the field that says when an instruction is sent: `when`. */
+  public static readonly whenField: string;
+  /** Name of an instruction's default text field: `defaultText`. */
+  public static readonly defaultTextField: string;
+  /** Name of the field holding the default an instruction was edited from: `baseText`. */
+  public static readonly baseTextField: string;
+  /** Name of the field that says an instruction is locked: `locked`. */
+  public static readonly lockedField: string;
+  /** Why an instruction's key was refused. */
+  public static readonly invalidInstructionKey: string;
+  /** Why an instruction with a base but no edited text, or the reverse, was refused. */
+  public static readonly instructionBaseWithoutText: string;
+  /** Why a locked instruction with an edited text was refused. */
+  public static readonly lockedInstructionText: string;
   /** Name of an API key's vendor field: `vendor`. */
   public static readonly vendorField: string;
   /** Name of the field naming an API key: `apiKeyId`. */
@@ -5646,6 +5744,14 @@ export declare class MessageDetail {
   public get isPartial(): boolean;
 
   /**
+   * Checks whether a step title simply repeats a command.
+   * @param title The suggested title.
+   * @param command The command shown when the step opens.
+   * @returns Whether the title echoes the command, including a prompt or quoted form.
+   */
+  public static repeatsCommand(title: string, command: string): boolean;
+
+  /**
    * Reads a detail from untrusted JSON.
    * @param value The untrusted value, expected to carry the integer `sequence`, `kind`, `text`,
    * `payload`, and `createdAt`.
@@ -7172,6 +7278,133 @@ export declare class ProviderApiKeySetParams {
   public toJson(): JsonObject;
 }
 
+/** A text TeamRun adds to what a teammate receives, as Settings › Instructions lists it. */
+export declare enum InstructionKey {
+  /** The plan tool note, every turn. */
+  Plan = "Plan",
+  /** The scratch folder note. */
+  Scratch = "Scratch",
+  /** The note naming a chat's folders beside its working folder. */
+  ExtraFolders = "ExtraFolders",
+  /** How to hand a chat's work to a teammate. */
+  HandOff = "HandOff",
+  /** The tools that read the app. */
+  ReadTools = "ReadTools",
+  /** Who wrote a listed message; locked. */
+  Messages = "Messages",
+  /** The tools that list projects and approvals and send to other chats. */
+  SendTools = "SendTools",
+  /** The organization tools. */
+  Organization = "Organization",
+  /** Background commands. */
+  Background = "Background",
+  /** Showing a page. */
+  Pages = "Pages",
+  /** Who sent a message from another chat's teammate; locked. */
+  FromOther = "FromOther",
+  /** Who sent a message from another chat's default teammate; locked. */
+  FromDefault = "FromDefault",
+  /** Answering in a read-only mode; locked. */
+  ReadOnly = "ReadOnly",
+  /** A message sent to other teammates too; locked. */
+  SentTo = "SentTo",
+  /** Naming other chats by their titles. */
+  Titles = "Titles",
+  /** The command line that reads the app, when a teammate takes no TeamRun tools. */
+  CommandLine = "CommandLine",
+  /** Who wrote a listed message, for the command line; locked. */
+  CommandMessages = "CommandMessages",
+  /** Sending to other chats from the command line. */
+  CommandSend = "CommandSend",
+  /** Who sent a message from another chat's teammate, for the command line; locked. */
+  CommandFromOther = "CommandFromOther",
+  /** Who sent a message from another chat's default teammate, for the command line; locked. */
+  CommandFromDefault = "CommandFromDefault",
+  /** Naming other chats by their titles, for the command line. */
+  CommandTitles = "CommandTitles",
+  /** The brief of TeamRun's explorer and helper sub-agents. */
+  SubAgent = "SubAgent",
+  /** The note that a sender waits for the reply. */
+  Awaited = "Awaited",
+  /** The note that earlier messages were left out. */
+  Omitted = "Omitted",
+  /** The line before a hand-off; locked. */
+  HandOffIn = "HandOffIn",
+  /** The line before a message from another chat's teammate; locked. */
+  FromTeammate = "FromTeammate",
+  /** The line before a message from the command line without a sender token; locked. */
+  FromCommandLine = "FromCommandLine",
+  /** Going on after a usage limit. */
+  Continued = "Continued",
+  /** TeamRun's own summary or compaction prompt. */
+  Summary = "Summary",
+  /** That the summary uses no tools; locked. */
+  SummaryNoTools = "SummaryNoTools",
+  /** The chat title prompt; locked. */
+  Title = "Title"
+}
+
+/**
+ * A text TeamRun adds to what a teammate receives: its default, with `{variable}` tokens for the values TeamRun fills in, and the person's edit of it
+ * with the default it was edited from, which differs from the current default once TeamRun ships a new one.
+ */
+export declare class Instruction {
+  /** Its key. */
+  public readonly key: InstructionKey;
+  /** Its name on the page. */
+  public readonly name: string;
+  /** When it is sent. */
+  public readonly when: string;
+  /** TeamRun's current default. */
+  public readonly defaultText: string;
+  /** The person's text, or `null` while the default is used. */
+  public readonly text: string | null;
+  /** The default as it was when the person saved `text`, or `null` with no edit. */
+  public readonly baseText: string | null;
+  /** Whether it can't be edited, as a line that tells a teammate who really sent a message. */
+  public readonly locked: boolean;
+  /** The variables its text must keep, without their braces. */
+  public readonly variables: readonly string[];
+  /** Whether TeamRun's default changed since the person's edit: `baseText` isn't `null` and differs from `defaultText`. */
+  public readonly defaultChanged: boolean;
+  /**
+   * Creates a validated immutable value; throws `ArgumentException` for an unknown key, a blank name, time or default, a text without a base or a base
+   * without a text, or a locked instruction with a text.
+   */
+  public constructor(key: InstructionKey, name: string, when: string, defaultText: string, text: string | null, baseText: string | null, locked: boolean,
+    variables: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): Instruction;
+  /** Returns the wire representation, with `key`, `name`, `when`, `defaultText`, `text`, `baseText`, `locked` and `variables`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `InstructionEdit`: the instruction and the person's text. */
+export declare class InstructionEditParams {
+  /** The instruction's key. */
+  public readonly key: InstructionKey;
+  /** The person's text, with `{variable}` tokens. */
+  public readonly text: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown key or a blank text. */
+  public constructor(key: InstructionKey, text: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): InstructionEditParams;
+  /** Returns the wire representation, with `key` and `text`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `InstructionReset` and `InstructionKeep`: one instruction, or, for `InstructionReset`, `null` for all of them. */
+export declare class InstructionKeyParams {
+  /** The instruction's key, or `null`. */
+  public readonly key: InstructionKey | null;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown key. */
+  public constructor(key: InstructionKey | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): InstructionKeyParams;
+  /** Returns the wire representation, with `key`. */
+  public toJson(): JsonObject;
+}
+
 /** What a provider can be asked to do, each answered in its `ProviderAbilities`. */
 export declare enum ProviderAbility {
   /** Run a turn and stop it. */
@@ -7228,6 +7461,8 @@ export declare enum ProviderAbility {
   StopSubAgent = "StopSubAgent",
   /** Follow and stop background commands. */
   BackgroundCommands = "BackgroundCommands",
+  /** Move a running foreground command to the background, from its step or by a manager's tool. */
+  MoveCommand = "MoveCommand",
   /** Run TeamRun's read-only explorer sub-agent. */
   Explorer = "Explorer",
   /** Show images the provider generates. */
@@ -8044,6 +8279,53 @@ export declare class LinkedFolderListParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): LinkedFolderListParams;
   /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ReportCommandMove`: the commands of the report's reply that moved to the background, the ones that had already ended, the
+ * ones another move had already taken, and the ones the provider couldn't move, each named by its step's first line.
+ */
+export declare class CommandMoveResult {
+  /** The commands that moved to the background. */
+  public readonly moved: readonly string[];
+  /** The commands that had already ended when the move reached them. */
+  public readonly ended: readonly string[];
+  /** The commands the provider couldn't move, each followed by its reason. */
+  public readonly failed: readonly string[];
+  /** The commands another move, such as the person's, had already taken, which this move left to it. */
+  public readonly skipped: readonly string[];
+  /** The moved commands whose note naming the mover TeamRun couldn't save; each is also in `moved`. */
+  public readonly unrecorded: readonly string[];
+  /** Whether the move stopped before it reached every command, since the caller lost the right to move them. */
+  public readonly interrupted: boolean;
+
+  /**
+   * Initializes the result.
+   * @param moved The commands that moved.
+   * @param ended The commands that had already ended.
+   * @param failed The commands that couldn't move, with their reasons.
+   * @param skipped The commands another move had already taken.
+   * @param unrecorded The moved commands whose note couldn't be saved.
+   * @param interrupted Whether the move stopped before it reached every command.
+   * @throws ArgumentException when an entry is blank.
+   */
+  public constructor(moved: readonly string[], ended: readonly string[], failed: readonly string[], skipped: readonly string[],
+    unrecorded: readonly string[], interrupted: boolean);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `moved`, `ended`, `failed`, `skipped`, `unrecorded` and `interrupted`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CommandMoveResult;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `moved`, `ended`, `failed`, `skipped`, `unrecorded` and `interrupted`.
+   */
   public toJson(): JsonObject;
 }
 
@@ -9771,6 +10053,76 @@ export declare class ChatSessionResetParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` when there is one.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageCommandMove`: the running reply, and the sequence of the command detail to move to the background.
+ */
+export declare class CommandMoveParams {
+  /** The reply's message id. */
+  public readonly messageId: string;
+  /** The sequence of the reply's command detail. */
+  public readonly sequence: number;
+
+  /**
+   * Initializes the parameters.
+   * @param messageId The reply's message id.
+   * @param sequence The command detail's sequence.
+   * @throws ArgumentException when the message id is blank.
+   * @throws ArgumentOutOfRangeException when the sequence is negative or not an integer.
+   */
+  public constructor(messageId: string, sequence: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageId` and `sequence`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CommandMoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `messageId` and `sequence`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ReportCommandMove`: the token of the managing teammate's turn, its direct report, and the chat of the report's running reply.
+ */
+export declare class ReportCommandMoveParams {
+  /** The token of the turn of the teammate that moves the commands. */
+  public readonly senderToken: string;
+  /** The id of the teammate's direct report. */
+  public readonly reportId: string;
+  /** The id of the chat the report's reply runs in. */
+  public readonly chatId: string;
+
+  /**
+   * Initializes the parameters.
+   * @param senderToken The moving turn's token.
+   * @param reportId The direct report's id.
+   * @param chatId The chat's id.
+   * @throws ArgumentException when any of them is blank.
+   */
+  public constructor(senderToken: string, reportId: string, chatId: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `senderToken`, `reportId` and `chatId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): ReportCommandMoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `senderToken`, `reportId` and `chatId`.
    */
   public toJson(): JsonObject;
 }
@@ -13086,15 +13438,21 @@ export declare class ProviderModel {
    */
   public readonly configuredEffort: string | null;
   /**
-   * Creates metadata and retains a copy of effort choices, names and speeds.
-   * @throws ArgumentException when the id, the display name, a level, a name, the unavailable reason or the configured effort is blank, when the
-   * default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when two speeds share an id, or when the
-   * default speed isn't one of the speeds.
+   * A short note for some of `effortLevels`, by level, that the effort menus show under the level's name, such as that a level can run for
+   * hours; empty when there is none, and the wire leaves it out then.
+   */
+  public readonly effortNotes: Readonly<Record<string, string>>;
+  /**
+   * Creates metadata and retains a copy of effort choices, names, notes and speeds.
+   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason or the configured effort is blank,
+   * when the default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when a level with a note
+   * isn't one of them, when two speeds share an id, or when the default speed isn't one of the speeds.
    */
   public constructor(id: string, displayName: string, description: string, effortLevels: readonly string[] | null,
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort?: string | null,
     effortNames?: Readonly<Record<string, string>>, speeds?: readonly ProviderSpeed[], defaultSpeed?: string | null,
-    contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null);
+    contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null,
+    effortNotes?: Readonly<Record<string, string>>);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
   /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */
@@ -13718,6 +14076,12 @@ export declare class NodeType {
    * @throws JsonException at the field's path when it isn't null or a valid color.
    */
   public static readColor(reader: JsonReader): string | null;
+  /**
+   * Picks the palette color for a new node type beside the others: the first one no other type uses, or else the one the fewest use.
+   * @param types The organization's node types.
+   * @returns A color of `Resources.nodeTypePalette`.
+   */
+  public static paletteColorBeside(types: readonly NodeType[]): string;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): NodeType;
   /** Returns the wire representation. */
@@ -13742,9 +14106,11 @@ export declare class Department {
   public readonly createdAt: string;
   /** When it last changed, as ISO 8601 text. */
   public readonly updatedAt: string;
+  /** Its own color, a kit color's name or a #rrggbb color, or null to take its node type's. */
+  public readonly color: string | null;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when a field is blank, the name is invalid, the department is its own parent, or the order isn't a whole number from 0.
+   * @throws ArgumentException when a field is blank, the name or color is invalid, the department is its own parent, or the order isn't a whole number from 0.
    */
   public constructor(
     id: string,
@@ -13754,7 +14120,8 @@ export declare class Department {
     leaderId: string | null,
     order: number,
     createdAt: string,
-    updatedAt: string);
+    updatedAt: string,
+    color?: string | null);
   /**
    * Checks a department name.
    * @param name The name.
@@ -13776,6 +14143,12 @@ export declare class Department {
   public static validateOrder(order: number): void;
   /** The department it sits under, or null when it sits under the person or a teammate. */
   public get parentId(): string | null;
+  /**
+   * Its color: its own, or else its node type's.
+   * @param type Its node type, or null when it isn't known.
+   * @returns The color, or null when neither has one.
+   */
+  public colorOf(type: NodeType | null): string | null;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): Department;
   /** Returns the wire representation. */
@@ -14211,6 +14584,8 @@ export declare class DepartmentUpdateParams {
   public readonly leaderId: string | null | undefined;
   /** The id of its new node type, or undefined to keep it. */
   public readonly typeId: string | undefined;
+  /** Its own new color, null to take its node type's again, or undefined to keep it. */
+  public readonly color: string | null | undefined;
   /**
    * Creates a validated immutable value.
    * @throws ArgumentException when it changes nothing or a field is invalid.
@@ -14220,7 +14595,8 @@ export declare class DepartmentUpdateParams {
     departmentId: string,
     name: string | undefined,
     leaderId: string | null | undefined,
-    typeId?: string);
+    typeId?: string,
+    color?: string | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): DepartmentUpdateParams;
   /**
@@ -14242,8 +14618,8 @@ export declare class NodeTypeCreateParams {
   public readonly name: string;
   /** A Material Symbols name, or null for the default icon. */
   public readonly icon: string | null;
-  /** A kit color's name or a #rrggbb color, or null for the default color. */
-  public readonly color: string | null;
+  /** A kit color's name or a #rrggbb color, null for no color, or undefined for the palette color `NodeType.paletteColorBeside` picks. */
+  public readonly color: string | null | undefined;
   /**
    * Creates a validated immutable value.
    * @throws ArgumentException when the organization id is blank or the name, icon or color is invalid.
@@ -14251,7 +14627,7 @@ export declare class NodeTypeCreateParams {
   public constructor(organizationId: string, name: string, icon?: string | null, color?: string | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): NodeTypeCreateParams;
-  /** Returns the wire representation. */
+  /** Returns the wire representation, without the color when it is undefined. */
   public toJson(): JsonObject;
 }
 
@@ -15327,6 +15703,20 @@ export declare class ProfileFolderName {
    * @returns The folder's name, or `null` when the label leaves no character a folder name can use.
    */
   public static of(label: string): string | null;
+}
+
+/**
+ * Whether a Claude Code reads its API key on file descriptor 3, for the provider adapter's route and the window's note alike: from
+ * `Resources.claudeKeyDescriptorVersion` on, by the first `major.minor.patch` in its version output, where a prerelease of the gate itself counts
+ * as below it.
+ */
+export declare class ClaudeKeyGate {
+  /**
+   * Tells whether the version reads its key on file descriptor 3; the platform isn't weighed, so Windows callers take the helper themselves.
+   * @param version Claude Code's version output, such as `2.1.300 (Claude Code)`; `null` when unread.
+   * @returns Whether it does; `false` for `null` or output without a `major.minor.patch`.
+   */
+  public static readsDescriptor(version: string | null): boolean;
 }
 
 /** Whether two profile folder paths name the same folder, as a provider's folder and a kind's usual folder are compared. */

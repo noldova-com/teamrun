@@ -28,7 +28,7 @@ export class CoalescedChangesMigrationTests {
     const builder = new MigrationBuilder();
     migration.apply(builder);
 
-    Assert.areEqual("20261212110000_CoalescedChanges", migration.id);
+    Assert.areEqual("20261213110000_CoalescedChanges", migration.id);
     Assert.isTrue(migration.id > Resources.owedReclaimsMigrationId);
     Assert.areEqual([Resources.fastSecureDelete, Resources.deleteSupersededChangeUpdates, Resources.oweVacuum, Resources.fullSecureDelete, Resources.createChangeUpdatesCoalesce].join("|"),
       builder.toOperations().map(t => t.render(new SQLiteDialect())).join("|"));
