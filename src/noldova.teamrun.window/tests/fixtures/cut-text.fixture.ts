@@ -30,6 +30,10 @@ export class CutText {
     return this.view.slotOf(11)?.querySelectorAll(".nol-markdown-view").length ?? 0;
   }
 
+  public openSteps(): number {
+    return this.view.slotOf(11)?.querySelectorAll("nol-teamrun-activity-block li").length ?? 0;
+  }
+
   public async workAsync(conversationId: string): Promise<void> {
     await this.left.reopenAsync(conversationId);
     await Wait.until(() => expect(this.view.slotOf(10)).not.toBeNull());

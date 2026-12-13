@@ -85,6 +85,8 @@ export interface IChatEngine {
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
+  restrict(chatId: string | null): void;
+  restrictionEpochOf(chatId: string): number;
   planFirstAsync(chatId: string): Promise<void>;
   decideAsync(params: ApprovalDecideParams): Promise<Approval>;
   rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
