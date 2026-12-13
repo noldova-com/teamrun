@@ -102,7 +102,7 @@ describe("BackgroundTaskStoreService", () => {
     tasks.watch("c1");
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
     const arrivals = [
-      new BackgroundTask("t5", "c1", "r1", "codex", "make", BackgroundTaskStatus.Completed, null, at, null, "", null),
+      new BackgroundTask("t5", "c1", "r1", "codex", "make", BackgroundTaskStatus.Completed, 0, at, at, "", null),
       new BackgroundTask("t6", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", "s2"),
       new BackgroundTask("t2", "c1", "r1", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
       new BackgroundTask("t7", "c1", "r9", "codex", "make", BackgroundTaskStatus.Running, null, at, null, "", null),
