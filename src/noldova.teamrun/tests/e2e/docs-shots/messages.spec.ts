@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { DocsScene } from "../fixtures/docs-scene.ts";
@@ -62,10 +63,12 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   }
   const waiting = team.panel.getByRole("region", { name: "Waiting messages", exact: true });
   await expect(waiting.getByText(Messages.WAITING[1] ?? "", { exact: true })).toBeVisible({ timeout: 60_000 });
+  const asked = team.panel.locator("nol-teamrun-history-message").filter({ hasText: Messages.TESTS });
+  if (Object.isNull(DocsShot.folder))
+    await asked.scrollIntoViewIfNeeded();
   const first = `More actions for "${Messages.WAITING[0] ?? ""}"`;
   await waiting.getByRole("button", { name: first, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Send now" })).toBeVisible();
-  const asked = team.panel.locator("nol-teamrun-history-message").filter({ hasText: Messages.TESTS });
   await expect(asked).toBeInViewport({ ratio: 1 });
   await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, asked);
   await page.keyboard.press("Escape");
