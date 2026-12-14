@@ -147,11 +147,11 @@ export class UnreadableRowsTests {
   }
 
   @TestMethod
-  @TestData("'{'")
-  @TestData("json('[]')")
-  @TestData("json_set(json, '$.details[0]', 'a plain step', '$.attachments', json('[\"x\"]'))")
-  @TestData("json_set(json, '$.details', 'steps', '$.attachments', 5)")
-  public async readsAReplyEveryWayBesideAMessageItCannotRead(change: string): Promise<void> {
+  @TestData("'{'", true)
+  @TestData("json('[]')", false)
+  @TestData("json_set(json, '$.details[0]', 'a plain step', '$.attachments', json('[\"x\"]'))", true)
+  @TestData("json_set(json, '$.details', 'steps', '$.attachments', 5)", true)
+  public async readsAReplyEveryWayBesideAMessageItCannotReadButNoSentFilesForTheSweep(change: string, mayNameFiles: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
     await host.messages.insertAsync(new Message("other", reply.chatId, 0, MessageAuthor.Provider, null, MessageStatus.Completed, reply.details, reply.provenance, "t", "t", "t2",
@@ -159,14 +159,17 @@ export class UnreadableRowsTests {
     const reads = new ReplyReads(host, reply);
     await UnreadableRowsTests.changeAsync(host, change, "other");
 
-    for (const name of ReplyReads.NAMES)
+    for (const name of ReplyReads.NAMES.filter(t => t !== "files"))
       await reads.readAsync(name);
     const listed = await host.messages.listAsync(new MessageListParams(reply.chatId, null));
     const chat = await host.chats.findAsync(reply.chatId);
     Assert.isNotNull(chat);
     await host.messages.clearFinishedPlansAsync(chat);
     Assert.areEqual("other,reply-1", listed.map(t => t.id).join());
-    Assert.areEqual("[\"/data/a.txt\"]", await reads.readAsync("files"));
+    if (mayNameFiles)
+      await Assert.throwsAsync(() => reads.readAsync("files"), Error);
+    else
+      Assert.areEqual("[\"/data/a.txt\"]", await reads.readAsync("files"));
   }
 
   @TestMethod
