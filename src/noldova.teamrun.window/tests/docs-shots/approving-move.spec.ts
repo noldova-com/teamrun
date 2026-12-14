@@ -100,9 +100,7 @@ describe("the approving page's docs shot", () => {
     expect(reply()?.textContent ?? "").toContain("npm run dev");
     const framed = reply();
     expect(framed).toBeDefined();
-    if (!Object.isUndefined(framed)) {
-      await DocsShot.scrollToAsync(framed);
-      await DocsShot.takeAsync("approving-move", DocsShot.rowOf(framed));
-    }
+    if (!Object.isUndefined(framed))
+      await DocsShot.takeAsync("approving-move", DocsShot.rowOf(framed), true);
   });
 });

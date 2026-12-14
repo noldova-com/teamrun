@@ -10,7 +10,6 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { commands, page } from "vitest/browser";
 
-import { AccessibilityFixture } from "./accessibility.fixture";
 import { DocsLook } from "./docs-look.fixture.js";
 import { Resources } from "../../src/resources";
 
@@ -44,28 +43,24 @@ export class DocsShot {
     return row ?? element;
   }
 
-  public static async scrollToAsync(element: HTMLElement): Promise<void> {
-    await AccessibilityFixture.framesAsync(2);
-    await expect.poll(() => {
-      element.scrollIntoView({ block: "end" });
-      return document.querySelector(DocsShot.JUMP_SHOWN);
-    }, { message: "the list's button to its latest message" }).toBeNull();
-  }
-
-  public static async stillAsync(): Promise<void> {
+  public static async stillAsync(isAtEnd: boolean = false): Promise<void> {
     await commands.teamrunPointerAway();
     await expect.poll(() => document.querySelector(":hover"), { message: "what the pointer is over" }).toBeNull();
     await Promise.all(document.getAnimations().filter(t => !DocsShot.isEndless(t)).map(t => t.finished.catch(() => t)));
-    document.getAnimations().filter(t => DocsShot.isEndless(t)).forEach(t => t.cancel());
-    await AccessibilityFixture.framesAsync(2);
+    await expect.poll(() => {
+      const jump = isAtEnd ? document.querySelector<HTMLElement>(DocsShot.JUMP_SHOWN) : null;
+      jump?.click();
+      document.getAnimations().filter(t => DocsShot.isEndless(t)).forEach(t => t.cancel());
+      return [!Object.isNull(jump), document.getAnimations().some(t => t.playState === "running")];
+    }, { message: "the list's button to its latest message shows, and something still moves" }).toEqual([false, false]);
   }
 
-  public static async takeAsync(name: string, element: HTMLElement): Promise<void> {
+  public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     const folder = await commands.teamrunDocsShots();
     for (const look of DocsShot.LOOKS) {
       AppearanceFixture.apply(DefaultTheme.theme, look.mode);
-      await DocsShot.drawnAsync(look);
+      await DocsShot.drawnAsync(look, isAtEnd);
       const shot = Object.isNull(folder)
         ? await page.screenshot({ element, save: false })
         : await page.screenshot({ element, path: `${folder}/${name}${look.suffix}${DocsShot.EXTENSION}` });
@@ -77,9 +72,9 @@ export class DocsShot {
     return animation.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY;
   }
 
-  private static async drawnAsync(look: DocsLook): Promise<void> {
+  private static async drawnAsync(look: DocsLook, isAtEnd: boolean): Promise<void> {
     await expect.poll(() => getComputedStyle(document.documentElement).colorScheme, { message: `the page drawn in ${look.mode}` }).toBe(look.scheme);
     await document.fonts.ready;
-    await DocsShot.stillAsync();
+    await DocsShot.stillAsync(isAtEnd);
   }
 }

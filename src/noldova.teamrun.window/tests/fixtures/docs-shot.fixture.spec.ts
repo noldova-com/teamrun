@@ -6,12 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page, userEvent } from "vitest/browser";
 
 import { DocsShot } from "./docs-shot.fixture";
 
+class AwaitedAnimation {
+  public static readAsync(animation: Animation): Promise<void> {
+    const finished = animation.finished;
+    return new Promise(resolve => Object.defineProperty(animation, "finished", { get: () => {
+      resolve();
+      return finished;
+    } }));
+  }
+}
+
 describe("DocsShot", () => {
-  describe("scrollToAsync", () => {
+  describe("takeAsync", () => {
     let view: HTMLElement;
 
     beforeEach(() => {
@@ -22,24 +33,32 @@ describe("DocsShot", () => {
 
     afterEach(() => {
       view.remove();
+      AppearanceFixture.reset();
     });
 
-    it("scrolls again when the list grows after the first scroll, until its button to the latest message is gone", async () => {
+    it("goes to the list's end by its button to the latest message right before each look's picture, so a list that grew since shows its end without the button", async () => {
       const list = document.createElement("div");
       list.style.height = "100px";
       const jump = document.createElement("button");
-      jump.className = "nol-virtual-list-jump-shown";
       view.append(list, jump);
-      view.addEventListener("scroll", () => {
-        if (list.style.height === "100px")
-          list.style.height = "400px";
-        else
-          jump.remove();
+      jump.addEventListener("click", () => {
+        view.scrollTop = view.scrollHeight;
+        jump.classList.remove("nol-virtual-list-jump-shown");
       });
+      const growths: string[] = [];
+      const fade = list.animate({ opacity: [0, 1] }, { duration: 1, fill: "forwards" });
+      await fade.finished;
+      Object.defineProperty(fade, "finished", { get: () => {
+        list.style.height = `${list.offsetHeight + 300}px`;
+        jump.className = "nol-virtual-list-jump-shown";
+        growths.push(getComputedStyle(document.documentElement).colorScheme);
+        return Promise.resolve(fade);
+      } });
 
-      await DocsShot.scrollToAsync(list);
+      await DocsShot.takeAsync("late-growth", view, true);
 
-      expect([jump.isConnected, Math.round(list.getBoundingClientRect().bottom - view.getBoundingClientRect().bottom)]).toEqual([false, 0]);
+      expect(growths).toEqual(["light", "dark"]);
+      expect([jump.className, Math.round(view.scrollHeight - view.scrollTop - view.clientHeight)]).toEqual(["", 0]);
     });
   });
 
@@ -58,6 +77,7 @@ describe("DocsShot", () => {
 
     it("takes an endless animation off its mark, so two shots of it taken at different frames are the same", async () => {
       const pulse = mark.animate({ opacity: [1, 0.25, 1] }, { duration: 1_600, iterations: Number.POSITIVE_INFINITY });
+      pulse.pause();
       pulse.currentTime = 400;
       const moving = await page.screenshot({ element: mark, save: false });
 
@@ -74,9 +94,13 @@ describe("DocsShot", () => {
     });
 
     it("lets an animation that ends run to its end, so what fades in shows whole", async () => {
-      const fade = mark.animate({ opacity: [0, 1] }, { duration: 120, fill: "forwards" });
+      const fade = mark.animate({ opacity: [0, 1] }, { duration: 60_000, fill: "forwards" });
+      const read = AwaitedAnimation.readAsync(fade);
 
-      await DocsShot.stillAsync();
+      const still = DocsShot.stillAsync();
+      await Promise.race([read, still]);
+      fade.finish();
+      await still;
 
       expect([fade.playState, getComputedStyle(mark).opacity]).toEqual(["finished", "1"]);
     });
@@ -92,8 +116,10 @@ describe("DocsShot", () => {
 
     it("goes on when an animation it waits for is cancelled", async () => {
       const fade = mark.animate({ opacity: [0, 1] }, { duration: 60_000 });
+      const read = AwaitedAnimation.readAsync(fade);
 
       const still = DocsShot.stillAsync();
+      await Promise.race([read, still]);
       fade.cancel();
       await still;
 

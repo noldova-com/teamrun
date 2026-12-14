@@ -120,15 +120,13 @@ describe("the approving page's docs shots of a reply that left agents working in
     create(running);
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 agent running"), MarkdownWait.coldImport);
-    await DocsShot.scrollToAsync(framed);
-    await DocsShot.takeAsync("approving-background-running", DocsShot.rowOf(framed));
+    await DocsShot.takeAsync("approving-background-running", DocsShot.rowOf(framed), true);
   });
 
   it("shows a finished reply with the line that its background work went on for 8m 25s after it, above its footer, in light and dark", async () => {
     create(ended);
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".background-ended-note")).toBe("The background work went on for 8m 25s after this reply."), MarkdownWait.coldImport);
-    await DocsShot.scrollToAsync(framed);
-    await DocsShot.takeAsync("approving-background-ended", DocsShot.rowOf(framed));
+    await DocsShot.takeAsync("approving-background-ended", DocsShot.rowOf(framed), true);
   });
 });

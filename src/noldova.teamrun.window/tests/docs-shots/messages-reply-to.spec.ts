@@ -110,9 +110,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     expect(reply()?.querySelector(".sent-text")).toBeNull();
     const framed = reply();
     expect(framed).toBeDefined();
-    if (!Object.isUndefined(framed)) {
-      await DocsShot.scrollToAsync(framed);
-      await DocsShot.takeAsync("messages-reply-to", DocsShot.rowOf(framed));
-    }
+    if (!Object.isUndefined(framed))
+      await DocsShot.takeAsync("messages-reply-to", DocsShot.rowOf(framed), true);
   });
 });
