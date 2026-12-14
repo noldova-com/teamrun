@@ -725,8 +725,9 @@ export declare enum MethodName {
    */
   AttachmentExists = "AttachmentExists",
   /**
-   * Reads the bytes of an image file a reply wrote in its chat's project; WrittenImageReadParams in, AttachmentContent out.
-   * Refuses with NotFound a path WrittenImageReader doesn't find in that reply, one whose real path is outside the project folder,
+   * Reads the bytes of an image file a reply wrote in its chat's project, or that its Markdown draws from one of the chat's extra folders
+   * or its scratch folder; WrittenImageReadParams in, AttachmentContent out.
+   * Refuses with NotFound a path WrittenImageReader doesn't find in that reply, one whose real path is outside the folder it is in,
    * a file that isn't a PNG, JPEG, GIF or WebP image by its content, or one that is gone or changed, and with TooLarge a file over
    * maximumAttachmentReadBytes.
    */
@@ -1753,6 +1754,10 @@ export declare class Resources {
    * The data directory's folder for the profile folders it makes: `profiles`.
    */
   public static readonly profilesDirectoryName: string;
+  /**
+   * The folder in TeamRun's data folder that holds each chat's scratch folder, named by the chat's id.
+   */
+  public static readonly scratchDirectoryName: string;
   /**
    * The most characters a new profile folder's name keeps from its label: 60, so at most 240 bytes
    * in UTF-8, under the 255 that file systems allow.
@@ -13094,6 +13099,33 @@ export declare class WrittenImageReader {
    * scheme, such as `http:`, `data:` or `javascript:`, a network path, a control character, or a `..` that leaves the folder.
    */
   public markdownImagePathOf(source: string, rootPath: string): string | null;
+  /**
+   * Lists the image files a reply's Markdown draws from any of the chat's folders, as `markdownImagePathsOf` lists those of one folder.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
+   * @returns The paths `markdownImagePathIn` gives, in their first-seen order, each once.
+   */
+  public markdownImagePathsIn(message: Message, rootPath: string, otherFolders: readonly string[]): readonly string[];
+  /**
+   * Finds the image file a Markdown image's address names in any of the chat's folders, without reading it.
+   * @param source The address as the Markdown wrote it, or percent-encoded, which is decoded once.
+   * @param rootPath The chat's project folder, the only one a relative address is joined to.
+   * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
+   * @returns The absolute path, as `markdownImagePathOf` gives it for the first of these folders that holds it; otherwise `null`.
+   */
+  public markdownImagePathIn(source: string, rootPath: string, otherFolders: readonly string[]): string | null;
+  /**
+   * Finds the local image file a Markdown image's address names outside every one of the chat's folders, without reading it, so a
+   * reader can say why it doesn't show.
+   * @param source The address as the Markdown wrote it, or percent-encoded, which is decoded once.
+   * @param rootPath The chat's project folder, which a relative address is joined to.
+   * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
+   * @returns The path, the address itself when it is absolute, or else joined to the project folder, when it ends in a PNG, JPEG, GIF,
+   * WebP or SVG extension and leads outside the folders once its `..` segments are followed; `null` for one inside them, any address with
+   * a scheme, such as `http:`, and one with a control character.
+   */
+  public outsideMarkdownImagePathOf(source: string, rootPath: string, otherFolders: readonly string[]): string | null;
   /**
    * Lists the image files a reply's Markdown links to, such as `[chart](out/chart.png)`: each link and each reference definition in its
    * details' texts outside code spans, fenced code blocks and indented code blocks, with its backslash escapes removed and decoded once, whose target

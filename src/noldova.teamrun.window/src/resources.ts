@@ -2717,6 +2717,19 @@ export class Resources {
     return `${name} could not be loaded.`;
   }
 
+  public static formatImageOutside(name: string): string {
+    return `${name} isn't shown: it's outside this chat's folders.`;
+  }
+
+  public static formatImageDescribed(alt: string): string {
+    return `The picture's description: ${alt}`;
+  }
+
+  public static formatScratchFolder(dataFolder: string, chatId: string): string {
+    const separator = dataFolder.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
+    return [dataFolder, ProtocolResources.scratchDirectoryName, chatId].join(separator);
+  }
+
   public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
     return `${name} could not be loaded; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
   }

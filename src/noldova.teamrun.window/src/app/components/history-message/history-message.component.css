@@ -264,6 +264,22 @@
   margin: var(--nol-space-3) 0;
 }
 
+.image-outside {
+  position: relative;
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.image-outside-alt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+}
+
 .reply-error-glyph {
   flex: none;
 }

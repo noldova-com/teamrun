@@ -85,6 +85,28 @@ export class WrittenImageReader {
     return Resources.writtenImagePathPattern.test(path) ? WrittenImageReader.projectPathOf(path, rootPath) : null;
   }
 
+  public markdownImagePathsIn(message: Message, rootPath: string, otherFolders: readonly string[]): readonly string[] {
+    return this.markdownImageSourcesOf(message).map(t => this.markdownImagePathIn(t, rootPath, otherFolders))
+      .filter((t, i, all): t is string => !Object.isNull(t) && all.indexOf(t) === i);
+  }
+
+  public markdownImagePathIn(source: string, rootPath: string, otherFolders: readonly string[]): string | null {
+    const path = WrittenImageReader.decode(source.trim());
+    const folders = Resources.absolutePathPattern.test(path) ? [rootPath, ...otherFolders] : [rootPath];
+    return folders.map(t => this.markdownImagePathOf(source, t)).find(t => !Object.isNull(t)) ?? null;
+  }
+
+  public outsideMarkdownImagePathOf(source: string, rootPath: string, otherFolders: readonly string[]): string | null {
+    const path = WrittenImageReader.decode(source.trim());
+    if (!Resources.writtenImagePathPattern.test(path) || Resources.controlCharacterPattern.test(path)
+      || (Resources.uriSchemePattern.test(path) && !Resources.drivePathPattern.test(path)))
+      return null;
+    const full = WrittenImageReader.fullPathOf(path, rootPath);
+    const isInside = [rootPath, ...otherFolders].some(t =>
+      WrittenImageReader.isUnder(WrittenImageReader.collapse(WrittenImageReader.normalize(full, t)), WrittenImageReader.rootOf(t)));
+    return isInside ? null : full;
+  }
+
   public markdownLinkImagePathsOf(message: Message, rootPath: string): readonly string[] {
     return WrittenImageReader.addressesOf(message, Resources.markdownLinkSearches).map(t => this.linkedPathOf(WrittenImageReader.decode(t.trim()), rootPath))
       .filter((t, i, all): t is string => !Object.isNull(t) && Resources.writtenImagePathPattern.test(t) && all.indexOf(t) === i);
@@ -280,11 +302,25 @@ export class WrittenImageReader {
     if (String.isNullOrWhitespace(path) || Resources.controlCharacterPattern.test(path) || Resources.networkPathPattern.test(path)
       || (Resources.uriSchemePattern.test(path) && !Resources.drivePathPattern.test(path)))
       return null;
-    const separator = rootPath.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
-    const full = Resources.absolutePathPattern.test(path) ? path
-      : `${rootPath.replace(Resources.trailingSeparatorsPattern, String.empty)}${separator}${path.replace(Resources.leadingCurrentSegmentsPattern, String.empty)}`;
+    const full = WrittenImageReader.fullPathOf(path, rootPath);
     const key = WrittenImageReader.normalize(full, rootPath).replace(Resources.currentSegmentsPattern, Resources.slash);
     return WrittenImageReader.isUnder(key, WrittenImageReader.rootOf(rootPath)) ? full : null;
+  }
+
+  private static fullPathOf(path: string, rootPath: string): string {
+    const separator = rootPath.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
+    return Resources.absolutePathPattern.test(path) ? path
+      : `${rootPath.replace(Resources.trailingSeparatorsPattern, String.empty)}${separator}${path.replace(Resources.leadingCurrentSegmentsPattern, String.empty)}`;
+  }
+
+  private static collapse(path: string): string {
+    const kept: string[] = [];
+    for (const segment of path.split(Resources.slash))
+      if (segment === Resources.parentSegment)
+        kept.splice(Math.max(kept.length - 1, 1));
+      else if (segment !== Resources.currentSegment)
+        kept.push(segment);
+    return kept.join(Resources.slash);
   }
 
   private static linkPathOf(target: string): string {

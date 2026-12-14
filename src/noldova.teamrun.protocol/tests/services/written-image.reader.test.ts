@@ -166,6 +166,38 @@ export class WrittenImageReaderTests {
   }
 
   @TestMethod
+  public findsTheImageFileAFullAddressNamesInAnyOfTheChatsFoldersAndJoinsARelativeOneToTheProjectAlone(): void {
+    const reader = new WrittenImageReader();
+    const others = ["/work/clone", "/data/scratch/c1"];
+    const message = WrittenImageReaderTests.message([
+      ["![a](out/a.png) ![b](/work/clone/b.png) ![c](</data/scratch/c1/my chart.png>) ![again](/work/clone/b.png) ![other](/data/scratch/c2/d.png)", null]
+    ]);
+
+    Assert.areEqual("/work/app/out/a.png,/work/clone/b.png,/data/scratch/c1/my chart.png", reader.markdownImagePathsIn(message, "/work/app", others).join(","));
+    Assert.areEqual("/data/scratch/c1/my chart.png", reader.markdownImagePathIn("/data/scratch/c1/my%20chart.png", "/work/app", others));
+    Assert.areEqual("D:/clone/x.png", reader.markdownImagePathIn("D:/clone/x.png", "D:\\work\\app", ["D:\\Clone"]));
+    for (const refused of ["/data/scratch/c1/../c2/d.png", "/data/scratch/c10/d.png", "../clone/b.png", "/work/clone/notes.md", "https://example.com/a.png"])
+      Assert.isNull(reader.markdownImagePathIn(refused, "/work/app", others));
+  }
+
+  @TestMethod
+  public findsTheImageFileAnAddressNamesOutsideEveryOneOfTheChatsFolders(): void {
+    const reader = new WrittenImageReader();
+    const others = ["/work/clone", "/data/scratch/c1"];
+    const found = (root: string, ...sources: readonly string[]): string =>
+      sources.map(t => reader.outsideMarkdownImagePathOf(t, root, others) ?? "null").join(",");
+
+    Assert.areEqual("/tmp/my chart.png,/work/app/../x.png,/work/app/out/../../x.png,/data/scratch/c1/../c2/d.png,"
+      + "/data/scratch/c10/d.png,//server/share/a.png,/../../a.png",
+      found("/work/app/", "/tmp/my%20chart.png", "../x.png", "out/../../x.png", "/data/scratch/c1/../c2/d.png",
+        "/data/scratch/c10/d.png", "//server/share/a.png", "/../../a.png"));
+    Assert.areEqual("C:\\temp\\a.png,\\\\server\\share\\a.png,null",
+      found("D:\\work\\app", "C:\\temp\\a.png", "\\\\server\\share\\a.png", "D:/WORK/app/a.png"));
+    Assert.areEqual("null,null,null,null,null,null,null,null,null,null", found("/work/app", "out/a.png", "out/../a.png", "./out/./a.png", "../clone/b.png",
+      "/data/scratch/c1/d.png", "https://example.com/a.png", "data:image/png;base64,AAAA.png", "/tmp/notes.md", "/tmp/a%0A.png", ""));
+  }
+
+  @TestMethod
   public listsTheImagesAReplysMarkdownDrawsOnceAndLeavesThemOutOfItsWrittenImages(): void {
     const reader = new WrittenImageReader();
     const message = WrittenImageReaderTests.message([
