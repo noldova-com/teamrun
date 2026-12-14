@@ -1002,6 +1002,7 @@ export class Resources {
     "DELETE FROM runOutputs WHERE rowid IN (SELECT rowid FROM (SELECT rowid, SUM(length(json)) OVER (ORDER BY updatedAt DESC, rowid DESC) AS kept "
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
+  public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
   public static readonly saveBackgroundTask: string = "INSERT OR REPLACE INTO backgroundTasks (id, chatId, json, output) VALUES (?, ?, ?, ?)";

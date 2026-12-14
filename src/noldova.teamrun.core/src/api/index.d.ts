@@ -2877,6 +2877,8 @@ export interface IChatEngine {
    * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
    * message's; refused, or with a file that can't be copied, it waits as Queue. Until a reply offers a steer, it waits like Queue.
+   * While it is sent or handed over, it isn't listed and can't be edited, removed or sent now. Its row stays until the message is stored in the
+   * chat; one whose answer from the reply couldn't be stored, or whose hand-over TeamRun's stop cut off, is listed with `Resources.steerUncertain`.
    * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
    * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
    * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
@@ -2910,7 +2912,7 @@ export interface IChatEngine {
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
-   * Removes a waiting message and publishes `WaitingMessagesChanged`.
+   * Removes a waiting message, publishes `WaitingMessagesChanged` and checks whether another of the chat's waiting messages can go.
    * @param params The waiting message.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message.
    */
@@ -4207,6 +4209,11 @@ export declare class Resources {
   public static readonly waitingMessagesTable: string;
   /** What a waiting message whose send failed for a reason the person can't read says instead. */
   public static readonly waitingMessageNotSent: string;
+  /**
+   * What a Steer message says from the moment it is handed to a reply until the reply's answer is stored: the person sees it when that
+   * answer couldn't be stored or TeamRun stopped in between.
+   */
+  public static readonly steerUncertain: string;
   public static formatWaitingMessageSkipped(waitingId: string, reason: string): string;
   /**
    * The run outputs migration's fixed id, and the table it creates: one Run's output per row, keyed by its message, part and block, with
@@ -4534,7 +4541,10 @@ export declare class Resources {
   public static formatToolCallNotKept(chatId: string, failureKind: string): string;
   /** The log line for a waiting message whose delivery failed after it was kept; the request still answers with it, and it waits. */
   public static formatWaitingMessageNotDelivered(chatId: string, failureKind: string): string;
-  /** The log line for a message the provider took as a steer that couldn't be kept in the chat; the next waiting message goes on. */
+  /**
+   * The log line for a Steer message that couldn't be marked before its hand-over, so it wasn't steered, or whose answer from the reply couldn't
+   * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
+   */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
   /** The log line for a steer the provider refused with an error; the message waits as Queue. */
   public static formatSteerRefused(replyId: string, failureKind: string): string;
