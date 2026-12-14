@@ -5423,6 +5423,11 @@ describe("ComposerComponent", () => {
       fixture.detectChanges();
     };
 
+    const pressEnter = (): void => {
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+
     it("takes text at once, and no files and no send, while the unsent message is read, then puts that message and an empty line above it with the caret where it was", async () => {
       const response = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => response.promise);
@@ -5777,7 +5782,7 @@ describe("ComposerComponent", () => {
         await opening();
         write(command);
 
-        await key("Enter");
+        pressEnter();
         const waiting = [box().value, sendButton()?.disabled];
         read.resolve(null);
         await fixture.whenStable();
@@ -5915,7 +5920,7 @@ describe("ComposerComponent", () => {
       look();
       write("B");
       look();
-      await key("Enter");
+      pressEnter();
       for (const read of reads)
         read.resolve(null);
       await fixture.whenStable();
