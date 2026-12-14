@@ -31,6 +31,7 @@ import { GlobalMockCheck } from "./checks/global-mock-check.ts";
 import { LicenseHeaderCheck } from "./checks/license-header-check.ts";
 import type { ICheck } from "./checks/interfaces/i-check.ts";
 import type { ISelectableCheck } from "./checks/interfaces/i-selectable-check.ts";
+import { MessageReadCheck } from "./checks/message-read-check.ts";
 import { OnPushCheck } from "./checks/on-push-check.ts";
 import { PackageCheck } from "./checks/package-check.ts";
 import { PackageTestCheck } from "./checks/package-test-check.ts";
@@ -284,6 +285,7 @@ export class Test {
       new TestWaitCheck(this.root, files),
       new DocsShotCheck(this.root, files),
       new GlobalMockCheck(this.root, files),
+      new MessageReadCheck(this.root, files),
       new FieldOrderCheck(this.root, files),
       new ReadingFilterCheck(async () => await this.createChecksAsync(null, TestOptions.parse([])), async () => await this.createSelectableChecksAsync(null, TestOptions.parse([]))),
       new BucketNameCheck(files, syntax),

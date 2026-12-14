@@ -1,0 +1,40 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { SqlQuery } from "@noldova/context.data.sql";
+
+import { Resources } from "../resources.js";
+import type { SteppedReply } from "./stepped-reply.js";
+
+export class MessageReach {
+  public static readonly none: MessageReach = new MessageReach(null, null, null);
+  public static readonly all: MessageReach = new MessageReach(new SqlQuery(Resources.selectUnjoinedReplies), null, null);
+
+  public readonly unjoined: SqlQuery | null;
+  private readonly messageId: string | null;
+  private readonly chatId: string | null;
+
+  private constructor(unjoined: SqlQuery | null, messageId: string | null, chatId: string | null) {
+    this.unjoined = unjoined;
+    this.messageId = messageId;
+    this.chatId = chatId;
+  }
+
+  public static ofChat(chatId: string): MessageReach {
+    return new MessageReach(new SqlQuery(Resources.selectUnjoinedRepliesByChat, [chatId]), null, chatId);
+  }
+
+  public static ofMessage(messageId: string): MessageReach {
+    return new MessageReach(new SqlQuery(Resources.selectUnjoinedReplyById, [messageId]), messageId, null);
+  }
+
+  public includes(reply: SteppedReply): boolean {
+    return !Object.isNull(this.unjoined) && (Object.isNull(this.messageId) || this.messageId === reply.messageId)
+      && (Object.isNull(this.chatId) || this.chatId === reply.chatId);
+  }
+}
