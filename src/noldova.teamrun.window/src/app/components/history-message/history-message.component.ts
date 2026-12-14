@@ -714,6 +714,11 @@ export class HistoryMessageComponent implements OnInit {
       this.stepReveal.dispose();
       this.stopSlots();
       this.clipped.release(this);
+      this.store.hideSteps(this);
+    });
+    effect(() => {
+      const messages = [this.message(), ...this.followers()];
+      untracked(() => this.store.showSteps(this, messages));
     });
     effect(() => {
       const message = this.message();

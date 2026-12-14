@@ -698,6 +698,29 @@ describe("ChatStoreService", () => {
     expect(CutContent.sequencesOf(store.runningReply())).toBe("false [0,1,2]");
   });
 
+  it("reads a reply's dropped steps back whole, its earlier pages too, once for each time it is shown", async () => {
+    const output = "o".repeat(Resources.stepTextBytes / 2);
+    const details = [0, 1, 2].map(t => new MessageDetail(t, DetailKind.Command, `$ run ${String(t)}\n${output}`, { status: "completed", exitCode: 0 }, SampleData.timestamp));
+    const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, details);
+    context.answer(MethodName.MessagePage, t => SampleData.page([SampleData.userMessage, MessagePageParams.fromJson(t).limit === 1 ? whole.withDetails(details.slice(-1), true) : whole],
+      false, false).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const before = MessageDetailsPageParams.fromJson(t).beforeSequence ?? details.length;
+        return whole.withDetails(details.filter(u => u.sequence === before - 1), before - 1 > 0).toJson();
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(messages().at(-1)?.details.map(t => t.isPartial)).toEqual([true, true, true]), { timeout: Resources.stepTextDelayMilliseconds * 3 });
+
+    const read = context.count(MethodName.MessagePage);
+    store.showSteps(context, messages());
+    store.showSteps(context, messages());
+    await Wait.until(() => expect(messages().at(-1)?.details.map(t => t.text.length)).toEqual(details.map(t => t.text.length)));
+    expect([context.count(MethodName.MessagePage), context.count(MethodName.MessageDetailsPage)]).toEqual([read + 1, 2]);
+    store.hideSteps(context);
+    await Wait.until(() => expect(messages().at(-1)?.details.every(t => t.isPartial)).toBe(true), { timeout: Resources.stepTextDelayMilliseconds * 3 });
+  });
+
   it("shows a page with a cut reply's latest steps before its earlier ones arrive, on opening and on reading earlier rows, then the whole reply", async () => {
     const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const asked = new Message("m1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "hello")], null,

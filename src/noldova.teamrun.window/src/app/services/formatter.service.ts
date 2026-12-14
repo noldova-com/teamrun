@@ -588,6 +588,13 @@ export class FormatterService {
     }
   }
 
+  public closedCommandsOf(message: Message): readonly ActivityEntry[] {
+    const nested = message.details.filter(t => t.kind === DetailKind.SubAgent).flatMap(t => this.nestedEntriesOf(message, t.sequence));
+    return [...this.activity(message), ...nested].filter(t => t.detail.kind === DetailKind.Command && Object.isNull(BrowserStep.of(t.detail.payload))
+      && Object.isUndefined(FormatterService.payloadOf(t.detail)?.[ProtocolResources.servedToolField])
+      && this.callOf(t, false, null).status === ToolCallStatus.Succeeded);
+  }
+
   public isStepRunning(message: Message, entry: ActivityEntry): boolean {
     return this.isActive(message) && this.callOf(entry, this.isOpen(entry, Math.max(...this.activity(message).map(t => t.detail.sequence))), null).status === ToolCallStatus.Running;
   }

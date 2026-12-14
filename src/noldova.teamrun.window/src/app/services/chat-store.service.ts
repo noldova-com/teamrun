@@ -179,6 +179,7 @@ import { ApprovalAnswer } from "../models/approval-answer";
 import { ChatContext } from "../models/chat-context";
 import { ChatSpeed } from "../models/chat-speed";
 import { ChatThread } from "../models/chat-thread";
+import { HeldSteps } from "../models/held-steps";
 import { LastReply } from "../models/last-reply";
 import { ComposerSettings } from "../models/composer-settings";
 import { ConversationHistorySource } from "../models/conversation-history-source";
@@ -354,6 +355,9 @@ export class ChatStoreService {
   private subscriptions: readonly (() => void)[] = [];
   private watchSubscriptions: readonly (() => void)[] = [];
   private watchedMessages: Map<string, Message> | null = null;
+  private stepTextTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly heldSteps: HeldSteps = new HeldSteps(new FormatterService());
+  private readonly restoringSteps: Set<string> = new Set();
 
   public readonly windowId: string = crypto.randomUUID();
   public readonly kinds: Signal<readonly ProviderKind[]> = this.kindsSignal.asReadonly();
@@ -527,8 +531,23 @@ export class ChatStoreService {
     return this.reloadCatalog();
   }
 
+  public showSteps(holder: object, messages: readonly Message[]): void {
+    this.heldSteps.show(holder, messages);
+    for (const message of messages)
+      if (this.heldSteps.hasDropped(message))
+        void this.restoreStepsAsync(message);
+    this.limitStepsLater();
+  }
+
+  public hideSteps(holder: object): void {
+    this.heldSteps.hide(holder);
+    this.limitStepsLater();
+  }
+
   public dispose(): void {
     this.disposed = true;
+    if (!Object.isNull(this.stepTextTimer))
+      clearTimeout(this.stepTextTimer);
     this.selectionGeneration += 1;
     this.snapshots.clear();
     this.messageIndexes.clear();
@@ -3403,6 +3422,45 @@ export class ChatStoreService {
       });
   }
 
+  private limitStepsLater(): void {
+    if (this.disposed || !Object.isNull(this.stepTextTimer))
+      return;
+    this.stepTextTimer = setTimeout(() => {
+      this.stepTextTimer = null;
+      this.limitSteps();
+    }, Resources.stepTextDelayMilliseconds);
+  }
+
+  private limitSteps(): void {
+    const inView = this.conversationsInViewSignal();
+    const windows = [...this.windowsSignal().values()].toSorted((a, b) => inView.indexOf(b.conversationId) - inView.indexOf(a.conversationId));
+    const changed = this.heldSteps.overLimit(windows.map(t => t.history()?.held ?? []),
+      t => this.messageIndexes.get(t.chatId)?.find(t.id)?.controls?.expansion.activity() ?? new Set());
+    for (const window of windows)
+      window.history()?.replace(changed.filter(t => t.chatId === window.conversationId));
+  }
+
+  private async restoreStepsAsync(message: Message): Promise<void> {
+    if (this.restoringSteps.has(message.id))
+      return;
+    this.restoringSteps.add(message.id);
+    try {
+      const page = await this.readPage(new MessagePageParams(message.chatId, message.sequence + 1, null, 1));
+      const newest = page.messages.find(t => t.id === message.id);
+      const read = Object.isUndefined(newest) ? null : await this.readRestAsync(newest);
+      const history = this.windowOf(message.chatId)?.history() ?? null;
+      const held = history?.find(message.id) ?? null;
+      if (!Object.isNull(read) && !Object.isNull(held))
+        history?.replace([this.heldSteps.restored(held, read)]);
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+    }
+    finally {
+      this.restoringSteps.delete(message.id);
+    }
+  }
+
   private async readPage(params: MessagePageParams): Promise<MessagePage> {
     return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
   }
@@ -3414,6 +3472,7 @@ export class ChatStoreService {
   }
 
   private setHistory(window: ConversationWindow, page: MessagePage): void {
+    this.limitStepsLater();
     this.rememberPage(window, page);
     const history = window.history();
     if (Object.isNull(history)) {
@@ -3439,6 +3498,7 @@ export class ChatStoreService {
       index.endRead(start, end);
     }
     this.completeRests(page.messages);
+    this.limitStepsLater();
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
       this.rememberBlock(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));
@@ -3457,6 +3517,7 @@ export class ChatStoreService {
       window.index.set(index.entries);
     }
     history.upsert(message);
+    this.limitStepsLater();
   }
 
   private rememberSessionResets(messages: readonly Message[]): void {

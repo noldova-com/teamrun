@@ -181,4 +181,28 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m2200")).toBeNull();
     expect(source.find("m2950")?.sequence).toBe(2950);
   });
+
+  it("lets go of the rows far from the last ones read when replies arrive too", () => {
+    const count = Resources.historyHeldRows + Resources.messagePageSize + 20;
+    const source = new ConversationHistorySource(page(range(0, 10), 10), () => Promise.resolve([]));
+
+    for (const arrived of range(10, count + Resources.historyHeldRows))
+      source.upsert(arrived);
+
+    expect(source.held.length).toBeLessThanOrEqual(Resources.historyHeldRows + 10 + Resources.messagePageSize);
+    expect([source.heldAt(0)?.id, source.heldAt(count), source.holdsNewest()]).toEqual(["m0", null, true]);
+  });
+
+  it("replaces the messages it still holds, telling the list which rows changed, and skips the others", () => {
+    const source = new ConversationHistorySource(page(range(8, 10), 10), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    const changed = message(9);
+
+    source.replace([message(3), changed]);
+    const revision = source.revision();
+    source.replace([message(3)]);
+
+    expect([log.changes, source.heldAt(9) === changed, source.heldAt(3), source.revision()]).toEqual([["~9:1"], true, null, revision]);
+  });
 });

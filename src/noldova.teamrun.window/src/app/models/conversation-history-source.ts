@@ -19,12 +19,16 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
   private readonly reader: (start: number, end: number) => Promise<readonly Message[]>;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
+  private readStart: number;
+  private readEnd: number;
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
 
   public constructor(page: MessagePage, reader: (start: number, end: number) => Promise<readonly Message[]>) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
+    this.readStart = page.messages.at(0)?.sequence ?? page.count;
+    this.readEnd = (page.messages.at(-1)?.sequence ?? page.count - 1) + 1;
     this.hold(page);
   }
 
@@ -49,7 +53,9 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public override async readAsync(start: number, end: number): Promise<readonly Message[]> {
     const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end);
-    this.forget(start, end);
+    this.readStart = start;
+    this.readEnd = end;
+    this.forget();
     return messages;
   }
 
@@ -64,6 +70,18 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     if (message.sequence >= count)
       this.reportInserted(count, message.sequence - count + 1);
     else
+      this.reportUpdated(message.sequence, 1);
+    this.forget();
+  }
+
+  public replace(messages: readonly Message[]): void {
+    const held = messages.filter(t => this.rows.get(t.sequence)?.id === t.id);
+    if (held.length === 0)
+      return;
+    for (const message of held)
+      this.rows.set(message.sequence, message);
+    this.revisionSignal.update(t => t + 1);
+    for (const message of held)
       this.reportUpdated(message.sequence, 1);
   }
 
@@ -129,12 +147,12 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return read;
   }
 
-  private forget(start: number, end: number): void {
+  private forget(): void {
     if (this.rows.size <= Resources.historyHeldRows)
       return;
     const newest = this.length() - Resources.messagePageSize;
     for (const sequence of [...this.rows.keys()])
-      if (sequence < newest && (sequence < start - Resources.historyHeldRows || sequence >= end + Resources.historyHeldRows))
+      if (sequence < newest && (sequence < this.readStart - Resources.historyHeldRows || sequence >= this.readEnd + Resources.historyHeldRows))
         this.rows.delete(sequence);
   }
 }

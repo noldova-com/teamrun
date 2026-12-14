@@ -804,6 +804,11 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly stepTextBytes: number = 32 * 1024 * 1024;
+  public static readonly stepTextDelayMilliseconds: number = 1_000;
+  public static readonly droppedStepStart: number = 200;
+  public static readonly droppedStepMinimumBytes: number = 1_024;
+  public static readonly wideCharacter: RegExp = /[^\u0000-\u00ff]/u;
   public static readonly historyReadAhead: number = 8_000;
   public static readonly historyWarmUpTag: string = "nol-teamrun-history-warm-up";
   public static readonly historyWarmUpQuestion: string = "Warm up";
