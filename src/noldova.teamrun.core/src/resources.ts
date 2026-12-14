@@ -1037,17 +1037,20 @@ export class Resources {
   public static readonly vacuumStepPages: number = 1024;
   public static readonly firstVacuumStepPages: number = 16;
   public static readonly vacuumSpaceMargin: number = 1.1;
-  public static readonly vacuumLiveBytesLimit: number = 2_000_000_000;
+  public static readonly vacuumLiveBytesLimit: number = 250_000_000;
   public static readonly vacuumStatement: string = "VACUUM";
   public static readonly selectVacuumInputs: string = "SELECT page_count AS pages, freelist_count AS free, page_size AS pageSize, "
-    + "(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
+    + `(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps, EXISTS (SELECT 1 FROM messages WHERE ${Resources.isOpenReply}) AS openReplies `
+    + "FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
   public static readonly pagesColumn: string = "pages";
   public static readonly freeColumn: string = "free";
   public static readonly pageSizeColumn: string = "pageSize";
   public static readonly gapsColumn: string = "gaps";
+  public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly reclaimStepMilliseconds: number = 50;
+  public static readonly reclaimStepMilliseconds: number = 10;
+  public static readonly reclaimRestFactor: number = 4;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";

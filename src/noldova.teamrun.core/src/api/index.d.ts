@@ -5123,7 +5123,7 @@ export declare class Resources {
   public static readonly firstVacuumStepPages: number;
   /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
   public static readonly vacuumSpaceMargin: number;
-  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 8 seconds on the macOS test machine; a larger file is given back in steps. */
+  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 1 second on the macOS test machine; a larger file is given back in steps. */
   public static readonly vacuumLiveBytesLimit: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
@@ -5132,7 +5132,7 @@ export declare class Resources {
   public static readonly vacuumStatement: string;
   /**
    * Reads, in one statement, what decides a reclaim's `VACUUM`: the pages as `pagesColumn`, the free pages as `freeColumn`, the page size
-   * in bytes as `pageSizeColumn` and the rowids below the largest one `messages` lacks as `gapsColumn`.
+   * in bytes as `pageSizeColumn`, the rowids below the largest one `messages` lacks as `gapsColumn` and whether a reply is open as `openRepliesColumn`.
    */
   public static readonly selectVacuumInputs: string;
   /** The column of `selectVacuumInputs` with the database's pages, free ones included. */
@@ -5143,6 +5143,8 @@ export declare class Resources {
   public static readonly pageSizeColumn: string;
   /** The column of `selectVacuumInputs` with the rowids below the largest one `messages` lacks. */
   public static readonly gapsColumn: string;
+  /** The column of `selectVacuumInputs` that is 1 while a reply is open, when no `VACUUM` may hold the runtime, or 0. */
+  public static readonly openRepliesColumn: string;
   /** Ends the connection's transaction inside its turn, so the `VACUUM` that can't run in a transaction runs in that same turn. */
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
@@ -5153,6 +5155,11 @@ export declare class Resources {
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
   public static readonly reclaimStepMilliseconds: number;
+  /**
+   * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
+   * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
+   */
+  public static readonly reclaimRestFactor: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -9268,8 +9275,9 @@ export declare class OutsideReply {
 export declare class SearchIndexRebuild {
   /**
    * @param connection The database's connection.
+   * @param pace Rests after each step; with Node's own timers by default.
    */
-  public constructor(connection: SqlConnection);
+  public constructor(connection: SqlConnection, pace?: StepPace);
 
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
@@ -9280,12 +9288,12 @@ export declare class SearchIndexRebuild {
   public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
 
   /**
-   * Takes steps until no row is left, each in its own transaction, yielding to the event loop after each, so other statements get their turn.
+   * Takes steps until no row is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread.
    * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
    * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
    * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
    * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
-   * @param signal Stops it before its next step.
+   * @param signal Stops it before its next step, and ends a rest at once.
    * @returns A promise of whether it's done, or false when the signal stopped it.
    * @throws DataException when a step fails; the work stays owed from that step's first row.
    */
@@ -9296,6 +9304,11 @@ export declare class SearchIndexRebuild {
  * The pace of background work done in steps on the runtime's thread.
  */
 export declare class StepPace {
+  /**
+   * @param timer Waits out the rests; Node's own timers by default.
+   */
+  public constructor(timer?: ITimer);
+
   /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
    * @param size The last step's size.
@@ -9310,6 +9323,15 @@ export declare class StepPace {
    * @returns A promise that resolves at its next turn.
    */
   public static yieldAsync(): Promise<void>;
+
+  /**
+   * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took.
+   * @param milliseconds How long the step took.
+   * @param signal Ends the rest at once.
+   * @returns A promise that resolves once the rest is over or the signal ended it.
+   * @throws Error when the timer fails while the signal isn't aborted.
+   */
+  public restAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }
 
 /**
@@ -10002,7 +10024,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly instructionEdits: InstructionEditStore;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
@@ -10010,22 +10032,25 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * `VACUUM` left owed stays owed: only a reclaim makes it again, so it never holds an opening.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
+    timer?: ITimer): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -10050,25 +10075,27 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed.
    * It reads each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes
    * both, and `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the
-   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no
+   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, resting after each with `StepPace.restAsync`, until a step does no
    * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
    * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
-   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks.
+   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, no reply is open, and `VacuumRoom` finds
+   * room on the disks.
    * It makes those checks and the `VACUUM` in one turn of the connection, so no other write on it runs in between: in the connection's
-   * transaction it reads the pages, the free pages, the page size and the message rowid gaps with one `Resources.selectVacuumInputs`, and
+   * transaction it reads the pages, the free pages, the page size, the message rowid gaps and whether a reply is open with one
+   * `Resources.selectVacuumInputs`, and
    * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
    * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
    * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
    * the `VACUUM` renumbered the messages, so `Resources.indexWork` stays owed, which refuses each search, it logs
    * `Resources.messagesRenumbered`, and one more reclaim runs after this one. A reclaim that finds `Resources.indexWork` owed first makes the
-   * index again with `SearchIndexRebuild`, in steps that yield to the event loop, and logs `Resources.messageTextRemade`; nothing else makes
+   * index again with `SearchIndexRebuild`, in steps with a rest after each, and logs `Resources.messageTextRemade`; nothing else makes
    * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
    * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
    * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
-   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, yielding between them too and
-   * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
-   * starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
+   * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
+   * step or the `VACUUM` starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
    * writes `Resources.restartLog`, which restarts and truncates the write-ahead log when the checkpoint copied it all and no reader holds
    * it, checkpoints again, writes it once more and checkpoints a third time: a checkpoint counts only when `Resources.checkpointBusyColumn`
    * is 0 and its log and copied frames are equal and not negative, and the log restarted only when the last two count the same frames.

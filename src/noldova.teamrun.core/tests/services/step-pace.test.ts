@@ -8,6 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, StepPace } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 
 @TestClass
 export class StepPaceTests {
@@ -20,5 +21,35 @@ export class StepPaceTests {
     Assert.areEqual(100, StepPace.next(100, 1_000, aim));
     Assert.areEqual(25, StepPace.next(100, 1_000, aim * 4));
     Assert.areEqual(1, StepPace.next(1, 1_000, aim * 4));
+  }
+
+  @TestMethod
+  public async restsForSeveralTimesTheStepsOwnTimeSoTheThreadIsFreeMostOfTheTime(): Promise<void> {
+    const timer = new ManualTimer();
+    let isRested = false;
+
+    const resting = new StepPace(timer).restAsync(10, new AbortController().signal).then(() => isRested = true);
+    timer.advance(10 * Resources.reclaimRestFactor - 1);
+    await new Promise(resolve => setImmediate(resolve));
+    const isRestedEarly = isRested;
+    timer.advance(1);
+    await resting;
+
+    Assert.isTrue(Resources.reclaimRestFactor >= 3);
+    Assert.isFalse(isRestedEarly);
+  }
+
+  @TestMethod
+  public async endsARestAtOnceWhenStoppedAndPassesOnATimersOwnFailure(): Promise<void> {
+    const timer = new ManualTimer();
+    const stop = new AbortController();
+    const resting = new StepPace(timer).restAsync(10, stop.signal);
+    stop.abort();
+    await resting;
+    const failing = new ManualTimer();
+    failing.delayAsync = () => Promise.reject(new Error("The timer failed."));
+
+    Assert.areEqual(0, timer.pending);
+    await Assert.throwsExactlyAsync(Error, () => new StepPace(failing).restAsync(10, new AbortController().signal));
   }
 }
