@@ -192,7 +192,8 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class RuntimePartTests {
-  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5 };
+  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5,
+    fx: 3, pi: 3, local: 3 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
@@ -2276,7 +2277,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async asksAHighCardBeforeEachBackgroundCommandWhereTheModeAllowsItAndRefusesItInAReadOnlyMode(): Promise<void> {
+  public async asksAHighCardBeforeABackgroundCommandExceptInAnUnrestrictedModeAndRefusesItInAReadOnlyMode(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -2310,7 +2311,7 @@ export class RuntimePartTests {
     }
     const written = process.platform === "win32" ? "\"npm run build\"" : "npm run build";
     Assert.areEqual(2, context.requests.filter(t => t.arguments.at(-1) === written).length);
-    Assert.areEqual(JSON.stringify(["teamrun.runInBackground", "teamrun.runInBackground"]), JSON.stringify(asked));
+    Assert.areEqual(JSON.stringify(["teamrun.runInBackground"]), JSON.stringify(asked));
     Assert.isFalse(approved.includes("teamrun_run_in_background"));
   }
 
@@ -2520,7 +2521,16 @@ export class RuntimePartTests {
   @TestData("antigravity", 2)
   @TestData("antigravity", 3)
   @TestData("antigravity", 4)
-  public async runsABackgroundCommandOnceItsCardIsAllowedInEachModeWakingTheChatOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
+  @TestData("fx", 0)
+  @TestData("fx", 1)
+  @TestData("fx", 2)
+  @TestData("pi", 0)
+  @TestData("pi", 1)
+  @TestData("pi", 2)
+  @TestData("local", 0)
+  @TestData("local", 1)
+  @TestData("local", 2)
+  public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
     using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
@@ -2575,8 +2585,9 @@ export class RuntimePartTests {
 
     Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
     Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
-    Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
-    Assert.areEqual(mode.readOnly ? "" : "teamrun.runInBackground", asked.join());
+    Assert.isTrue(adapter.modes.some(t => t.unrestricted), adapter.modes.map(t => t.id).join());
+    Assert.isTrue(adapter.modes.some(t => !t.readOnly && !t.unrestricted), adapter.modes.map(t => t.id).join());
+    Assert.areEqual(mode.readOnly || mode.unrestricted ? "" : "teamrun.runInBackground", asked.join());
   }
 
   @TestMethod

@@ -57,7 +57,7 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 |---|---|
 | Never | Tools that only read, such as listing chats or reading messages. |
 | Medium risk | Sending a message to another chat (no card in an unrestricted mode), stopping another chat's replies, taking a teammate out of a chat, and adding or changing a teammate. |
-| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background command. |
+| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background command (no card in an unrestricted mode). |
 
 These cards offer **Allow once** and **Deny**.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.

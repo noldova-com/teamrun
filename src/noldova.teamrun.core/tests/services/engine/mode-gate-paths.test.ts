@@ -13,10 +13,10 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
-  MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request, SenderEnvironment,
-  SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
-  from "@noldova/teamrun.protocol";
+  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, CommandStartParams, ErrorCode, EventName, Harness, type Message, MessageDelivery,
+  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request,
+  SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams,
+  WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -824,6 +824,88 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(Resources.sendNotAllowed, refused.info.message);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async refusesABackgroundCommandInAModeThatAsksForNothingWhenTheGateRefusesIt(stops: boolean): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.unrestrictedModes = ["edit"];
+    const reply = await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync", function (this: ReplyRun): Promise<ModeGateVerdict> {
+      return Promise.resolve(new ModeGateVerdict("The gate refuses it.", stops, this.modeGeneration));
+    });
+
+    const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(ModeGatePathsTests.commandOf(host)), ServiceException)
+      .finally(() => granting.mock.restore());
+    await host.engine.cancelAsync(new MessageIdParams(reply)).catch(() => null);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${ErrorCode.Unauthorized} The gate refuses it.`, `${refused.info.name} ${refused.info.message}`);
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
+    Assert.areEqual(stops, (await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped("The gate refuses it.")));
+  }
+
+  @TestMethod
+  public async startsNoBackgroundCommandWhenTheTeammatesModeIsLoweredAfterItsModeWasRead(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.unrestrictedModes = ["edit"];
+    const reply = await ModeGatePathsTests.holdAsync(host, chat, bob);
+    let checked = false;
+    let lowered = false;
+    const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync", async function (this: ReplyRun, path: ModeGatePath): Promise<ModeGateVerdict> {
+      granting.mock.restore();
+      const verdict = await this.grantVerdictAsync(path);
+      checked = true;
+      return verdict;
+    });
+    const find = host.messages.findAsync.bind(host.messages);
+    const finding = mock.method(host.messages, "findAsync", async (...args: Parameters<typeof find>) => {
+      const found = await find(...args);
+      if (checked && !lowered && args[0] === reply) {
+        lowered = true;
+        await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+        host.engine.modeChanged(bob.id, chat.id);
+      }
+      return found;
+    });
+
+    const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(ModeGatePathsTests.commandOf(host)), ServiceException).finally(() => {
+      granting.mock.restore();
+      finding.mock.restore();
+    });
+    await host.engine.cancelAsync(new MessageIdParams(reply)).catch(() => null);
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(lowered);
+    Assert.areEqual(ErrorCode.Unauthorized, refused.info.name);
+    Assert.areEqual(0, host.commands.started.length);
+  }
+
+  @TestMethod
+  public async refusesABackgroundCommandWithoutACardOncePlanFirstIsTurnedOnDuringTheReply(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.unrestrictedModes = ["edit"];
+    host.adapter.planMode = "read";
+    const reply = await ModeGatePathsTests.holdAsync(host, chat, bob);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+
+    const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(ModeGatePathsTests.commandOf(host)), ServiceException);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`, `${refused.info.name} ${refused.info.message}`);
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
+  }
+
+  private static commandOf(host: CoreHost): CommandStartParams {
+    const token = SenderEnvironment.read(host.adapter.requests.at(-1)?.environment ?? {});
+    Assert.isNotNull(token);
+    return new CommandStartParams(token, "npm test", "Test");
   }
 
   private static get changed(): string {
