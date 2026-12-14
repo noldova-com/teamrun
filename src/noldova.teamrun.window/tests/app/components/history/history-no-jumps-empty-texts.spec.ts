@@ -31,7 +31,7 @@ describe("HistoryComponent with texts and checks that change while a person read
   describe.each([["every step folded", false], ["only the last text shown", true]])("with %s", (_, isLastTextOnly) => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.emptyRepliesSetting, ["."]));
 
-    it.each([["at the end", false, false], ["at the end after a step, with only the period looked at", false, true],
+    it.each([["at the end", false, false], ["at the end after a step", false, true],
       ["scrolled up", true, false], ["scrolled up after a step", true, true]])(
       "never shows a period a reply streams, and moves nothing a person reads as the reply ends, %s", async (_place, isUp, hasStep) => {
         await feed.from("Bob", "Any news?", 9).openAsync();
@@ -42,7 +42,7 @@ describe("HistoryComponent with texts and checks that change while a person read
         if (isUp)
           await feed.scrollByAsync(-250);
         const period = new WatchedPart("period", () => feed.all(".nol-markdown-view, .activity-step-title").find(t => t.textContent.trim() === "."));
-        const parts = !isUp && hasStep ? [period] : [period, isUp ? new WatchedPart("read", () => feed.all("[data-message-id=m15] .nol-markdown-view")[0])
+        const parts = [period, isUp ? new WatchedPart("read", () => feed.all("[data-message-id=m15] .nol-markdown-view")[0])
           : new WatchedPart("end", () => feed.all(".nol-virtual-list-rows")[0], true)];
         const whole = [...before, SampleData.detail(before.length, DetailKind.Text, ".")];
         const moments = [
@@ -50,7 +50,7 @@ describe("HistoryComponent with texts and checks that change while a person read
           await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(17, "m16", whole, MessageStatus.Completed, 9))
         ];
 
-        const still = ["period never shows", isUp ? "read 0 px" : "end 0 px"].slice(0, parts.length);
+        const still = ["period never shows", isUp ? "read 0 px" : "end 0 px"];
         expect(moments).toEqual([still, still]);
       });
   });
