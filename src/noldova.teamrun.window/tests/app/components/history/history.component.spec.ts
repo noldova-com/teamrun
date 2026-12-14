@@ -2857,7 +2857,7 @@ describe("HistoryComponent", () => {
     });
 
     it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(
-      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, only adding how long the work went on after the woken reply, with $name", async fold => {
+      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, and lists in its stats how long the work went on after the woken reply, with $name", async fold => {
         context.changeSetting(Resources.showLastTextOnlySetting, fold.isLastTextOnly);
         const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
         const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, []),
@@ -2891,7 +2891,6 @@ describe("HistoryComponent", () => {
         const before = ["Started the build.", "The build passed."].map(t => Required.of(rows.replyOf(t)).getBoundingClientRect());
         const contentBottom = (): number => Required.of(rows.replyOf("The build passed.")?.querySelector(".nol-message-content")).getBoundingClientRect().bottom;
         const contentBefore = contentBottom();
-        expect(rows.replyOf("The build passed.")?.querySelector(".background-ended-note")).toBeNull();
 
         context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(200)).toJson());
         await Wait.until(() => expect(feed.element().querySelector(".nol-teamrun-running-tasks")).toBeNull());
@@ -2899,16 +2898,16 @@ describe("HistoryComponent", () => {
 
         expect([KitMessage.isContinuation(rows.replyOf("Started the build.")), KitMessage.isContinuation(rows.replyOf("The build passed."))])
           .toEqual([false, true]);
-        expect(rows.replyOf("The build passed.")?.querySelector(".background-ended-note")?.textContent?.trim())
-          .toBe(Resources.formatBackgroundEnded(Resources.formatDuration(70_000)));
-        const grown = contentBottom() - contentBefore;
         expect(["Started the build.", "The build passed."].map((t, index) => [Required.of(rows.replyOf(t)).getBoundingClientRect().top - Required.of(before[index]).top,
-          Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height - (index === 1 ? grown : 0)].map(u => Math.abs(u) < 0.5)))
+          Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5)))
           .toEqual([[true, true], [true, true]]);
-        expect(grown).toBeGreaterThan(0);
+        expect(Math.abs(contentBottom() - contentBefore)).toBeLessThan(0.5);
+        Required.of(rows.replyOf("The build passed.")?.querySelector<HTMLElement>(".stats-button")).click();
+        await Wait.until(() => expect([...document.querySelectorAll(".cdk-overlay-container .stats-row")].map(t => t.textContent.trim()))
+          .toContainEqual(expect.stringMatching(new RegExp(`${Resources.timeInBackgroundLabel}\\s*${Resources.formatDuration(70_000)}`, "u"))));
       });
 
-    it("counts a reply's running background agents with its running task on its header, and once they end after it, says how long the work went on by the agent that ended last", async () => {
+    it("counts a reply's running background agents with its running task on its header, and once they end after it, lists in its stats how long the work went on by the agent that ended last", async () => {
       const agentOf = (sequence: number, description: string, status: SubAgentStatus, durationMs: number | null): MessageDetail =>
         new MessageDetail(sequence, DetailKind.SubAgent, description, new SubAgent(`a${sequence}`, "Explore", description, null, status, true, null, null, durationMs).toJson(),
           WakeChat.at(20));
@@ -2923,7 +2922,6 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("1 task, 2 agents running"));
-      expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")).toBeNull();
       const chip = Required.of(rows.replyOf("Started the search.")?.querySelector<HTMLElement>(".nol-teamrun-running-tasks"));
       const parts = [...chip.querySelectorAll("button")];
       expect(parts.map(t => [t.textContent, t.getAttribute("aria-label")]))
@@ -2954,9 +2952,10 @@ describe("HistoryComponent", () => {
       context.emit(EventName.MessageUpdated, new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [...ended, ...reply.details.slice(2)],
         SampleData.provenance, WakeChat.at(0), WakeChat.at(0), WakeChat.at(60)).toJson());
 
-      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")?.textContent?.trim())
-        .toBe(Resources.formatBackgroundEnded(Resources.formatDuration(90_000))));
-      expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull();
+      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull());
+      Required.of(rows.replyOf("Started the search.")?.querySelector<HTMLElement>(".stats-button")).click();
+      await Wait.until(() => expect([...document.querySelectorAll(".cdk-overlay-container .stats-row")].map(t => t.textContent.trim()))
+        .toContainEqual(expect.stringMatching(new RegExp(`${Resources.timeInBackgroundLabel}\\s*${Resources.formatDuration(90_000)}`, "u"))));
     });
 
     it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {

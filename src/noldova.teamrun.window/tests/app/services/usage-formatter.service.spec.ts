@@ -93,6 +93,8 @@ describe("UsageFormatterService", () => {
     expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, null, null, null, 200)), null)))
       .toEqual(["Tokens in: 500", "  From cache: 200", "  New: 300", "Time worked: 1m 5s"]);
     expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, 10, null, null)), null))).toEqual(["Tokens in: 500", "Tokens out: 10", "Time worked: 1m 5s"]);
+    expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, 10, null, null)), "gpt-5", "8m 25s")).slice(2))
+      .toEqual(["Time worked: 1m 5s", "Time in background: 8m 25s", "Model: gpt-5"]);
   });
 
   it("works out new input only for Claude and Codex, whose input holds the cache counts, and never below zero", () => {

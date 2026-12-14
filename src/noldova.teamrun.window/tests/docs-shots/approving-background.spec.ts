@@ -29,6 +29,7 @@ import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -123,10 +124,13 @@ describe("the approving page's docs shots of a reply that left agents working in
     await DocsShot.takeAsync("approving-background-running", DocsShot.rowOf(framed), true);
   });
 
-  it("shows a finished reply with the line that its background work went on for 8m 25s after it, above its footer, in light and dark", async () => {
+  it("shows a finished reply with how long its background work went on after it in its stats, in light and dark", async () => {
     create(ended);
     const framed = await openAsync();
-    await Wait.until(() => expect(shownIn(".background-ended-note")).toBe("The background work went on for 8m 25s after this reply."), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("approving-background-ended", DocsShot.rowOf(framed), true);
+    await Wait.until(() => expect(shownIn(".stats-button")).not.toBeNull(), MarkdownWait.coldImport);
+    Required.of(framed.querySelector<HTMLElement>(".stats-button")).click();
+    const stats = await Wait.until(() => Required.of(document.querySelector<HTMLElement>(".cdk-overlay-container nol-teamrun-reply-stats")));
+    expect([...stats.querySelectorAll(".stats-row")].map(t => t.textContent.trim())).toContainEqual(expect.stringMatching(/Time in background\s*8m 25s/u));
+    await DocsShot.takeAsync("approving-background-ended", stats, true);
   });
 });

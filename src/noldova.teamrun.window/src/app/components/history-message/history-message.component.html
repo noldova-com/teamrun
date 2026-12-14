@@ -109,11 +109,6 @@ LICENSE file in the root directory of this source tree.
       }
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.backgroundEndedSlot">
-    @if (backgroundEnded(); as note) {
-      <p class="background-ended-note">{{ note }}</p>
-    }
-  </ng-template>
   @for (note of noteLines(); track note.id) {
     <ng-template [nolMessageSlot]="resources.formatNoteSlot(note.id)" [nolMessageSlotLine]="true">
       @if (waitingOf(note); as waiting) {
