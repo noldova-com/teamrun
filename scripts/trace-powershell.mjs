@@ -95,6 +95,7 @@ const load = async when => {
 
 const probe = number => new Promise(resolve => {
   const from = Date.now();
+  const during = phase;
   open++;
   const child = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", "[Console]::Out.WriteLine('ready')"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   let ready = null;
@@ -118,6 +119,7 @@ const probe = number => new Promise(resolve => {
     const took = Date.now() - from;
     if (took > 5_000 || number % 20 === 1)
       log(`probe ${number} ready after ${ready} ms, ended after ${took} ms with ${code}`);
+    record("PowerShells", during, ready ?? took);
     resolve([from, ready, took]);
   });
 });
@@ -142,11 +144,31 @@ for (const [file, args] of setUp) {
   const set = await run(file, args);
   log(`${path.basename(file)} ${args[0]}: ${set.failed ?? "done"}`);
 }
+let phase = "nothing";
+const phases = new Map();
+const vssadmin = path.join(system, "vssadmin.exe");
+const walker = spawn(shell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(process.cwd(), "scripts", "walk-volume.ps1")], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+let walking = false;
+let walkerReady = false;
+walker.stderr.on("data", data => log(`walker: ${String(data).trim().slice(0, 400)}`));
+walker.stdin.on("error", () => {});
+walker.stdout.on("data", data => {
+  for (const line of String(data).split(/\r?\n/u).filter(Boolean))
+    log(`walk: ${line}`);
+  walkerReady = true;
+  if (walking)
+    walker.stdin.write("walk\n");
+});
+const record = (kind, name, took) => {
+  const key = `${name}: ${kind}`;
+  phases.set(key, [...phases.get(key) ?? [], took]);
+};
 const writes = { C: [], D: [] };
 let writing = true;
 const write = async (disk, file) => {
   while (writing) {
     const from = Date.now();
+    const during = phase;
     const slow = setTimeout(() => log(`WRITE to ${disk}: still not done after 2 s, ${sinceBoot()}`), 2_000);
     try {
       const handle = await openFile(file, "w");
@@ -158,6 +180,7 @@ const write = async (disk, file) => {
     clearTimeout(slow);
     const took = Date.now() - from;
     writes[disk].push([from, took]);
+    record(`writes to ${disk}`, during, took);
     if (took > 1_000)
       log(`WRITE to ${disk}: took ${took} ms, ${sinceBoot()}`);
     await pause(500);
@@ -166,6 +189,29 @@ const write = async (disk, file) => {
 void write("C", path.join(process.env.LOCALAPPDATA ?? "C:\\", "trace-probe.txt"));
 void write("D", "D:\\trace-probe.txt");
 let watching = true;
+const induce = async () => {
+  while (!walkerReady && watching)
+    await pause(1_000);
+  while (watching)
+    for (const next of ["nothing", "walk", "shadow", "walk and shadow"]) {
+      if (!watching)
+        return;
+      phase = next;
+      log(`PHASE ${next}, ${sinceBoot()}`);
+      const walks = next.startsWith("walk");
+      if (walks && !walking)
+        walker.stdin.write("walk\n");
+      walking = walks;
+      const end = Date.now() + 40_000;
+      if (next.endsWith("shadow")) {
+        await pause(3_000);
+        const made = await run(vssadmin, ["create", "shadow", "/for=C:"], 200_000);
+        log(`shadow made in ${made.took} ms while ${next} ${made.failed ?? ""}`);
+      }
+      await pause(Math.max(0, end - Date.now()));
+    }
+};
+void induce();
 let lastEngine = null;
 const engine = () => run(path.join(system, "tasklist.exe"), ["/fi", "imagename eq MsMpEng.exe", "/fo", "csv", "/nh"], 30_000).then(t => t.text.trim().split("\",\"")[1]);
 const watch = async () => {
@@ -216,6 +262,12 @@ for (let waited = 0; open > 0 && waited < 60; waited++)
 
 watching = false;
 writing = false;
+walking = false;
+walker.kill();
+for (const [key, all] of [...phases].sort((a, b) => a[0].localeCompare(b[0]))) {
+  const sorted = all.sort((a, b) => a - b);
+  log(`PHASES ${key}: ${sorted.length}, median ${sorted[sorted.length >> 1]} ms, 95% ${sorted[Math.floor(sorted.length * 0.95)]} ms, longest ${sorted.at(-1)} ms`);
+}
 
 const ready = times.map(t => t[1] ?? t[2]).sort((a, b) => a - b);
 log(`${times.length} probes: median ${ready[ready.length >> 1]} ms, 95% ${ready[Math.floor(ready.length * 0.95)]} ms, longest ${ready.at(-1)} ms, ${stalls} over 5 s`);
