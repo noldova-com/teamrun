@@ -24,6 +24,7 @@ import {
   Teammate
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
+import { page } from "vitest/browser";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
@@ -125,6 +126,7 @@ describe("the approving page's docs shots of a reply that left agents working in
   });
 
   it("shows a finished reply with how long its background work went on after it in its stats, in light and dark", async () => {
+    await page.viewport(1900, 1700);
     create(ended);
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".stats-button")).not.toBeNull(), MarkdownWait.coldImport);
@@ -133,9 +135,7 @@ describe("the approving page's docs shots of a reply that left agents working in
     expect([...stats.querySelectorAll(".stats-row")].map(t => t.textContent.trim())).toContainEqual(expect.stringMatching(/Time in background\s*8m 25s/u));
     const pane = Required.of(stats.closest<HTMLElement>(".cdk-overlay-pane"));
     pane.style.zoom = "2";
-    pane.style.setProperty("position", "fixed", "important");
-    pane.style.setProperty("inset", "0 auto auto 0", "important");
-    await Wait.until(() => expect(pane.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
+    expect(pane.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     await DocsShot.takeAsync("approving-background-ended", pane, true);
   });
 });
