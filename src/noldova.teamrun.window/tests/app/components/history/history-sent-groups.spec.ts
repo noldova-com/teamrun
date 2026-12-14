@@ -27,7 +27,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
 
   it("folds the messages a reply sends in a row into one line, which opens to each, and keeps what was opened by hand", async () => {
     feed = new OtherChatsFeed().own("Tell them.", 0)
-      .replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Alice"), ...SendSteps.sent(4, "Bob"), SampleData.detail(6, DetailKind.Text, "Both know.")], 0);
+      .replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Alice"), ...SendSteps.sent(4, "Bob"),
+        SampleData.detail(6, DetailKind.Text, "Both know.")], 0);
     await feed.openAsync();
     const folded = [feed.all(groupToggle).map(t => t.textContent.trim()), feed.all(sentToggle).length];
     await feed.clickAsync(groupToggle);
@@ -55,7 +56,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
   });
 
   it("names a teammate it can't name in the line of a group", async () => {
-    feed = new OtherChatsFeed().own("Tell them.", 0).replyWith([0, 2].flatMap(t => [SendSteps.call(t, "teamrun_send_message", { chat_id: "c2", text: "Check it." }),
+    feed = new OtherChatsFeed().own("Tell them.", 0).replyWith([0, 2].flatMap(t => [
+      SendSteps.call(t, "teamrun_send_message", { chat_id: "c2", text: "Check it." }),
       SendSteps.answer(t + 1, t, JSON.stringify(SendSteps.result("c2", [], []).toJson()))]), 0);
     await feed.openAsync();
 
@@ -90,7 +92,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().filter(t => t.endsWith("Told."))).toHaveLength(2), MarkdownWait.coldImport);
     const gaps = ["m1", "m3"].map(t => {
-      const [steps, line, text] = [".run-toggle", ".sent-line", ".nol-markdown-view"].map(u => Required.of(feed.all(`[data-message-id=${t}] ${u}`)[0]).getBoundingClientRect());
+      const [steps, line, text] = [".run-toggle", ".sent-line", ".nol-markdown-view"]
+        .map(u => Required.of(feed.all(`[data-message-id=${t}] ${u}`)[0]).getBoundingClientRect());
       return [Required.of(line).top - Required.of(steps).bottom, Required.of(text).top - Required.of(line).bottom, Required.of(line).height];
     });
 
@@ -104,7 +107,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
     const folded = ["2 messages from Bob, Alice · 3 sent · 12:01 PM–12:02 PM", "From Carol | 12:03 PM", "Lead | 12:03 PM | Yes."];
     await Wait.until(() => expect(feed.outline()).toEqual(folded), MarkdownWait.coldImport);
     await feed.clickAsync(".group-line");
-    const opened = [feed.outline()[0], feed.messageIds(), feed.all(groupToggle).map(t => t.textContent.trim()), feed.all(sentToggle).map(t => t.textContent.trim())];
+    const opened = [feed.outline()[0], feed.messageIds(), feed.all(groupToggle).map(t => t.textContent.trim()),
+      feed.all(sentToggle).map(t => t.textContent.trim())];
     const tight = feed.tightness();
     await feed.clickAsync(".group-line");
 
@@ -121,7 +125,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
       .from("Bob", "First.", 2).from("Alice", "Second?", 2).replyWith([back], 2);
     await feed.openAsync();
 
-    expect([feed.messageIds(), feed.all(".group-line").map(t => t.querySelector(".sent-toggle")?.textContent)]).toEqual([["m1", "m2"], ["2 messages from Bob, Alice · 1 sent"]]);
+    expect([feed.messageIds(), feed.all(".group-line").map(t => t.querySelector(".sent-toggle")?.textContent)])
+      .toEqual([["m1", "m2"], ["2 messages from Bob, Alice · 1 sent"]]);
   });
 
   it.each([
@@ -131,7 +136,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
     { name: "failed", details: SendSteps.sent(0, "Dan"), status: MessageStatus.Failed },
     { name: "couldn't send one", details: [...SendSteps.sent(0, "Dan"), SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
       new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, SampleData.timestamp)], status: MessageStatus.Completed },
-    { name: "shows an error", details: [...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Error, "The limit is reached.")], status: MessageStatus.Completed },
+    { name: "shows an error", details: [...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Error, "The limit is reached.")],
+      status: MessageStatus.Completed },
     { name: "ran a step but sent nothing", details: [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp)],
       status: MessageStatus.Completed }
   ])("never hides a reply that $name", async ({ details, status }) => {
