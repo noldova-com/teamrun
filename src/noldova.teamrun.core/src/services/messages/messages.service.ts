@@ -99,12 +99,13 @@ export class MessagesService implements IMessagesService {
 
   public async readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null> {
     const before = params.beforeSequence ?? Number.MAX_SAFE_INTEGER;
-    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageDetailsBefore,
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectMessageDetailsBefore,
       [before, ProtocolResources.messagePageLength, before, params.messageId], MessageReach.ofMessage(params.messageId)), transaction);
-    if (Object.isUndefined(record))
+    const [record] = records;
+    const [message] = this.table.reader.readAll(records);
+    if (Object.isUndefined(record) || Object.isUndefined(message))
       return null;
-    const message = this.table.reader.read(record);
-    return Object.isNull(message) ? null : message.withDetails(message.details, message.details.length < record.readInteger(Resources.countColumn));
+    return message.withDetails(message.details, message.details.length < record.readInteger(Resources.countColumn));
   }
 
   public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {

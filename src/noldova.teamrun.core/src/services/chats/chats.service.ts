@@ -656,19 +656,16 @@ export class ChatsService implements IChatsService {
           break;
         if (hits.has(chatId))
           continue;
-        const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLatestHolding,
+        const latest = await this.table.queryAsync(new MessageQuery(Resources.selectLatestHolding,
           [chatId, found.readString(Resources.foundRowsColumn), holding], MessageReach.ofChat(chatId)), transaction);
-        if (Object.isUndefined(record))
-          continue;
-        const message = this.table.reader.read(record);
-        if (Object.isNull(message))
-          continue;
-        const chat = await this.requireAsync(chatId, transaction);
-        const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
-        const snippet = Resources.formatSnippet(text, params.query);
-        const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, snippet, chat.updatedAt,
-          message.sequence);
-        hits.set(chat.id, hit);
+        for (const message of this.table.reader.readAll(latest)) {
+          const chat = await this.requireAsync(chatId, transaction);
+          const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
+          const snippet = Resources.formatSnippet(text, params.query);
+          const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, snippet, chat.updatedAt,
+            message.sequence);
+          hits.set(chat.id, hit);
+        }
       }
       const ordered = [...hits.values()].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, params.limit);
 

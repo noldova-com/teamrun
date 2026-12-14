@@ -12,10 +12,11 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalDecideParams, ApprovalQuestion, ApprovalStatus, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatRewindParams, ChatSearchParams, DetailKind, Message,
-  MessageAuthor, MessageDetail, MessageDetailsPageParams, MessageListParams, MessagePageParams, MessageSendParams, MessageStatus, QuestionAnswer, QuestionOption, RequestedSettings,
+import { ApprovalDecideParams, ApprovalQuestion, ApprovalStatus, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatRewindParams, ChatSearchParams, DetailKind, ErrorCode,
+  Message, MessageAuthor, MessageDetail, MessageDetailsPageParams, MessageListParams, MessagePageParams, MessageSendParams, MessageStatus, QuestionAnswer, QuestionOption, RequestedSettings,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ChatEngine, QuestionAsk, Resources } from "@noldova/teamrun.core";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
@@ -110,6 +111,42 @@ export class UnreadableRowsTests {
     Assert.areEqual("null", String(result.restoreRefusal));
     Assert.areEqual("first\n", restored);
     Assert.areEqual(4, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
+  }
+
+  @TestMethod
+  public async keepsAMemberAndAProvidersSessionsWhileAnOpenReplyCannotBeReadAndResetsTheMemberOnARewind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const member = new ChatMemberParams(reply.chatId, reply.teammateId ?? "");
+    await host.chats.setMemberSessionAsync(member, "session-1", false);
+    await UnreadableRowsTests.changeAsync(host, UnreadableRowsTests.cut, reply.id);
+
+    const left = await Assert.throwsAsync(() => host.chats.removeMemberAsync(member), ServiceException);
+    const reset = await Assert.throwsAsync(() => host.chats.resetProviderSessionsAsync("none"), ServiceException);
+    const kept = await host.chats.findMemberAsync(member);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET status = 'Completed'"));
+    await host.chats.resetProviderSessionsAsync("none");
+    await host.engine.rewindAsync(new ChatRewindParams(reply.chatId, reply.id, false));
+    const rewound = await host.chats.findMemberAsync(member);
+    await host.chats.removeMemberAsync(member);
+
+    Assert.areEqual([ErrorCode.Conflict, ErrorCode.Conflict].join(), [left.code, reset.code].join());
+    Assert.areEqual("session-1", kept?.nativeSessionId);
+    Assert.isNotNull(rewound);
+    Assert.isNull(rewound.nativeSessionId);
+    Assert.isNull(await host.chats.findMemberAsync(member));
+  }
+
+  @TestMethod
+  public async readsNoStepsFromAMessageWhoseJsonIsBroken(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    await UnreadableRowsTests.changeAsync(host, UnreadableRowsTests.cut, reply.id);
+
+    const [record] = await host.context.database.connection.queryAsync(new SqlQuery(Resources.selectMessageById, [reply.id]));
+
+    Assert.isDefined(record);
+    Assert.areEqual(0, host.context.messageTable.reader.readDetails(record).length);
   }
 
   @TestMethod
