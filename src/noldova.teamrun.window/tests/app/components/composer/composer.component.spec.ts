@@ -5473,6 +5473,7 @@ describe("ComposerComponent", () => {
       await prepare();
       open();
       enter("my words");
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
       context.disconnect(MethodName.DraftRead, "offline");
       const closing = saveStep()();
       read.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));

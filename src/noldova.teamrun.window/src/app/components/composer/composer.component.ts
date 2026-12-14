@@ -1298,7 +1298,7 @@ export class ComposerComponent {
     if (Object.isNull(unread) || !Object.isNull(this.editingSignal()) || this.sendingId() === this.shownConversationId)
       return;
     const typed = unread.addedIn(this.value(), this.attachments());
-    if (typed.isEmpty || this.drafts.resume(typed))
+    if (this.drafts.resume(typed) || typed.isEmpty)
       return;
     this.unread.set(new UnreadDraft(this.shownConversationId, this.value(), this.attachments()));
     this.drafts.join(typed);
