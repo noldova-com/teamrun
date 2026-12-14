@@ -218,7 +218,7 @@ The line shows above the message box:
 
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
-  Once you send the message, the flag goes.
+  Once you send the message with the quote still in it, that flag goes.
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 
