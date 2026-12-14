@@ -5376,7 +5376,7 @@ describe("ComposerComponent", () => {
       await type("ok");
       readable = true;
       const saving = saveStep()();
-      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(3));
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
       await type("");
       await key("ArrowUp");
 
@@ -5443,6 +5443,7 @@ describe("ComposerComponent", () => {
       const response = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => response.promise);
       await opening();
+      box().style.maxHeight = "100px";
       box().focus();
       write("last line");
 

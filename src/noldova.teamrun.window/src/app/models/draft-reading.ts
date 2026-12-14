@@ -9,12 +9,10 @@
 import type { ComposerDraft } from "./composer-draft";
 
 export class DraftReading {
-  private resolveEnd: () => void = () => undefined;
+  private readonly waiting: (() => void)[] = [];
   private typedDraft: ComposerDraft | null = null;
 
-  public readonly ended: Promise<void> = new Promise<void>(resolve => {
-    this.resolveEnd = resolve;
-  });
+  public readonly ended: Promise<void> = new Promise<void>(resolve => void this.waiting.push(resolve));
 
   public get typed(): ComposerDraft | null {
     return this.typedDraft;
@@ -29,6 +27,7 @@ export class DraftReading {
   }
 
   public end(): void {
-    this.resolveEnd();
+    for (const resolve of this.waiting)
+      resolve();
   }
 }

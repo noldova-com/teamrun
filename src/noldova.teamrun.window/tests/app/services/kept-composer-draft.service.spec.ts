@@ -58,7 +58,7 @@ describe("KeptComposerDraftService", () => {
     const drafts = new KeptComposerDraftService();
     drafts.schedule(new ComposerDraft("c", "Kept", []));
 
-    expect([drafts.onStale()(), await drafts.save(), await drafts.flush(), await textOf(drafts, "c")]).toEqual([undefined, undefined, true, "Kept"]);
+    expect([drafts.onStale()(), drafts.onFound()(), await drafts.save(), await drafts.flush(), await textOf(drafts, "c")]).toEqual([undefined, undefined, undefined, true, "Kept"]);
   });
 
   it("goes on when the storage refuses a change", async () => {
