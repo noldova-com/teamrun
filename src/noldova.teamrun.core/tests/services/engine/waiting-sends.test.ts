@@ -819,6 +819,80 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async sendsATakenMessageLaterWhenNeitherTheWaitingListCouldBeReadNorThatLogged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const queued = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Queued"), MessageDelivery.Queue));
+    const notShown = Resources.formatWaitingMessagesNotShown(chat.id, "Error");
+    const notSent = Resources.formatWaitingMessageNotSent(chat.id, "Error");
+    const publish = host.events.publish.bind(host.events);
+    const write = host.log.write.bind(host.log);
+    let refused = 0;
+    host.events.publish = event => {
+      if (event.name === EventName.WaitingMessagesChanged && refused === 0)
+        throw new Error("The list can't be shown");
+      publish(event);
+    };
+    host.log.write = line => {
+      if (line === notShown && refused === 0) {
+        refused += 1;
+        throw new Error("The log is full");
+      }
+      write(line);
+    };
+
+    release();
+    await host.until("the logged failure", () => host.log.lines.includes(notSent));
+    await host.engine.waitForIdle();
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, refused);
+    Assert.areEqual(JSON.stringify([queued.toJson()]), JSON.stringify(waiting.map(t => t.toJson())));
+    Assert.areEqual("First,Queued,Next", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
+  public async removesTheFilesOfAQueuedMessageWhoseSendFailsOnceTheChatHasItAndNeverSendsItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Queued", prepared), MessageDelivery.Queue));
+    const before = host.attachments.listWaitingFolders().length;
+    const notSent = Resources.formatWaitingMessageNotSent(chat.id, "Error");
+    const publish = host.events.publish.bind(host.events);
+    let refused = 0;
+    host.events.publish = event => {
+      if (event.name === EventName.MessageCreated && refused === 0) {
+        refused += 1;
+        throw new Error("The message can't be shown");
+      }
+      publish(event);
+    };
+
+    release();
+    await host.until("the logged failure", () => host.log.lines.includes(notSent));
+    await host.engine.waitForIdle();
+    const after = host.attachments.listWaitingFolders().length;
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,0", [before, after].join());
+    Assert.areEqual("First,Queued,Next", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
   public async logsAWaitingListItCantReadAfterTakingASteerOffAndStillSteersTheMessage(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
