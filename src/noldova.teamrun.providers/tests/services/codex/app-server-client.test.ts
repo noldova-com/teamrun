@@ -17,6 +17,7 @@ import { AppServerClient, AppServerException, AppServerUnavailableException, Cod
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { FailingDetailTurnListener } from "../../fixtures/failing-detail-turn-listener.fixture.js";
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
+import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -197,7 +198,7 @@ export class AppServerClientTests {
     const started = new StartedProcess();
     const output = new PassThrough();
     const errors = new PassThrough();
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings);
     const listener = new RecordingTurnListener();
     const turn = new CodexTurn("t-1", listener, new ObservedSettings("codex", null, null, null), new CodexItemReader(), new DeltaStream(listener, 1));
     const hold = Promise.withResolvers<void>();
@@ -235,7 +236,7 @@ export class AppServerClientTests {
   @TestMethod
   public async runsWorkInOrderAndGoesOnAfterAWorkThatFailsLeavingItsFailureToTheCaller(): Promise<void> {
     await using host = new CodexTestHost();
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(new StartedProcess())), host.timings);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(new StartedProcess()), host.timings);
     const failure = new Error("The work failed.");
     const ran: string[] = [];
 
@@ -266,7 +267,7 @@ export class AppServerClientTests {
     const output = new PassThrough();
     const errors = new PassThrough();
     const log = new RecordingLog();
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings, log);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, log);
     const methods: string[] = [];
     const exits: (number | null)[] = [];
     client.subscribe({ handleNotificationAsync: (method: string): Promise<void> => {
@@ -328,7 +329,7 @@ export class AppServerClientTests {
       refused = true;
       throw new Error("The log is full.");
     };
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings, log);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, log);
     const methods: string[] = [];
     client.subscribe({ handleNotificationAsync: (method: string): Promise<void> => {
       methods.push(method);
@@ -452,7 +453,7 @@ export class AppServerClientTests {
     const output = new PassThrough();
     const errors = new PassThrough();
     const stops: string[] = [];
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings);
     const unstarted = client.hasExited;
     const starting = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
     started.attach(7, new PassThrough(), output, errors, () => {
@@ -507,7 +508,7 @@ export class AppServerClientTests {
     const input = new Writable({ write: (_chunk, _encoding, callback) => callback(Object.assign(new Error("write EPIPE"), { code: "EPIPE" })) });
     const output = new PassThrough();
     const errors = new PassThrough();
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings);
 
     const starting = client.start();
     started.attach(7, input, output, errors, () => Promise.resolve());
@@ -536,9 +537,25 @@ export class AppServerClientTests {
     Assert.isTrue(exit.code !== 0 || exit.signal !== null);
   }
 
+  @TestMethod
+  public async showsTheErrorOfATestThatFailsBeforeItStopsWhatItStarted(): Promise<void> {
+    const recorders: ProgramRecorder[] = [];
+
+    const failure = await Assert.throwsAsync(async () => {
+      await using host = new CodexTestHost();
+      recorders.push(host.programs);
+      await host.createClient().start();
+      await host.createAdapter().listModels(null);
+      throw new Error("The test failed early.");
+    }, Error);
+
+    Assert.areEqual("The test failed early.", failure.message);
+    Assert.areEqual("2 2", recorders.map(t => `${t.started.length} ${t.closed.length}`).join(","));
+  }
+
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {
-    return new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings,
-      log, host.timer);
+    return host.keepClient(new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo, host.programs.wrap(host.starter),
+      host.timings, log, host.timer));
   }
 
   private static createHandler(handle: (method: string, params: JsonReader) => void): INotificationHandler {
