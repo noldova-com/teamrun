@@ -1906,6 +1906,15 @@ export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists a conversation's messages as `MessageList` answers: from the oldest one after the sequence until their stored size reaches
+   * `Resources.messageReadLength`, and always at least one, so a caller reads on after the last one until a list comes back empty. A list
+   * of chosen kinds holds every message.
+   * @param params The conversation id, the sequence to start after, or `null` for the first, and the kinds.
+   * @returns The messages with their details.
+   */
+  listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
+
+  /**
    * Lists a conversation's messages in sequence order, optionally after a sequence, without their details,
    * which SQLite leaves out before the JSON is read.
    * @param chatId The conversation's id.
@@ -1917,6 +1926,8 @@ export interface IMessagesService {
 
   /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
+   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its limit
+   * and says there are earlier or later ones.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
@@ -3291,15 +3302,22 @@ export declare class Resources {
    */
   public static readonly updateChatProject: string;
   /**
-   * Selects a conversation's newest messages, newest first, up to a limit.
+   * The bytes of stored messages one page is read from, each message counted as at most `messagePageLength`: four times what a page
+   * carries, since cutting long strings makes some messages shorter. A page reads on from the message that reaches it.
+   */
+  public static readonly messageReadLength: number;
+  /**
+   * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
   public static readonly selectNewestMessagesByChat: string;
   /**
-   * Selects a conversation's messages before a sequence number, newest first, up to a limit.
+   * Selects a conversation's messages before a sequence number, newest first, up to a limit and to `messageReadLength`, and always at
+   * least one.
    */
   public static readonly selectMessagesBeforeSequence: string;
   /**
-   * Selects a conversation's messages after a sequence number, oldest first, up to a limit.
+   * Selects a conversation's messages after a sequence number, oldest first, up to a limit and to `messageReadLength`, and always at
+   * least one.
    */
   public static readonly selectMessagesAfterSequenceLimited: string;
   /**
@@ -7027,6 +7045,15 @@ export declare class Resources {
   public static formatImagesLeftOut(prompt: string, names: readonly string[]): string;
 
   /**
+   * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
+   * the messages, and reads only those before `messageReadLength` is reached.
+   * @param condition Which messages to page, with its values as parameters.
+   * @param direction `ASC` to start at the oldest message, or `DESC` at the newest.
+   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit.
+   */
+  public static formatMessagePageQuery(condition: string, direction: string): string;
+
+  /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
    * @param panel The panel whose replies to select.
    * @param ascending Whether to read toward newer replies from an after-sequence cursor.
@@ -10409,6 +10436,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
