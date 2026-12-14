@@ -142,7 +142,9 @@ Messages to other chats count toward **Teammate hand-offs** too.
 ### Several messages from other chats
 
 Two or more **From** lines in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
-Click it to see every message with its text, in order, and again to fold them.
+Click it to see a line for each message, in order, and again to fold them into one.
+Each line then shows as **Messages from other chats** says: folded until you click it, or open with its text.
+One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.

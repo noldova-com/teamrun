@@ -25,6 +25,7 @@
   gap: var(--nol-space-3);
   align-items: center;
   padding: var(--nol-space-2) var(--nol-space-4);
+  color: var(--nol-text-muted);
 }
 
 button.header {
@@ -32,7 +33,6 @@ button.header {
   width: 100%;
   border: 0;
   background: none;
-  color: var(--nol-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
