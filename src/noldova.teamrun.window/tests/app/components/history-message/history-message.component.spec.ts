@@ -5657,6 +5657,11 @@ describe("HistoryMessageComponent", () => {
       await fixture.whenStable();
       fixture.detectChanges();
       expect(chips()).toEqual([Resources.awaitingApprovalLabel, "1 task running"]);
+      const lone = Required.of(element().querySelector<HTMLElement>(".running-work"));
+      lone.focus();
+      await userEvent.keyboard("{Shift}");
+      await Wait.until(() => expect([Required.of(lone.closest(".nol-chip")), lone].map(t => getComputedStyle(t).outlineStyle)).toEqual(["solid", "none"]));
+      expect(getComputedStyle(lone, "::after").outlineStyle).toBe("none");
       context.emit(EventName.BackgroundTaskUpdated, Required.of(tasks[1]).withEnd(BackgroundTaskStatus.Completed, 0, SampleData.timestamp).toJson());
       await fixture.whenStable();
       fixture.detectChanges();
