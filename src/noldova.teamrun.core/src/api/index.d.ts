@@ -987,7 +987,8 @@ export interface ISenderCommands {
    * It isn't a method, so nothing a client sends reaches it.
    * @param params The turn's sender token, the command line and what it does.
    * @param signal Ends the start, as a refusal, with the turn's end.
-   * @param askAsync Asks the person about the command; it returns once they allowed it and throws to refuse it, which the start passes on.
+   * @param askAsync Called once before each start. It asks the person about the command when the ask's `needsAnswer` says so, returns once they
+   * allowed it or when no answer is needed, and throws to refuse it, which the start passes on.
    * @returns The running task, whose `id` the wake names.
    * @throws ServiceException as `IChatEngine.startCommandAsync` does, and whatever `askAsync` throws.
    */
@@ -3212,9 +3213,10 @@ export interface IChatEngine {
 
   /**
    * Starts a shell command in the background for a running turn, in the chat's folder, through the engine's command starter, once the
-   * person allows it on a High card in the turn's reply, in every mode, unrestricted ones included. The card names the command, the
-   * folder's real path and what the command is for, offers Allow once and Deny, and answers only this start. After Allow once the engine
-   * checks again that the turn runs, its mode isn't read-only and the folder is the same before it starts the command.
+   * person allows it on a High card in the turn's reply; in an unrestricted mode it starts without a card. The card names the command, the
+   * folder's real path and what the command is for, offers Allow once and Deny, and answers only this start. Right before it starts the
+   * command the engine checks again that the turn runs, its mode isn't read-only, the folder is the same and, for a start without a card,
+   * that the mode is still unrestricted.
    * It shows as a running background task of the turn's reply, with its output, so the Background tasks' Stop and the reply's Stop end it.
    * When the turn ends, a command still running waits in a `Command` chat wake, and one that ended during the turn wakes at once: the
    * teammate that started it gets a new turn, one hop past the turn's, quoting its exit code or signal and its last
@@ -3224,7 +3226,8 @@ export interface IChatEngine {
    * @param signal Ends the wait for the person's answer, as a refusal; none by default, so only the turn's end does.
    * @returns The running task, whose `id` the wake names.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped, a read-only mode, or a
-   * start the person didn't allow; `Conflict` when the chat's folder changed before the start was allowed; `Unavailable` when
+   * start the person didn't allow; `Conflict` when the chat's folder changed before the start was allowed, or when an unrestricted mode,
+   * which starts the command without asking, changed to one that asks before the command spawned; `Unavailable` when
    * the engine has no command starter or no background tasks; `Conflict` when the chat already runs `Resources.commandLimit` commands;
    * `NotFound`, starting nothing, when the background tasks have already forgotten the chat, as a delete leaves them.
    */
@@ -3512,10 +3515,6 @@ export declare class Resources {
    */
   public static readonly unrestrictedAskOutsideSession: string;
   /**
-   * Why an unrestricted mode asks before a background command starts: the command keeps running after the turn.
-   */
-  public static readonly unrestrictedAskBackgroundCommand: string;
-  /**
    * Why an unrestricted mode asks for an answer the base remembers for the chat.
    */
   public static readonly unrestrictedAskForChat: string;
@@ -3748,6 +3747,8 @@ export declare class Resources {
   public static readonly commandReadOnly: string;
   /** The refusal of a background command whose chat's folder, or the real folder it reaches, changed after its first check and before it spawned. */
   public static readonly commandFolderChanged: string;
+  /** The refusal of a background command that started without an answer in an unrestricted mode, which changed to one that asks before it spawned. */
+  public static readonly commandModeChanged: string;
   public static readonly commandStoppedBeforeStart: string;
   public static readonly millisecondsPerSecond: number;
   /**
@@ -9440,6 +9441,10 @@ export declare class CommandAsk {
    * What the teammate says the command is for.
    */
   public readonly description: string;
+  /**
+   * Whether the person answers before the command starts; `false` only in an unrestricted mode, which asks for nothing.
+   */
+  public readonly needsAnswer: boolean;
 
   /**
    * Creates the ask.
@@ -9447,8 +9452,9 @@ export declare class CommandAsk {
    * @param command The command line.
    * @param folder The folder's real path.
    * @param description What the command is for.
+   * @param needsAnswer Whether the person answers before the command starts.
    */
-  public constructor(chatId: string, command: string, folder: string, description: string);
+  public constructor(chatId: string, command: string, folder: string, description: string, needsAnswer: boolean);
 }
 
 /**

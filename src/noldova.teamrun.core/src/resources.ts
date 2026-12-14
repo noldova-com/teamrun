@@ -107,8 +107,6 @@ export class Resources {
   public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
   public static readonly unrestrictedAskOutsideSession: string =
     "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
-  public static readonly unrestrictedAskBackgroundCommand: string =
-    "The teammate's mode asks for nothing, but a command that keeps running in the background after the turn always needs you.";
   public static readonly unrestrictedAskForChat: string =
     "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.";
   public static readonly unrestrictedAskLasting: string =
@@ -173,6 +171,8 @@ export class Resources {
   public static readonly commandStartDenied: string = "The command wasn't allowed to run in the background, so it didn't start.";
   public static readonly commandReadOnly: string = "This reply's mode is read-only, so it can't run a command in the background.";
   public static readonly commandFolderChanged: string = "The chat's folder changed before the command started, so it didn't start.";
+  public static readonly commandModeChanged: string =
+    "The teammate's mode changed before the command started, so it didn't start. Start it again, and the new mode says whether it asks.";
   public static readonly commandStoppedBeforeStart: string = "The command was stopped before it started, so it didn't start.";
   public static readonly commandsUnavailable: string = "Background commands can't run here, since TeamRun has no way to start a program.";
 
