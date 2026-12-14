@@ -13,7 +13,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ProfileSearch, SharedMcpRefusal } from "@noldova/teamrun.core";
-import { OwnMcpServer, OwnMcpServerState, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings,
+import { InstructionKey, OwnMcpServer, OwnMcpServerState, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings,
   Resources as ProtocolResources, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
@@ -71,7 +71,7 @@ export class CopilotAgent implements IAcpAgent {
   public readonly extraFolderOption: string = Resources.addDirOption;
   public readonly titleSessionNotice: RegExp = Resources.copilotNotice;
   public readonly followsTasks: boolean = false;
-  public readonly backgroundSubAgentsNote: string | null = Resources.copilotBackgroundSubAgentsNote;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = InstructionKey.SubAgentsCopilot;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
   public readonly usage: IAcpUsageReader = new AcpUsageReader();

@@ -18,28 +18,37 @@ export class PageMarkup {
   private readonly html: string;
   private readonly dataOf: (source: string) => string | null;
   private readonly refuseMerged: (source: string) => null;
+  private readonly checkAddress: (source: string) => void;
   private readonly edits: Map<number, MarkupEdit> = new Map();
 
-  private constructor(html: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null) {
+  private constructor(html: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null, checkAddress: (source: string) => void) {
     this.html = html;
     this.dataOf = dataOf;
     this.refuseMerged = refuseMerged;
+    this.checkAddress = checkAddress;
   }
 
   public static embed(page: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null): string {
     const html = page.replace(PagesResources.byteOrderMark, String.empty);
-    const markup = new PageMarkup(html, dataOf, refuseMerged);
-    const waiting: DefaultTreeAdapterTypes.Node[] = [parse(html, { sourceCodeLocationInfo: true })];
+    return `${page.slice(0, page.length - html.length)}${new PageMarkup(html, dataOf, refuseMerged, () => undefined).readAll()}`;
+  }
+
+  public static checkAddresses(html: string, check: (source: string) => null): void {
+    new PageMarkup(html, check, check, check).readAll();
+  }
+
+  private readAll(): string {
+    const waiting: DefaultTreeAdapterTypes.Node[] = [parse(this.html, { sourceCodeLocationInfo: true })];
     for (let node = waiting.pop(); !Object.isUndefined(node); node = waiting.pop()) {
       if ("tagName" in node)
-        markup.read(node);
+        this.read(node);
       if ("childNodes" in node)
         for (const child of node.childNodes.toReversed())
           waiting.push(child);
       if ("content" in node)
         waiting.push(node.content);
     }
-    return `${page.slice(0, page.length - html.length)}${markup.text}`;
+    return this.text;
   }
 
   private get text(): string {
@@ -53,6 +62,11 @@ export class PageMarkup {
   }
 
   private read(element: DefaultTreeAdapterTypes.Element): void {
+    for (const attribute of element.attrs.filter(t => PagesResources.addressAttributes.has(t.name)))
+      this.checkAddress(attribute.value);
+    for (const attribute of element.attrs.filter(t => PagesResources.addressListAttributes.has(t.name)))
+      for (const listed of attribute.value.matchAll(PagesResources.listedAddress))
+        this.checkAddress(String(listed[1]));
     if (element.tagName === PagesResources.imageElement)
       this.readAttribute(element, PagesResources.sourceAttribute, this.dataOf);
     this.readAttribute(element, PagesResources.styleName, t => PageStyles.embed(t, this.dataOf));

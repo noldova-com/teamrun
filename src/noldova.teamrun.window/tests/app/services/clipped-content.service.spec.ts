@@ -100,15 +100,26 @@ describe("ClippedContentService", () => {
       throw new Error("The log is closed.");
     });
 
-    await expect(service.loadAsync(message, [1])).rejects.toThrow("The log is closed.");
-    const failed = service.stateOf("m1", [1]);
-    log.mockRestore();
-    context.answer(MethodName.MessageContentRead, () => new ContentRange(output, output.length, true).toJson());
-    await service.loadAsync(message, [1]);
+    const rejections: unknown[] = [];
+    const record = (event: PromiseRejectionEvent): void => {
+      rejections.push(event.reason);
+      event.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", record);
+    onTestFinished(() => window.removeEventListener("unhandledrejection", record));
+    const clip = new ContentClip("$.\"text\"", output.length);
+    const text = message.withDetails([new MessageDetail(1, DetailKind.Text, "ooo", null, SampleData.timestamp, null, [clip])]);
 
-    expect(failed).toBe(ToolCallOutputState.Failed);
+    service.loadShown(service, text);
+    await Wait.until(() => expect([service.stateOf("m1", [1]), log.mock.calls.length]).toEqual([ToolCallOutputState.Failed, 1]));
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    context.answer(MethodName.MessageContentRead, () => new ContentRange(output, output.length, true).toJson());
+    await service.loadAsync(text, [1]);
+
+    expect(rejections).toEqual([]);
     expect(service.stateOf("m1", [1])).toBe(ToolCallOutputState.Idle);
-    expect(service.withLoaded(message).details[1]?.payload).toEqual({ output });
+    expect(service.withLoaded(text).details[0]?.text).toBe(output);
   });
 
   it("reads a clipped value in ranges until its end and shows the message with the full value, the same message each time", async () => {

@@ -23,13 +23,15 @@ LICENSE file in the root directory of this source tree.
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
   @if (isOutside()) {
-    <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
+    <nol-chip nolMessageHeader class="header-chip sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
   }
   @if (statusLabel(); as label) {
-    <nol-chip nolMessageHeader [kind]="statusKind()">{{ label }}</nol-chip>
+    <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }
-  @if (runningTasksLabel(); as label) {
-    <nol-chip nolMessageHeader class="nol-teamrun-running-tasks" [kind]="taskKind">{{ label }}</nol-chip>
+  @if (runningWork().length > 0) {
+    <nol-chip nolMessageHeader class="header-chip nol-teamrun-running-tasks" [kind]="taskKind">@for (work of runningWork(); track work.viewName) {
+      @if (!$first) {<span class="running-work-separator">{{ resources.runningWorkSeparator }}</span>}<button type="button" class="running-work"
+      [attr.aria-label]="work.name" [nolTooltip]="work.tooltip" [nolTooltipSide]="below" (click)="openWork(work)">{{ work.label }}</button>}</nol-chip>
   }
   @if (statsLabel(); as label) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"

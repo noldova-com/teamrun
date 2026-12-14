@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { type OwnMcpServer, type Provider, ProviderKind, ProviderProfile, type RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { type InstructionKey, type OwnMcpServer, type Provider, ProviderKind, ProviderProfile, type RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { AcpLaunch } from "../../models/acp-launch.js";
 import { CommandSource } from "../../models/command-source.js";
@@ -26,7 +26,7 @@ export class MuseAgent extends GeneralAcpAgent {
   public override readonly descriptor: ProviderKind;
   public override readonly logsOut: boolean = false;
   public override readonly compacts: boolean = true;
-  public override readonly backgroundSubAgentsNote: string | null = null;
+  public override readonly backgroundSubAgentsNote: InstructionKey | null = null;
   public override readonly subAgentUnavailable: string | undefined = undefined;
   public override readonly sharedServerTransports: readonly SharedMcpTransport[] = [SharedMcpTransport.Stdio, SharedMcpTransport.Http];
 

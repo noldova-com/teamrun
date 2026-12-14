@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
+import { InstructionKey, AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AcpRequestException, CursorAgent, ExecutableNotFoundException, ProcessCommand, Resources } from "@noldova/teamrun.providers";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -19,7 +19,7 @@ export class CursorAgentTests {
   @TestMethod
   public tellsItsTeammatesTheirBackgroundSubAgentsEndWithTheirTurn(): void {
     using directory = new TemporaryDirectory();
-    Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual")).backgroundSubAgentsNote);
+    Assert.areEqual(InstructionKey.SubAgentsAcp, new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual")).backgroundSubAgentsNote);
   }
 
   @TestMethod

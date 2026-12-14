@@ -26,8 +26,8 @@ export class InstructionEditStore {
     return records.map(t => InstructionEditStore.read(t)).filter((t): t is StoredInstructionEdit => !Object.isNull(t));
   }
 
-  public async readTextsAsync(): Promise<ReadonlyMap<string, string>> {
-    return new Map((await this.readAllAsync()).filter(t => !Resources.lockedInstructions.has(t.key)).map(t => [t.key, t.text]));
+  public async readTextsAsync(transaction?: SqlTransaction): Promise<ReadonlyMap<string, string>> {
+    return new Map((await this.readAllAsync(transaction)).filter(t => !Resources.lockedInstructions.has(t.key)).map(t => [t.key, t.text]));
   }
 
   private static read(record: DataRecord): StoredInstructionEdit | null {

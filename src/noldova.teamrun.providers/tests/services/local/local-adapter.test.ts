@@ -13,7 +13,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
+import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, LocalAdapter, ProcessCommand } from "@noldova/teamrun.providers";
 
@@ -165,6 +165,23 @@ export class LocalAdapterTests {
 
     Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING}\n\nEarlier work, in short.`, "user Third question."]),
       JSON.stringify(turn.server.messages(2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
+
+  @TestMethod
+  public async putsThePersonsEditOfTheSummaryMarkerInPlaceOfTheEarlierSummaryAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    const session = String(first.nativeSessionId);
+
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work.", 0),
+      new AbortController().signal);
+    for (const [summary, added] of [["Most of the work.", " (first)"], ["All the work.", " (second)"]])
+      await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, String(summary), 0,
+        new Map([[InstructionKey.LocalSummary, `${LocalAdapterTests.SUMMARY_HEADING}${String(added)}`]])), new AbortController().signal);
+    await turn.runAsync({ prompt: "Second question.", resume: session });
+
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING} (second)\n\nAll the work.`, "user Second question."]),
+      JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
   @TestMethod

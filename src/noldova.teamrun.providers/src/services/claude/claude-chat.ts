@@ -14,7 +14,7 @@ import type { PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage,
 import "@noldova/context.core";
 import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
   TurnWake, type WakeTurn } from "@noldova/teamrun.core";
-import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
@@ -684,8 +684,9 @@ export class ClaudeChat {
     }
     this.keepOpen();
     this.waking = true;
+    let edits = CoreResources.noInstructionEdits;
     try {
-      if (!await this.openWakeAsync(wake, query)) {
+      if (!await this.openWakeAsync(wake, query, async () => { edits = await wake.instructionEditsNowAsync(); })) {
         await this.closeStepAsync(this.endWakeAsync(null));
         this.waking = false;
         this.denyUnadmitted();
@@ -700,7 +701,8 @@ export class ClaudeChat {
       this.failEndedWake(error);
       return;
     }
-    const prompt = ended.map(t => Resources.formatClaudeTaskEndedPrompt(t.shown, t.notification.status, t.notification.output_file))
+    const prompt = ended.map(t => CoreResources.formatInstruction(InstructionKey.ClaudeTaskEnded, edits, new Map([
+      [CoreResources.taskVariable, t.shown], [CoreResources.statusVariable, t.notification.status], [CoreResources.outputFileVariable, t.notification.output_file]])))
       .join(Resources.lineSeparator);
     this.send(ClaudePrompt.of(prompt, [], randomUUID()));
   }
@@ -710,7 +712,7 @@ export class ClaudeChat {
     this.closeWhenIdle();
   }
 
-  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<boolean> {
+  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery, prepareAsync: () => Promise<void> = () => Promise.resolve()): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = ClaudeModes.of(wake.mode);
     const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked));
@@ -729,6 +731,7 @@ export class ClaudeChat {
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
+    await prepareAsync();
     if (!this.isOpenWake(turn))
       return false;
     this.admit();

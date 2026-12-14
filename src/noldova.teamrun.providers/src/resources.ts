@@ -9,7 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -239,9 +239,9 @@ export class Resources {
     `    if (mode === ${JSON.stringify(Resources.piAllowAllMode)} || readOnlyTools.includes(event.toolName))`,
     "      return undefined;",
     `    if (mode === ${JSON.stringify(Resources.piReadOnlyMode)})`,
-    "      return { block: true, reason: \"TeamRun runs this Pi chat read-only.\" };",
+    `      return { block: true, reason: ${JSON.stringify(CoreResources.piReadOnlyDenied)} };`,
     `    const allowed = await ctx.ui.confirm(${JSON.stringify(Resources.piApprovalTitle)}, JSON.stringify({ toolName: event.toolName, input: event.input }));`,
-    "    return allowed ? undefined : { block: true, reason: \"The person refused this tool in TeamRun.\" };",
+    `    return allowed ? undefined : { block: true, reason: ${JSON.stringify(CoreResources.piToolRefused)} };`,
     "  });",
     "  const register = (name, config) => {",
     "    try {",
@@ -1574,12 +1574,15 @@ export class Resources {
   public static readonly contentLengthHeader: RegExp = /^content-length: *(\d{1,9})$/i;
   public static readonly listSeparator: string = ", ";
   public static readonly requestIdSeparator: string = ":";
+  public static readonly lineBreakPattern: RegExp = /\r\n?|[\n\v\f\u0085\u2028\u2029]/;
+  public static readonly blockSeparator: string = "\n\n";
   public static readonly ellipsis: string = "…";
   public static readonly jsonObjectStart: string = "{";
   public static readonly maximumOutputLength: number = 512 * 1024;
   public static readonly levelListOutputLength: number = 16 * 1024 * 1024;
   public static readonly maximumStderrChunks: number = 50;
   public static readonly maximumSummaryLength: number = 500;
+  public static readonly maximumCodexResultLength: number = 8000;
   public static readonly maximumReasoningLength: number = 4000;
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
@@ -2158,14 +2161,8 @@ export class Resources {
   public static readonly codexReadOnlyMode: string = "read-only";
   public static readonly codexReadOnlyModeName: string = "Read Only";
   public static readonly codexReadOnlyModeDescription: string = "Reads files in the workspace, and asks before edits and internet access.";
-  public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended, and its result is in this turn. "
-    + "Go on with the work it was for, or end your turn if nothing is left.";
   public static readonly acpSubAgentUnavailable: string = "It can't turn its own sub-agents off for one turn, "
     + "so a sub-agent there could start sub-agents of its own.";
-  public static readonly acpBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background ends when your turn ends, "
-    + "and nothing it finds reaches you after that, so wait for each one's result before you end your turn.";
-  public static readonly copilotBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background keeps your turn open until it ends, "
-    + "and its result reaches you in that turn, so no one can send you a message until then, and stopping your turn ends it.";
   public static readonly codexExplorerUnavailable: string = "Codex runs the commands your Codex rules allow outside its read-only sandbox, and TeamRun can't turn those rules off for one chat, so an explorer there could change files.";
   public static readonly codexDefaultMode: string = "auto";
   public static readonly codexDefaultModeName: string = "Default";
@@ -2486,7 +2483,6 @@ export class Resources {
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
   public static readonly claudeOwnServersNotSet: string = "Claude couldn't set this chat's MCP servers. Its reason isn't shown, since your own servers' settings can hold tokens.";
-  public static readonly claudeOtherMcpToolDenied: string = "TeamRun lets Claude use only TeamRun's own MCP tools and the shared servers turned on for it.";
   public static readonly claudeWakeToolsRefused: string = "TeamRun's tools are unavailable in this reply: TeamRun refused the chat's token for them, because it expired or the "
     + "teammate was added again. The next message resumes the chat on a new one.";
   public static readonly claudeChatEndedForTools: string = "Claude's open chat ended, and any background tasks with it, because TeamRun refused its token for "
@@ -3469,10 +3465,6 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
-  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string {
-    return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
-  }
-
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
     return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
       + "launched with.";
@@ -3492,6 +3484,23 @@ export class Resources {
 
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
+  }
+
+  public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string {
+    return [prompt, ...results].join(Resources.blockSeparator);
+  }
+
+  public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
+    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
+      .slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
+    if (Object.isNull(result))
+      return `${ending}, without a message.`;
+    const quote = result.slice(0, Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern)
+      .map(t => `> ${t}`).join(Resources.lineSeparator);
+    const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
+    return result.length <= Resources.maximumCodexResultLength ? block
+      : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {
@@ -4896,8 +4905,8 @@ export class Resources {
     return `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`;
   }
 
-  public static formatRolePrompt(instructions: string | null, prompt: string): string {
-    const role = instructions ?? "No additional teammate role instructions.";
-    return `TeamRun teammate role for this turn (replaces any previous teammate role):\n${role}\n\nTask:\n\n${prompt}`;
+  public static formatRolePrompt(instructions: string | null, prompt: string, edits: ReadonlyMap<string, string> = CoreResources.noInstructionEdits): string {
+    const role = instructions ?? CoreResources.formatInstruction(InstructionKey.RoleNone, edits);
+    return CoreResources.formatInstruction(InstructionKey.RolePrompt, edits, new Map([[CoreResources.roleVariable, role], [CoreResources.messageVariable, prompt]]));
   }
 }
