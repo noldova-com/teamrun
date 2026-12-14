@@ -632,10 +632,10 @@ export class ChatsService implements IChatsService {
   public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const query = params.query.trim();
-      const holding = Resources.formatGlobPattern(query);
-      const selected = [...query].length < Resources.trigramLength ? new SqlQuery(Resources.selectChatsContaining, [holding])
-        : new SqlQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(query)]);
+      const word = params.query.trim();
+      const selected = [...word].length < Resources.trigramLength ? new SqlQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)])
+        : new SqlQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word)]);
+      const holding = Resources.formatGlobPattern(params.query);
       const pattern = Resources.formatLikePattern(params.query);
       const hits = new Map<string, ChatSearchHit>();
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [pattern]))) {
@@ -657,7 +657,7 @@ export class ChatsService implements IChatsService {
         const message = Message.fromJson(ChatsService.parse(record));
         const chat = await this.requireAsync(chatId, transaction);
         const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
-        const snippet = Resources.formatSnippet(text, query);
+        const snippet = Resources.formatSnippet(text, params.query);
         const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, snippet, chat.updatedAt,
           message.sequence);
         hits.set(chat.id, hit);
