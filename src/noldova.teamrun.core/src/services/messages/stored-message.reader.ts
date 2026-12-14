@@ -28,26 +28,27 @@ export class StoredMessageReader {
 
   public read(record: DataRecord): Message | null {
     const text = record.readString(Resources.jsonColumn);
-    const json = this.objectOf(text);
+    const row = StoredMessageReader.placeOf(record);
+    const json = this.objectOf(record);
     if (Object.isNull(json))
-      return null;
+      return StoredMessageReader.standIn(row, text);
     try {
       return Message.fromJson(json);
     }
     catch (error) {
-      this.note(json[ProtocolResources.idField], error);
+      this.note(record, json, error);
     }
     try {
-      return Message.fromJson({ ...json, [ProtocolResources.detailsField]: this.detailsOf(json).map(t => t.toJson()) });
+      return Message.fromJson({ ...json, [ProtocolResources.detailsField]: this.detailsOf(record, json).map(t => t.toJson()) });
     }
     catch {
-      return StoredMessageReader.standIn(json, text);
+      return StoredMessageReader.standIn({ ...json, ...row }, text);
     }
   }
 
   public readDetails(record: DataRecord): readonly MessageDetail[] {
-    const json = this.objectOf(record.readString(Resources.jsonColumn));
-    return Object.isNull(json) ? [] : this.detailsOf(json);
+    const json = this.objectOf(record);
+    return Object.isNull(json) ? [] : this.detailsOf(record, json);
   }
 
   public readApprovals(records: readonly DataRecord[]): readonly Approval[] {
@@ -55,50 +56,63 @@ export class StoredMessageReader {
   }
 
   public readApproval(record: DataRecord): Approval | null {
-    const json = this.objectOf(record.readString(Resources.jsonColumn));
+    const json = this.objectOf(record);
     if (Object.isNull(json))
       return null;
     try {
       return Approval.fromJson(json);
     }
     catch (error) {
-      this.note(json[ProtocolResources.idField], error);
+      this.note(record, json, error);
       return null;
     }
   }
 
-  private objectOf(text: string): JsonObject | null {
+  private objectOf(record: DataRecord): JsonObject | null {
     try {
-      return JsonDepth.parse(text).toJson();
+      return JsonDepth.parse(record.readString(Resources.jsonColumn)).toJson();
     }
     catch (error) {
-      this.note(null, error);
+      this.note(record, {}, error);
       return null;
     }
   }
 
-  private detailsOf(json: JsonObject): readonly MessageDetail[] {
-    const details = json[ProtocolResources.detailsField];
+  private detailsOf(record: DataRecord, json: JsonObject): readonly MessageDetail[] {
+    const stored = json[ProtocolResources.detailsField];
+    const details: readonly JsonValue[] = Array.isArray(stored) ? stored : [];
+    const places = details.map(t => StoredMessageReader.isJsonObject(t) ? t[ProtocolResources.sequenceField] : undefined);
+    const first = places.findIndex(t => StoredMessageReader.isPosition(t));
+    const start = places[first];
+    let last = Math.max(0, (StoredMessageReader.isPosition(start) ? start : 0) - Math.max(0, first)) - 1;
     const createdAt = StoredMessageReader.timeOf(json[ProtocolResources.createdAtField]);
-    return (Array.isArray(details) ? details : []).map((detail, index) => {
+    return details.map((detail, index) => {
+      const place = places[index];
+      last = StoredMessageReader.isPosition(place) ? place : last + 1;
       try {
         return MessageDetail.fromJson(detail);
       }
       catch (error) {
-        this.note(json[ProtocolResources.idField], error);
-        const fields: JsonObject = StoredMessageReader.isJsonObject(detail) ? detail : {};
-        const sequence = fields[ProtocolResources.sequenceField];
-        return new MessageDetail(StoredMessageReader.isPosition(sequence) ? sequence : index, DetailKind.Note, Resources.storedStepUnreadable,
+        this.note(record, json, error);
+        return new MessageDetail(last, DetailKind.Note, Resources.storedStepUnreadable,
           { [ProtocolResources.storedJsonField]: JSON.stringify(detail) }, createdAt);
       }
     });
   }
 
-  private note(id: JsonValue | undefined, error: unknown): void {
+  private note(record: DataRecord, json: JsonObject, error: unknown): void {
+    const id = record.hasField(Resources.idColumn) ? record.readString(Resources.idColumn) : json[ProtocolResources.idField];
     const name = Object.isString(id) ? id : Resources.storedWithoutId;
     if (!this.logged.has(name))
       this.log?.write(Resources.formatStoredMessageUnreadable(name, Resources.formatFailureKind(error)));
     this.logged.add(name);
+  }
+
+  private static placeOf(record: DataRecord): JsonObject {
+    return record.hasField(Resources.sequenceColumn) ? {
+      [ProtocolResources.idField]: record.readString(Resources.idColumn), [ProtocolResources.chatIdField]: record.readString(Resources.chatIdColumn),
+      [ProtocolResources.sequenceField]: record.readInteger(Resources.sequenceColumn), [ProtocolResources.createdAtField]: record.readString(Resources.createdAtColumn)
+    } : {};
   }
 
   private static standIn(json: JsonObject, text: string): Message | null {

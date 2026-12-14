@@ -19,6 +19,7 @@ import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 @TestClass
 export class StoredMessageReaderTests {
   private static readonly deep: string = "{\"a\":".repeat(69) + "{}" + "}".repeat(69);
+  private static readonly note: string = "TeamRun can't read this message. It kept the message's saved data.";
   private static readonly noId: string = "json_remove(json, '$.id')";
 
   @TestMethod
@@ -65,14 +66,15 @@ export class StoredMessageReaderTests {
   }
 
   @TestMethod
-  @TestData("json_set(json, '$.author', 'Nobody')", true)
-  @TestData("json_set(json, '$.author', 'Nobody', '$.createdAt', 5)", true)
-  @TestData("json_set(json, '$.details', 5, '$.author', 'Nobody')", true)
-  @TestData("json_set(json, '$.sequence', -1)", false)
-  @TestData("json_remove(json, '$.id')", false)
-  @TestData("json_remove(json, '$.chatId')", false)
-  @TestData("json('[]')", false)
-  public async keepsTheOtherMessagesOfAChatReadableWhateverIsWrongWithOne(change: string, isShown: boolean): Promise<void> {
+  @TestData("json_set(json, '$.author', 'Nobody')")
+  @TestData("json_set(json, '$.author', 'Nobody', '$.createdAt', 5)")
+  @TestData("json_set(json, '$.details', 5, '$.author', 'Nobody')")
+  @TestData("json_set(json, '$.sequence', -1)")
+  @TestData("json_remove(json, '$.id')")
+  @TestData("json_remove(json, '$.chatId')")
+  @TestData("json('[]')")
+  @TestData("'{'")
+  public async keepsTheOtherMessagesOfAChatReadableWhateverIsWrongWithOne(change: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
     await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "t2"));
@@ -87,22 +89,21 @@ export class StoredMessageReaderTests {
     const work = await host.messages.readTeammateWorkAsync(reply.teammateId ?? "");
     await host.engine.reconcileAsync();
 
-    const ids = isShown ? "reply-1,other" : "other";
-    Assert.areEqual(ids, listed.map(t => t.id).join());
-    Assert.areEqual(ids, page.messages.map(t => t.id).join());
+    Assert.areEqual("reply-1,other", listed.map(t => t.id).join());
+    Assert.areEqual("reply-1,other", page.messages.map(t => t.id).join());
     Assert.isTrue(found.hits.some(t => t.messageId === "other"));
     Assert.areEqual(1, chats.hits.length);
     Assert.areEqual(0, work.documents.length);
-    Assert.areEqual(isShown ? "TeamRun can't read this message. It kept the message's saved data." : "Another needle", listed[0]?.details[0]?.text);
-    Assert.areEqual(isShown ? MessageAuthor.TeamRun : MessageAuthor.User, listed[0]?.author);
-    Assert.areEqual(isShown, !Object.isNull(await host.messages.findAsync(reply.id)));
+    Assert.areEqual(StoredMessageReaderTests.note, listed[0]?.details[0]?.text);
+    Assert.areEqual(MessageAuthor.TeamRun, listed[0]?.author);
+    Assert.areEqual(StoredMessageReaderTests.note, (await host.messages.findAsync(reply.id))?.details[0]?.text);
   }
 
   @TestMethod
-  @TestData("UPDATE messages SET json = json_remove(json, '$.id')", null)
-  @TestData("UPDATE messages SET json = '{'", null)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.id')", "TeamRun can't read this message. It kept the message's saved data.")
+  @TestData("UPDATE messages SET json = '{'", "TeamRun can't read this message. It kept the message's saved data.")
   @TestData("UPDATE openReplySteps SET json = '{'", "plan,Explore,ls,a.txt,The first needle,The runtime stopped before this reply ended.")
-  public async endsAnOpenReplyItCannotReadAtTheStartSoItsChatCanGo(change: string, texts: string | null): Promise<void> {
+  public async endsAnOpenReplyItCannotReadAtTheStartSoItsChatCanGo(change: string, texts: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
     await host.messages.updateAsync(OpenReply.withStep(reply, "one"));
@@ -114,7 +115,7 @@ export class StoredMessageReaderTests {
     await host.chats.deleteAsync(new ChatIdParams(reply.chatId));
 
     Assert.areEqual(0, open.length);
-    Assert.areEqual(texts, read?.details.map(t => t.text).join() ?? null);
+    Assert.areEqual(texts, read?.details.map(t => t.text).join());
     Assert.areEqual(0, await StoredMessageReaderTests.countAsync(host));
   }
 
@@ -135,7 +136,7 @@ export class StoredMessageReaderTests {
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET status = 'Completed'"));
     await host.chats.deleteAsync(new ChatIdParams(reply.chatId));
 
-    Assert.areEqual("other", removed.map(t => t.id).join());
+    Assert.areEqual("reply-1,other", removed.map(t => t.id).join());
     Assert.areEqual(0, left);
     Assert.isTrue(error.message.includes(reply.id));
     Assert.areEqual(0, await StoredMessageReaderTests.countAsync(host));
@@ -158,7 +159,7 @@ export class StoredMessageReaderTests {
     Assert.isNull(await host.approvals.findAsync("a1"));
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync("a2"))?.status);
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The saved message or approval a1 couldn't be read whole")).length);
-    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The saved message or approval without an id couldn't be read whole")).length);
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The saved message or approval a3 couldn't be read whole")).length);
   }
 
   private static approval(id: string, messageId: string): Approval {

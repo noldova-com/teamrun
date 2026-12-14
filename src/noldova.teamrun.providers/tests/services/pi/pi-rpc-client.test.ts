@@ -94,7 +94,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async handsOnAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
-    using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "deep" });
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "deep" });
     const client = host.createClient();
     const events: JsonReader[] = [];
 

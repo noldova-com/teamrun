@@ -5193,6 +5193,10 @@ export declare class Resources {
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
+  /** The columns that hold a message's place, which a read takes when its JSON can't give them. */
+  public static readonly storedColumns: string;
+  /** The column of a row's creation time. */
+  public static readonly createdAtColumn: string;
   /**
    * SQLite's type name for a text column, which also holds JSON documents and ISO 8601 timestamps.
    */

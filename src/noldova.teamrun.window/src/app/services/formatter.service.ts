@@ -19,7 +19,6 @@ import { PageCardComponent } from "../components/pages/page-card/page-card.compo
 import { ReplyActivity } from "../enums/reply-activity";
 import { SegmentKind } from "../enums/segment-kind";
 import { StepCategory } from "../enums/step-category";
-import type { IStepCuts } from "../interfaces/i-step-cuts";
 import { ActivityEntry } from "../models/activity-entry";
 import { ActivityStep } from "../models/activity-step";
 import { BrowserStep } from "../models/browser-step";
@@ -28,6 +27,7 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplySegment } from "../models/reply-segment";
 import { SentMessage } from "../models/sent-message";
+import { StepCuts } from "../models/step-cuts";
 import { SustainHandover } from "../models/sustain-handover";
 import { WakeChat } from "../models/wake-chat";
 import { WakeReceived } from "../models/wake-received";
@@ -40,7 +40,7 @@ import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
-  private readonly cutsHeld: WeakMap<MessageDetail, IStepCuts> = new WeakMap();
+  private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
@@ -775,13 +775,13 @@ export class FormatterService {
     return isOutput ? cuts.output || (!Object.isNull(entry.result) && Object.values(this.cutsOf(entry.result)).includes(true)) : cuts.input;
   }
 
-  private cutsOf(detail: MessageDetail): IStepCuts {
+  private cutsOf(detail: MessageDetail): StepCuts {
     const held = this.cutsHeld.get(detail);
     if (!Object.isUndefined(held))
       return held;
     const fields = Object.entries(FormatterService.payloadOf(detail) ?? {});
     const isCutIn = (isOutput: boolean): boolean => fields.some(([key, value]) => Resources.stepOutputFields.includes(key) === isOutput && JsonDepth.isCut(value));
-    const cuts: IStepCuts = { input: isCutIn(false), output: isCutIn(true) };
+    const cuts = new StepCuts(isCutIn(false), isCutIn(true));
     this.cutsHeld.set(detail, cuts);
     return cuts;
   }

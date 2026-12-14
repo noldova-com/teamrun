@@ -376,7 +376,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async handsOnAnItemThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const items: string[] = [];
     client.subscribe(AppServerClientTests.createHandler((method, params) => items.push(`${method} ${JSON.stringify(params.toJson())}`)));
