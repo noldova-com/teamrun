@@ -34,6 +34,7 @@ import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
+import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { Resources } from "../../../../src/resources";
 
@@ -105,6 +106,11 @@ describe("ActivityBlockComponent", () => {
     return fixture;
   };
   const childrenOf = (row: Element): HTMLElement[] => [...row.querySelectorAll<HTMLElement>(":scope .nol-tool-call-children > nol-tool-call")];
+
+  beforeEach(() => {
+    const context = SampleData.createContext();
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ClippedContentService.provider] });
+  });
 
   it("sums the steps and shows each as the kit's tool call, titled relative to the project", () => {
     const element = render(new ReplyExpansion()).nativeElement as HTMLElement;

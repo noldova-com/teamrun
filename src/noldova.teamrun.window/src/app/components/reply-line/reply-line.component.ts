@@ -38,7 +38,7 @@ import { TimeFormatService } from "../../services/time-format.service";
 @Component({
   selector: "nol-teamrun-reply-line",
   imports: [ButtonComponent, EmptyReplyCheckComponent, MarkdownViewComponent],
-  providers: [ImageViewerService.provider, ReplyLinksService],
+  providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "./reply-line.component.css"],
   host: {
