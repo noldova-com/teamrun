@@ -61,6 +61,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
+  public static readonly slowDraftDelay: number = 1000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -120,6 +121,7 @@ export class Resources {
   public static readonly attachmentLinkRefused: string = "The attachment can't be kept: the attachments folder, or a folder or file in it, is reached through a link to a network share or a device, or one TeamRun can't read. Replace that link with a folder on this computer, then send again.";
   public static readonly draftNotSaved: string = "The unsent message could not be saved.";
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
+  public static readonly draftLoading: string = "Still loading this chat's unsent message. Keep typing: you can send once it's here.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";

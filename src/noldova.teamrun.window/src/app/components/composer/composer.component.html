@@ -70,6 +70,9 @@ LICENSE file in the root directory of this source tree.
     } @else if (imagesLeftOut().length > 0) {
       <p class="nol-teamrun-composer-note" role="status">{{ resources.formatImagesNotSeen(imagesLeftOut()) }}</p>
     }
+    @if (waitsForDraft()) {
+      <p class="nol-teamrun-composer-note" role="status">{{ resources.draftLoading }}</p>
+    }
     @if (editing() !== null) {
       <div class="nol-teamrun-composer-editing" role="status">
         <span class="nol-teamrun-composer-note">{{ resources.editingWaitingNote }}</span>

@@ -107,6 +107,7 @@ import { SavedAttachment } from "../../models/saved-attachment";
 import { TeammateModelSettings } from "../../models/teammate-model-settings";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ComposerChoicesService } from "../../services/composer-choices.service";
 import { ComposerDefaultService } from "../../services/composer-default.service";
@@ -205,6 +206,8 @@ export class ComposerComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly viewer: ImageViewerService = inject(ImageViewerService);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly clock: ClockService = inject(ClockService);
+  private readonly slowDraft: WritableSignal<IComposerDraft | null> = signal(null);
   private readonly ownChoice: Signal<ComposerSettings | null>;
   private readonly keptChoice: Signal<ChatResponder | null | undefined>;
   private catalogGeneration: number = 0;
@@ -305,6 +308,7 @@ export class ComposerComponent {
   protected readonly imagesLeftOut: Signal<readonly string[]>;
   protected readonly canCompose: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
+  protected readonly waitsForDraft: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
   protected readonly unlistedReason: Signal<string | null>;
   protected readonly defaultModelName: Signal<string | null>;
@@ -447,6 +451,7 @@ export class ComposerComponent {
       }
     });
     this.canCompose = computed(() => !this.preparing() && !this.restoring());
+    this.waitsForDraft = computed(() => !Object.isNull(this.slowDraft()) && this.restoring() && !String.isNullOrWhitespace(this.text()));
     this.canSend = computed(() => this.canCompose() && !store.isActing() && !this.modelsLoading() && !this.imagesUnsupported() && !Object.isNull(this.kind())
       && !this.needsProvider()
       && (!String.isNullOrWhitespace(this.text()) || this.attachments().length > 0));
@@ -1209,7 +1214,9 @@ export class ComposerComponent {
 
   private async follow(draft: IComposerDraft): Promise<void> {
     this.restoring.set(true);
+    this.slowDraft.set(null);
     this.clear();
+    const stopWait = this.clock.after(Resources.slowDraftDelay, () => this.slowDraft.set(this.draft === draft ? draft : null));
     const done = this.tasks.add();
     let failure: string | null = null;
     try {
@@ -1221,6 +1228,7 @@ export class ComposerComponent {
       failure = error.message;
     }
     finally {
+      stopWait();
       done();
     }
     if (draft !== this.draft)

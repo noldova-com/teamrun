@@ -89,6 +89,7 @@ import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
 import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
@@ -107,6 +108,7 @@ import { ColorCount } from "../../../fixtures/color-count.fixture";
 import { ConfirmCase } from "../../../fixtures/confirm-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FoldCase } from "../../../fixtures/fold-case.fixture";
@@ -5686,6 +5688,41 @@ describe("ComposerComponent", () => {
         expect([box().value, stored.textOf("c1")]).toEqual(["old\n\nA\n\nB", "old\n\nA\n\nB"]);
       });
 
+      it.each([["is refused", "old more"], ["arrives", null]])("when its tab closes while it is being sent and the send %s", async (end, kept) => {
+        const answer = new DeferredResponse();
+        context.answer(MethodName.MessageSend, () => answer.promise);
+        await opening();
+        await fixture.whenStable();
+        await type("old more");
+        await send();
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        fixture.destroy();
+        if (end === "arrives")
+          answer.resolve(answered());
+        else
+          answer.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+        await Wait.until(() => expect(stored.textOf("c1")).toBe(kept));
+
+        expect(await closeWindow()).toBe(true);
+        expect([sent()[0]?.text, stored.textOf("c1")]).toEqual(["old more", kept]);
+      });
+
+      it.each([Resources.resetCommand, Resources.logoutCommand])("when %s is entered before the message is read", async command => {
+        const read = stored.holdRead();
+        await opening();
+        write(command);
+
+        await key("Enter");
+        const waiting = [box().value, sendButton()?.disabled];
+        read.resolve(null);
+        await fixture.whenStable();
+        await closeWindow();
+
+        expect([waiting, stored.textOf("c1")]).toEqual([[command, true], `old\n\n${command}`]);
+        expect([context.count(MethodName.DraftDiscard), context.count(MethodName.ProviderSignOut), sent()]).toEqual([0, 0, []]);
+      });
+
       it("when a save finds it while the box is sending", async () => {
         stored.refusesReads = true;
         await opening();
@@ -5784,6 +5821,44 @@ describe("ComposerComponent", () => {
 
         expect([box().value, stored.textOf("c1")]).toEqual(["theirs\n\nB", "theirs\n\nB"]);
       });
+    });
+
+    it("says that the unsent message still loads once that takes a second and something is typed, in the chat it shows, until the message is there", async () => {
+      const clock = new FakeClock(0);
+      TestBed.overrideProvider(ClockService, { useValue: clock });
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "one");
+      stored.store("c2", "two");
+      const reads = [stored.holdRead(), stored.holdRead()];
+      await opening();
+      const notes: (string | undefined)[] = [];
+      const look = (): void => {
+        fixture.detectChanges();
+        notes.push(note());
+      };
+
+      write("A");
+      clock.advance(Resources.slowDraftDelay - 1);
+      look();
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      write("B");
+      clock.advance(1);
+      look();
+      clock.advance(Resources.slowDraftDelay);
+      look();
+      write("");
+      look();
+      write("B");
+      look();
+      await key("Enter");
+      for (const read of reads)
+        read.resolve(null);
+      await fixture.whenStable();
+      look();
+
+      expect(notes).toEqual([undefined, undefined, Resources.draftLoading, undefined, Resources.draftLoading, undefined]);
+      expect([box().value, sent()]).toEqual(["two\n\nB", []]);
     });
 
     it("edits no waiting message with ArrowUp while the unsent message is read", async () => {
