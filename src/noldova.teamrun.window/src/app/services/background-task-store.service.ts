@@ -24,6 +24,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { AskedTasks } from "../models/asked-tasks";
 import { EngineResync } from "./engine-resync";
 
 export class BackgroundTaskStoreService {
@@ -44,6 +45,7 @@ export class BackgroundTaskStoreService {
   private readonly outputFailedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly unlistedSignal: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly loadingMoreSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly askedSignal: WritableSignal<AskedTasks | null> = signal(null);
   private readonly nexts: Map<string, string> = new Map();
   private readonly pagesFailed: Set<string> = new Set();
   private readonly outputChanged: Set<string> = new Set();
@@ -60,6 +62,7 @@ export class BackgroundTaskStoreService {
   public readonly outputLoading: Signal<ReadonlySet<string>> = this.outputLoadingSignal.asReadonly();
   public readonly outputFailed: Signal<ReadonlySet<string>> = this.outputFailedSignal.asReadonly();
   public readonly loadingMore: Signal<ReadonlySet<string>> = this.loadingMoreSignal.asReadonly();
+  public readonly asked: Signal<AskedTasks | null> = this.askedSignal.asReadonly();
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
@@ -118,6 +121,20 @@ export class BackgroundTaskStoreService {
 
   public runningCountOf(conversationId: string, messageId: string): number {
     return this.commandsOf(conversationId).filter(t => t.messageId === messageId && t.isRunning).length;
+  }
+
+  public askFor(conversationId: string, messageIds: readonly string[]): void {
+    const tasks = this.commandsOf(conversationId).filter(t => messageIds.includes(t.messageId));
+    const running = tasks.filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const ended = tasks.filter((t): t is BackgroundTask & { readonly endedAt: string } => !Object.isNull(t.endedAt))
+      .sort((a, b) => a.endedAt.localeCompare(b.endedAt)).slice(-1);
+    const shown = running.length > 0 ? running : ended;
+    const newest = shown.at(-1);
+    this.askedSignal.set(Object.isUndefined(newest) ? null : new AskedTasks(conversationId, shown.map(t => t.id), newest.id));
+  }
+
+  public settleAsked(): void {
+    this.askedSignal.set(null);
   }
 
   public expectMove(messageId: string): void {

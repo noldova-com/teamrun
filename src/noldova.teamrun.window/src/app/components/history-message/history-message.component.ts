@@ -110,6 +110,7 @@ import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import type { ReplyStats } from "../../models/reply-stats";
+import { RunningWork } from "../../models/running-work";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
@@ -465,13 +466,21 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
-  protected readonly runningTasksLabel: Signal<string | null> = computed(() => {
-    const message = this.message();
-    const members = this.isPerson() || this.continued() ? [] : [message, ...this.followers()];
+  private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
+    this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
+  protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => {
+    const members = this.workingMembers();
     const tasks = members.reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
     const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
-
-    return tasks + agents > 0 ? Resources.formatRunningWork(tasks, agents) : null;
+    const running = Resources.formatRunningTasks(tasks);
+    const runningAgents = Resources.formatRunningAgents(agents);
+    return [
+      ...tasks === 0 ? [] : [new RunningWork(agents === 0 ? running : Resources.formatTaskCount(tasks),
+        Resources.formatRunningWorkName(running, Resources.backgroundTasksTitle), Resources.formatOpenPanel(Resources.backgroundTasksTitle),
+        Resources.backgroundTasksViewName)],
+      ...agents === 0 ? [] : [new RunningWork(runningAgents, Resources.formatRunningWorkName(runningAgents, Resources.subAgentsTitle),
+        Resources.formatOpenPanel(Resources.subAgentsTitle), Resources.subAgentsViewName)]
+    ];
   });
   protected readonly backgroundEnded: Signal<string | null> = computed(() => {
     const message = this.message();
@@ -513,7 +522,7 @@ export class HistoryMessageComponent implements OnInit {
       return null;
     return place.lineCount === 0 || place.lineCount === 1 && !this.isPerson() ? place.before : null;
   });
-  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || !Object.isNull(this.runningTasksLabel()) || this.isOutside());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.runningWork().length > 0 || this.isOutside());
   private readonly joinsRun: Signal<boolean> = computed(() => {
     const before = this.runBefore();
     return !Object.isNull(before) && !this.hasOwnHeader() && !before.details.some(t => this.formatter.isHandOffNote(t)) && !HistoryMessageComponent.endsAlone(before)
@@ -1087,6 +1096,12 @@ export class HistoryMessageComponent implements OnInit {
 
   protected openSenderChat(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected openWork(work: RunningWork): void {
+    if (work.viewName === Resources.backgroundTasksViewName)
+      this.tasks.askFor(this.message().chatId, this.workingMembers().map(t => t.id));
+    this.context.showView(work.viewName);
   }
 
   protected cancel(): void {

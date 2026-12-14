@@ -7,7 +7,8 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <ng-template #taskRow let-task>
-  <div class="task" [attr.data-nol-teamrun-task]="task.id" [nolTooltip]="commandOf(task)" [nolTooltipDisabled]="task.description === null"
+  <div class="task" [class.task-marked]="marked().has(task.id)" (animationend)="unmark($event, task.id)"
+    [attr.data-nol-teamrun-task]="task.id" [nolTooltip]="commandOf(task)" [nolTooltipDisabled]="task.description === null"
     [nolTooltipBeside]="resources.taskHeaderSelector">
     @if (calls().get(task.id); as call) {
       <nol-tool-call [call]="call" [compact]="true" [titleTooltip]="task.description === null ? above : null" [views]="viewsOf(task, call)"

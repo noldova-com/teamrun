@@ -126,6 +126,26 @@
   min-width: 0;
 }
 
+.task-marked {
+  border-radius: var(--nol-radius-small);
+  animation: task-mark 1.6s ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+  }
+}
+
+@keyframes task-mark {
+  from {
+    background-color: color-mix(in srgb, var(--nol-accent) 18%, transparent);
+  }
+}
+
 .tasks-more {
   align-self: flex-start;
 }

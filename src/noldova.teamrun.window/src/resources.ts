@@ -1231,6 +1231,8 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
+  public static readonly taskMarkAnimation: string = "task-mark";
+  public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
@@ -3276,14 +3278,23 @@ export class Resources {
   }
 
   public static formatRunningTasks(count: number): string {
-    return count === 1 ? "1 task running" : `${count} tasks running`;
+    return `${Resources.formatTaskCount(count)} running`;
   }
 
-  public static formatRunningWork(tasks: number, agents: number): string {
-    const agentCount = agents === 1 ? "1 agent" : `${agents} agents`;
-    if (agents === 0)
-      return Resources.formatRunningTasks(tasks);
-    return tasks === 0 ? `${agentCount} running` : `${tasks === 1 ? "1 task" : `${tasks} tasks`}, ${agentCount} running`;
+  public static formatTaskCount(count: number): string {
+    return count === 1 ? "1 task" : `${count} tasks`;
+  }
+
+  public static formatRunningAgents(count: number): string {
+    return count === 1 ? "1 agent running" : `${count} agents running`;
+  }
+
+  public static formatOpenPanel(title: string): string {
+    return `Open ${title}`;
+  }
+
+  public static formatRunningWorkName(running: string, title: string): string {
+    return `${running}, open ${title}`;
   }
 
   public static formatBackgroundEnded(duration: string): string {
