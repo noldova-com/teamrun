@@ -68,11 +68,14 @@ export class BackgroundTasksViewComponent {
     const conversationId = this.conversationId();
     return Object.isNull(conversationId) ? [] : this.tasks.commandsOf(conversationId);
   });
-  protected readonly running: Signal<readonly BackgroundTask[]> =
-    computed(() => this.all().filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt)));
-  protected readonly finished: Signal<readonly BackgroundTask[]> =
-    computed(() => this.all().filter((t): t is BackgroundTask & { readonly endedAt: string } => !Object.isNull(t.endedAt))
-      .sort((a, b) => a.endedAt.localeCompare(b.endedAt)));
+  protected readonly running: Signal<readonly BackgroundTask[]> = computed(() => {
+    const conversationId = this.conversationId();
+    return Object.isNull(conversationId) ? [] : this.tasks.runningOf(conversationId);
+  });
+  protected readonly finished: Signal<readonly BackgroundTask[]> = computed(() => {
+    const conversationId = this.conversationId();
+    return Object.isNull(conversationId) ? [] : this.tasks.finishedOf(conversationId);
+  });
   protected readonly shownFinished: Signal<readonly BackgroundTask[]> =
     computed(() => this.isAllShown() ? this.finished() : this.finished().slice(-Resources.finishedTasksShown));
   protected readonly calls: Signal<ReadonlyMap<string, ToolCall>> = computed(() => {
