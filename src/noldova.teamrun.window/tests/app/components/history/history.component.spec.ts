@@ -1967,7 +1967,7 @@ describe("HistoryComponent", () => {
       const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
       const probe = document.body.appendChild(document.createElement("div"));
       probe.style.color = "CanvasText";
-      const quiet = forcedColors === "active" ? getComputedStyle(probe).color : TokenColor.read("--nol-teamrun-quiet", feed.element());
+      const muted = forcedColors === "active" ? getComputedStyle(probe).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
       probe.remove();
 
       expect(rows.usageLines().map(t => [t.querySelector("[role='note'] > .nol-teamrun-usage-hand-off-glyph")?.textContent?.trim(),
@@ -1987,7 +1987,7 @@ describe("HistoryComponent", () => {
         AppearanceFixture.expectPixels(Number.parseFloat(style.fontSize), AppearanceFixture.measureLook("text-label"));
         AppearanceFixture.expectPixels(Number.parseFloat(style.lineHeight), AppearanceFixture.measureLook("line-label"));
         expect(text.right).toBeLessThanOrEqual(reply.right + 0.5);
-        expect([style.color, getComputedStyle(line.querySelector(".nol-teamrun-usage-hand-off-glyph") ?? line).color]).toEqual([quiet, quiet]);
+        expect([style.color, getComputedStyle(line.querySelector(".nol-teamrun-usage-hand-off-glyph") ?? line).color]).toEqual([muted, muted]);
       }
     });
 
