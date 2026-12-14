@@ -385,6 +385,7 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 
 A working reply has **Stop** at the end of its footer.
 Stop ends the reply and its running sub-agents, and closes its open cards.
+On a line that several replies share, it ends each of them that runs.
 A stopped reply hands off to no one.
 
 A reply whose turn has ended keeps its Stop while one of its sub-agents still runs.

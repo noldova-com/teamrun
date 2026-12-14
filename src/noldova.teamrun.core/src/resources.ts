@@ -469,8 +469,6 @@ export class Resources {
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
-  public static readonly usageHandOffSource: string = "usageHandOff";
-  public static readonly handedOffField: string = "handedOff";
   public static readonly sharedMcpServerReservedPrefix: string = "teamrun_";
   public static readonly sharedMcpServerNameReserved: string = "A shared MCP server's name can't start with teamrun_, as TeamRun's own tools do.";
   public static readonly sharedMcpSignInReferencePrefix: string = "teamrun.mcpSignIn";
@@ -589,7 +587,7 @@ export class Resources {
   public static readonly parentPathPattern: RegExp = /^\.\.(?:[/\\]|$)/;
   public static readonly gitDirectoryName: string = ".git";
   public static readonly chatsDirectoryName: string = "chats";
-  public static readonly scratchDirectoryName: string = "scratch";
+  public static readonly scratchDirectoryName: string = ProtocolResources.scratchDirectoryName;
   public static readonly memoryDirectoryName: string = "memory";
   public static readonly defaultTeammateMemoryName: string = "default";
   public static readonly gitHeadFileName: string = "HEAD";
@@ -1251,7 +1249,7 @@ export class Resources {
   public static readonly maximumNamedFoldersLength: number = 80;
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
-  public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly wentAheadSource: string = ProtocolResources.wentAheadSource;
   public static readonly commandMovedSource: string = "commandMoved";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
@@ -3438,7 +3436,9 @@ export class Resources {
       case InstructionKey.Scratch:
         return `Your scratch folder is ${Resources.formatVariableToken(Resources.scratchFolderVariable)}: keep the scripts, notes, probes and outputs you make `
           + "for yourself there, never in the working folder, and write there freely, since TeamRun removes it with the chat. "
-          + "Anything the person should keep goes in the working folder.";
+          + "Anything the person should keep goes in the working folder. "
+          + "A picture in your reply, such as `![chart](chart.png)`, shows only when its file is in the working folder, your scratch folder "
+          + "or one of this chat's extra folders; outside the working folder, give its full path.";
       case InstructionKey.ExtraFolders:
         return "This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: "
           + `${Resources.formatVariableToken(Resources.foldersVariable)}.`;

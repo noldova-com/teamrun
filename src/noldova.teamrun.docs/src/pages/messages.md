@@ -145,11 +145,15 @@ A message you have open when another one joins it stays open, and the words you 
 A reply with something to read ends the group, and the message it answers stays in view above it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time.
+When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.
 A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
 The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
 Point at the check to see who answered, when and how long it took, and select it to show the reply.
-A reply with steps, files or anything else besides its text always shows.
+A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
+
+A reply to another chat's message or to a background task that ran steps, changed files or sent messages always shows, but without a last text that counts as empty.
+Its result is then the last text before that one.
+A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
 ![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
 
@@ -201,7 +205,8 @@ Waiting messages stay through a restart.
 
 **Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
-Each reply also has its own **Stop**, in its footer.
+Each reply also has its own **Stop**, beside how long it has worked.
+When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
 
 ## A reply's footer
 
@@ -233,8 +238,12 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
 Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
-A screenshot of a reply with its 4 pictures and the rest in its list of changed files follows with #1142.
-Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
+A picture a reply shows in its text can be in the chat's folder, in one of its [extra folders](projects.md#extra-folders) or in its [scratch folder](projects.md#scratch-folders).
+For a picture anywhere else, the reply names the file and says that it's outside the chat's folders; TeamRun doesn't read it.
+
+![A reply with a chart from the chat's scratch folder, and a line in place of a picture that is outside the chat's folders](/screenshots/messages-picture-outside.png)
+
+Click a picture to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 
 The popup has **Previous image** and **Next image** for the message's other images, **Zoom in**, **Zoom out** and **Fit image**, from 10% to 400%, and **Copy Image** and **Download Image**.

@@ -34,6 +34,7 @@ import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
 import { ViewedImage } from "../models/viewed-image";
 import { Resources } from "../../resources";
+import { ChatDetails } from "./chat-details";
 import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
@@ -96,6 +97,12 @@ export class FormatterService {
 
   public canStop(message: Message): boolean {
     return this.isActive(message) || message.details.some(t => this.subAgentOf(t)?.isRunning === true);
+  }
+
+  public stoppableOf(members: readonly Message[]): readonly Message[] {
+    const active = members.filter(t => this.isActive(t));
+    const running = active.filter(t => !this.isWaitingForTurn(t));
+    return running.length > 0 ? running : active.length > 0 ? active : members.filter(t => this.canStop(t));
   }
 
   public waitsOn(message: Message, askers: ReadonlySet<string | null> | null): boolean {
@@ -167,6 +174,11 @@ export class FormatterService {
   public static usageHandOffOf(message: Message): MessageDetail | null {
     return message.author === MessageAuthor.User ? null
       : message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === ProtocolResources.usageHandOffSource) ?? null;
+  }
+
+  public static teamRunNoteOf(message: Message): MessageDetail | null {
+    return message.author !== MessageAuthor.TeamRun || message.details.some(t => t.kind === DetailKind.Text) ? null
+      : message.details.find(t => t.kind === DetailKind.Note) ?? null;
   }
 
   public static wakeReceivedOf(message: Message): WakeReceived | null {
@@ -248,7 +260,7 @@ export class FormatterService {
   }
 
   public static handsOff(detail: MessageDetail): boolean {
-    return FormatterService.payloadOf(detail)?.[Resources.handedOffField] === true;
+    return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
   public static steeredIntoOf(message: Message): string | null {
@@ -295,6 +307,15 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.workingTreeSource;
   }
 
+  public isUnseenNote(detail: MessageDetail): boolean {
+    return this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isWorkingTreeEvidence(detail);
+  }
+
+  private isWrittenNote(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
+      && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
+  }
+
   public changesNotesOf(message: Message): readonly string[] {
     return FormatterService.shownChangesNotes(message, false).map(t => t.text);
   }
@@ -336,6 +357,16 @@ export class FormatterService {
     const segments = this.segmentsOf(message);
     this.segmentsHeld.set(message, segments);
     return segments;
+  }
+
+  public emptyTextOf(message: Message): MessageDetail | null {
+    const last = this.answers(message).findLast(t => !t.isNested);
+    if (message.author !== MessageAuthor.Provider || last?.kind !== DetailKind.Text || last.isPartial)
+      return null;
+    const text = last.text.trim();
+    const isEmpty = message.status === MessageStatus.Completed ? ChatDetails.isEmptyText(text)
+      : message.status === MessageStatus.Running && ChatDetails.startsEmptyText(text);
+    return isEmpty && !message.details.some(t => this.isWrittenNote(t)) ? last : null;
   }
 
   public planOf(message: Message): ReplyPlan | null {
@@ -686,7 +717,8 @@ export class FormatterService {
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
     const members = [message, ...followers];
-    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
+      ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],

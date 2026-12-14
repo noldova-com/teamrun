@@ -17,15 +17,17 @@ export class ReplyGroups {
   private readonly revision: Signal<unknown>;
   private readonly isHidden: (message: Message) => boolean;
   private readonly isPlain: (message: Message) => boolean;
+  private readonly isQuiet: (message: Message) => boolean;
   private readonly linked: Map<string, boolean> = new Map();
   private seen: unknown = null;
 
   public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<unknown>, isHidden: (message: Message) => boolean,
-    isPlain: (message: Message) => boolean) {
+    isPlain: (message: Message) => boolean, isQuiet: (message: Message) => boolean) {
     this.heldAt = heldAt;
     this.revision = revision;
     this.isHidden = isHidden;
     this.isPlain = isPlain;
+    this.isQuiet = isQuiet;
   }
 
   public continues(message: Message): boolean {
@@ -38,6 +40,19 @@ export class ReplyGroups {
     for (let row = this.shownAfter(message.sequence); !Object.isNull(row) && this.continues(row); row = this.shownAfter(row.sequence))
       followers.push(row);
     return followers;
+  }
+
+  public workersAfter(message: Message): readonly Message[] {
+    const followers = this.followersOf(message);
+    const workers: Message[] = [];
+    for (const shown of [message, ...followers]) {
+      if (shown !== message)
+        workers.push(shown);
+      for (let at = shown.sequence + 1, row = this.heldAt(at); !Object.isNull(row) && this.isHidden(row); row = this.heldAt(++at))
+        if (this.isQuiet(row))
+          workers.push(row);
+    }
+    return workers;
   }
 
   public headOf(message: Message): Message {
@@ -62,15 +77,21 @@ export class ReplyGroups {
   private find(message: Message): boolean {
     const hidden = new Map<string, Message>();
     let row = this.shownBefore(message.sequence, hidden);
-    const origin = FormatterService.wakeOriginOf(message, id => hidden.get(id) ?? null);
+    let origin = FormatterService.wakeOriginOf(message, id => hidden.get(id) ?? null);
     while (!Object.isNull(origin) && !Object.isNull(row)) {
+      origin = this.passQuiet(origin, hidden);
       if (row.id === origin)
         return row.author === MessageAuthor.Provider;
       if (!this.isLinked(row))
         return false;
-      row = this.shownBefore(row.sequence, null);
+      row = this.shownBefore(row.sequence, hidden);
     }
     return false;
+  }
+
+  private passQuiet(origin: string, hidden: ReadonlyMap<string, Message>): string {
+    const wake = hidden.get(origin);
+    return Object.isUndefined(wake) || Object.isNull(wake.inReplyTo) || !this.isQuiet(wake) ? origin : this.passQuiet(wake.inReplyTo, hidden);
   }
 
   private shownBefore(sequence: number, hidden: Map<string, Message> | null): Message | null {

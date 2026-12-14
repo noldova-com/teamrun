@@ -5648,8 +5648,6 @@ export declare class Resources {
    * The payload field of a Sustain note whose handover left messages out: the line saying the new session reads them with `list-messages`.
    */
   public static readonly sustainReadsField: string;
-  public static readonly usageHandOffSource: string;
-  public static readonly handedOffField: string;
   /**
    * The `source` of the note at the top of a reply the provider started on its own, which marks what started it; with `taskId` when a task's end did.
    */
@@ -10191,6 +10189,13 @@ export declare class ChatScratchFolders {
    * @returns The folder's path, whether or not it exists.
    */
   public pathOf(chatId: string): string;
+
+  /**
+   * Finds the folder only when it is the chat's own, so one replaced by a link never opens the files the link leads to.
+   * @param chatId The conversation id.
+   * @returns The folder's path; `null` when it is missing, can't be read, or it or the `scratch` folder is a link.
+   */
+  public findOwn(chatId: string): string | null;
 
   /**
    * Makes the folder when it is missing, keeping what it holds.

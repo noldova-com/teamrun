@@ -1,0 +1,18 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<p class="nol-teamrun-waiting-line nol-teamrun-note-line" role="note">
+  <span class="nol-teamrun-waiting-glyph nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ glyph() }}</span>
+  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="labelId()">{{ text() }}
+    @if (chat(); as shown) {
+      <button type="button" class="nol-teamrun-waiting-chat" (click)="open(shown)">{{ shown.title }}</button>
+    } @else {
+      {{ resources.waitingChatGone }}
+    }
+    {{ time() }}</span>
+</p>
