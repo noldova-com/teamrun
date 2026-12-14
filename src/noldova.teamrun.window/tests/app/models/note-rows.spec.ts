@@ -42,7 +42,7 @@ describe("NoteRows", () => {
     const isTurnHidden = (message: Message): boolean => hidden.includes(message.id);
     const source = new ConversationHistorySource(new MessagePage(messages, (messages[0]?.sequence ?? 0) > 0, false, (messages.at(-1)?.sequence ?? -1) + 1), () => Promise.resolve([]));
     const rows = new NoteRows(new SourceRows(source, new SourceChoices(), store, TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)),
-      isTurnHidden, t => FormatterService.wakeReceivedOf(t)), isTurnHidden);
+      isTurnHidden, t => FormatterService.wakeReceivedOf(t), () => false), isTurnHidden);
     const places = messages.map(t => rows.replyBefore(t)?.id ?? null);
 
     expect(messages.map(t => rows.linesAfter(t).map(u => u.id))).toEqual(messages.map(t => messages.filter((_, index) => places[index] === t.id).map(u => u.id)));

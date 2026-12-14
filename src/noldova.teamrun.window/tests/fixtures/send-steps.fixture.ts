@@ -34,6 +34,11 @@ export class SendSteps {
     return new MessageDetail(sequence, DetailKind.Note, text, { toolUseId: `tu-${callSequence}`, isError: false }, SampleData.timestamp);
   }
 
+  public static sent(sequence: number, name: string): readonly MessageDetail[] {
+    return [SendSteps.call(sequence, "teamrun_send_message", { chat_id: "c2", text: `Please check it, ${name}.` }),
+      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [name], []).toJson()))];
+  }
+
   public static codex(sequence: number, input: Readonly<Record<string, string>>, result: string): MessageDetail {
     return new MessageDetail(sequence, DetailKind.Note, `MCP tool teamrun/teamrun_send_message\n${result}`,
       { server: "teamrun", tool: "teamrun_send_message", status: "completed", servedTool: "teamrun_send_message", servedInput: input }, SampleData.timestamp);
