@@ -130,7 +130,7 @@ export class UnreadableRowsTests {
     const rewound = await host.chats.findMemberAsync(member);
     await host.chats.removeMemberAsync(member);
 
-    Assert.areEqual([ErrorCode.Conflict, ErrorCode.Conflict].join(), [left.code, reset.code].join());
+    Assert.areEqual([ErrorCode.Conflict, ErrorCode.Conflict].join(), [left.info.name, reset.info.name].join());
     Assert.areEqual("session-1", kept?.nativeSessionId);
     Assert.isNotNull(rewound);
     Assert.isNull(rewound.nativeSessionId);
