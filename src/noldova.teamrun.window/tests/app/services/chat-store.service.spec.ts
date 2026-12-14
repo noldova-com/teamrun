@@ -764,7 +764,10 @@ describe("ChatStoreService", () => {
     });
     store.dispose();
     closing.resolve(SampleData.page([SampleData.userMessage, whole], false, false).toJson());
-    await new Promise(resolve => setTimeout(resolve));
+    await Wait.until(() => {
+      store.showSteps(context, history?.held ?? []);
+      expect(context.count(MethodName.MessagePage)).toBe(read + 3);
+    });
 
     expect(history?.held.at(-1)?.details[0]?.isPartial).toBe(true);
   });
