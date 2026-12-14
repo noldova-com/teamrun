@@ -211,11 +211,11 @@ It's still once the teammate has finished, and fades in and out while it works o
 If the teammate also can't work or is at its usage limit, the blue dot stays until the running reply ends, and then the red ring takes its place.
 Click the dot in the Projects view, or choose **Show what's for you** in the row's menu, to open that chat at the message the line came with.
 
-![The Projects view: Ada with a still blue dot, Leo with a blue dot that fades while Leo works, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
+![The Projects view: Ada with a still blue dot, Leo with a blue dot halfway through its fade, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
 
 The line shows above the message box:
 
-![The line "Two logo drafts are ready. Which one do you want?" above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
+![The line "Round or square: which logo?" above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
 
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.

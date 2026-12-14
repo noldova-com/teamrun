@@ -34,7 +34,7 @@ describe("the messages page's docs shots of what teammates flag for the person",
     .map(([id, name]) => new Teammate(String(id), String(name), null, "a1", Harness.Provider, null, null, at, at));
   const organization = SampleData.organizationOf([], team.map((t, index) => new TeammatePlacement(t.id, OrganizationParent.person, index)));
   const chats = [new Chat("c1", "p1", "Pick the logo", at, at), new Chat("c2", "p1", "Icon set", at, at), new Chat("c3", "p1", "Docs search", at, at)];
-  const flags = [new PersonFlag("f1", "c1", "ada", "m2", 1, "Two logo drafts are ready. Which one do you want?", at),
+  const flags = [new PersonFlag("f1", "c1", "ada", "m2", 1, "Round or square: which logo?", at),
     new PersonFlag("f2", "c2", "leo", "w1", 1, "The icon set needs your look before the release.", at)];
   const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
     [SampleData.detail(0, DetailKind.Text, "Please draft a logo for the docs site.")], null, at, null, at);
@@ -84,7 +84,7 @@ describe("the messages page's docs shots of what teammates flag for the person",
   });
 
   it("shows the line above the message box, with Answer and Done, in light and dark", async () => {
-    const element = (await showAsync(ConversationComponent, "560px", "420px", { instance: "c1", title: "Pick the logo" })).nativeElement as HTMLElement;
+    const element = (await showAsync(ConversationComponent, "560px", "390px", { instance: "c1", title: "Pick the logo" })).nativeElement as HTMLElement;
     await Wait.until(() => expect(element.querySelector("nol-teamrun-person-flags .line")?.textContent?.trim()).toBe(flags[0]?.line));
     await Wait.until(() => expect(element.textContent).toContain("Two drafts are ready: a round one"));
     await DocsShot.takeAsync("messages-flags", element);
@@ -94,6 +94,11 @@ describe("the messages page's docs shots of what teammates flag for the person",
     const element = (await showAsync(ProjectsViewComponent, "260px", "360px")).nativeElement as HTMLElement;
     await Wait.until(() => expect(element.querySelectorAll(".nol-teamrun-teammate-row .dot.for-you")).toHaveLength(2));
     await Wait.until(() => expect(Required.of(element.querySelector(".nol-teamrun-conversation-row")).textContent).not.toBe(""));
+    const fading = document.getAnimations().map(t => t.effect).filter(t => t instanceof KeyframeEffect).map(t => t.target)
+      .filter(t => t instanceof HTMLElement).filter(t => t.classList.contains("dot"));
+    expect(fading.length).toBeGreaterThanOrEqual(2);
+    for (const dot of fading)
+      dot.style.opacity = "0.4";
     await DocsShot.takeAsync("messages-flags-dots", element);
   });
 });
