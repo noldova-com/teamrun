@@ -904,9 +904,10 @@ export class GrokAdapterTests {
         ...accountCase.elapsed);
       const logged = GrokAdapterTests.usageRequestCount(host);
       timer.beforeElapse = t => Wait.until(() => GrokAdapterTests.usageRequestCount(host) >= logged + t, "The agent did not log the request whose limit ends.",
-        25_000);
-      const check = await host.createAdapter({ ...host.environment, [`TEAMRUN_FAKE_ACP_${accountCase.read}`]: accountCase.mode }, host.command, host.terminator, timings,
-        undefined, undefined, timer).checkSignIn(provider);
+        20_000);
+      const adapter = host.createAdapter({ ...host.environment, [`TEAMRUN_FAKE_ACP_${accountCase.read}`]: accountCase.mode }, host.command,
+        host.terminator, timings, undefined, undefined, timer);
+      const check = await timer.raceAsync(adapter.checkSignIn(provider));
       checked.push([check.authStatus, check.identity?.email ?? "none", check.identity?.plan ?? "none",
         String(timer.requested.filter(t => t === timings.accountTimeout).length)].join(" "));
     }
@@ -1304,11 +1305,11 @@ export class GrokAdapterTests {
     const timings = host.timings;
     const timer = new ElapsedTurnsDelayTimer(timings.modelListTimeout,
       [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout], 1);
-    timer.beforeElapse = () => Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0, "The agent did not log the model list's request.", 25_000);
+    timer.beforeElapse = () => Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0, "The agent did not log the model list's request.", 20_000);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_MODELS: "grok-4.6,grok-4.5", TEAMRUN_FAKE_ACP_MODEL_LIST: "hang" }, host.command,
       host.terminator, timings, undefined, undefined, timer);
 
-    const list = await adapter.listModels(null);
+    const list = await timer.raceAsync(adapter.listModels(null));
 
     Assert.areEqual(0, list.models.length);
     Assert.isTrue(list.empty);
