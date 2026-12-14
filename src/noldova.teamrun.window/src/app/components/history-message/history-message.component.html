@@ -106,6 +106,15 @@ LICENSE file in the root directory of this source tree.
       <p class="background-ended-note">{{ note }}</p>
     }
   </ng-template>
+  @for (note of noteLines(); track note.id) {
+    <ng-template [nolMessageSlot]="resources.formatNoteSlot(note.id)" [nolMessageSlotLine]="true">
+      @if (waitingOf(note); as waiting) {
+        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" />
+      } @else if (noteOf(note); as detail) {
+        <nol-teamrun-usage-hand-off-line class="reply-note-line" [note]="detail" />
+      }
+    </ng-template>
+  }
   <ng-template [nolMessageSlot]="resources.sustainNoteSlot">
     @if (areSlotsShown()) {
       @for (note of sustainNotes(); track note.sequence) {

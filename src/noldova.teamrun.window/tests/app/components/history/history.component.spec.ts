@@ -20,6 +20,7 @@ import {
   BackgroundTaskStatus,
   ChatFolderAttachParams,
   Chat,
+  ChatRewoundPayload,
   ChatSearchHit,
   DetailEventPayload,
   DetailKind,
@@ -46,10 +47,11 @@ import {
   WaitingMessagesPayload,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
-import { ThemeMode, VirtualListAlign, VirtualListPosition } from "@noldova/ui.components.angular";
+import { ThemeMode, VirtualListAlign, VirtualListComponent, VirtualListPosition } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { ArrivingMessage } from "../../../fixtures/arriving-message.fixture";
 import { CutText } from "../../../fixtures/cut-text.fixture";
@@ -80,6 +82,7 @@ import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SteeredMessage } from "../../../fixtures/steered-message.fixture";
 import { StepLine } from "../../../fixtures/step-line.fixture";
 import { StepRows } from "../../../fixtures/step-rows.fixture";
+import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { WakeChat } from "../../../fixtures/wake-chat.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
@@ -414,6 +417,23 @@ describe("HistoryComponent", () => {
       const shown = steering.steered()?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN);
       expect([shown.top >= view.top - 0.5, shown.bottom <= view.bottom + 0.5]).toEqual([true, true]);
     });
+  });
+
+  it("draws a note line in the reply before it across the message steered into that reply, and shows that reply when a search hit names the note", async () => {
+    const steering = new SteeredMessage(feed, () => context, arrived);
+    arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.steer(), new Message("n3", "c3", 3, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "The lake detour is marked.", { source: "laterVersion" }, SampleData.timestamp)], null, SampleData.timestamp, null, SampleData.timestamp));
+    await steering.openAsync();
+    const line = (): HTMLElement | null => steering.replyHost()?.querySelector<HTMLElement>("nol-teamrun-usage-hand-off-line") ?? null;
+    await Wait.until(() => expect([steering.steered()?.textContent.includes("Keep it short."), line()?.textContent?.includes("The lake detour is marked.")]).toEqual([true, true]));
+    const reveal = vi.spyOn(VirtualListComponent.prototype, "reveal");
+
+    feed.store().focusMessage(new MessageFocus("c3", "n3", 3));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(reveal.mock.calls[0]?.[0]).toBe(1);
+    });
+    expect(feed.element().querySelectorAll("nol-teamrun-usage-hand-off-line").length).toBe(1);
   });
 
   describe("a message that arrives in a chat on screen", () => {
@@ -762,6 +782,53 @@ describe("HistoryComponent", () => {
         expect([feed.slotOf(11)?.querySelector(".activity-step"), feed.slotOf(11)?.textContent?.includes("The build passed."), feed.fromEnd() <= 1])
           .toEqual([null, false, true]);
       });
+
+      it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph of it, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
+        "moves nothing in any painted frame as a waiting line comes under a reply's text, says waited, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
+          const ask = SampleData.approval;
+          const asking = (status: ApprovalStatus, option: string | null, decidedAt: string | null): JsonObject =>
+            new Approval("ap9", "r9", ask.kind, ask.nativeKind, ask.summary, null, ask.options, status, option, ask.createdAt, decidedAt).toJson();
+          const line = (): HTMLElement | null => Required.of(feed.slotOf(11)).querySelector<HTMLElement>("nol-teamrun-waiting-line");
+          const says = (words: string): Promise<void> => Wait.until(() => expect(line()?.textContent).toContain(words));
+          await steps.workAsync(id);
+          context.emit(EventName.MessageUpdated, StepLine.replyOf(id, MessageStatus.Completed, [StepLine.text]).toJson());
+          context.emit(EventName.ApprovalCreated, asking(ApprovalStatus.Pending, null, null));
+          await Wait.until(() => expect(feed.store().pendingApprovalsOf("r9")).toHaveLength(1));
+          await feed.settleAsync();
+          if (!isAtEnd)
+            await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+          const part = (): Element | null => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null;
+          const last = (): number => steps.paragraph("Paragraph 29")?.getBoundingClientRect().top ?? Number.NaN;
+
+          const came = await feed.paintedAsync(async () => {
+            leaving.create(new Message("n12", id, 12, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+              [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, SampleData.timestamp)],
+              null, SampleData.timestamp, null, SampleData.timestamp));
+            await says("Bob is waiting");
+            await feed.settleAsync();
+          }, part);
+          const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
+          const changed = await steps.paintedAsync(last, async () => {
+            context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
+            await says("Bob waited");
+            await feed.settleAsync();
+            for (const words of isAtEnd ? ["Paragraph 28", "Paragraph 29"] : ["Paragraph 5", "Paragraph 4"])
+              await userEvent.hover(Required.of(steps.paragraph(words)));
+            const footer = Required.of(message.querySelector(".nol-message-footer"));
+            await Wait.until(() => expect(getComputedStyle(footer).opacity).toBe("1"));
+            await feed.settleAsync();
+            await userEvent.unhover(message);
+          });
+          const went = await feed.paintedAsync(async () => {
+            context.emit(EventName.ChatRewound, new ChatRewoundPayload(id, 12).toJson());
+            await Wait.until(() => expect(line()).toBeNull());
+            await feed.settleAsync();
+          }, part);
+
+          expect([came.places.length, came.heights.length, changed, went.places.length, went.heights.length]).toEqual([1, 2, [0], 1, 2]);
+          expect(went.heights.at(-1)).toBe(came.heights[0]);
+          expect(went.places).toEqual(came.places);
+        });
 
       it("keeps the text a reader is on where it was in every painted frame as the line moves below their view, at the reply's end", async () => {
         await steps.workAsync("left-step-inside");
@@ -2171,19 +2238,21 @@ describe("HistoryComponent", () => {
         [new MessageDetail(0, DetailKind.Note, "The lake detour is marked.", payload, at)], null, at, null, at);
       const replied = (sequence: number): Message => new Message(`r${sequence}`, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Completed,
         [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at);
+      const asked = (sequence: number): Message => new Message(`q${sequence}`, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+        [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at);
       const payloads: readonly JsonObject[] = [{ source: "usageHandOff" }, { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null },
         { source: "memberSettings", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null, settings: { model: "opus", effort: "high", speed: null } },
         { source: "sessionCompacted", teammateName: "Bob" }, { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, { source: "laterVersion" }];
-      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
-        ...payloads.flatMap((t, index) => [note(2 * index + 1, t), replied(2 * index + 2)]), note(13, { source: "laterVersion" }), note(14, { source: "laterVersion" })];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 15).toJson() : listed.pageOf(t));
-      feed.element().style.height = "2000px";
+      const messages = [...payloads.flatMap((t, index) => [asked(3 * index), note(3 * index + 1, t), replied(3 * index + 2)]), asked(18),
+        note(19, { source: "laterVersion" }), note(20, { source: "laterVersion" })];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 21).toJson() : listed.pageOf(t));
+      feed.element().style.height = "3000px";
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       const lines = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(["usage-hand-off", "session-reset", "member-settings", "session-compacted", "waiting"]
         .map(t => `nol-teamrun-${t}-line`).join())];
-      await Wait.until(() => expect([lines().length, feed.element().querySelectorAll("nol-teamrun-history-message").length]).toEqual([8, 7]), MarkdownWait.coldImport);
+      await Wait.until(() => expect([lines().length, feed.element().querySelectorAll("nol-teamrun-history-message").length]).toEqual([8, 13]), MarkdownWait.coldImport);
       await feed.settleAsync();
       const probe = feed.element().appendChild(document.createElement("div"));
       probe.style.paddingBlockStart = "var(--nol-teamrun-message-end)";
@@ -2192,11 +2261,71 @@ describe("HistoryComponent", () => {
       const [last, after] = lines().slice(-2);
 
       for (const [index, line] of lines().slice(0, 6).entries()) {
-        const reply = Required.of(feed.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="r${2 * index + 2}"]`));
+        const reply = Required.of(feed.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="r${3 * index + 2}"]`));
         AppearanceFixture.expectPixels(ReplyRows.bounds(reply).top - line.getBoundingClientRect().bottom, end);
       }
       AppearanceFixture.expectPixels(Required.of(after).getBoundingClientRect().top - Required.of(last).getBoundingClientRect().bottom, 0);
       expect(end).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+    });
+
+    it("draws the note lines that follow a reply in its own row, each the gap of two paragraphs below the text or line above it, capitals to baseline, above the reply's footer", async () => {
+      const at = SampleData.timestamp;
+      const note = (sequence: number, payload: JsonObject): Message => new Message(`n${sequence}`, "c3", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Note, "The lake detour is marked.", payload, at)], null, at, null, at);
+      const replied = (id: string, sequence: number, text: string): Message => new Message(id, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Completed,
+        [SampleData.detail(0, DetailKind.Text, text)], SampleData.provenance, at, at, at);
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
+        replied("r1", 1, "Capped it."), note(2, { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }), note(3, { source: "usageHandOff" }),
+        note(4, { source: "laterVersion" }), replied("r5", 5, "Checked it."), note(6, { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null })];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 7).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      const reply = (): HTMLElement => Required.of(feed.element().querySelector<HTMLElement>('nol-teamrun-history-message[data-message-id="r1"]'));
+      await Wait.until(() => expect([reply().querySelectorAll(".nol-teamrun-note-line-text").length, rows.replyOf("Checked it."), rows.sessionResetLines().length])
+        .toEqual([3, expect.anything(), 1]), MarkdownWait.coldImport);
+      await feed.settleAsync();
+      const lines = [...reply().querySelectorAll<HTMLElement>(".nol-teamrun-note-line-text")];
+      const texts = [Required.of(reply().querySelector<HTMLElement>(".nol-markdown-paragraph")), ...lines];
+      const edges = texts.map(t => VisibleText.edgesOf(t));
+      const gaps = edges.slice(1).map((t, index) => t.capitals - Required.of(edges[index]).baseline);
+      const probe = Required.of(reply().querySelector("nol-message")).appendChild(document.createElement("div"));
+      probe.style.paddingBlockStart = "var(--nol-message-text-gap)";
+      const gap = Number.parseFloat(getComputedStyle(probe).paddingBlockStart);
+      probe.remove();
+
+      expect(gap).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+      for (const [index, shown] of gaps.entries())
+        expect(Math.abs(shown - gap), `${gaps.join()} for ${gap}`).toBeLessThan(index === 0 ? 1 : 2.5);
+      expect(Required.of(reply().querySelector(".nol-message-footer")).getBoundingClientRect().top).toBeGreaterThan(Required.of(edges.at(-1)).baseline);
+      for (const line of reply().querySelectorAll(".nol-teamrun-note-line"))
+        AppearanceFixture.expectPixels(line.getBoundingClientRect().left, Required.of(texts[0]).getBoundingClientRect().left);
+      expect([feed.element().querySelectorAll("nol-teamrun-waiting-line").length, rows.usageLines().length]).toEqual([1, 2]);
+    });
+
+    it("draws a note line under a reply that ends on a folded To line, above its footer, and the next message below that", async () => {
+      const at = SampleData.timestamp;
+      const asked = (id: string, sequence: number): Message => new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+        [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at);
+      const messages = [asked("q0", 0), new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Sending it on."),
+        SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "@Bob check it" }),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", ["Bob"], []).toJson()))], SampleData.provenance, at, at, at),
+        new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Note, "Went ahead.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, at)], null, at, null, at), asked("q3", 3)];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      const row = (id: string): HTMLElement => Required.of(feed.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="${id}"]`));
+      await Wait.until(() => expect([row("r1").querySelectorAll("nol-teamrun-sent-message").length, row("r1").querySelectorAll("nol-teamrun-waiting-line").length, row("q3")])
+        .toEqual([1, 1, expect.anything()]), MarkdownWait.coldImport);
+      await feed.settleAsync();
+      const line = Required.of(row("r1").querySelector("nol-teamrun-waiting-line"));
+      const footer = Required.of(row("r1").querySelector(".nol-message-footer"));
+
+      expect(SteeredMessage.isAbove(row("r1").querySelector("nol-teamrun-sent-message"), line)).toBe(true);
+      expect(SteeredMessage.isAbove(line, footer)).toBe(true);
+      expect(SteeredMessage.isAbove(footer, row("q3"))).toBe(true);
     });
 
     it("draws a From line on a reply's To line's left edge, font, colour and height, with no avatar, at a width where the avatar hangs", async () => {

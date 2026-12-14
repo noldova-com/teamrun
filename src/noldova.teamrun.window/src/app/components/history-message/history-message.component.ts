@@ -102,6 +102,7 @@ import { KeyedImage } from "../../models/keyed-image";
 import { KeyedMissingImage } from "../../models/keyed-missing-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
 import { MessageControlState } from "../../models/message-control-state";
+import type { NoteRows } from "../../models/note-rows";
 import { OrganizationPlace } from "../../models/organization-place";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyFold } from "../../models/reply-fold";
@@ -115,6 +116,7 @@ import type { SourceRows } from "../../models/source-rows";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
+import { WaitingNote } from "../../models/waiting-note";
 import type { WakeReceived } from "../../models/wake-received";
 
 import { Resources } from "../../../resources";
@@ -151,6 +153,8 @@ import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component"
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
+import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
+import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
@@ -160,7 +164,8 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
-    ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, VirtualRowEndDirective, WakeLineComponent
+    ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
+    WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: {
@@ -211,6 +216,7 @@ export class HistoryMessageComponent implements OnInit {
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly groups: InputSignal<ReplyGroups | null> = input<ReplyGroups | null>(null);
   public readonly rows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
+  public readonly noteRows: InputSignal<NoteRows | null> = input<NoteRows | null>(null);
   public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly revealsPlan: InputSignal<boolean> = input<boolean>(false);
   public readonly revealsStep: InputSignal<number | null> = input<number | null>(null);
@@ -641,7 +647,13 @@ export class HistoryMessageComponent implements OnInit {
     const files = this.fileReferences();
     return Object.isNull(link) || Object.isNull(files) ? null : files.find(String(link[2]), String(link[1]));
   });
-  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
+  protected readonly noteLines: Signal<readonly Message[]> = computed(() => this.noteRows()?.linesAfter(this.message()) ?? [],
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  protected readonly waitingOf: (note: Message) => WaitingNote | null = (note: Message): WaitingNote | null => WaitingNote.of(note);
+  protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => FormatterService.teamRunNoteOf(note);
+  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() =>
+    [...this.contentBlocks(), ...this.noteLines().map(t => new MessageSlot(Resources.formatNoteSlot(t.id)))]);
+  private readonly contentBlocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isPerson())
       return [...this.ownBlocks(), ...this.linkCardBlocks()];
     return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
@@ -669,14 +681,14 @@ export class HistoryMessageComponent implements OnInit {
     return attached;
   });
   protected readonly endsFolded: Signal<boolean> = computed(() => {
-    const last = this.blocks().at(-1);
+    const last = this.contentBlocks().at(-1);
     if (!(last instanceof MessageSlot))
       return false;
     const sent = this.sentMessages().some(t => Resources.formatSentSlot(t.sequence) === last.id);
     return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
-  protected readonly footerless: Signal<boolean> = computed(() => this.endsFolded());
-  protected readonly rowEnd: Signal<string | null> = computed(() => Object.isNull(this.replyRow()) && this.endsFolded() ? Resources.foldedRowEnd : null);
+  protected readonly footerless: Signal<boolean> = computed(() => this.endsFolded() && this.noteLines().length === 0);
+  protected readonly rowEnd: Signal<string | null> = computed(() => Object.isNull(this.replyRow()) && this.footerless() ? Resources.foldedRowEnd : null);
   private readonly afterOpenSent: Signal<ReadonlySet<string>> = computed(() => {
     const lines = this.lineOpens();
     const sent = new Set(this.sentMessages().map(t => Resources.formatSentSlot(t.sequence)));

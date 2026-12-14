@@ -22,6 +22,7 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { ConversationHistorySource } from "../../models/conversation-history-source";
 import { MemberSettingsNote } from "../../models/member-settings-note";
 import type { MessageFocus } from "../../models/message-focus";
+import { NoteRows } from "../../models/note-rows";
 import { ReadingPosition } from "../../models/reading-position";
 import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
@@ -95,8 +96,9 @@ export class HistoryComponent implements IRowReveal {
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;
   });
   protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
+  protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => HistoryComponent.isTurnHidden(item)
-    || this.rows()?.hides(item) === true;
+    || this.rows()?.hides(item) === true || !Object.isNull(this.replyBefore(item));
   protected readonly chatReplyOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
     return !Object.isNull(received) && received.isChatReply() ? received : HistoryComponent.startedElsewhereOf(item);
@@ -224,7 +226,9 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private reveal(list: VirtualListComponent<Message>, focus: MessageFocus): void {
-    list.reveal(this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId)?.sequence ?? focus.sequence, VirtualListAlign.Start);
+    const shown = this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
+    const row = Object.isNull(shown) ? null : this.replyBefore(shown) ?? shown;
+    list.reveal(row?.sequence ?? focus.sequence, VirtualListAlign.Start);
     this.endFlash();
     this.isAtReveal = true;
     this.flashId.set(focus.messageId);
@@ -258,6 +262,10 @@ export class HistoryComponent implements IRowReveal {
     this.flashStart.set(null);
   }
 
+  private replyBefore(item: Message): Message | null {
+    return this.noteRows()?.replyBefore(item) ?? null;
+  }
+
   private holdReader(rows: SourceRows): void {
     const view = this.host.querySelector(Resources.listViewportSelector);
     if (Object.isNull(view) || this.isAtReveal)
@@ -279,6 +287,7 @@ export class HistoryComponent implements IRowReveal {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t));
     this.rows.set(rows);
+    this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);

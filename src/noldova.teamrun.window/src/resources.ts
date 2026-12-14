@@ -3322,6 +3322,10 @@ export class Resources {
     return `steer-${messageId}`;
   }
 
+  public static formatNoteSlot(messageId: string): string {
+    return `note-${messageId}`;
+  }
+
   public static formatSentSlot(sequence: number): string {
     return `sent-${sequence}`;
   }
