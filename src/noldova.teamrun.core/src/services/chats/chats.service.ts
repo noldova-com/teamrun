@@ -60,6 +60,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { ChatFolders } from "./chat-folders.js";
 
 export class ChatsService implements IChatsService {
@@ -406,6 +407,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
+    await this.context.oweReclaimAsync(transaction);
   }
 
   private async requireFilesAsync(chatId: string, expectedFiles: number | null): Promise<void> {
@@ -441,6 +443,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chat.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionFromSequence, [chat.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummariesFromSequence, [chat.id, fromSequence]));
+    await this.context.oweReclaimAsync(transaction);
     return removed;
   }
 
@@ -628,6 +631,11 @@ export class ChatsService implements IChatsService {
 
   public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireSearchReadyAsync(transaction);
+      const query = params.query.trim();
+      const holding = Resources.formatGlobPattern(query);
+      const selected = [...query].length < Resources.trigramLength ? new SqlQuery(Resources.selectChatsContaining, [holding])
+        : new SqlQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(query)]);
       const pattern = Resources.formatLikePattern(params.query);
       const hits = new Map<string, ChatSearchHit>();
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [pattern]))) {
@@ -635,13 +643,21 @@ export class ChatsService implements IChatsService {
         const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, null, chat.title, chat.updatedAt);
         hits.set(chat.id, hit);
       }
-      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByText, [pattern]))) {
-        const message = Message.fromJson(ChatsService.parse(record));
-        if (hits.has(message.chatId))
+      const most = hits.size + params.limit;
+      for (const found of await transaction.queryAsync(selected)) {
+        const chatId = found.readString(Resources.chatIdColumn);
+        if (hits.size >= most)
+          break;
+        if (hits.has(chatId))
           continue;
-        const chat = await this.requireAsync(message.chatId, transaction);
+        const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectLatestHolding,
+          [chatId, found.readString(Resources.foundRowsColumn), holding]));
+        if (Object.isUndefined(record))
+          continue;
+        const message = Message.fromJson(ChatsService.parse(record));
+        const chat = await this.requireAsync(chatId, transaction);
         const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
-        const snippet = Resources.formatSnippet(text, params.query);
+        const snippet = Resources.formatSnippet(text, query);
         const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, snippet, chat.updatedAt,
           message.sequence);
         hits.set(chat.id, hit);
@@ -668,6 +684,7 @@ export class ChatsService implements IChatsService {
 
   public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireSearchReadyAsync(transaction);
       const query = params.query.trim();
       const short = [...query].length < Resources.trigramLength;
       const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);
@@ -690,6 +707,13 @@ export class ChatsService implements IChatsService {
       const capped = unread || counted > Resources.messageSearchCountCap;
       return new MessageSearchResult(hits, capped ? Resources.messageSearchCountCap : Math.max(hits.length, counted), capped);
     });
+  }
+
+  private async requireSearchReadyAsync(transaction: SqlTransaction): Promise<void> {
+    if (!await SearchIndexRebuild.isOwedAsync(transaction))
+      return;
+    this.context.reclaimOwedSpace();
+    throw new ServiceException(ErrorCode.Unavailable, Resources.searchNotReady, []);
   }
 
   private async countOfAsync(query: SqlQuery, transaction: SqlTransaction): Promise<number> {

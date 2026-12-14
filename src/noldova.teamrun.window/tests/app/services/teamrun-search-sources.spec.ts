@@ -8,13 +8,14 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type SearchSourceContribution, TextRange } from "@noldova/desktop.window";
+import { RuntimeRequestException, type SearchSourceContribution, TextRange } from "@noldova/desktop.window";
 import {
   ChatFindHit,
   ChatFindResult,
   Chat,
   ChatIdParams,
   ChatListParams,
+  ErrorCode,
   EventName,
   MessageAuthor,
   MessageSearchHit,
@@ -189,6 +190,17 @@ describe("TeamRunSearchSources", () => {
 
     expect([whileWaiting, searched(), answers.map(t => t.total)]).toEqual([[{ query: "o", limit: Resources.searchLimit }],
       [{ query: "o", limit: Resources.searchLimit }, { query: "ope", limit: Resources.searchLimit }], [3, 0, 14]]);
+  });
+
+  it("says why messages can't be searched while the runtime makes its search index again, in a row that opens nothing", async () => {
+    await load();
+    context.answer(MethodName.MessageSearch, () => Promise.reject(new RuntimeRequestException(ErrorCode.Unavailable, "Search isn't ready yet.")));
+
+    const answer = await sources().messages.searchAsync("terminal", signal);
+    await answer.results[0]?.openAsync();
+
+    expect([answer.total, answer.results.map(t => [t.title, t.detail])]).toEqual([1, [[Resources.messagesSearchUnavailableTitle, "Search isn't ready yet."]]]);
+    expect(context.openedDocuments).toEqual([]);
   });
 
   it("still sends the next message search when the one before it failed", async () => {

@@ -200,7 +200,7 @@ export class OrganizationServiceTests {
     Assert.isNull(moved.departments.find(t => t.id === a.id)?.leaderId);
     Assert.isNull(left.departmentOf(ada.id));
     Assert.areEqual("Person:0", OrganizationServiceTests.parentOf(left, ada));
-    Assert.areEqual("Insert,Update,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.TeammatePlacement));
+    Assert.areEqual("Insert,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.TeammatePlacement));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.setMemberAsync(new DepartmentMemberSetParams(OrganizationServiceTests.mine, "gone", a.id)));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.setMemberAsync(new DepartmentMemberSetParams(OrganizationServiceTests.mine, ada.id, "gone")));
   }
@@ -418,7 +418,7 @@ export class OrganizationServiceTests {
     Assert.areEqual([studio.id, OrganizationServiceTests.mine].join(","), last.join(","));
     Assert.areEqual("Lab:0,Studio:1,My organization:2", await list());
     Assert.areEqual("/work/studio", (await host.organization.findAsync(studio.id))?.folder);
-    Assert.areEqual("Insert,Insert,Update,Update,Update,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
+    Assert.areEqual("Insert,Insert,Update,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.moveOrganizationAsync(new OrganizationMoveParams("gone", 0)));
     Assert.areEqual("Lab:0,Studio:1,My organization:2", await list());
   }
@@ -534,7 +534,7 @@ export class OrganizationServiceTests {
     Assert.areEqual("squad", kept.name);
     Assert.areEqual(team.createdAt, squad.createdAt);
     Assert.areEqual(0, (await host.organization.findAsync(studio.id))?.nodeTypes.length);
-    Assert.areEqual("Insert,Update,Update,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
+    Assert.areEqual("Insert,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.createNodeTypeAsync(new NodeTypeCreateParams("gone", "Team")));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.updateNodeTypeAsync(new NodeTypeUpdateParams(studio.id, team.id, "Team", undefined, undefined)));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.deleteNodeTypeAsync(new NodeTypeIdParams(studio.id, team.id)));
