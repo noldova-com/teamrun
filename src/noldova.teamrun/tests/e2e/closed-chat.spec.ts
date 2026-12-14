@@ -20,7 +20,7 @@ const MODEL_LIST: string = "request model/list";
 const TITLE: string = "Long history";
 
 declare global {
-  var closedHistory: WeakRef<Element> | undefined;
+  var closedHistories: WeakRef<Element>[];
 }
 
 test("closing a chat's tab lets go of its history while its composer still waits for a model list", async ({ app }) => {
@@ -39,9 +39,11 @@ test("closing a chat's tab lets go of its history while its composer still waits
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}${ANSWER}`);
   await expect(panel.getByText(ANSWER, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(panel.getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 60_000 });
-  await panel.locator("nol-teamrun-history").evaluate(t => {
-    globalThis.closedHistory = new WeakRef(t);
+  const tracked = await panel.locator("nol-teamrun-history").evaluateAll(t => {
+    globalThis.closedHistories = t.map(u => new WeakRef(u));
+    return t.length;
   });
+  expect(tracked).toBeGreaterThan(0);
 
   const asked = (): number => readFileSync(app.codexLog, "utf8").split(MODEL_LIST).length - 1;
   const before = asked();
@@ -53,10 +55,10 @@ test("closing a chat's tab lets go of its history while its composer still waits
   await RunningCommand.closeTabAsync(TeamRunApp.tabOf(page, TITLE), TITLE);
   await expect(TeamRunApp.tabOf(page, TITLE)).toHaveCount(0);
 
-  const isKeptAsync = async (): Promise<boolean> => {
+  const countKeptAsync = async (): Promise<number> => {
     await page.requestGC();
-    return page.evaluate(() => !Object.isUndefined(globalThis.closedHistory?.deref()));
+    return page.evaluate(() => globalThis.closedHistories.filter(t => !Object.isUndefined(t.deref())).length);
   };
-  await expect.poll(isKeptAsync, { message: "the closed chat's history still in memory", ...TeamRunApp.pollOf(5_000) }).toBe(false);
+  await expect.poll(countKeptAsync, { message: "the closed chat's histories still in memory", ...TeamRunApp.pollOf(5_000) }).toBe(0);
   expect(app.unexpectedFailures).toEqual([]);
 });
