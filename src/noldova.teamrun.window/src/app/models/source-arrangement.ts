@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { NoteRows } from "./note-rows";
 import { SourceBlock } from "./source-block";
 import type { SourceMember } from "./source-member";
 import { SourcePlace } from "./source-place";
@@ -53,6 +54,8 @@ export class SourceArrangement {
       }
       if (!Object.isNull(last))
         last.next = row;
+      if (row.isWake)
+        SourceArrangement.continueReply(last);
       this.blocksBefore.set(message.id, last);
       last = new SourceBlock(last, row);
       blocks.push(last);
@@ -103,7 +106,7 @@ export class SourceArrangement {
     const chains: SourceBlock[][] = [];
     let chain: SourceBlock[] = [];
     for (const block of blocks) {
-      if (Object.isNull(block.before) || !block.isFoldable && (block.sentCount === 0 || block.next?.isWake === true))
+      if (Object.isNull(block.before) || !block.isFoldable && (block.sentCount === 0 || block.isContinued))
         chain = [];
       if (chain.length === 0 && block.isFoldable)
         chains.push(chain);
@@ -111,6 +114,14 @@ export class SourceArrangement {
         chain.push(block);
     }
     return chains;
+  }
+
+  private static continueReply(last: SourceBlock | null): void {
+    let block = last;
+    while (!Object.isNull(block) && NoteRows.isLine(block.first.message))
+      block = block.before;
+    if (!Object.isNull(block))
+      block.isContinued = true;
   }
 
   private static runOf(chain: readonly SourceBlock[]): SourceRun {

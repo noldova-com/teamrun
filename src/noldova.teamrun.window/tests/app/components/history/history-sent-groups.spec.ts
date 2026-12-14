@@ -16,6 +16,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with messages sent to other chats", () => {
@@ -43,6 +44,57 @@ describe("HistoryComponent with messages sent to other chats", () => {
     expect([folded, opened, closed]).toEqual([[["3 messages to Bob, Alice"], 0], ["To Bob", "To Alice", "To Bob"], ["false", 0]]);
     await feed.changeAsync(Resources.groupSentMessagesSetting, false);
     expect([feed.all(groupToggle).length, feed.all(sentToggle).length]).toEqual([0, 3]);
+  });
+
+  it.each<[string, readonly string[], string, number]>([
+    ["shows a message opened on its own after its group was folded", [sentToggle], "true", 1],
+    ["stays folded when that message was closed again", [sentToggle, sentToggle], "false", 0]
+  ])("%s, once the messages group again", async (_, clicks, expanded, texts) => {
+    feed = new OtherChatsFeed().own("Tell them.", 0).replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Alice")], 0);
+    await feed.openAsync();
+    await feed.clickAsync(groupToggle);
+    await feed.clickAsync(groupToggle);
+    await feed.changeAsync(Resources.groupSentMessagesSetting, false);
+    for (const click of clicks)
+      await feed.clickAsync(click, 1);
+    await Wait.until(() => expect(feed.all(".sent-text")).toHaveLength(texts), MarkdownWait.coldImport);
+    await feed.changeAsync(Resources.groupSentMessagesSetting, true);
+
+    await Wait.until(() => expect([feed.all(groupToggle)[0]?.getAttribute("aria-expanded"), feed.all(".sent-text").length]).toEqual([expanded, texts]));
+  });
+
+  it("stays folded when the group was folded after a message in it was opened on its own", async () => {
+    feed = new OtherChatsFeed().set(Resources.groupSentMessagesSetting, false).own("Tell them.", 0)
+      .replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Alice")], 0);
+    await feed.openAsync();
+    await feed.clickAsync(sentToggle, 1);
+    await feed.changeAsync(Resources.groupSentMessagesSetting, true);
+    const joined = feed.all(groupToggle)[0]?.getAttribute("aria-expanded");
+    await feed.clickAsync(groupToggle);
+    await feed.changeAsync(Resources.groupSentMessagesSetting, false);
+    const alone = feed.all(sentToggle).map(t => t.getAttribute("aria-expanded"));
+    await feed.changeAsync(Resources.groupSentMessagesSetting, true);
+
+    expect([joined, alone, feed.all(groupToggle)[0]?.getAttribute("aria-expanded")]).toEqual(["true", ["false", "true"], "false"]);
+  });
+
+  it("reads each message's choice once for a whole group, so a group twice as long takes no more than twice the reads", async () => {
+    feed = new OtherChatsFeed();
+    for (const [minute, count] of [10, 20].entries())
+      feed.own("Tell them.", minute).replyWith(Array.from({ length: count }, (_, index) => SendSteps.sent(2 * index, "Bob")).flat(), minute);
+    await feed.openAsync();
+    const reads: number[] = [];
+    for (const [index, id] of ["m1", "m3"].entries()) {
+      await feed.clickAsync(groupToggle, index);
+      const state = Required.of(ChatStoreService.of(feed.context).messageControlsOf("c1", id));
+      const choices = new Map([...state.sentGroupChoices()].map(([sequence]): [number, boolean] => [sequence, false]));
+      const read = vi.spyOn(choices, "get");
+      state.sentGroupChoices.set(choices);
+      await Wait.until(() => expect(feed.all(groupToggle)[index]?.getAttribute("aria-expanded")).toBe("false"));
+      reads.push(read.mock.calls.length);
+    }
+
+    expect(reads).toEqual([10, 20]);
   });
 
   it("ends a group of sent messages at a text, and leaves one message and the returned answer on their own lines", async () => {
@@ -165,6 +217,14 @@ describe("HistoryComponent with messages sent to other chats", () => {
 
     await Wait.until(() => expect(feed.outline()).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM",
       "no name | no time | The tests pass."]), MarkdownWait.coldImport);
+  });
+
+  it("keeps that reply in sight with a TeamRun note between the two", async () => {
+    feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(SendSteps.sent(0, "Dan"), 2)
+      .noted("laterVersion", "The lake detour is marked.", 2).claudeWake("The tests pass.", 3);
+    await feed.openAsync();
+
+    expect([feed.all(".group-line").map(t => t.querySelector(".sent-toggle")?.textContent), feed.messageIds()]).toEqual([["1 message from Bob"], ["m2", "m4"]]);
   });
 
   it("opens the group when a reply whose steps were opened by hand joins it, and keeps them open when the group closes and opens again", async () => {

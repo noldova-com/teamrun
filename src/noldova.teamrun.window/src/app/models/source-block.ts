@@ -17,6 +17,7 @@ export class SourceBlock {
   private lastRow: SourceRow;
 
   public next: SourceRow | null = null;
+  public isContinued: boolean = false;
 
   public constructor(public readonly before: SourceBlock | null, public readonly first: SourceRow) {
     this.lastRow = first;

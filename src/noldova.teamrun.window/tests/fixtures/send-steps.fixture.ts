@@ -7,7 +7,9 @@
  */
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageSendResult, MessageStatus, TeammateMention } from "@noldova/teamrun.protocol";
+import {
+  DetailKind, Message, type MessageAttachment, MessageAuthor, MessageDetail, MessageSendResult, MessageStatus, TeammateMention
+} from "@noldova/teamrun.protocol";
 
 import { SampleData } from "./sample-data.fixture";
 
@@ -32,6 +34,11 @@ export class SendSteps {
 
   public static answer(sequence: number, callSequence: number, text: string): MessageDetail {
     return new MessageDetail(sequence, DetailKind.Note, text, { toolUseId: `tu-${callSequence}`, isError: false }, SampleData.timestamp);
+  }
+
+  public static reply(details: readonly MessageDetail[], attachments: readonly MessageAttachment[] = []): Message {
+    return new Message("r1", "c1", 1, MessageAuthor.Provider, "m0", MessageStatus.Completed, details, SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, SampleData.timestamp, attachments);
   }
 
   public static sent(sequence: number, name: string): readonly MessageDetail[] {

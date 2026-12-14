@@ -42,6 +42,7 @@ export class SentMessageComponent {
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly sent: InputSignal<SentMessage> = input.required<SentMessage>();
   public readonly state: InputSignal<MessageControlState> = input.required<MessageControlState>();
+  public readonly isGrouped: InputSignal<boolean> = input(false);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
@@ -63,6 +64,8 @@ export class SentMessageComponent {
   protected toggle(): void {
     const open = !this.isOpen();
     this.state().sentChoices.update(t => new Map(t).set(this.sent().sequence, open));
+    if (!this.isGrouped())
+      this.state().chooseAlone(this.sent().sequence, open);
   }
 
   protected chatLabelOf(chat: Chat): string {

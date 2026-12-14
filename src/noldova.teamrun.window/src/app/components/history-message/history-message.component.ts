@@ -302,6 +302,16 @@ export class HistoryMessageComponent implements OnInit {
     }
     return runs.filter(t => t.length >= Resources.minimumGroupedMessages).map(t => new SentGroup(t));
   });
+  private readonly openSentGroups: Signal<ReadonlySet<SentGroup>> = computed(() => {
+    const choices = this.state().sentGroupChoices();
+    const opened = this.state().sentChoices();
+    return new Set(this.sentGroups().filter(({ messages }) => {
+      const chosen = messages.map(t => choices.get(t.sequence));
+      return chosen.includes(true) || chosen.every(t => Object.isUndefined(t))
+        && (ChatDetails.otherChatsOpen() || messages.some(t => opened.get(t.sequence) === true));
+    }));
+  });
+  protected readonly groupedSent: Signal<ReadonlySet<number>> = computed(() => new Set(this.sentGroups().flatMap(t => t.messages.map(u => u.sequence))));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -906,10 +916,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected isSentGroupOpen(group: SentGroup): boolean {
-    const choices = this.state().sentGroupChoices();
-    const opened = this.state().sentChoices();
-    const chosen = group.messages.map(t => choices.get(t.sequence)).find(t => !Object.isUndefined(t));
-    return chosen ?? (ChatDetails.otherChatsOpen() || group.messages.some(t => opened.get(t.sequence) === true));
+    return this.openSentGroups().has(group);
   }
 
   protected chooseSentGroup(group: SentGroup, isOpen: boolean): void {

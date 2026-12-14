@@ -56,6 +56,14 @@ export class MessageControlState {
       || [...this.sentChoices().values(), ...this.sentGroupChoices().values()].includes(true);
   }
 
+  public chooseAlone(sequence: number, isOpen: boolean): void {
+    this.sentGroupChoices.update(t => {
+      const choices = new Map(t);
+      choices.delete(sequence);
+      return isOpen ? choices.set(sequence, true) : choices;
+    });
+  }
+
   public draftOf(approvalId: string): QuestionDraft | null {
     return this.drafts().get(approvalId) ?? null;
   }
