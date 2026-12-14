@@ -8,6 +8,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { open as openFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -70,7 +71,7 @@ const probe = number => new Promise(resolve => {
   const slow = setTimeout(() => {
     const index = ++stalls;
     log(`STALL ${index}: probe ${number}, process ${child.pid}, started ${new Date(from).toISOString()}, not ready after ${Date.now() - from} ms, ${open} probes open, uptime ${os.uptime().toFixed(0)} s`);
-    if (index > 6)
+    if (index > 12)
       return;
     void load(`in stall ${index}`);
     void stacks(child.pid, `stall-${index}-first`);
@@ -100,6 +101,61 @@ if (cdb !== null) {
   healthy.kill();
 }
 
+const sinceBoot = () => `${(os.uptime() / 60).toFixed(2)} min after boot`;
+const setUp = [
+  [wevtutil, ["sl", "Microsoft-Windows-TaskScheduler/Operational", "/e:true"]],
+  [path.join(system, "auditpol.exe"), ["/set", "/subcategory:{0CCE922B-69AE-11D9-BED3-505054503030}", "/success:enable"]]
+];
+for (const [file, args] of setUp) {
+  const set = await run(file, args);
+  log(`${path.basename(file)} ${args[0]}: ${set.failed ?? "done"}`);
+}
+// How long one flushed write takes on each disk, twice a second: a shadow copy holds the writes to its disk.
+const writes = { C: [], D: [] };
+let writing = true;
+const write = async (disk, file) => {
+  while (writing) {
+    const from = Date.now();
+    const slow = setTimeout(() => log(`WRITE to ${disk}: still not done after 2 s, ${sinceBoot()}`), 2_000);
+    try {
+      const handle = await openFile(file, "w");
+      await handle.writeFile("probe");
+      await handle.sync();
+      await handle.close();
+    }
+    catch (error) { log(`write to ${disk}: ${error.message}`); }
+    clearTimeout(slow);
+    const took = Date.now() - from;
+    writes[disk].push([from, took]);
+    if (took > 1_000)
+      log(`WRITE to ${disk}: took ${took} ms, ${sinceBoot()}`);
+    await pause(500);
+  }
+};
+void write("C", path.join(process.env.LOCALAPPDATA ?? "C:\\", "trace-probe.txt"));
+void write("D", "D:\\trace-probe.txt");
+// Which shadow copies there are and which processes are busy, around the time the stalls begin.
+let watching = true;
+const watch = async () => {
+  const seen = new Set();
+  while (watching) {
+    const minutes = os.uptime() / 60;
+    if (minutes > 10 && minutes < 14.5) {
+      const shadows = await run(path.join(system, "vssadmin.exe"), ["list", "shadows"], 60_000);
+      for (const id of shadows.text.match(/Shadow Copy ID: \{[^}]+\}/gu) ?? [])
+        if (!seen.has(id)) {
+          seen.add(id);
+          log(`SHADOW ${id}, ${sinceBoot()}: ${shadows.text.slice(0, 1500).replaceAll(/\s+/gu, " ")}`);
+        }
+      if (shadows.took > 2_000)
+        log(`vssadmin answered in ${shadows.took} ms, ${sinceBoot()}`);
+      await load(sinceBoot());
+    }
+    await pause(5_000);
+  }
+};
+void watch();
+
 const test = spawn(process.execPath, ["scripts/test.ts", "--skip-test-details", "--skip-coverage-details", ...process.argv.slice(2)], { stdio: "inherit" });
 let running = true;
 const ended = new Promise(resolve => { test.on("close", code => { running = false; resolve(code); }); });
@@ -114,6 +170,36 @@ log(`the tests ended with ${await ended}`);
 for (let waited = 0; open > 0 && waited < 60; waited++)
   await pause(1_000);
 
+watching = false;
+// The suspects one at a time, each started on purpose while new PowerShells start.
+const during = async (name, act) => {
+  const started = Date.now();
+  const taken = [];
+  let acting = true;
+  const acted = act().then(result => { acting = false; return result; });
+  for (let more = 0; acting || more < 5; more += acting ? 0 : 1) {
+    if (open < 5)
+      void probe(++number).then(t => taken.push(t[2]));
+    await pause(400);
+    if (Date.now() - started > 240_000)
+      break;
+  }
+  const result = await Promise.race([acted, pause(1_000)]);
+  for (let waited = 0; open > 0 && waited < 120; waited++)
+    await pause(1_000);
+  const slowWrites = disk => Math.max(0, ...writes[disk].filter(t => t[0] >= started).map(t => t[1]));
+  taken.sort((a, b) => a - b);
+  log(`INDUCED ${name}: ${taken.length} PowerShells, median ${taken[taken.length >> 1]} ms, longest ${taken.at(-1)} ms; longest write C ${slowWrites("C")} ms, D ${slowWrites("D")} ms; it took ${result?.took} ms ${result?.failed ?? ""} ${(result?.text ?? "").slice(-300).replaceAll(/\s+/gu, " ")}`);
+};
+const mpCmdRun = "C:\\Program Files\\Windows Defender\\MpCmdRun.exe";
+const vssadmin = path.join(system, "vssadmin.exe");
+await during("nothing", () => pause(15_000).then(() => ({ took: 15_000, failed: null, text: "" })));
+for (const turn of [1, 2, 3])
+  await during(`shadow copy of C: ${turn}`, () => run(vssadmin, ["create", "shadow", "/for=C:"], 200_000));
+await during("Defender quick scan", () => run(mpCmdRun, ["-Scan", "-ScanType", "1"], 200_000));
+await during("Defender signature update", () => run(mpCmdRun, ["-SignatureUpdate"], 200_000));
+writing = false;
+
 const ready = times.map(t => t[1] ?? t[2]).sort((a, b) => a - b);
 log(`${times.length} probes: median ${ready[ready.length >> 1]} ms, 95% ${ready[Math.floor(ready.length * 0.95)]} ms, longest ${ready.at(-1)} ms, ${stalls} over 5 s`);
 const since = Math.round((Date.now() - started) / 1000 + os.uptime()) * 1000;
@@ -127,3 +213,12 @@ for (const name of ["Microsoft-Windows-Windows Defender/Operational", "Microsoft
     for (const event of found)
       log(`  ${/Date: (.+)/u.exec(event)?.[1]?.trim()} ${/Event ID: (.+)/u.exec(event)?.[1]?.trim()} ${/Description:\s*(.+)/u.exec(event)?.[1]?.trim()}`);
 }
+// Which programs started between 9 and 13 minutes after boot, and by which: their names only, never their command lines.
+const at = minutes => new Date(Date.now() - os.uptime() * 1000 + minutes * 60_000).toISOString();
+const created = await run(wevtutil, ["qe", "Security", `/q:*[System[(EventID=4688) and TimeCreated[@SystemTime>='${at(9)}' and @SystemTime<='${at(13)}']]]`, "/f:text"], 120_000);
+const programs = created.text.split(/(?=^Event\[)/mu).filter(t => t.startsWith("Event["))
+  .map(t => `${/Date: (\S+)/u.exec(t)?.[1]} ${/New Process Name:\s*(.+)/u.exec(t)?.[1]?.trim()} < ${/Creator Process Name:\s*(.+)/u.exec(t)?.[1]?.trim()}`)
+  .filter(t => !/node\.exe|git\.exe|conhost|cdb\.exe|typeperf/iu.test(t));
+writeFileSync(path.join(out, "programs.txt"), programs.join("\n"));
+log(`${programs.length} programs started ${created.failed ?? ""}`);
+process.exit(0);
