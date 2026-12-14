@@ -9344,11 +9344,12 @@ export declare class StepPace {
   /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
    * @param size The last step's size.
+   * @param smallest The least a step may be, so a disk whose commit alone takes longer than that doesn't shrink the steps to nothing.
    * @param largest The most a step may be.
    * @param milliseconds How long the last step took.
-   * @returns At least 1, at most twice the last size and at most the largest.
+   * @returns At least the smallest, at most twice the last size and at most the largest.
    */
-  public static next(size: number, largest: number, milliseconds: number): number;
+  public static next(size: number, smallest: number, largest: number, milliseconds: number): number;
 
   /**
    * Lets the event loop turn, so waiting requests run before the next step.

@@ -33,7 +33,7 @@ export class SearchIndexRebuild {
       if (!await this.connection.runInTransactionAsync(t => SearchIndexRebuild.stepAsync(t, budget)))
         return true;
       const elapsed = performance.now() - started;
-      bytes = StepPace.next(bytes, Resources.indexStepBytes, elapsed);
+      bytes = StepPace.next(bytes, Resources.firstIndexStepBytes, Resources.indexStepBytes, elapsed);
       await this.pace.restAsync(elapsed, signal);
     }
     return false;

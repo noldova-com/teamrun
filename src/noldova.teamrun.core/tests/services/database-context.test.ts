@@ -275,7 +275,7 @@ export class DatabaseContextTests {
 
     Assert.areEqual(vacuums.join("|"), pages.map(t => Resources.formatVacuumStep(t)).join("|"));
     Assert.areEqual(Resources.firstVacuumStepPages, pages[0]);
-    Assert.isTrue(pages.every((t, i) => t >= 1 && t <= Resources.vacuumStepPages && t <= 2 * (pages[i - 1] ?? t)), pages.join(","));
+    Assert.isTrue(pages.every((t, i) => t >= Resources.firstVacuumStepPages && t <= Resources.vacuumStepPages && t <= 2 * (pages[i - 1] ?? t)), pages.join(","));
     Assert.isTrue(vacuums.length > Math.ceil(free / Resources.vacuumStepPages), `${vacuums.length} steps for ${free} pages`);
     Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));

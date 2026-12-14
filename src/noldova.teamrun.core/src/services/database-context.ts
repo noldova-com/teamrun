@@ -208,7 +208,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       const started = performance.now();
       await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
       const elapsed = performance.now() - started;
-      pages = StepPace.next(pages, Resources.vacuumStepPages, elapsed);
+      pages = StepPace.next(pages, Resources.firstVacuumStepPages, Resources.vacuumStepPages, elapsed);
       await this.pace.restAsync(elapsed, signal);
     }
     return !signal.aborted;

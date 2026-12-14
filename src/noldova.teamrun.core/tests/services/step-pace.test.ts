@@ -13,14 +13,14 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 @TestClass
 export class StepPaceTests {
   @TestMethod
-  public sizesTheNextStepByTheLastOnesPaceAtMostTwiceItAndTheLargestAndAtLeastOne(): void {
+  public sizesTheNextStepByTheLastOnesPaceAtMostTwiceItAndTheLargestAndAtLeastTheSmallest(): void {
     const aim = Resources.reclaimStepMilliseconds;
 
-    Assert.areEqual(200, StepPace.next(100, 1_000, 0));
-    Assert.areEqual(150, StepPace.next(100, 150, 0));
-    Assert.areEqual(100, StepPace.next(100, 1_000, aim));
-    Assert.areEqual(25, StepPace.next(100, 1_000, aim * 4));
-    Assert.areEqual(1, StepPace.next(1, 1_000, aim * 4));
+    Assert.areEqual(200, StepPace.next(100, 10, 1_000, 0));
+    Assert.areEqual(150, StepPace.next(100, 10, 150, 0));
+    Assert.areEqual(100, StepPace.next(100, 10, 1_000, aim));
+    Assert.areEqual(25, StepPace.next(100, 10, 1_000, aim * 4));
+    Assert.areEqual(10, StepPace.next(10, 10, 1_000, aim * 4));
   }
 
   @TestMethod
