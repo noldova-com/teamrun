@@ -314,6 +314,7 @@ export class HistoryMessageComponent implements OnInit {
     return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity);
   });
   protected readonly opensFoldedRun: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.isGroupActive() && this.isActivityOpen());
+  protected readonly listsLiveStep: Signal<boolean> = computed(() => this.opensFoldedRun() && this.isActive());
   protected readonly openStepEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
@@ -674,7 +675,7 @@ export class HistoryMessageComponent implements OnInit {
     return spaced;
   });
   protected readonly liveStepGap: Signal<string | null> = computed(() => {
-    if (!this.opensFoldedRun() || !this.hasActivity())
+    if (!this.listsLiveStep())
       return this.gapOf(Resources.liveStepSlot);
     return this.openStepEntries().length === 0 ? Resources.firstListedStepGap : Resources.listedStepGap;
   });
@@ -1102,10 +1103,10 @@ export class HistoryMessageComponent implements OnInit {
   private replyBlocks(): readonly MessageBlock[] {
     const segments = this.segments();
     const blocks: MessageBlock[] = [];
-    const live = this.hasLiveLine() && this.carriesLine() ? [new MessageSlot(Resources.liveStepSlot)] : [];
+    const live = this.hasLiveLine() && (this.opensFoldedRun() ? this.isActive() : this.carriesLine()) ? [new MessageSlot(Resources.liveStepSlot)] : [];
     const activity = this.hasWorkLine() && !this.isWorkInFooter() ? [new MessageSlot(Resources.activitySlot)] : [];
     const working = [...live, ...activity];
-    const steps = this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen() ? [new MessageSlot(Resources.stepsSlot)] : [];
+    const steps = this.listsLiveStep() || this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen() ? [new MessageSlot(Resources.stepsSlot)] : [];
     const runningFolded = this.fold().isLastTextOnly && this.isGroupActive();
     if (this.fold().isLastTextOnly && !runningFolded)
       blocks.push(...working, ...steps);

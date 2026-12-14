@@ -13,6 +13,7 @@ import { Required } from "./required.fixture";
 export class StepRows {
   public static readonly listed: string = "nol-teamrun-activity-block .step";
   public static readonly running: string = ".activity-step";
+  private static readonly line: string = ".activity-line";
   private readonly element: () => HTMLElement;
 
   public constructor(element: () => HTMLElement) {
@@ -21,6 +22,18 @@ export class StepRows {
 
   public boxOf(selector: string, index: number = 0): DOMRect {
     return this.rowOf(selector, index).getBoundingClientRect();
+  }
+
+  public runningPlace(): number {
+    return this.boxOf(StepRows.running).top - this.boxOf(StepRows.line).bottom;
+  }
+
+  public lastListedPlace(): number {
+    return this.boxOf(StepRows.listed, -1).top - this.boxOf(StepRows.line).bottom;
+  }
+
+  public titles(): string[] {
+    return [...this.element().querySelectorAll(".step-title, .activity-step-title")].map(t => Required.of(t.textContent).trim());
   }
 
   public isRunningUnderList(): boolean {
