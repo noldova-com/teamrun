@@ -205,6 +205,22 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"]);
   });
 
+  it("keeps a message in view when its reply finishes empty, after it was folded in its group and opened again from the closed one", async () => {
+    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 1).from("Alice", "Second.", 1)
+      .replyWith([], 1, MessageStatus.Running);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(text)).toHaveLength(2), MarkdownWait.coldImport);
+    await feed.clickAsync(toggle, 1);
+    await feed.clickAsync(".group-line");
+    const closed = feed.outline().slice(0, 2);
+    await feed.clickAsync(toggle);
+    await Wait.until(() => expect(feed.all(text)).toHaveLength(1));
+    await feed.finishAsync("m2", "");
+
+    expect(closed).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Alice | 12:01 PM"]);
+    expect(feed.outline()).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | Second. | check"]);
+  });
+
   it("keeps the times and checks outside a group where they are when it opens to longer names", async () => {
     feed = new OtherChatsFeed().from("Bartholomew of the second platform team", "First.", 1).from("Alice", "Second?", 1).reply("Yes.", 1)
       .from("Bob", "Third.", 2).reply("", 2);

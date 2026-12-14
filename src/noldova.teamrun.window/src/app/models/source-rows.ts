@@ -124,11 +124,14 @@ export class SourceRows {
     const key = SourceChoices.lineKeyOf(message.id, index);
     const open = !this.isLineOpen(message, index);
     const run = this.runOf(message);
-    const isGrouped = !Object.isNull(run) && this.isOpen(run);
-    if (isGrouped)
-      this.setOpen(run, true);
     this.leaveClosed([key]);
-    (isGrouped ? this.choices.members : this.choices.lines).update(t => new Map(t).set(key, open));
+    if (!Object.isNull(run) && this.isOpen(run)) {
+      this.setOpen(run, true);
+      this.choices.members.update(t => new Map(t).set(key, open));
+      return;
+    }
+    this.choices.members.update(t => new Map([...t].filter(([chosen]) => chosen !== key)));
+    this.choices.lines.update(t => new Map(t).set(key, open));
   }
 
   public keepShown(message: Message, index: number, isOpen: boolean): void {
