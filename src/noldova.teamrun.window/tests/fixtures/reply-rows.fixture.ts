@@ -37,6 +37,21 @@ export class ReplyRows {
     return [...line?.querySelectorAll(selector) ?? []].map(t => t.textContent?.trim() ?? "");
   }
 
+  public static workLineAt(row: number, count: number, label: string, isRunning: boolean): readonly string[] {
+    return Array.from({ length: count }, (_, index) => index === row
+      ? ReplyRows.describeLine([label], isRunning ? 1 : 0, isRunning ? 1 : 0) : ReplyRows.describeLine([], 0, 0));
+  }
+
+  private static describeLine(labels: readonly string[], dots: number, stops: number): string {
+    return `${labels.length} lines "${labels.join("|")}", ${dots} dots, ${stops} Stop`;
+  }
+
+  public workLines(): readonly string[] {
+    return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
+      .map(t => ReplyRows.describeLine(ReplyRows.textOf(t, ".activity-line :is(.activity-text, .activity-label)"), t.querySelectorAll(".activity-dot").length,
+        t.querySelectorAll(".cancel").length));
+  }
+
   public replyOf(text: string): HTMLElement | undefined {
     return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].find(t => t.querySelector(".nol-markdown-view")?.textContent?.trim() === text);
   }

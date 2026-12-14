@@ -34,10 +34,13 @@ import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
 import { ViewedImage } from "../models/viewed-image";
 import { Resources } from "../../resources";
+import { ChatDetails } from "./chat-details";
 import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
+  private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
+
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
     return new Author(message.teammateId ?? name, name, MessageAuthorKind.Agent, null, this.authorInitials(message.teammateId, name),
@@ -94,6 +97,12 @@ export class FormatterService {
 
   public canStop(message: Message): boolean {
     return this.isActive(message) || message.details.some(t => this.subAgentOf(t)?.isRunning === true);
+  }
+
+  public stoppableOf(members: readonly Message[]): readonly Message[] {
+    const active = members.filter(t => this.isActive(t));
+    const running = active.filter(t => !this.isWaitingForTurn(t));
+    return running.length > 0 ? running : active.length > 0 ? active : members.filter(t => this.canStop(t));
   }
 
   public waitsOn(message: Message, askers: ReadonlySet<string | null> | null): boolean {
@@ -165,6 +174,11 @@ export class FormatterService {
   public static usageHandOffOf(message: Message): MessageDetail | null {
     return message.author === MessageAuthor.User ? null
       : message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === ProtocolResources.usageHandOffSource) ?? null;
+  }
+
+  public static teamRunNoteOf(message: Message): MessageDetail | null {
+    return message.author !== MessageAuthor.TeamRun || message.details.some(t => t.kind === DetailKind.Text) ? null
+      : message.details.find(t => t.kind === DetailKind.Note) ?? null;
   }
 
   public static wakeReceivedOf(message: Message): WakeReceived | null {
@@ -246,7 +260,7 @@ export class FormatterService {
   }
 
   public static handsOff(detail: MessageDetail): boolean {
-    return FormatterService.payloadOf(detail)?.[Resources.handedOffField] === true;
+    return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
   public static steeredIntoOf(message: Message): string | null {
@@ -293,6 +307,15 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.workingTreeSource;
   }
 
+  public isUnseenNote(detail: MessageDetail): boolean {
+    return this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isWorkingTreeEvidence(detail);
+  }
+
+  private isWrittenNote(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
+      && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
+  }
+
   public changesNotesOf(message: Message): readonly string[] {
     return FormatterService.shownChangesNotes(message, false).map(t => t.text);
   }
@@ -328,47 +351,22 @@ export class FormatterService {
   }
 
   public segments(message: Message): readonly ReplySegment[] {
-    const segments: ReplySegment[] = [];
-    const activities: ActivityEntry[][] = [];
-    let steps: ActivityEntry[] = [];
-    const planText = this.planOf(message)?.text?.trim() ?? null;
-    const closeActivity = (): void => {
-      if (steps.length > 0) {
-        segments.push(new ReplySegment(SegmentKind.Activity, null, steps));
-        activities.push(steps);
-      }
-      steps = [];
-    };
-    for (const detail of message.details) {
-      if (detail.isNested || this.isWorkingTreeEvidence(detail) || this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isResumeNote(detail) || this.isSustainNote(detail)
-        || this.isCancellationNote(message, detail)
-        || (detail.kind === DetailKind.Text && (String.isNullOrWhitespace(detail.text) || detail.text.trim() === planText)))
-        continue;
-      if (this.isAnswer(detail) || this.isHandOffNote(detail) || this.isGeneratedImage(detail)) {
-        closeActivity();
-        segments.push(new ReplySegment(this.isAnswer(detail) || this.isHandOffNote(detail) ? SegmentKind.Text : SegmentKind.Image, detail, []));
-        continue;
-      }
-      if (detail.kind === DetailKind.Plan) {
-        if (!segments.some(t => t.kind === SegmentKind.Plan) && !Object.isNull(ReplyPlan.ofDetails([detail]))) {
-          closeActivity();
-          segments.push(new ReplySegment(SegmentKind.Plan, detail, []));
-        }
-        continue;
-      }
-      const previous = steps.at(-1);
-      if (detail.kind !== DetailKind.SubAgent && this.answerCall(detail, [...activities, steps]))
-        continue;
-      if (detail.kind === DetailKind.Reasoning && previous?.detail.kind === DetailKind.Reasoning) {
-        const thought = previous.detail;
-        steps[steps.length - 1] = new ActivityEntry(new MessageDetail(thought.sequence, thought.kind,
-          `${thought.text}${Resources.paragraphSeparator}${detail.text}`, thought.payload, thought.createdAt), null);
-        continue;
-      }
-      steps.push(new ActivityEntry(detail, null));
-    }
-    closeActivity();
+    const held = this.segmentsHeld.get(message);
+    if (!Object.isUndefined(held))
+      return held;
+    const segments = this.segmentsOf(message);
+    this.segmentsHeld.set(message, segments);
     return segments;
+  }
+
+  public emptyTextOf(message: Message): MessageDetail | null {
+    const last = this.answers(message).findLast(t => !t.isNested);
+    if (message.author !== MessageAuthor.Provider || last?.kind !== DetailKind.Text || last.isPartial)
+      return null;
+    const text = last.text.trim();
+    const isEmpty = message.status === MessageStatus.Completed ? ChatDetails.isEmptyText(text)
+      : message.status === MessageStatus.Running && ChatDetails.startsEmptyText(text);
+    return isEmpty && !message.details.some(t => this.isWrittenNote(t)) ? last : null;
   }
 
   public planOf(message: Message): ReplyPlan | null {
@@ -549,7 +547,7 @@ export class FormatterService {
   public nestedEntriesOf(message: Message, parentSequence: number): readonly ActivityEntry[] {
     const entries: ActivityEntry[] = [];
     for (const detail of message.details)
-      if (detail.parentSequence === parentSequence && detail.kind !== DetailKind.Plan && (detail.kind === DetailKind.SubAgent || !this.answerCall(detail, [entries])))
+      if (detail.parentSequence === parentSequence && detail.kind !== DetailKind.Plan && (detail.kind === DetailKind.SubAgent || !this.answerCall(detail, [], entries)))
         entries.push(new ActivityEntry(detail, null));
     return entries;
   }
@@ -564,8 +562,9 @@ export class FormatterService {
   }
 
   public sentOf(message: Message, entries: readonly ActivityEntry[]): readonly SentMessage[] {
-    const succeeded = new Set(this.callsOf(message, entries, null).filter(t => t.status === ToolCallStatus.Succeeded).map(t => t.id));
-    return entries.flatMap(t => {
+    const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
+    const succeeded = new Set(this.callsOf(message, sending, null).filter(t => t.status === ToolCallStatus.Succeeded).map(t => t.id));
+    return sending.flatMap(t => {
       const sent = succeeded.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
       return Object.isNull(sent) ? [] : [sent];
     });
@@ -718,7 +717,8 @@ export class FormatterService {
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
     const members = [message, ...followers];
-    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
+      ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],
@@ -796,11 +796,56 @@ export class FormatterService {
     return (!Object.isNull(exitCode) && exitCode !== 0) || (!Object.isNull(status) && Resources.failedStepStatuses.includes(status));
   }
 
-  private answerCall(detail: MessageDetail, activities: readonly ActivityEntry[][]): boolean {
+  private segmentsOf(message: Message): readonly ReplySegment[] {
+    const segments: ReplySegment[] = [];
+    const activities: ActivityEntry[][] = [];
+    let steps: ActivityEntry[] = [];
+    const planText = this.planOf(message)?.text?.trim() ?? null;
+    const closeActivity = (): void => {
+      if (steps.length > 0) {
+        segments.push(new ReplySegment(SegmentKind.Activity, null, steps));
+        activities.push(steps);
+      }
+      steps = [];
+    };
+    for (const detail of message.details) {
+      if (detail.isNested || this.isWorkingTreeEvidence(detail) || this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isResumeNote(detail) || this.isSustainNote(detail)
+        || this.isCancellationNote(message, detail)
+        || (detail.kind === DetailKind.Text && (String.isNullOrWhitespace(detail.text) || detail.text.trim() === planText)))
+        continue;
+      if (this.isAnswer(detail) || this.isHandOffNote(detail) || this.isGeneratedImage(detail)) {
+        closeActivity();
+        segments.push(new ReplySegment(this.isAnswer(detail) || this.isHandOffNote(detail) ? SegmentKind.Text : SegmentKind.Image, detail, []));
+        continue;
+      }
+      if (detail.kind === DetailKind.Plan) {
+        if (!segments.some(t => t.kind === SegmentKind.Plan) && !Object.isNull(ReplyPlan.ofDetails([detail]))) {
+          closeActivity();
+          segments.push(new ReplySegment(SegmentKind.Plan, detail, []));
+        }
+        continue;
+      }
+      const previous = steps.at(-1);
+      if (detail.kind !== DetailKind.SubAgent && this.answerCall(detail, activities, steps))
+        continue;
+      if (detail.kind === DetailKind.Reasoning && previous?.detail.kind === DetailKind.Reasoning) {
+        const thought = previous.detail;
+        steps[steps.length - 1] = new ActivityEntry(new MessageDetail(thought.sequence, thought.kind,
+          `${thought.text}${Resources.paragraphSeparator}${detail.text}`, thought.payload, thought.createdAt), null);
+        continue;
+      }
+      steps.push(new ActivityEntry(detail, null));
+    }
+    closeActivity();
+    return segments;
+  }
+
+  private answerCall(detail: MessageDetail, activities: readonly ActivityEntry[][], steps: ActivityEntry[]): boolean {
     const id = Object.isNull(this.toolName(detail)) ? this.toolUseIdOf(detail) : null;
     if (Object.isNull(id))
       return false;
-    for (const entries of activities.toReversed()) {
+    for (let index = activities.length; index >= 0; index--) {
+      const entries = activities[index] ?? steps;
       const answered = entries.findLastIndex(t => Object.isNull(t.result) && this.toolUseIdOf(t.detail) === id);
       const entry = entries[answered];
       if (!Object.isUndefined(entry)) {

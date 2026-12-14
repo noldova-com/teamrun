@@ -54,6 +54,7 @@ import { ChatThread } from "../../../src/app/models/chat-thread";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
 import { Resources } from "../../../src/resources";
+import { ChatDetails } from "../../../src/app/services/chat-details";
 import { FormatterService } from "../../../src/app/services/formatter.service";
 
 describe("FormatterService", () => {
@@ -176,6 +177,23 @@ describe("FormatterService", () => {
       detail(1, DetailKind.Plan, "Tidy the cache", new ReplyPlan([], null, "# Tidy the cache\n\n1. Drop stale entries.").toJson())]);
 
     expect(formatter().segments(message).map(t => `${t.kind}:${t.key}`)).toEqual(shown);
+  });
+
+  it("sorts a reply's steps into runs once for each version of the reply, giving a call in an earlier run its answer", () => {
+    const service = formatter();
+    const call = detail(0, DetailKind.Note, "Read", { tool: "Read", toolUseId: "tu-1" });
+    const text = detail(1, DetailKind.Text, "Reading");
+    const other = detail(2, DetailKind.Note, "Grep", { tool: "Grep", toolUseId: "tu-2" });
+    const answer = detail(3, DetailKind.Note, "done", { toolUseId: "tu-1", isError: false });
+    const before = reply([call, text, other], MessageStatus.Running);
+    const after = before.withDetails([call, text, other, answer]);
+
+    const segments = service.segments(before);
+
+    expect(service.segments(before)).toBe(segments);
+    expect(service.segments(after)).not.toBe(segments);
+    expect(service.segments(after).map(t => t.entries.map(u => u.result?.sequence ?? null))).toEqual([[3], [], [null]]);
+    expect(segments.map(t => t.entries.map(u => u.result?.sequence ?? null))).toEqual([[null], [], [null]]);
   });
 
   it("names authors and providers", () => {
@@ -1171,6 +1189,38 @@ describe("FormatterService", () => {
       .map(t => formatter().canStop(t))).toEqual([true, false, true, false]);
   });
 
+  it("names the replies that run as those Stop stops, those that wait when none runs, and else those with a running sub-agent", () => {
+    const running = reply([], MessageStatus.Running);
+    const asking = reply([], MessageStatus.AwaitingApproval);
+    const waiting = reply([], MessageStatus.Pending);
+    const helped = reply([detail(1, DetailKind.SubAgent, "Explore", new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson())]);
+
+    expect([[helped, running, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
+      .toEqual([[running, asking], [waiting], [helped], []]);
+  });
+
+  it("finds a last text that counts as empty, or, while the reply runs, could still become one", () => {
+    const context = SampleData.createContext();
+    ChatDetails.register(context);
+    context.changeSetting(Resources.emptyRepliesSetting, ["Nothing to do.", "."]);
+    const ends = (text: string, status: MessageStatus, before: readonly MessageDetail[] = []): number | null =>
+      formatter().emptyTextOf(reply([...before, detail(before.length, DetailKind.Text, text)], status))?.sequence ?? null;
+    const step = detail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "t1" });
+    const note = detail(0, DetailKind.Note, "The session was reset.");
+    const running = ["", "No", "Nothing to", "Nothing to do.", "Nothing to do. But", "No, the build failed"].map(t => ends(t, MessageStatus.Running));
+    const completed = ["", "No", "Nothing to do.", " . ", "Nothing to do. But"].map(t => ends(t, MessageStatus.Completed));
+    const kept = [MessageStatus.Pending, MessageStatus.AwaitingApproval, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted]
+      .map(t => ends(".", t));
+    const others = [ends(".", MessageStatus.Completed, [step]), ends(".", MessageStatus.Completed, [note]),
+      formatter().emptyTextOf(reply([detail(0, DetailKind.Text, "."), detail(1, DetailKind.Error, "It broke.")]))];
+    ChatDetails.release(context);
+
+    expect(running).toEqual([0, 0, 0, 0, null, null]);
+    expect(completed).toEqual([0, null, 0, 0, null]);
+    expect(kept).toEqual([null, null, null, null, null]);
+    expect(others).toEqual([1, null, null]);
+  });
+
   it("says a working reply is thinking, timed from its start, until its first thought, step or text, and again while its provider says it thinks", () => {
     const at = Date.parse(SampleData.timestamp) + 12_000;
     const label = (details: readonly MessageDetail[], status: MessageStatus, activity: ReplyActivity | null = null): string =>
@@ -1573,5 +1623,16 @@ describe("FormatterService", () => {
       expect(callOf(shown).children.map(t => [t.title, t.status, t.children.map(u => [u.title, u.status])]))
         .toEqual([["Read the tests", ToolCallStatus.Succeeded, [["Used Read", ToolCallStatus.Cancelled]]]]);
     });
+  });
+
+  it("finds the note of a TeamRun message without text, and none in one with text, with no note, or by another author", () => {
+    const at = SampleData.timestamp;
+    const note = new MessageDetail(0, DetailKind.Note, "The lake detour is marked.", { source: "laterVersion" }, at);
+    const text = new MessageDetail(1, DetailKind.Text, "Marked.", null, at);
+    const message = (author: MessageAuthor, details: readonly MessageDetail[]): Message =>
+      new Message("n1", "c1", 0, author, null, MessageStatus.Completed, details, null, at, null, at);
+
+    expect([message(MessageAuthor.TeamRun, [note]), message(MessageAuthor.TeamRun, [note, text]), message(MessageAuthor.TeamRun, []), message(MessageAuthor.User, [note])]
+      .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
   });
 });

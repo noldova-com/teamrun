@@ -1481,6 +1481,7 @@ export class TeammateHandOffsTests {
     const [line] = note.details;
     Assert.isDefined(line);
     Assert.areEqual(Resources.formatWaitingOnPerson("Report", reportChat.title, reportChat.id), line.text);
+    Assert.areEqual(JSON.stringify({ source: "wentAhead", chatId: reportChat.id, messageId: reply.id, teammateName: "Report" }), JSON.stringify(line.payload));
     const [ask] = await host.approvals.listPendingAsync(reply.id);
     Assert.isDefined(ask);
     await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));

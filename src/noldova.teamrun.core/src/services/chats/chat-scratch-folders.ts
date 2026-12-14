@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
 
@@ -22,6 +22,17 @@ export class ChatScratchFolders {
 
   public pathOf(chatId: string): string {
     return join(this.root, chatId);
+  }
+
+  public findOwn(chatId: string): string | null {
+    const folder = this.pathOf(chatId);
+    try {
+      const own = join(realpathSync(dirname(this.root)), Resources.scratchDirectoryName, chatId);
+      return realpathSync(folder) === own ? folder : null;
+    }
+    catch {
+      return null;
+    }
   }
 
   public prepare(chatId: string): string {

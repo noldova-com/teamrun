@@ -84,6 +84,8 @@ export class TeamRunApp {
   private static readonly RUNTIME_ENTRY: string = "/desktop.runtime/services/runtime-entry.js";
   private static readonly DATA_ARGUMENT: string = "--data-dir";
   private static readonly SHELL_DATABASE: string = "desktop.sqlite";
+  private static readonly MODULE_DATABASE: string = path.join("modules", "teamrun", "teamrun.sqlite");
+  private static readonly DATABASE_TIMEOUT: number = 5_000;
   private static readonly ZOMBIE: string = "Z";
   private static readonly MAC_PROCESS_STATUS: string = "/bin/ps";
   private static readonly MAC_STATUS_ARGUMENTS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,lstart=,ucomm="];
@@ -526,6 +528,16 @@ export class TeamRunApp {
       const edited = edit(parsed);
       database.prepare("UPDATE window_states SET layout = ? WHERE device = ? AND window = ?").run(JSON.stringify(edited), device, shown);
       return edited;
+    }
+    finally {
+      database.close();
+    }
+  }
+
+  public oweSearchIndex(): void {
+    const database = new DatabaseSync(path.join(this.appData, TeamRunApp.MODULE_DATABASE), { timeout: TeamRunApp.DATABASE_TIMEOUT });
+    try {
+      database.exec("INSERT INTO owedReclaims (work, generation) VALUES ('index', 1)");
     }
     finally {
       database.close();

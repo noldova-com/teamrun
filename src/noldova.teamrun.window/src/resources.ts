@@ -1038,9 +1038,10 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly workingTreeSource: string = "workingTree";
   public static readonly handOffSource: string = "handOff";
-  public static readonly handedOffField: string = "handedOff";
   public static readonly usageHandedOffGlyph: IconName = "arrow_forward";
   public static readonly usageStoppedGlyph: IconName = "info";
+  public static readonly waitingGlyph: IconName = "pan_tool";
+  public static readonly waitingChatGone: string = "a deleted chat";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly wakeSource: string = "wake";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -1328,6 +1329,8 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
+  public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
+  public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
@@ -2553,6 +2556,14 @@ export class Resources {
     return `Use ${teammate}'s own model and effort`;
   }
 
+  public static formatWaitingLine(teammate: string, waiting: boolean): string {
+    return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
+  }
+
+  public static formatNoteLineTime(time: string): string {
+    return `\u00b7 ${time}`;
+  }
+
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
     const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
@@ -2715,6 +2726,19 @@ export class Resources {
 
   public static formatImageLoadFailed(name: string): string {
     return `${name} could not be loaded.`;
+  }
+
+  public static formatImageOutside(name: string): string {
+    return `${name} isn't shown: it's outside this chat's folders.`;
+  }
+
+  public static formatImageDescribed(alt: string): string {
+    return `The picture's description: ${alt}`;
+  }
+
+  public static formatScratchFolder(dataFolder: string, chatId: string): string {
+    const separator = dataFolder.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
+    return [dataFolder, ProtocolResources.scratchDirectoryName, chatId].join(separator);
   }
 
   public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
@@ -3310,6 +3334,10 @@ export class Resources {
 
   public static formatSteerSlot(messageId: string): string {
     return `steer-${messageId}`;
+  }
+
+  public static formatNoteSlot(messageId: string): string {
+    return `note-${messageId}`;
   }
 
   public static formatSentSlot(sequence: number): string {

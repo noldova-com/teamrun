@@ -29,8 +29,10 @@ describe("ReplyGroups", () => {
   const heldAt = (rows: readonly Message[]): ((sequence: number) => Message | null) => (sequence: number): Message | null =>
     rows.find(row => row.sequence === sequence) ?? null;
   const isPlain = (message: Message): boolean => message.status !== MessageStatus.Failed;
-  const groupsOf = (...rows: readonly Message[]): ReplyGroups => new ReplyGroups(heldAt(rows), signal(0), t => FormatterService.startsTurn(t), isPlain);
-  const hidingAsked = (...rows: readonly Message[]): ReplyGroups => new ReplyGroups(heldAt(rows), signal(0), t => t.author === MessageAuthor.User, isPlain);
+  const groupsOf = (...rows: readonly Message[]): ReplyGroups =>
+    new ReplyGroups(heldAt(rows), signal(0), t => FormatterService.startsTurn(t), isPlain, () => false);
+  const hidingAsked = (...rows: readonly Message[]): ReplyGroups =>
+    new ReplyGroups(heldAt(rows), signal(0), t => t.author === MessageAuthor.User, isPlain, () => false);
 
   it("continues a reply with each wake its session starts, lists them after it, and names it as their head", () => {
     const question = asked("m1", 0);
@@ -41,6 +43,16 @@ describe("ReplyGroups", () => {
     expect([question, first, ...wakes].map(t => groups.continues(t))).toEqual([false, false, true, true, true]);
     expect([groups.followersOf(first), groups.followersOf(question)]).toEqual([wakes, []]);
     expect([first, ...wakes].map(t => groups.headOf(t).id)).toEqual(["r1", "r1", "r1", "r1"]);
+  });
+
+  it("passes over the wakes that show no row, joins what follows them, and counts them among the group's workers", () => {
+    const first = reply("r1", 0, null);
+    const [quiet, quieter, shown, last] = [woken("w1", 1, "r1"), woken("w2", 2, "w1"), woken("w3", 3, "w2"), woken("w4", 4, "w3")];
+    const rows = [first, quiet, quieter, shown, last];
+    const groups = new ReplyGroups(heldAt(rows), signal(0), t => ["w1", "w2", "w4"].includes(t.id), isPlain, t => ["w1", "w2"].includes(t.id));
+
+    expect([groups.continues(shown), groups.headOf(shown).id]).toEqual([true, "r1"]);
+    expect([groups.followersOf(first), groups.workersAfter(first)].map(t => t.map(u => u.id))).toEqual([["w3"], ["w1", "w2", "w3"]]);
   });
 
   it("starts a new message for a wake after a person's message or another teammate's reply", () => {
@@ -104,7 +116,7 @@ describe("ReplyGroups", () => {
   it("reads the rows again once the history changes", () => {
     const rows: Message[] = [reply("r1", 0, null), woken("w1", 1, "r0")];
     const revision = signal(0);
-    const groups = new ReplyGroups(heldAt(rows), revision, t => FormatterService.startsTurn(t), isPlain);
+    const groups = new ReplyGroups(heldAt(rows), revision, t => FormatterService.startsTurn(t), isPlain, () => false);
     const before = groups.continues(woken("w1", 1, "r0"));
     rows.unshift(reply("r0", 0, null));
     rows.splice(1, 1);

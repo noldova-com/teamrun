@@ -14,7 +14,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe, FolderState, Guid, type IChatsService, type IEventSink,
-  ProjectsService } from "@noldova/teamrun.core";
+  ProjectsService, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatCreateParams, ErrorCode, EventName, Project, ProjectFolderChange, ProjectIdParams, ProjectOpenParams, ProjectsLayoutSaveParams }
   from "@noldova/teamrun.protocol";
@@ -354,6 +354,25 @@ export class ProjectsServiceTests {
     Assert.areEqual(ChangeOperation.Delete, changes[0]?.operation);
     Assert.areEqual(JSON.stringify({ id: project.id }), changes[0]?.payload);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => service.forgetAsync(new ProjectIdParams(project.id)), ServiceException)).info.name);
+  }
+
+  @TestMethod
+  public async forgettingAProjectWithoutChatsOwesTheSpaceItFreedInItsTransactionSoTheDebtOutlivesARestart(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const context = await TestDatabase.openAsync(directory.path);
+    const service = ProjectsServiceTests.create(context);
+    const project = await service.openAsync(new ProjectOpenParams(join(directory.path, "alpha")));
+    const owed = new SqlQuery(`${Resources.selectOwedReclaims} ORDER BY work`);
+
+    await context.database.connection.runInTransactionAsync(t => service.forgetAsync(new ProjectIdParams(project.id), t));
+    await context[Symbol.asyncDispose]();
+    await using reopened = await TestDatabase.openAsync(directory.path);
+    const kept = (await reopened.database.connection.queryAsync(owed)).map(t => t.readString(Resources.workColumn)).join(",");
+    reopened.reclaimOwedSpace();
+    await reopened.whenReclaimedAsync();
+
+    Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, kept);
+    Assert.areEqual(0, (await reopened.database.connection.queryAsync(owed)).length);
   }
 
   @TestMethod
