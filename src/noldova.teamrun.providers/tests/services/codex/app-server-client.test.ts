@@ -450,11 +450,12 @@ export class AppServerClientTests {
     await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
+    const errors = new PassThrough();
     const stops: string[] = [];
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
     const unstarted = client.hasExited;
     const starting = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
-    started.attach(7, new PassThrough(), output, new PassThrough(), () => {
+    started.attach(7, new PassThrough(), output, errors, () => {
       stops.push("stop");
       return stops.length === 1 ? Promise.reject(new Error("The stop failed.")) : Promise.resolve();
     });
@@ -465,11 +466,16 @@ export class AppServerClientTests {
     await Wait.until(() => stops.length === 1, "The app-server was not stopped.");
     const survived = client.hasExited;
     await client.stop();
+    const isAlive = client.isAlive;
+    output.end();
+    errors.end();
+    started.end(null, "SIGKILL");
+    await client.waitForExit();
 
     Assert.areEqual("true false", `${unstarted} ${survived}`);
     Assert.areEqual(Resources.appServerMessageTooLarge, failure.message);
     Assert.areEqual(Resources.appServerMessageTooLarge, client.stopReason);
-    Assert.isFalse(client.isAlive);
+    Assert.isFalse(isAlive);
     Assert.areEqual(2, stops.length);
   }
 
