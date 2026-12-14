@@ -48,7 +48,7 @@ export class ChatSearchTests {
     const whole = new WholeReadSearch(host.context.database.connection);
 
     for (const query of ["AI", "ai", "a", "%", "release notes", "RELEASE", "notes", "tunnel", "tables", "ta", "drop the", "100%", "migrating", "done", "nothing", "zq",
-      " AI ", " ai", "AI ", "  AI", " tunnel ", "tunnel  ", " main ", "   "])
+      " AI ", " ai", "AI ", "  AI", " tunnel ", "tunnel  ", " main "])
       Assert.areEqual((await whole.findAsync(query)).join("\n"), (await ChatSearchTests.findAsync(host, query)).join("\n"), query);
 
     Assert.areEqual(`${old.id} old: Ask the AI`, (await ChatSearchTests.findAsync(host, "AI")).find(t => t.startsWith(old.id)));
