@@ -28,14 +28,27 @@ export class ComposerDraft {
     return String.isNullOrWhitespace(this.text) && this.attachments.length === 0;
   }
 
-  public static join(stored: string, typed: string): string {
+  private static join(stored: string, typed: string): string {
     if (String.isNullOrWhitespace(typed))
       return stored;
     return String.isNullOrWhitespace(stored) ? typed : `${stored.trimEnd()}${Resources.paragraphSeparator}${typed}`;
   }
 
-  public after(stored: Draft): ComposerDraft {
-    return new ComposerDraft(this.conversationId, ComposerDraft.join(stored.text, this.text), [...stored.attachments.map(t => new SavedAttachment(t)), ...this.attachments]);
+  public static from(stored: Draft): ComposerDraft {
+    return new ComposerDraft(stored.chatId, stored.text, stored.attachments.map(t => new SavedAttachment(t)));
+  }
+
+  public below(above: ComposerDraft): ComposerDraft {
+    return new ComposerDraft(this.conversationId, ComposerDraft.join(above.text, this.text), [...above.attachments, ...this.attachments]);
+  }
+
+  public emptied(): ComposerDraft {
+    return new ComposerDraft(this.conversationId, String.empty, []);
+  }
+
+  public dispose(): void {
+    for (const attachment of this.attachments)
+      attachment.dispose();
   }
 
   public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number): Promise<DraftSaveParams> {

@@ -43,6 +43,15 @@ describe("SavedAttachment", () => {
     expect([late.previewUrl(), late.sharedPath, discard.mock.calls.length]).toEqual([null, null, 1]);
   });
 
+  it("previews again in the next tab that shows it after it was disposed", async () => {
+    const attachment = new SavedAttachment(saved);
+    attachment.dispose();
+
+    await attachment.loadPreview(read);
+
+    expect([attachment.previewUrl(), discard.mock.calls.length]).toEqual([address, 0]);
+  });
+
   it("drops a saved image's preview and releases its share when its address fails to load", async () => {
     const attachment = new SavedAttachment(saved);
     await attachment.loadPreview(read);

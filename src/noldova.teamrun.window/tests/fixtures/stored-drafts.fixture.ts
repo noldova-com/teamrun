@@ -1,0 +1,84 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
+import { ChatIdParams, type Draft, DraftDiscardParams, DraftSaveParams, ErrorCode, MethodName } from "@noldova/teamrun.protocol";
+
+import { DeferredResponse } from "./deferred-response.fixture";
+import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { RefusedError } from "./refused-error.fixture";
+import { SampleData } from "./sample-data.fixture";
+
+export class StoredDrafts {
+  private readonly drafts: Map<string, Draft> = new Map();
+  private readonly heldReads: DeferredResponse[] = [];
+  private readonly heldSaves: DeferredResponse[] = [];
+  private revision: number = 0;
+
+  public refusesReads: boolean = false;
+  public refusesSaves: boolean = false;
+
+  public constructor(context: FakeWindowPartContext) {
+    context.answer(MethodName.DraftRead, t => this.read(ChatIdParams.fromJson(t).chatId))
+      .answer(MethodName.DraftSave, t => this.save(DraftSaveParams.fromJson(t)))
+      .answer(MethodName.DraftDiscard, t => this.discard(DraftDiscardParams.fromJson(t)));
+  }
+
+  public textOf(chatId: string): string | null {
+    return this.drafts.get(chatId)?.text ?? null;
+  }
+
+  public store(chatId: string, text: string): Draft {
+    return this.keep(new DraftSaveParams(chatId, text, [], null));
+  }
+
+  public holdRead(): DeferredResponse {
+    const held = new DeferredResponse();
+    this.heldReads.push(held);
+    return held;
+  }
+
+  public holdSave(): DeferredResponse {
+    const held = new DeferredResponse();
+    this.heldSaves.push(held);
+    return held;
+  }
+
+  private async read(chatId: string): Promise<JsonValue> {
+    const refused = this.refusesReads;
+    const draft = this.drafts.get(chatId)?.toJson() ?? null;
+    await this.heldReads.shift()?.promise;
+    if (refused)
+      throw new RuntimeRequestException(FailureCode.Disconnected, "unreadable");
+    return draft;
+  }
+
+  private async save(params: DraftSaveParams): Promise<JsonValue> {
+    await this.heldSaves.shift()?.promise;
+    if (this.refusesSaves)
+      throw new RuntimeRequestException(FailureCode.Internal, "disk full");
+    if (params.revision !== (this.drafts.get(params.chatId)?.revision ?? 0))
+      throw new RefusedError("The draft changed.", ErrorCode.Conflict, params.chatId);
+    return this.keep(params).toJson();
+  }
+
+  private discard(params: DraftDiscardParams): JsonValue {
+    if (params.revision === this.drafts.get(params.chatId)?.revision)
+      this.drafts.delete(params.chatId);
+    return null;
+  }
+
+  private keep(params: DraftSaveParams): Draft {
+    const draft = SampleData.savedDraft(params, ++this.revision);
+    this.drafts.set(params.chatId, draft);
+    return draft;
+  }
+}

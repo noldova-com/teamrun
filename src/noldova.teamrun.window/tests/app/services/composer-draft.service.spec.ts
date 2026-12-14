@@ -9,536 +9,90 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { JsonException } from "@noldova/context.json";
-import { FailureCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentInput, ChatIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { MethodName } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
-import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
-import type { ComposerAttachment } from "../../../src/app/models/composer-attachment";
-import { ComposerDraft } from "../../../src/app/models/composer-draft";
-import { PickedAttachment } from "../../../src/app/models/picked-attachment";
-import { SavedAttachment } from "../../../src/app/models/saved-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../src/app/services/clock.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
 import { Resources } from "../../../src/resources";
-import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { DraftBox } from "../../fixtures/draft-box.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { StoredDrafts } from "../../fixtures/stored-drafts.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ComposerDraftService", () => {
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
-  let drafts: ComposerDraftService;
+  let stored: StoredDrafts;
   let clock: FakeClock;
 
-  const draft = (text: string, conversationId: string = "c1", attachments: readonly ComposerAttachment[] = []): ComposerDraft =>
-    new ComposerDraft(conversationId, text, attachments);
-  const saved = (): DraftSaveParams[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
-    .map(t => DraftSaveParams.fromJson(t.parameters));
-  const stored = (revision: number): Draft => new Draft("c1", "hello", [], [], revision, SampleData.timestamp);
-  const answerSaves = (): void => {
-    let revision = 0;
-    context.answer(MethodName.DraftSave, t => SampleData.savedDraft(DraftSaveParams.fromJson(t), ++revision).toJson());
+  const provide = (interval: number = Resources.draftSaveInterval): ComposerDraftService => {
+    TestBed.configureTestingModule({ providers: [ComposerDraftService.provider, { provide: WindowPartTokens.context, useValue: context },
+      { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock }, { provide: ComposerDraftService.interval, useValue: interval }] });
+    return TestBed.inject(ComposerDraftService);
   };
 
   beforeEach(() => {
     context = SampleData.createContext();
     store = new ChatStoreService(context);
+    stored = new StoredDrafts(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
-    TestBed.configureTestingModule({
-      providers: [ComposerDraftService, { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock }]
-    });
-    drafts = TestBed.inject(ComposerDraftService);
   });
 
   afterEach(() => {
     store.dispose();
   });
 
-  it("saves the latest draft once the interval has passed since the first change, and again after the next change", async () => {
-    drafts.schedule(draft("h"));
-    clock.advance(Resources.draftSaveInterval - 1);
-    drafts.schedule(draft("he"));
-    expect(clock.remaining).toEqual([1]);
-    clock.advance(1);
-    await Wait.until(() => expect(saved().map(t => t.text)).toEqual(["he"]));
-
-    drafts.schedule(draft("hey"));
-    clock.advance(Resources.draftSaveInterval - 1);
-    expect(clock.remaining).toEqual([1]);
-    clock.advance(1);
-    await Wait.until(() => expect(saved().map(t => t.text)).toEqual(["he", "hey"]));
-  });
-
-  it("saves a pending draft at once when asked, and nothing when nothing changed", async () => {
-    drafts.schedule(draft("hello"));
-
-    await drafts.save();
-    await drafts.save();
-    clock.advance(Resources.draftSaveInterval);
-    await drafts.flush();
-
-    expect(saved().map(t => t.text)).toEqual(["hello"]);
-  });
-
-  it("sends each new file once by a grant of its own, never its bytes, saves the draft by paths, and sends the stored path after", async () => {
-    const chosen = [new File(["a"], "notes.txt", { type: "text/plain" }), new File(["b"], "more.txt", { type: "text/plain" })];
-    const files = chosen.map(t => new PickedAttachment(t));
-
-    drafts.schedule(draft("", "c1", files));
-    await drafts.save();
-    drafts.schedule(draft("with notes", "c1", files));
-    await drafts.save();
-
-    const prepared = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.AttachmentPrepare))
-      .map(t => AttachmentInput.fromJson(t.parameters));
-    expect(prepared.map(t => [t.name, t.grant, t.data])).toEqual([["notes.txt", "grant-1", null], ["more.txt", "grant-2", null]]);
-    expect(context.grantedFiles).toEqual(chosen);
-    expect(context.count(MethodName.AttachmentDiscard)).toBe(2);
-    const first = saved()[0];
-    const second = saved()[1];
-    expect(first?.attachments.map(t => [t.data, t.path]))
-      .toEqual([[null, "D:/data/attachments/drafts/notes.txt"], [null, "D:/data/attachments/drafts/more.txt"]]);
-    expect(second?.attachments.map(t => [t.data, t.path]))
-      .toEqual([[null, "D:/data/attachments/drafts/c1/notes.txt"], [null, "D:/data/attachments/drafts/c1/more.txt"]]);
-  });
-
-  it("marks as saved only the files the saved draft holds", async () => {
-    const files = [new File(["a"], "notes.txt"), new File(["b"], "more.txt")].map(t => new PickedAttachment(t));
-    context.answer(MethodName.DraftSave, t => {
-      const draft = SampleData.savedDraft(DraftSaveParams.fromJson(t), 1);
-      return new Draft(draft.chatId, draft.text, draft.attachments.slice(0, 1), [], draft.revision, draft.updatedAt).toJson();
-    });
-    drafts.schedule(draft("", "c1", files));
-
-    await drafts.save();
-
-    expect(files.map(t => t.isSaved)).toEqual([true, false]);
-  });
-
-  it("discards the files it prepared when a file or the save fails, and says why", async () => {
-    const files = [new File(["a"], "notes.txt"), new File(["b"], "more.txt")].map(t => new PickedAttachment(t));
-    let prepared = 0;
-    context.answer(MethodName.AttachmentPrepare, t => {
-      if (++prepared === 2)
-        throw new Error("prepare failed");
-      return new MessageAttachment(AttachmentInput.fromJson(t).name, "text/plain", 1, "D:/data/attachments/drafts/notes.txt").toJson();
-    });
-    drafts.schedule(draft("", "c1", files));
-
-    const saving = drafts.save();
-    await expect(saving).rejects.toThrow(Resources.draftNotSaved);
-    await expect(saving).rejects.toBeInstanceOf(DraftNotSavedException);
-    expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("prepare failed"));
-    expect(context.count(MethodName.AttachmentDiscard)).toBe(1);
-    expect(context.discardedGrants).toEqual(["grant-2"]);
-    expect(saved()).toEqual([]);
-
-    context.fail(MethodName.DraftSave, "disk full");
-    await expect(drafts.save()).rejects.toThrow(Resources.draftNotSaved);
-    expect(context.count(MethodName.AttachmentDiscard)).toBe(3);
-    expect(context.discardedGrants).toEqual(["grant-2"]);
-    expect(files.map(t => t.isSaved)).toEqual([false, false]);
-  });
-
-  it("says a draft saved on its interval whose file Core refuses for a link isn't saved, in the window's words, and saves it on a later interval once Core takes it", async () => {
-    context.refuse(MethodName.AttachmentPrepare, ErrorCode.InvalidParams, "Refused.", "notes.txt", ProtocolResources.attachmentLinkRefusal);
-    const files = [new PickedAttachment(new File(["a"], "notes.txt"))];
-    drafts.schedule(draft("Keep me", "c1", files));
-
-    clock.advance(Resources.draftSaveInterval);
-    await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatDraftNotSaved(Resources.attachmentLinkRefused)));
-    expect(saved()).toEqual([]);
-
-    context
-      .answer(MethodName.AttachmentPrepare, t => new MessageAttachment(AttachmentInput.fromJson(t).name, "text/plain", 1, "D:/data/attachments/drafts/notes.txt").toJson());
-    drafts.schedule(draft("Keep me", "c1", files));
-    clock.advance(Resources.draftSaveInterval);
-
-    await Wait.until(() => expect(saved().map(t => t.text)).toEqual(["Keep me"]));
-    expect(files.map(t => t.isSaved)).toEqual([true]);
-  });
-
-  it("says a draft whose file the window can't grant isn't saved, and asks the runtime nothing for it", async () => {
-    context.refusesGrants = true;
-    drafts.schedule(draft("", "c1", [new PickedAttachment(new File(["a"], "notes.txt"))]));
-
-    await expect(drafts.save()).rejects.toThrow(Resources.draftNotSaved);
-
-    expect(context.noticeText()).toBe(Resources.formatDraftNotSaved(Resources.attachmentReadFailed));
-    expect(context.count(MethodName.AttachmentPrepare)).toBe(0);
-    expect(saved()).toEqual([]);
-  });
-
-  it("waits the interval it is given", async () => {
+  it("gives every composer of a window one service, which gives the window one save step", () => {
+    const steps = context.saves.size;
+    const first = provide();
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [ComposerDraftService, { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock },
-      { provide: ComposerDraftService.interval, useValue: 2000 }] });
-    const slow = TestBed.inject(ComposerDraftService);
 
-    slow.schedule(draft("hello"));
+    expect([provide() === first, context.saves.size - steps]).toEqual([true, 1]);
+  });
+
+  it("waits half a second before a save by default, or the interval it is given", async () => {
+    expect(TestBed.inject(ComposerDraftService.interval)).toBe(Resources.draftSaveInterval);
+    TestBed.resetTestingModule();
+    const box = new DraftBox(provide(2000));
+    await box.opened;
+
+    box.type("hello");
     clock.advance(1999);
     expect(clock.remaining).toEqual([1]);
     clock.advance(1);
 
-    await Wait.until(() => expect(saved().map(t => t.text)).toEqual(["hello"]));
+    await Wait.until(() => expect(stored.textOf("c1")).toBe("hello"));
   });
 
-  it("keeps a saved file's stored path", async () => {
-    const attachment = new SavedAttachment(new MessageAttachment("a.txt", "text/plain", 1, "D:/kept/a.txt"));
-
-    drafts.schedule(draft("", "c1", [attachment]));
-    await drafts.save();
-
-    expect(saved()[0]?.attachments[0]?.path).toBe("D:/kept/a.txt");
-    expect(saved()[0]?.attachments[0]?.data).toBeNull();
-  });
-
-  it("says why a save failed, rejects the close's save step, and saves the same draft on the next try", async () => {
-    context.fail(MethodName.DraftSave, "disk full");
-    drafts.schedule(draft("hello"));
-
-    await expect(drafts.save()).rejects.toThrow(Resources.draftNotSaved);
-    expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("disk full"));
-
-    answerSaves();
-    await drafts.save();
-    expect(saved().map(t => t.text)).toEqual(["hello", "hello"]);
-  });
-
-  it("keeps a change made while a failing save ran over the draft that failed", async () => {
-    context.answer(MethodName.DraftSave, () => {
-      drafts.schedule(draft("newer"));
-      throw new Error("disk full");
-    });
-    drafts.schedule(draft("older"));
-
-    expect(await drafts.flush()).toBe(false);
-    answerSaves();
-    await drafts.save();
-
-    expect(saved().map(t => t.text)).toEqual(["older", "newer"]);
-  });
-
-  it("reads a conversation's stored draft and discards that revision once", async () => {
-    context.answer(MethodName.DraftRead, () => stored(7).toJson());
-
-    expect((await drafts.restore("c1"))?.text).toBe("hello");
-    await drafts.discard("c1");
-    await drafts.discard("c1");
-
-    expect(context.count(MethodName.DraftDiscard)).toBe(1);
-    expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 7 });
-  });
-
-  it("bases each save on the revision it read or saved last, and on none once its read finds no draft", async () => {
-    answerSaves();
-    context.answer(MethodName.DraftRead, () => stored(7).toJson());
-    await drafts.restore("c1");
-    drafts.schedule(draft("one"));
-    await drafts.save();
-    drafts.schedule(draft("two"));
-    await drafts.save();
-    context.answer(MethodName.DraftRead, () => null);
-    await drafts.restore("c1");
-    drafts.schedule(draft("other", "c2"));
-    await drafts.save();
-    drafts.schedule(draft("four", "c2"));
-    await drafts.save();
-
-    expect(saved().map(t => [t.text, t.revision])).toEqual([["one", 7], ["two", 1], ["other", 0], ["four", 3]]);
-  });
-
-  it("tells its watchers of a save refused as stale, with no notice, drops what was pending, discards the files it prepared and saves nothing over the newer draft until it reads it", async () => {
-    const refusedOver: string[] = [];
-    const unwatch = drafts.onStale(t => refusedOver.push(t));
-    context.answer(MethodName.DraftRead, () => stored(3).toJson())
-      .refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
-    await drafts.restore("c1");
-
-    drafts.schedule(draft("mine", "c1", [new PickedAttachment(new File(["a"], "notes.txt", { type: "text/plain" }))]));
-    await drafts.save();
-    await drafts.discard("c1");
-    unwatch();
-    drafts.schedule(draft("again"));
-    await drafts.save();
-
-    expect(refusedOver).toEqual(["c1"]);
-    expect(context.noticeText()).toBeNull();
-    expect(saved().map(t => [t.text, t.revision])).toEqual([["mine", 3], ["again", 0]]);
-    expect(context.count(MethodName.AttachmentDiscard)).toBe(1);
-    expect(context.count(MethodName.DraftDiscard)).toBe(0);
-  });
-
-  it("discards no draft that reached it after the count it is given, and the draft it read when given none", async () => {
-    context.answer(MethodName.DraftRead, () => stored(3).toJson());
-    await drafts.restore("c1");
-    const arrivals = drafts.arrivalsOf("c1");
-    context.answer(MethodName.DraftRead, () => stored(4).toJson());
-    await drafts.restore("c1");
-
-    await drafts.discard("c1", arrivals);
-    const skipped = context.count(MethodName.DraftDiscard);
-    await drafts.discard("c1");
-
-    expect(skipped).toBe(0);
-    expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 4 });
-  });
-
-  it("passes on a save's failure that is no stale refusal, and tells its watchers nothing", async () => {
-    const refusedOver: string[] = [];
-    drafts.onStale(t => refusedOver.push(t));
-    vi.spyOn(store, "saveDraft").mockRejectedValue(new Error("lost"));
-    drafts.schedule(draft("mine"));
-
-    await expect(drafts.save()).rejects.toThrow("lost");
-
-    expect(refusedOver).toEqual([]);
-  });
-
-  it("discards nothing it has neither read nor saved, so another window's draft stays", async () => {
-    expect(await drafts.restore("c1")).toBeNull();
-
-    await drafts.discard("c1");
-
-    expect(context.count(MethodName.DraftDiscard)).toBe(0);
-  });
-
-  it("discards the revision it saved last, after the save in flight answers, and leaves the store free meanwhile", async () => {
-    const response = new DeferredResponse();
-    context.answer(MethodName.DraftSave, () => response.promise);
-    drafts.schedule(draft("hello"));
-    void drafts.flush();
-
-    const discarding = drafts.discard("c1");
-    await Promise.resolve();
-    expect(context.count(MethodName.DraftDiscard)).toBe(0);
-    expect(store.isBusy()).toBe(false);
-    response.resolve(stored(3).toJson());
-    await discarding;
-
-    expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 3 });
-  });
-
-  it("drops the pending draft of the conversation it discards, and keeps another conversation's", async () => {
-    drafts.schedule(draft("other", "c2"));
-    await drafts.discard("c1");
-    await drafts.save();
-    expect(saved().map(t => t.chatId)).toEqual(["c2"]);
-
-    drafts.schedule(draft("hello"));
-    await drafts.discard("c1");
-    await drafts.save();
-
-    expect(saved()).toHaveLength(1);
-    expect(context.count(MethodName.DraftDiscard)).toBe(0);
-  });
-
-  it("keeps the revision when a discard fails, and names it on the next try", async () => {
-    context.answer(MethodName.DraftRead, () => stored(4).toJson()).fail(MethodName.DraftDiscard, "locked");
-    await drafts.restore("c1");
-
-    await drafts.discard("c1");
-    expect(context.noticeText()).toBe("locked");
-    context.answer(MethodName.DraftDiscard, () => null);
-    await drafts.discard("c1");
-
-    expect(context.count(MethodName.DraftDiscard)).toBe(2);
-    expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 4 });
-  });
-
-  it("saves the conversation it leaves before it reads the next one", async () => {
-    drafts.schedule(draft("hello"));
-
-    await drafts.restore("c2");
-
-    expect(context.methods.filter(t => t.startsWith("teamrun.draft")))
-      .toEqual([FakeWindowPartContext.qualify(MethodName.DraftSave), FakeWindowPartContext.qualify(MethodName.DraftRead)]);
-  });
-
-  it("puts what is typed while a draft is read below that draft, after an empty line, and saves both on the next interval", async () => {
-    answerSaves();
-    const response = new DeferredResponse();
-    const file = new MessageAttachment("a.txt", "text/plain", 1, "D:/kept/a.txt");
-    context.answer(MethodName.DraftRead, () => response.promise);
-    const restoring = drafts.restore("c1");
-    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
-
-    drafts.schedule(draft("ear"));
-    drafts.schedule(draft("early"));
-    expect(clock.remaining).toEqual([]);
-    response.resolve(new Draft("c1", "hello", [file], [], 2, SampleData.timestamp).toJson());
-    await restoring;
-    clock.advance(Resources.draftSaveInterval);
-    await Wait.until(() => expect(saved()).toHaveLength(1));
-
-    expect(saved().map(t => [t.text, t.revision, t.attachments.map(u => u.path)])).toEqual([["hello\n\nearly", 2, ["D:/kept/a.txt"]]]);
-  });
-
-  it("saves nothing once what was typed while a draft is read is empty again, or its chat is deleted", async () => {
-    for (const clear of [(): void => drafts.schedule(draft(" ")), (): void => drafts.drop("c1")]) {
-      const response = new DeferredResponse();
-      context.answer(MethodName.DraftRead, () => response.promise);
-      const restoring = drafts.restore("c1");
-      drafts.schedule(draft("early"));
-      clear();
-      response.resolve(stored(2).toJson());
-      await restoring;
-      await drafts.save();
-    }
-
-    expect(saved()).toEqual([]);
-  });
-
-  it("has the close's save step wait for a draft's read only when something was typed meanwhile", async () => {
-    answerSaves();
-    const response = new DeferredResponse();
-    context.answer(MethodName.DraftRead, () => response.promise);
-    const restoring = drafts.restore("c1");
-    await drafts.save();
-    drafts.schedule(draft("early"));
-    let isSaved = false;
-    const saving = drafts.save().then(() => {
-      isSaved = true;
-    });
-    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
-
-    const before = isSaved;
-    response.resolve(stored(2).toJson());
-    await Promise.all([restoring, saving]);
-
-    expect([before, saved().map(t => t.text)]).toEqual([false, ["hello\n\nearly"]]);
-  });
-
-  it("rejects with the reason a stored draft could not be read, saves nothing while a save's own read still fails, and once that read finds the draft, tells its watchers and saves what was typed below it", async () => {
-    answerSaves();
-    const refusedOver: string[] = [];
-    const found: string[] = [];
-    drafts.onStale(t => refusedOver.push(t));
-    const unwatch = drafts.onFound(t => found.push(t.text));
-    context.disconnect(MethodName.DraftRead, "unreadable");
-
-    const restoring = drafts.restore("c1");
-    drafts.schedule(draft("hel"));
-    await expect(restoring)
-      .rejects.toStrictEqual(new DraftUnreadableException("c1", new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
-    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
-    expect([context.noticeText(), saved(), context.count(MethodName.DraftRead), found]).toEqual([null, [], 2, []]);
-
-    const arrivals = drafts.arrivalsOf("c1");
-    context.answer(MethodName.DraftRead, () => stored(4).toJson());
-    await drafts.save();
-    unwatch();
-    drafts.schedule(draft("ok again"));
-    await drafts.save();
-
-    expect([refusedOver, found, drafts.arrivalsOf("c1") - arrivals, context.count(MethodName.DraftRead)]).toEqual([[], ["hello"], 1, 3]);
-    expect(saved().map(t => [t.text, t.revision])).toEqual([["hello\n\nhel", 4], ["ok again", 1]]);
-  });
-
-  it("saves the draft a watcher makes of the one a save's read finds, and no second one", async () => {
-    answerSaves();
-    context.disconnect(MethodName.DraftRead, "unreadable");
-    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
-    context.answer(MethodName.DraftRead, () => stored(4).toJson());
-    drafts.onFound(t => drafts.schedule(draft(`${t.text}, and newer`)));
-    drafts.schedule(draft("older"));
-
-    await drafts.save();
-    await drafts.save();
-
-    expect(saved().map(t => [t.text, t.revision])).toEqual([["hello, and newer", 4]]);
-  });
-
-  it("rejects with an unreadable draft when the stored draft isn't one", async () => {
-    context.answer(MethodName.DraftRead, () => ({}));
-
-    const failure = await drafts.restore("c1").catch((error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(DraftUnreadableException);
-    expect(failure).toMatchObject({ conversationId: "c1", cause: expect.any(JsonException) });
-  });
-
-  it("lets a draft read failure other than a request's or the draft's own through, and saves what is typed next", async () => {
-    answerSaves();
-    const broken = new TypeError("broken");
-    context.answer(MethodName.DraftRead, () => Promise.reject(broken));
-
-    await expect(drafts.restore("c1")).rejects.toBe(broken);
-    drafts.schedule(draft("hello"));
-    await drafts.save();
-
-    expect([saved().map(t => t.text), context.count(MethodName.DraftRead)]).toEqual([["hello"], 1]);
-  });
-
-  it("lets a save's read failure other than a request's or the draft's own through", async () => {
-    answerSaves();
-    context.disconnect(MethodName.DraftRead, "unreadable");
-    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
-    const broken = new TypeError("broken");
-    context.answer(MethodName.DraftRead, () => Promise.reject(broken));
-    drafts.schedule(draft("hello"));
-
-    await expect(drafts.save()).rejects.toBe(broken);
-    expect(saved()).toEqual([]);
-  });
-
-  it("keeps nothing for a chat deleted while a save's read after a failed one is under way, so later saves go on", async () => {
-    answerSaves();
-    await store.initialize();
-    context.disconnect(MethodName.DraftRead, "unreadable");
-    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
-    const response = new DeferredResponse();
-    context.answer(MethodName.DraftRead, () => response.promise);
-    drafts.schedule(draft("gone"));
-    const saving = drafts.save();
-    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
-
-    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
-    response.reject(new RuntimeRequestException(ErrorCode.NotFound, "The chat was not found."));
-    await saving;
-    drafts.schedule(draft("other", "c2"));
-    await drafts.save();
-
-    expect([saved().map(t => [t.chatId, t.text]), context.count(MethodName.DraftRead)]).toEqual([[["c2", "other"]], 2]);
-  });
-
-  it("keeps a chat's draft pending while its read keeps failing and another chat's draft is typed and saved, and saves it once its read answers", async () => {
-    answerSaves();
-    context.disconnect(MethodName.DraftRead, "unreadable");
-    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
-    drafts.schedule(draft("first"));
+  it("saves every chat's draft on the window's save step, and refuses the close while one of them can't be saved", async () => {
+    const drafts = provide();
+    const boxes = ["c1", "c2"].map(t => new DraftBox(drafts, t));
+    await Promise.all(boxes.map(t => t.opened));
+    for (const box of boxes)
+      box.type("hello");
+    stored.refusesSaves = true;
     await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
 
-    drafts.schedule(draft("other", "c2"));
-    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
-    expect(saved().map(t => [t.chatId, t.text])).toEqual([["c2", "other"]]);
-    context.answer(MethodName.DraftRead, () => null);
-    await drafts.save();
+    stored.refusesSaves = false;
+    await Promise.all([...context.saves].map(t => t()));
 
-    expect(saved().map(t => [t.chatId, t.text, t.revision])).toEqual([["c2", "other", 0], ["c1", "first", 0]]);
+    expect([stored.textOf("c1"), stored.textOf("c2"), context.count(MethodName.DraftSave)]).toEqual(["hello", "hello", 4]);
   });
 
-  it("saves on no revision when a save's read after a failed one finds no draft, and reads nothing more once a restore has answered", async () => {
-    answerSaves();
-    context.disconnect(MethodName.DraftRead, "unreadable");
-    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
-    context.answer(MethodName.DraftRead, () => null);
-    drafts.schedule(draft("hello"));
-    await drafts.save();
-    context.disconnect(MethodName.DraftRead, "unreadable");
-    await expect(drafts.restore("c2")).rejects.toThrow("unreadable");
-    context.answer(MethodName.DraftRead, () => stored(2).toJson());
-    await drafts.restore("c2");
-    drafts.schedule(draft("other", "c2"));
-    await drafts.save();
+  it("keeps nothing of a chat no tab shows once its draft is saved", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("hello");
+    expect(drafts.count).toBe(1);
 
-    expect([saved().map(t => [t.chatId, t.text, t.revision]), context.count(MethodName.DraftRead)])
-      .toEqual([[["c1", "hello", 0], ["c2", "other", 2]], 4]);
+    box.draft.release();
+
+    await Wait.until(() => expect([drafts.count, stored.textOf("c1")]).toEqual([0, "hello"]));
   });
 });

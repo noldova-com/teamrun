@@ -6,18 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Draft } from "@noldova/teamrun.protocol";
-
-import type { ComposerDraft } from "../models/composer-draft";
+import type { IComposerDraft } from "./i-composer-draft";
+import type { IDraftView } from "./i-draft-view";
 
 export interface IComposerDrafts {
-  restore(conversationId: string): Promise<Draft | null>;
-  onStale(watcher: (conversationId: string) => void): () => void;
-  onFound(watcher: (stored: Draft) => void): () => void;
-  schedule(draft: ComposerDraft): void;
-  flush(): Promise<boolean>;
-  save(): Promise<void>;
-  drop(conversationId: string): void;
-  arrivalsOf(conversationId: string): number;
-  discard(conversationId: string, arrivals?: number): Promise<void>;
+  open(conversationId: string, view: IDraftView): IComposerDraft;
 }

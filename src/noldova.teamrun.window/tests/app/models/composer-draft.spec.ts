@@ -23,12 +23,23 @@ describe("ComposerDraft", () => {
   it("goes below a stored draft after one empty line, with the stored files first, and leaves out an empty side", () => {
     const other = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/other.txt"));
     const stored = (text: string): Draft => new Draft("c1", text, [new MessageAttachment("first.txt", "text/plain", 1, "D:/first.txt")], [], 2, "2026-12-14T00:00:00.000Z");
-    const after = (text: string, typed: string): string => new ComposerDraft("c1", typed, []).after(stored(text)).text;
+    const after = (text: string, typed: string): string => new ComposerDraft("c1", typed, []).below(ComposerDraft.from(stored(text))).text;
 
-    const joined = new ComposerDraft("c1", "typed", [other]).after(stored("stored"));
+    const joined = new ComposerDraft("c1", "typed", [other]).below(ComposerDraft.from(stored("stored")));
 
     expect([joined.conversationId, joined.text, joined.attachments.map(t => t.name)]).toEqual(["c1", "stored\n\ntyped", ["first.txt", "other.txt"]]);
     expect([after("stored\n\n", " typed"), after("", "typed"), after("stored ", " \n")]).toEqual(["stored\n\n typed", "typed", "stored "]);
+  });
+
+  it("lets its files go, and empties for the same chat", () => {
+    const attachment = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/other.txt"));
+    const dispose = vi.spyOn(attachment, "dispose");
+    const draft = new ComposerDraft("c1", "typed", [attachment]);
+
+    draft.dispose();
+    const emptied = draft.emptied();
+
+    expect([dispose.mock.calls.length, emptied.conversationId, emptied.isEmpty]).toEqual([1, "c1", true]);
   });
 
   it("keeps its own copy of the files it was given", () => {

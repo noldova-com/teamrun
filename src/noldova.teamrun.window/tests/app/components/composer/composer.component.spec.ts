@@ -127,6 +127,7 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
+import { StoredDrafts } from "../../../fixtures/stored-drafts.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThemeLook } from "../../../fixtures/theme-look.fixture";
@@ -3689,7 +3690,7 @@ describe("ComposerComponent", () => {
       expect([edited(), added()]).toEqual([[], ["Steer:c1:then the docs"]]);
     });
 
-    it("ends an edit when a draft save refused as stale shows the other window's draft, and leaves the waiting message's text as it was", async () => {
+    it("shows the other window's draft a save refused as stale finds once an edit ends, and leaves the edit and the waiting message's text as they were", async () => {
       const held = new DeferredResponse();
       await running();
       await listed(waiting("w1", "first"));
@@ -3706,11 +3707,12 @@ describe("ComposerComponent", () => {
 
       held.resolve(null);
       await saving;
-      await Wait.until(() => expect(box().value).toBe("from the other window"));
-      await key("Enter");
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
+      await fixture.whenStable();
+      const during = box().value;
+      await escape();
 
-      expect([edit, editingNote(), edited()]).toEqual([Resources.editingWaitingNote, undefined, []]);
-      expect(added()).toEqual(["Steer:c1:from the other window"]);
+      expect([edit, during, editingNote(), edited(), box().value]).toEqual([Resources.editingWaitingNote, "first, changed", undefined, [], "from the other window"]);
     });
 
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {
@@ -4913,12 +4915,13 @@ describe("ComposerComponent", () => {
         await type("mine");
 
         await send();
-        await Wait.until(() => expect(box().value).toBe("where we are now"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        const during = box().value;
         held.resolve(null);
-        await Wait.until(() => expect(box().value).toBe(""));
+        await Wait.until(() => expect(box().value).toBe("where we are now"));
         await saveStep()();
 
-        expect(sent()[0]?.text).toBe("mine");
+        expect([during, sent()[0]?.text]).toEqual(["mine", "mine"]);
         expect(context.count(MethodName.DraftDiscard)).toBe(0);
       });
 
@@ -5333,7 +5336,7 @@ describe("ComposerComponent", () => {
 
     it("lets a restore failure other than an unreadable message propagate", async () => {
       const broken = new Error("broken");
-      vi.spyOn(ComposerDraftService.prototype, "restore").mockRejectedValue(broken);
+      vi.spyOn(ChatStoreService.prototype, "readDraft").mockRejectedValue(broken);
       const failures: unknown[] = [];
       const record = (event: PromiseRejectionEvent): void => {
         failures.push(event.reason);
@@ -5517,11 +5520,10 @@ describe("ComposerComponent", () => {
       expect([...document.querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.trim())).toEqual(["@Alice"]);
     });
 
-    it("saves what was typed below the unsent message when its tab closes before that message is read, and gives the window its save step until then", async () => {
+    it("saves what was typed below the unsent message when its tab closes before that message is read", async () => {
       const response = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => response.promise);
       await opening();
-      const steps = context.saves.size;
       write("typed early");
 
       fixture.destroy();
@@ -5530,7 +5532,6 @@ describe("ComposerComponent", () => {
       await closing;
 
       expect(saves().map(t => [t.text, t.revision])).toEqual([["hello\n\ntyped early", 2]]);
-      await Wait.until(() => expect(context.saves.size).toBe(steps - 1));
     });
 
     it("keeps what was typed in a chat left before its unsent message was read, and shows both when the chat is back", async () => {
@@ -5556,8 +5557,214 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect(left).toBe("");
-      expect(stored).toEqual(["hello\n\ntyped early"]);
+      expect(stored).toEqual(["hello\n\ntyped early\n\nand more"]);
       expect(box().value).toBe("hello\n\ntyped early\n\nand more");
+    });
+
+    it("opens a long unsent message at its start when nothing is typed and the box has no focus", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      box().style.maxHeight = "100px";
+
+      response.resolve(drafted("c1", Array.from({ length: 80 }, (_, t) => `line ${t}`).join("\n")));
+      await fixture.whenStable();
+
+      expect(box().scrollHeight).toBeGreaterThan(box().clientHeight);
+      expect(box().scrollTop).toBe(0);
+    });
+
+    describe("is never lost", () => {
+      let stored: StoredDrafts;
+
+      beforeEach(() => {
+        stored = new StoredDrafts(context);
+        stored.store("c1", "old");
+      });
+
+      const show = (conversationId: string): void => {
+        fixture.componentRef.setInput("conversationId", conversationId);
+        fixture.detectChanges();
+      };
+      const reopen = (): void => {
+        fixture.destroy();
+        fixture = TestBed.createComponent(ComposerComponent);
+        show("c1");
+      };
+      const closeWindow = async (): Promise<boolean> => (await Promise.allSettled([...context.saves].map(t => t()))).every(t => t.status === "fulfilled");
+      const readTimes = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(count));
+      const writeMore = async (): Promise<void> => {
+        await type(`${box().value} more`);
+        await closeWindow();
+      };
+
+      it("when what is typed is saved twice while the read after a failed one is slow", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        const read = stored.holdRead();
+        write("A");
+        const first = closeWindow();
+        await readTimes(2);
+        write("AB");
+        const second = closeWindow();
+
+        read.resolve(null);
+        await Promise.all([first, second]);
+
+        expect(stored.textOf("c1")).toBe("old\n\nAB");
+      });
+
+      it("when a save fails after its chat is left, and the chat comes back", async () => {
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        show("c2");
+        show("c1");
+        write("B");
+        stored.refusesSaves = true;
+
+        read.resolve(null);
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBeGreaterThan(0));
+        await fixture.whenStable();
+        stored.refusesSaves = false;
+        await closeWindow();
+
+        expect(stored.textOf("c1")).toBe("old\n\nA\n\nB");
+      });
+
+      it.each(["before", "after"])("when its tab closes, then the window, and the save of what was typed %s the message was read fails", async order => {
+        const read = stored.holdRead();
+        await opening();
+        if (order === "after") {
+          read.resolve(null);
+          await fixture.whenStable();
+        }
+        write("A");
+        stored.refusesSaves = true;
+        fixture.destroy();
+        const closing = closeWindow();
+
+        read.resolve(null);
+        const closed = await closing;
+        stored.refusesSaves = false;
+        const closedAgain = await closeWindow();
+
+        expect([closed, closedAgain, stored.textOf("c1")]).toEqual([false, true, order === "before" ? "old\n\nA" : "A"]);
+      });
+
+      it("when its tab closes and opens again at once, and more is typed", async () => {
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        reopen();
+        write("B");
+
+        read.resolve(null);
+        await fixture.whenStable();
+        await closeWindow();
+        await fixture.whenStable();
+
+        expect([box().value, stored.textOf("c1")]).toEqual(["old\n\nA\n\nB", "old\n\nA\n\nB"]);
+      });
+
+      it("when a save finds it while the box is sending", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        await pick([new File(["a"], "notes.txt", { type: "text/plain" })]);
+        write("B");
+
+        await send();
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await fixture.whenStable();
+        await writeMore();
+
+        expect([sent()[0]?.text, stored.textOf("c1")]).toEqual(["B", "old more"]);
+      });
+
+      it("when a save finds it while a waiting message is edited", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1",
+          [new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "first", SampleData.provenance.requested, "a1", []), SampleData.timestamp)]).toJson());
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        const read = stored.holdRead();
+        await type("ok");
+        const saving = closeWindow();
+        await readTimes(2);
+        await type("");
+        await key("ArrowUp");
+        read.resolve(null);
+        await saving;
+        const during = box().value;
+
+        box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+        await key("Escape");
+        await writeMore();
+
+        expect([during, stored.textOf("c1")]).toEqual(["first", "old more"]);
+      });
+
+      it("when a save finds it while an input method composes a word", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        box().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+        write("に");
+        await closeWindow();
+        const during = box().value;
+
+        box().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+        await fixture.whenStable();
+        await writeMore();
+
+        expect([during, stored.textOf("c1")]).toEqual(["に", "old\n\nに more"]);
+      });
+
+      it.each([1, 2])("when its chat is left and back %i times during the read, and the window closes", async times => {
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        for (let time = 0; time < times; time++) {
+          show("c2");
+          show("c1");
+        }
+        const closing = closeWindow();
+        await Promise.resolve();
+
+        read.resolve(null);
+        const closed = await closing;
+        const left = stored.textOf("c1");
+        await fixture.whenStable();
+        await writeMore();
+
+        expect([closed, left, stored.textOf("c1")]).toEqual([true, "old\n\nA", "old\n\nA more"]);
+      });
+
+      it("when more is typed while a save of older text is refused over another window's", async () => {
+        await opening();
+        await fixture.whenStable();
+        write("old A");
+        const save = stored.holdSave();
+        show("c2");
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+        stored.store("c1", "theirs");
+        show("c1");
+        write("B");
+
+        save.resolve(null);
+        await Wait.until(() => expect(box().value).toContain("theirs"));
+        await fixture.whenStable();
+        await closeWindow();
+
+        expect([box().value, stored.textOf("c1")]).toEqual(["theirs\n\nB", "theirs\n\nB"]);
+      });
     });
 
     it("edits no waiting message with ArrowUp while the unsent message is read", async () => {
@@ -5643,7 +5850,7 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe("hello");
     });
 
-    it("gives the window a save step that saves the pending message before it closes, and takes it back when it goes", async () => {
+    it("gives the window one save step for every composer, which saves the pending message before it closes", async () => {
       await prepare();
       const steps = [...context.saves];
       await render();
@@ -5654,7 +5861,8 @@ describe("ComposerComponent", () => {
 
       expect(saves().map(t => t.text)).toEqual(["hello"]);
       fixture.destroy();
-      await Wait.until(() => expect([...context.saves]).toEqual(steps));
+      await render();
+      expect(context.saves.size).toBe(steps.length + 1);
     });
 
     it("saves the pending message when it goes", async () => {
@@ -5754,7 +5962,7 @@ describe("ComposerComponent", () => {
     it("starts no preview read for an unsent message that comes back after the field is closed", async () => {
       const read = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => read.promise).answer(MethodName.AttachmentShare, () => shareBack(picture));
-      const restore = vi.spyOn(ComposerDraftService.prototype, "restore");
+      const restore = vi.spyOn(ChatStoreService.prototype, "readDraft");
       const preview = vi.spyOn(ComposerAttachment.prototype, "loadPreview");
       await prepare();
       fixture = TestBed.createComponent(ComposerComponent);

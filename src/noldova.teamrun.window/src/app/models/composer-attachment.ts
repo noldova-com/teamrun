@@ -61,6 +61,7 @@ export abstract class ComposerAttachment {
   public async loadPreview(share: (path: string) => Promise<FileShare>): Promise<void> {
     if (!this.isImage)
       return;
+    this.disposed = false;
     let url: string;
     try {
       url = await this.readPreview(share);
