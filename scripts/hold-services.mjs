@@ -50,10 +50,16 @@ warm.kill();
 const tasks = await run(path.join(system, "tasklist.exe"), ["/svc", "/fo", "csv", "/nh"], 60_000);
 writeFileSync(path.join(out, "tasks.txt"), tasks.text);
 const skipped = /^(?:System|Secure System|Registry|smss|csrss|wininit|winlogon|node|Runner|provjobd|cmd|tasklist|conhost|bash|npm|powershell|pwsh|Memory|LogonUI|hosted)/iu;
-const rows = tasks.text.split(/\r?\n/u).map(t => t.split("\",\"").map(part => part.replaceAll("\"", "").trim())).filter(t => t.length === 3 && Number(t[1]) > 4 && !skipped.test(t[0]));
+const kept = /RpcSs|RpcEptMapper|DcomLaunch|BrokerInfrastructure|SystemEventsBroker|LSM|Dhcp|Dnscache|BFE|mpssvc|nsi|NlaSvc|netprofm|KeyIso|SamSs|WindowsAzure|Rdagent|services\.exe|lsass|LanmanWorkstation|hns|vmcompute|Power|PlugPlay/iu;
+const until = Date.now() + 25 * 60_000;
+const rows = tasks.text.split(/\r?\n/u).map(t => t.split("\",\"").map(part => part.replaceAll("\"", "").trim())).filter(t => t.length === 3 && Number(t[1]) > 4 && !skipped.test(t[0]) && !kept.test(`${t[0]} ${t[2]}`));
 log(`${rows.length} processes to hold`);
 
 for (const [name, pid, services] of rows) {
+  if (Date.now() > until) {
+    log("out of time");
+    break;
+  }
   const label = `${name} ${pid} ${services}`;
   const holder = spawn(cdb, ["-pv", "-p", pid, "-c", `.echo HELDNOW;.sleep 0n${holdTime};q`], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   let text = "";
@@ -79,6 +85,7 @@ for (const [name, pid, services] of rows) {
   const done = await times;
   const worst = Math.max(...done.map(t => t[1].took));
   log(`${worst > 3_000 ? "SLOW" : "fine"} while held: ${label}: ${asText(done)}, all after ${Date.now() - from} ms`);
-  await closed;
+  await Promise.race([closed, pause(15_000)]);
 }
 log(`at the end: ${asText(await timeAll())}`);
+process.exit(0);
