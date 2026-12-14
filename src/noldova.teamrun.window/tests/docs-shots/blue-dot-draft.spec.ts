@@ -78,11 +78,11 @@ describe("the blue dot's draft pictures", () => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() },
       CodeHighlightingFixture.sharedShiki, { provide: ClockService, useValue: clock }, { provide: PagesClock, useValue: clock }] });
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     const fixture = TestBed.createComponent(component);
     for (const [name, value] of Object.entries(inputs))
       fixture.componentRef.setInput(name, value);
     const element = fixture.nativeElement as HTMLElement;
-    element.style.display = "block";
     element.style.width = width;
     element.style.height = height;
     element.style.zoom = String(zoom);
@@ -158,6 +158,11 @@ describe("the blue dot's draft pictures", () => {
     await Wait.until(() => expect(element.querySelectorAll("nol-teamrun-organization-card").length).toBeGreaterThan(6));
     await Wait.until(() => expect(new DOMMatrixReadOnly(getComputedStyle(Required.of(element.querySelector(".chart .nol-canvas-plane"))).transform).e).toBeGreaterThan(0));
     await Wait.until(() => expect(element.textContent).toContain("Usage limit until"));
+    Required.of(element.querySelector<HTMLElement>("button.chat-shown")).click();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    Required.of([...element.querySelectorAll<HTMLElement>("button")].find(t => t.textContent.trim().endsWith("Fit"))).click();
+    await new Promise(resolve => setTimeout(resolve, 800));
     await takeAsync("organization", element);
     await takeAsync("organization-key", Required.of(element.querySelector<HTMLElement>("header.top")));
     const rings = ringsStyle();
