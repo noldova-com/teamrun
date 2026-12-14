@@ -11,6 +11,8 @@ import { JsonException } from "@noldova/context.json";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { AttachmentInput, type Draft, type MessageAttachment } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../resources";
+import { ChatAction } from "../enums/chat-action";
 import { DraftStaleException } from "../exceptions/draft-stale.exception";
 import { DraftUnreadableException } from "../exceptions/draft-unreadable.exception";
 import type { IDraftView } from "../interfaces/i-draft-view";
@@ -192,7 +194,7 @@ export class ChatDraft {
     });
   }
 
-  private async readAsync(): Promise<void> {
+  private async readAsync(): Promise<boolean> {
     let draft: Draft | null;
     try {
       draft = await this.store.readDraft(this.conversationId);
@@ -210,15 +212,17 @@ export class ChatDraft {
       tab.missing = draft?.missing ?? [];
     if (!Object.isNull(unanswered) && draft?.text === unanswered.text) {
       this.keep(unanswered, draft);
-      return;
+      return false;
     }
     const found = Object.isNull(draft) ? this.empty() : ComposerDraft.from(draft);
     const merged = found.merged(this.stored, this.content);
     for (const attachment of this.content.attachments)
       if (!merged.attachments.includes(attachment))
         attachment.dispose();
+    const isChanged = !merged.isSame(this.content);
     this.stored = found;
     this.content = merged;
+    return isChanged;
   }
 
   private async writeAsync(): Promise<void> {
@@ -232,24 +236,26 @@ export class ChatDraft {
     const draft = this.full;
     const isSaved = draft.isEmpty ? await this.discardAsync() : await this.storeAsync(draft);
     const isRefused = !this.isRead;
-    if (isRefused)
-      await this.findAsync();
+    if (isRefused && await this.findAsync())
+      this.store.reportNotice(ChatAction.MergeDraft, this.conversationId, Resources.draftMerged, this.conversationId);
     if ((isSaved || isRefused) && this.isRead && this.isUnsaved)
       this.schedule();
   }
 
-  private async findAsync(): Promise<void> {
+  private async findAsync(): Promise<boolean> {
+    let isChanged: boolean;
     try {
-      await this.readAsync();
+      isChanged = await this.readAsync();
     }
     catch (error) {
       if (!(error instanceof DraftUnreadableException))
         throw error;
       if (this.store.isDeleted(this.conversationId))
         this.forget();
-      return;
+      return false;
     }
     this.show(null);
+    return isChanged;
   }
 
   private async discardAsync(): Promise<boolean> {

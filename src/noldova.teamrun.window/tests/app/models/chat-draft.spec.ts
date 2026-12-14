@@ -315,7 +315,7 @@ describe("ChatDraft", () => {
     expect([box.text, saved()]).toEqual(["hello", []]);
   });
 
-  it("keeps the text and the new file of a save refused as stale below the newer draft, with no notice, and discards the file it prepared", async () => {
+  it("keeps the text and the new file of a save refused as stale below the newer draft, says that another window changed it, and discards the file it prepared", async () => {
     const drafted = new StoredDrafts(context);
     const box = await open();
     const attachment = file();
@@ -328,8 +328,20 @@ describe("ChatDraft", () => {
     box.type(`${box.text}, next`);
     await drafts.save();
 
-    expect(refused).toEqual(["theirs\n\nmine", [attachment], 0, 1, null]);
+    expect(refused).toEqual(["theirs\n\nmine", [attachment], 0, 1, Resources.draftMerged]);
     expect([box.text, drafted.textOf("c1")]).toEqual(["theirs\n\nmine, next", "theirs\n\nmine, next"]);
+  });
+
+  it("says nothing when the newer draft a refused save finds leaves the box as it is", async () => {
+    const drafted = new StoredDrafts(context);
+    drafted.store("c1", "hello");
+    const box = await open();
+    drafted.store("c1", "hello");
+
+    box.type("hello, changed");
+    await drafts.save();
+
+    expect([box.text, drafted.textOf("c1"), context.noticeText()]).toEqual(["hello, changed", "hello, changed", null]);
   });
 
   it("keeps what is typed while a save that is refused as stale runs", async () => {

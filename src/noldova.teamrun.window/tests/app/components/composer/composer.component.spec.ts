@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { FailureCode } from "@noldova/desktop.protocol";
+import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException, type StatusBarItem, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AbilityCell,
@@ -4886,7 +4886,7 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe("");
     });
 
-    it("reads its chat's unsent message again, with no error, when another window saved a newer one, and saves what was typed here below that one", async () => {
+    it("reads its chat's unsent message again when another window saved a newer one, says so, and saves what was typed here below that one", async () => {
       const more = new MessageAttachment("more.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/more.txt");
       context.answer(MethodName.DraftRead, () => drafted("c1", "where were we", [notes]));
       await prepare();
@@ -4903,7 +4903,8 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(box().value).toBe("where we are now\n\nwhere were we?"));
 
       expect([...rows()].map(t => t.textContent)).toEqual([expect.stringContaining("notes.txt"), expect.stringContaining("more.txt")]);
-      expect(context.noticeText()).toBeNull();
+      expect(context.shownNotices().map(t => [t.title, t.text, t.severity]))
+        .toEqual([[Resources.chatActionTitles[ChatAction.MergeDraft], Resources.draftMerged, NotificationSeverity.Info]]);
       expect(saves().map(t => [t.text, t.revision])).toEqual([["where were we?", 2], ["where we are now\n\nwhere were we?", 4]]);
     });
 

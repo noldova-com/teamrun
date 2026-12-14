@@ -607,6 +607,7 @@ export class Resources {
   public static readonly rewindConfirmLabel: string = "Rewind";
   public static readonly discardDraftLabel: string = "Discard";
   public static readonly keepDraftLabel: string = "Keep";
+  public static readonly draftMerged: string = "The message box now shows its text with your own changes. Check it before you send.";
   public static readonly replaceDraftTitle: string = "Replace your unsent message";
   public static readonly replaceDraftText: string = "The composer holds a message you haven't sent. Put the rewound message in its place?";
   public static readonly replaceDraftLabel: string = "Replace";
@@ -1425,6 +1426,7 @@ export class Resources {
     [ChatAction.DeleteChat]: "Couldn't delete the chat",
     [ChatAction.SaveDraft]: "Couldn't save the unsent message",
     [ChatAction.DiscardDraft]: "Couldn't discard the unsent message",
+    [ChatAction.MergeDraft]: "Another window changed your unsent message",
     [ChatAction.StopReply]: "Couldn't stop the reply",
     [ChatAction.StopReplies]: "Couldn't stop the chat's replies",
     [ChatAction.Answer]: "Couldn't send the answer",
