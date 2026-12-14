@@ -1574,7 +1574,7 @@ export class Resources {
   public static readonly contentLengthHeader: RegExp = /^content-length: *(\d{1,9})$/i;
   public static readonly listSeparator: string = ", ";
   public static readonly requestIdSeparator: string = ":";
-  public static readonly lineBreakPattern: RegExp = /\r\n?|\n/;
+  public static readonly lineBreakPattern: RegExp = /\r\n?|[\n\v\f\u0085\u2028\u2029]/;
   public static readonly blockSeparator: string = "\n\n";
   public static readonly ellipsis: string = "…";
   public static readonly jsonObjectStart: string = "{";
@@ -3504,7 +3504,8 @@ export class Resources {
   }
 
   public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
-    const task = description.replace(Resources.spaceRuns, " ").slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
+      .slice(0, Resources.maximumInputValueLength).toWellFormed();
     const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
     if (Object.isNull(result))
       return `${ending}, without a message.`;

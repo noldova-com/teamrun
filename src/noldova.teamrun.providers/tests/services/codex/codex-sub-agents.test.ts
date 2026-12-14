@@ -1258,17 +1258,39 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  @TestData("subAgentWakesLate", "completed", 1, "notes.txt says hello.")
-  @TestData("subAgentWakesLate", "failed", 1, "The child failed.")
-  @TestData("subAgentPairLate", "completed", 2, "notes.txt says hello.")
-  public async quotesEachEndedSubAgentsResultInTheWakesPromptSinceCodexMayHandItOverOnlyAfterTheWakeStarted(prompt: string, status: string, count: number,
-    result: string): Promise<void> {
+  @TestData(0x0b)
+  @TestData(0x0c)
+  @TestData(0x85)
+  @TestData(0x2028)
+  @TestData(0x2029)
+  public async marksTheLineAfterAnyOfUnicodesLineBreaksAsTheSubAgentsInAMessageAndAnError(code: number): Promise<void> {
+    const results: string[] = [];
+    const agents = CodexSubAgentsTests.create(new RecordingTurnListener(), [], false, new Map(), results);
+    const text = ["One.", "Two."].join(String.fromCodePoint(code));
+
+    await CodexSubAgentsTests.replayAsync(agents, [CodexSubAgentsTests.spawn("item/completed", "call-1", "completed", ["child"], text),
+      CodexSubAgentsTests.turn("turn/started", "child", "turn-1"),
+      { method: "item/completed", params: { threadId: "child", turnId: "turn-1", item: { type: "agentMessage", id: "said", text } } },
+      CodexSubAgentsTests.turn("turn/completed", "child", "turn-1", "completed", 10), CodexSubAgentsTests.turn("turn/started", "child", "turn-2"),
+      { method: "turn/completed", params: { threadId: "child", turn: { id: "turn-2", status: "failed", error: { message: text }, durationMs: 10 } } }]);
+
+    const task = "The sub-agent for the task \"One. Two.\"";
+    Assert.areEqual(JSON.stringify([`${task} ended as completed. Its result:\n> One.\n> Two.`, `${task} ended as failed. Its result:\n> One.\n> Two.`]),
+      JSON.stringify(results));
+  }
+
+  @TestMethod
+  @TestData("subAgentWakesLate", "completed", "> notes.txt says hello.")
+  @TestData("subAgentWakesLate", "failed", "> The child failed.")
+  @TestData("subAgentPairLate", "completed", "> notes.txt says hello.\n> child-2.txt says hello.")
+  public async quotesEachEndedSubAgentsResultInTheWakesPromptSinceCodexMayHandItOverOnlyAfterTheWakeStarted(prompt: string, status: string,
+    quotes: string): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "late" });
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
     const wake = new WakeTurn({});
-    listener.wakeTurns.push(wake, ...Array.from({ length: count - 1 }, () => new WakeTurn({})));
+    listener.wakeTurns.push(wake, new WakeTurn({}));
     const ended = wake.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, prompt), listener, new AbortController().signal);
@@ -1276,10 +1298,35 @@ export class CodexSubAgentsTests {
       writeFileSync(host.directory.resolve("sub-agent-end"), status);
       await running;
       const woken = await ended;
-      const text = reply.texts.find(t => t.startsWith("Woken with: ")) ?? String.empty;
 
       Assert.areEqual(TurnOutcome.Completed, woken.outcome);
-      Assert.areEqual(count, text.split("\n").filter(t => t === `> ${result}`).length, text);
+      Assert.areEqual(quotes, CodexSubAgentsTests.quotesOf(reply).join("\n"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async quotesTheSubAgentsThatEndedDuringAWakeInTheNextWakesPromptAndNotTheOneTheFirstWakeQuoted(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "nestedLate" });
+    const listener = new RecordingTurnListener();
+    const firstReply = new RecordingTurnListener();
+    const secondReply = new RecordingTurnListener();
+    const first = new WakeTurn({});
+    const second = new WakeTurn({});
+    listener.wakeTurns.push(first, second, new WakeTurn({}));
+    const firstEnd = first.follow(firstReply, new AbortController().signal);
+    const secondEnd = second.follow(secondReply, new AbortController().signal);
+    try {
+      await adapter.runTurn(CodexSubAgentsTests.nestedRequest(host, "subAgentNestedPair"), listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await Wait.until(() => listener.taskEnds.length === 3, "The other two sub-agents did not end during the first one's wake.");
+      writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
+      const outcomes = [(await firstEnd).outcome, (await secondEnd).outcome];
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify(outcomes));
+      Assert.areEqual(JSON.stringify(["> notes.txt says hello."]), JSON.stringify(CodexSubAgentsTests.quotesOf(firstReply)));
+      Assert.areEqual(JSON.stringify(["> child-2.txt says hello.", "> child-3.txt says hello."]), JSON.stringify(CodexSubAgentsTests.quotesOf(secondReply)));
     }
     finally { await adapter.shutdown(); }
   }
@@ -1494,6 +1541,10 @@ export class CodexSubAgentsTests {
       Assert.areEqual(0, listener.wakes.length);
     }
     finally { await adapter.shutdown(); }
+  }
+
+  private static quotesOf(listener: RecordingTurnListener): string[] {
+    return listener.texts.filter(t => t.startsWith("Woken with: ")).flatMap(t => t.split("\n")).filter(t => t.startsWith("> "));
   }
 
   private static endsOnSignal(host: CodexTestHost): NodeJS.ProcessEnv {

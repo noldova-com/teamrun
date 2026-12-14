@@ -4999,7 +4999,7 @@ export declare class Resources {
   public static readonly ellipsis: string;
   /** What separates the blocks of a prompt: an empty line. */
   public static readonly blockSeparator: string;
-  /** Matches one line break of any system. */
+  /** Matches one line break: of any system, or one of Unicode's, such as its line and paragraph separators. */
   public static readonly lineBreakPattern: RegExp;
   public static readonly jsonObjectStart: string;
   public static readonly maximumOutputLength: number;
