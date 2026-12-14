@@ -2105,7 +2105,7 @@ describe("HistoryComponent", () => {
       AppearanceFixture.expectPixels(Number(gaps()[1]), AppearanceFixture.measureLook("space-1"));
     });
 
-    it("sets a From line row a space-1 under a reply that ends on a folded To line, and a message a message end under a row of From lines or such a reply",
+    it("sets a From line row as far under a reply that ends on a folded To line as a reply is under its From line, and a message a message end under a row of From lines or such a reply",
       async () => {
         const at = SampleData.timestamp;
         const sentOn = (id: string, sequence: number, asked: string): Message => new Message(id, "c3", sequence, MessageAuthor.Provider, asked,
@@ -2132,7 +2132,8 @@ describe("HistoryComponent", () => {
         const end = Number.parseFloat(getComputedStyle(probe).paddingBlockStart);
         probe.remove();
 
-        AppearanceFixture.expectPixels(padding("nol-teamrun-reply-line"), AppearanceFixture.measureLook("space-1"));
+        AppearanceFixture.expectPixels(padding("nol-teamrun-reply-line"), AppearanceFixture.measureLook("space-1")
+          + AppearanceFixture.measureLook("message-sender-gap"));
         for (const id of ["q3", "q5"])
           AppearanceFixture.expectPixels(padding(`nol-teamrun-history-message[data-message-id="${id}"]`), end);
         for (const id of ["r1", "r4"])

@@ -37,7 +37,7 @@ LICENSE file in the root directory of this source tree.
         @let isGroupShown = run !== null && run.id === item.id;
         @if (run !== null && isGroupShown) {
           <nol-teamrun-source-group-line [run]="run" [rows]="rows" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
-            [class.after-folded]="previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === rows.lastShownId()" />
+            [class.last-row]="item.id === rows.lastShownId()" />
         }
         @for (reply of received.replies; track $index) {
           @if (rows.showsLine(item, $index)) {

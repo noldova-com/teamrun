@@ -259,6 +259,14 @@ export class OtherChatsFeed {
     return this.all("nol-teamrun-reply-line").map(t => t.classList.contains("nol-teamrun-reply-line-tight"));
   }
 
+  public lineTopsOf(selector: string): number[] {
+    return this.all(selector).map(t => {
+      const range = document.createRange();
+      range.selectNodeContents(Required.of(document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode()));
+      return range.getBoundingClientRect().top;
+    });
+  }
+
   public topOf(messageId: string): number {
     return this.view.insideOf(this.all(`nol-teamrun-history-message[data-message-id=${messageId}]`)[0]);
   }

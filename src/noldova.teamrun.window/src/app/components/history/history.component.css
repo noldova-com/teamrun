@@ -42,8 +42,8 @@ nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-lin
   padding-block-start: var(--nol-space-1);
 }
 
-:is(nol-teamrun-reply-line, nol-teamrun-source-group-line).after-folded {
-  padding-block-start: var(--nol-space-1);
+nol-teamrun-reply-line.after-folded {
+  padding-block-start: calc(var(--nol-space-1) + var(--nol-message-sender-gap));
 }
 
 nol-teamrun-history-message.after-line {

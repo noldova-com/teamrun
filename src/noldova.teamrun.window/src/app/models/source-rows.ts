@@ -137,14 +137,12 @@ export class SourceRows {
 
   public isTight(message: Message, index: number): boolean {
     const run = this.runOf(message);
-    if (Object.isNull(run) || this.isLineOpen(message, index))
+    if (Object.isNull(run) || !this.isOpen(run) || this.isLineOpen(message, index))
       return false;
-    if (!this.isOpen(run))
-      return true;
     if (index > 0)
       return !this.isLineOpen(message, index - 1);
     const before = run.memberBefore(message.id);
-    return Object.isUndefined(before) || !this.isLineOpen(before.message, before.lineCount - 1) && !this.areRepliesOpen(before.message);
+    return !Object.isUndefined(before) && !this.isLineOpen(before.message, before.lineCount - 1) && !this.areRepliesOpen(before.message);
   }
 
   public emptyRepliesTo(message: Message): readonly Message[] {
