@@ -10,6 +10,12 @@
   display: block;
 }
 
+:host(.blank) {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .hand-off-note,
 .wake-note,
 .resume-note,

@@ -98,6 +98,12 @@ export class FormatterService {
     return this.isActive(message) || message.details.some(t => this.subAgentOf(t)?.isRunning === true);
   }
 
+  public stoppableOf(members: readonly Message[]): readonly Message[] {
+    const active = members.filter(t => this.isActive(t));
+    const running = active.filter(t => !this.isWaitingForTurn(t));
+    return running.length > 0 ? running : active.length > 0 ? active : members.filter(t => this.canStop(t));
+  }
+
   public waitsOn(message: Message, askers: ReadonlySet<string | null> | null): boolean {
     return message.status === MessageStatus.AwaitingApproval || (!this.isActive(message) && !Object.isNull(askers));
   }
@@ -686,7 +692,8 @@ export class FormatterService {
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
     const members = [message, ...followers];
-    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
+      ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],

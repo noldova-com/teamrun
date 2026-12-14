@@ -27,6 +27,7 @@ import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { HistoryView } from "./history-view.fixture";
 import { ListedPages } from "./listed-pages.fixture";
+import type { ReplyMoment } from "./reply-moment.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
@@ -123,6 +124,39 @@ export class OtherChatsFeed {
   public async readEarlierAsync(): Promise<void> {
     this.earlier.resolve(null);
     await this.view.settleAsync();
+  }
+
+  public async scrollByAsync(distance: number): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop += distance;
+    await this.view.settleAsync();
+  }
+
+  public async scrollToEndAsync(): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    if (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop >= 1) {
+      viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+      viewport.scrollTop = viewport.scrollHeight;
+    }
+    await this.view.settleAsync();
+  }
+
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+    const at = OtherChatsFeed.at(minute);
+    const isNew = sequence === this.messages.length;
+    const endedAt = status === MessageStatus.Completed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+      status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
+    this.messages[sequence] = message;
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
+    await this.view.settleAsync();
+  }
+
+  public playAsync(moment: ReplyMoment): Promise<void> {
+    if (!Object.isNull(moment.approval))
+      this.context.emit(moment.status === MessageStatus.AwaitingApproval ? EventName.ApprovalCreated : EventName.ApprovalUpdated, moment.approval.toJson());
+    return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
   }
 
   public async finishAsync(messageId: string, text: string): Promise<void> {

@@ -36,11 +36,17 @@ export class SourceRows {
     const { held } = this.source;
     const sources = new Map<string, Message>();
     const rows: SourceRow[] = [];
+    let shown: Message | null = null;
     for (const message of held) {
       const member = this.memberOf(message);
       if (!Object.isNull(member))
         sources.set(message.id, message);
-      rows.push(new SourceRow(message, member, this.isTurnHidden(message), this.answeredBy(message, sources)));
+      const answers = this.answeredBy(message, sources, shown);
+      const isQuiet = answers === message && Object.isNull(FormatterService.wakeReceivedOf(message));
+      const row = new SourceRow(message, member, isQuiet || this.isTurnHidden(message), answers);
+      rows.push(row);
+      if (!row.isPassed)
+        shown = message;
     }
     return new SourceArrangement(rows);
   });
@@ -154,8 +160,16 @@ export class SourceRows {
     return !Object.isNull(this.arrangement().answeredBy(message.id));
   }
 
+  public isEmptyWake(message: Message): boolean {
+    return this.arrangement().answeredBy(message.id)?.id === message.id;
+  }
+
+  public isQuietWake(message: Message): boolean {
+    return this.isEmptyWake(message) && Object.isNull(this.emptyWakeOf(message));
+  }
+
   public emptyWakeOf(message: Message): WakeReceived | null {
-    return this.arrangement().answeredBy(message.id)?.id === message.id ? FormatterService.wakeReceivedOf(message) : null;
+    return this.isEmptyWake(message) ? FormatterService.wakeReceivedOf(message) : null;
   }
 
   public hides(message: Message): boolean {
@@ -163,8 +177,10 @@ export class SourceRows {
     if (!Object.isNull(run))
       return run.id !== message.id && this.isFoldedAway(run, message);
     const source = this.arrangement().answeredBy(message.id);
-    if (Object.isNull(source) || source.id === message.id)
+    if (Object.isNull(source))
       return false;
+    if (source.id === message.id)
+      return this.isQuietWake(message) && !this.choices.replies().has(message.id);
     const sourceRun = this.runOf(source);
     return !this.choices.replies().has(message.id) || !Object.isNull(sourceRun) && this.isFoldedAway(sourceRun, source);
   }
@@ -206,15 +222,36 @@ export class SourceRows {
     return this.choices.lines().get(key) === true || this.choices.shown().has(key) && ChatDetails.otherChatsOpen();
   }
 
-  private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>): Message | null {
-    const text = this.plainTextOf(reply);
+  private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: Message | null): Message | null {
+    const text = this.startsQuiet(reply, shown) ? String.empty : this.plainTextOf(reply);
     if (Object.isNull(text) || text.length > 0 && !ChatDetails.emptyReplies().has(text) || this.store.approvalsOf(reply.id).length > 0
       || this.store.steersOf(reply.id).length > 0)
       return null;
     const source = Object.isNull(reply.inReplyTo) ? undefined : sources.get(reply.inReplyTo);
     if (!Object.isUndefined(source))
       return source;
-    return FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+    return this.isSessionWake(reply) && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+  }
+
+  private startsQuiet(reply: Message, shown: Message | null): boolean {
+    return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && this.formatter.isActive(reply) && this.isSessionWake(reply)
+      && reply.details.every(t => this.formatter.isWakeNote(t)) && (shown.status === MessageStatus.Completed || this.formatter.isActive(shown))
+      && this.sessionStartOf(reply) === this.sessionStartOf(shown);
+  }
+
+  private sessionStartOf(reply: Message): string {
+    let start = reply;
+    while (this.isSessionWake(start) && !Object.isNull(start.inReplyTo)) {
+      const origin: Message | null = this.source.find(start.inReplyTo);
+      if (Object.isNull(origin))
+        return start.inReplyTo;
+      start = origin;
+    }
+    return start.id;
+  }
+
+  private isSessionWake(reply: Message): boolean {
+    return reply.details.some(t => this.formatter.isWakeNote(t));
   }
 
   private memberOf(message: Message): SourceMember | null {
@@ -242,7 +279,8 @@ export class SourceRows {
   }
 
   private isPlain(detail: MessageDetail): boolean {
-    return detail.kind === DetailKind.Text && !detail.isNested && !detail.isPartial || this.formatter.isWakeReceivedNote(detail)
+    return detail.kind === DetailKind.Text && !detail.isNested && !detail.isPartial
+      || this.formatter.isWakeReceivedNote(detail) || this.formatter.isWakeNote(detail)
       || this.formatter.isWorkingTreeEvidence(detail);
   }
 
