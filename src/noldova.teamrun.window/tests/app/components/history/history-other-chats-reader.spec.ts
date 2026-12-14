@@ -178,6 +178,8 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
     expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | check",
       "From Carol | 12:02 PM | Third."]);
+    await feed.clickAsync(toggle);
+    await Wait.until(() => expect(feed.outline().slice(1, 3)).toEqual(["From Bob | 12:01 PM | First.", "From Alice | 12:01 PM | check"]));
   });
 
   it("keeps the answered message of a group closed by hand in view when its reply finishes empty, and folds it when the group closes", async () => {
