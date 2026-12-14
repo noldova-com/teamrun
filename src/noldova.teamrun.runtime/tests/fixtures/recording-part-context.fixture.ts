@@ -9,7 +9,7 @@
 import { homedir } from "node:os";
 
 import "@noldova/context.core";
-import type { NotificationPost } from "@noldova/desktop.protocol";
+import type { NotificationPost, WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 import {
   type AttachedPseudoTerminal,
   type ClientClosure,
@@ -35,6 +35,7 @@ import {
   type PseudoTerminalRequest,
   type RequestContext,
   type RuntimeCommand,
+  WaitingHandle,
   WorkItem
 } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
@@ -44,6 +45,7 @@ import { CenterPermissionsContext } from "./center-permissions-context.fixture.j
 import { DeclaredSettings } from "./declared-settings.fixture.js";
 import { GrantedFiles } from "./granted-files.fixture.js";
 import { RegistryToolsContext } from "./registry-tools-context.fixture.js";
+import { RecordedWork } from "./recorded-work.fixture.js";
 
 export class RecordingPartContext implements IRuntimePartContext {
   public readonly moduleId: string;
@@ -58,7 +60,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   public readonly workFolder: string;
   public readonly methods: Map<string, IMethodHandler> = new Map();
   public readonly published: Map<string, JsonValue[]> = new Map();
-  public readonly openWork: Set<string> = new Set();
+  public readonly waiting: WaitingItem[] = [];
   public readonly awakeAsks: string[] = [];
   public readonly openAwake: Set<string> = new Set();
   public readonly services: ReadonlyMap<string, object>;
@@ -78,6 +80,8 @@ export class RecordingPartContext implements IRuntimePartContext {
     isSetAsync: name => Promise.resolve(this.saved.has(name))
   };
   private readonly views: FakeRuntimeWebViews = RecordingPartContext.viewsWithNone();
+  private readonly work: RecordedWork[] = [];
+  private replyEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private workEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private workBegun: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private awakeEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -96,6 +100,14 @@ export class RecordingPartContext implements IRuntimePartContext {
     this.database = database;
     this.workFolder = workFolder;
     this.services = services;
+  }
+
+  public get openWork(): ReadonlySet<string> {
+    return new Set(this.work.map(t => t.description));
+  }
+
+  public get countedWork(): readonly string[] {
+    return this.work.flatMap(t => Object.isNull(t.kind) ? [] : [t.kind.one]);
   }
 
   public get environment(): Readonly<Record<string, string>> {
@@ -132,16 +144,18 @@ export class RecordingPartContext implements IRuntimePartContext {
     return Promise.resolve(this.workFolder);
   }
 
-  public beginWork(description: string): WorkItem {
+  public beginWork(description: string, kind: WorkKind | null = null): WorkItem {
+    const begun = new RecordedWork(description, kind);
     this.beganWork++;
-    this.openWork.add(description);
+    this.work.push(begun);
     this.workBegun.resolve();
     this.workBegun = Promise.withResolvers<void>();
-    return new WorkItem(description, t => {
-      this.openWork.delete(t.description);
-      this.workEnded.resolve();
-      this.workEnded = Promise.withResolvers<void>();
-    });
+    return new WorkItem(description, () => this.endWork(begun));
+  }
+
+  public reportWaiting(item: WaitingItem): WaitingHandle {
+    this.waiting.push(item);
+    return new WaitingHandle(() => this.waiting.splice(this.waiting.indexOf(item), 1));
   }
 
   public keepAwake(reason: string): WorkItem {
@@ -160,6 +174,10 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public whenWorkEnds(): Promise<void> {
     return this.workEnded.promise;
+  }
+
+  public whenRepliesEnd(): Promise<void> {
+    return this.replyEnded.promise;
   }
 
   public whenWorkBegins(): Promise<void> {
@@ -298,5 +316,15 @@ export class RecordingPartContext implements IRuntimePartContext {
     const views = new FakeRuntimeWebViews();
     views.answer("list", () => []);
     return views;
+  }
+
+  private endWork(ended: RecordedWork): void {
+    this.work.splice(this.work.indexOf(ended), 1);
+    this.workEnded.resolve();
+    this.workEnded = Promise.withResolvers<void>();
+    if (!ended.isReply || this.work.some(t => t.isReply))
+      return;
+    this.replyEnded.resolve();
+    this.replyEnded = Promise.withResolvers<void>();
   }
 }

@@ -7,6 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { RunningReply } from "@noldova/teamrun.core";
 import { type IReplyRuns, ReplyWork, Resources } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
@@ -14,6 +15,7 @@ import { RecordingPartContext } from "../fixtures/recording-part-context.fixture
 
 class IdleRuns implements IReplyRuns {
   public activeRunCount: number = 1;
+  public runningReplies: readonly RunningReply[] = [];
   public calls: number = 0;
   public readonly secondCall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly idles: readonly Promise<void>[];
@@ -118,5 +120,39 @@ export class ReplyWorkTests {
     Assert.areEqual(2, engine.calls);
     Assert.areEqual(1, context.beganWork);
     Assert.areEqual(0, context.openWork.size);
+  }
+
+  @TestMethod
+  public countsEachRunningReplyOnceAndLeavesOutTheOnesThatWaitOrAreOnlyQueued(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    const engine = new IdleRuns([]);
+    const work = new ReplyWork(context, engine);
+    const states: string[] = [];
+    const record = (): void => {
+      states.push(`${[...context.openWork].sort().join(" ")} (${context.countedWork.join()})`);
+    };
+
+    work.onEvent();
+    record();
+    engine.runningReplies = [new RunningReply("m1", "Ada"), new RunningReply("m2", "Bo")];
+    work.onEvent();
+    record();
+    work.setWaiting(new Set(["m1"]));
+    record();
+    work.setWaiting(new Set(["m1", "m2"]));
+    record();
+    work.setWaiting(new Set());
+    record();
+    engine.runningReplies = [new RunningReply("m2", "Bo")];
+    work.onEvent();
+    record();
+    engine.activeRunCount = 0;
+    work.onEvent();
+    record();
+    work[Symbol.dispose]();
+
+    Assert.areEqual(["A reply is running. ()", "Ada is replying. Bo is replying. (reply,reply)", "Ada is replying. Bo is replying. (reply)", "Ada is replying. Bo is replying. ()",
+      "Ada is replying. Bo is replying. (reply,reply)", "Bo is replying. (reply)", " ()"].join("\n"), states.join("\n"));
   }
 }

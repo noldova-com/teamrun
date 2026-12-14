@@ -96,6 +96,7 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
+import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
 import { RequestedModeMethod } from "./requested-mode-method.js";
@@ -161,6 +162,7 @@ export class RuntimePart implements IRuntimePart {
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
+  private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
@@ -210,6 +212,8 @@ export class RuntimePart implements IRuntimePart {
     this.awake = null;
     this.lasting?.[Symbol.dispose]();
     this.lasting = null;
+    this.waiting?.[Symbol.dispose]();
+    this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
     this.planUsage?.[Symbol.dispose]();
@@ -361,7 +365,11 @@ export class RuntimePart implements IRuntimePart {
     this.lasting = lasting;
     this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
+    const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
+    this.waiting = waiting;
+    this.subscriptions.push(events.subscribe(waiting));
     void lasting.refresh();
+    void waiting.refresh();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {

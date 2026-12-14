@@ -9,9 +9,10 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ChatEngine, LastingWorkKind, Resources, TaskEnd, TaskStart, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   CommandStartParams,
+  BackgroundTaskStatus,
   ChatIdParams,
   ChatRewindParams,
   Harness,
@@ -48,8 +49,8 @@ export class LastingWorksTests {
     await during.find(t => t.key.startsWith(Resources.lastingTaskKey))?.stop?.();
     await host.until("the stopped command's end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
 
-    Assert.areEqual(JSON.stringify([["Ada's background task npm run dev is running.", true], ["Ada is waiting for the command Serve to wake it.", false]]),
-      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Command, "Ada's background task npm run dev is running.", true], [LastingWorkKind.Wait, "Ada is waiting for the command Serve to wake it.", false]]),
+      JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.areEqual("1", host.commands.started.map(t => t.stops).join());
   }
 
@@ -76,17 +77,70 @@ export class LastingWorksTests {
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada check it", null, null, [], [ada.id]));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
-    const during = (await host.engine.readLastingWorkAsync()).filter(t => !t.key.startsWith(Resources.lastingTaskKey));
+    const during = await host.engine.readLastingWorkAsync();
     const changedDuring = changes;
     await during.find(t => t.key.startsWith(Resources.lastingSubAgentKey))?.stop?.();
     await host.until("the stopped sub-agent's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
     unsubscribe();
 
-    Assert.areEqual(JSON.stringify([["Ada's sub-agent Slow is running.", true], ["Ada is waiting for the sub-agent Slow to wake it.", false]]),
-      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.SubAgent, "Ada's sub-agent Slow is running.", true], [LastingWorkKind.Wait, "Ada is waiting for the sub-agent Slow to wake it.", false]]),
+      JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.areEqual(1, changedDuring);
     Assert.isTrue(changes > changedDuring);
     Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async reportsASubAgentAProviderRunsAsASubAgentAndItsCommandAsACommand(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const stopped: string[] = [];
+    host.adapter.holdTurn = async () => {
+      const listener = host.adapter.lastListener;
+      await listener?.onTaskStartedAsync(new TaskStart("helper", "Check the tests", () => { stopped.push("helper"); return Promise.resolve(); }, "helper-1"));
+      await listener?.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve()));
+      started.resolve();
+      await release.promise;
+      for (const id of ["helper", "watch"])
+        await listener?.onTaskEndedAsync(new TaskEnd(id, BackgroundTaskStatus.Completed));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada check it", null, null, [], [ada.id]));
+    await started.promise;
+    const during = await host.engine.readLastingWorkAsync();
+    await during.find(t => t.kind === LastingWorkKind.SubAgent)?.stop?.();
+    release.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.SubAgent, "Ada's sub-agent Check the tests is running."], [LastingWorkKind.Command, "Ada's background task npm run watch is running."]]),
+      JSON.stringify(during.map(t => [t.kind, t.description])));
+    Assert.areEqual("helper", stopped.join());
+  }
+
+  @TestMethod
+  public async listsEachReplyThatRunsWithItsTeammatesNameUntilItEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
+    const release = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => release.promise;
+
+    const before = host.engine.runningReplies;
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada check it", null, null, [], [ada.id]));
+    await host.adapter.requested(1);
+    const second = await host.engine.sendAsync(new MessageSendParams(other.id, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.adapter.requested(2);
+    const during = host.engine.runningReplies;
+    release.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, before.length);
+    Assert.areEqual(JSON.stringify([[first.replies[0]?.id, "Ada"], [second.replies[0]?.id, "Fake provider"]]), JSON.stringify(during.map(t => [t.messageId, t.teammate])));
+    Assert.areEqual(0, host.engine.runningReplies.length);
   }
 
   @TestMethod
@@ -152,8 +206,8 @@ export class LastingWorksTests {
     const after = await host.engine.readLastingWorkAsync();
     unsubscribe();
 
-    Assert.areEqual(JSON.stringify([["Fake provider's wake is waiting for alpha to be free.", false]]),
-      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Fake provider's wake is waiting for alpha to be free.", false]]),
+      JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.areEqual(deletesChat ? 0 : 1, afterDelete.length);
     Assert.areEqual(2, changes);
@@ -189,8 +243,8 @@ export class LastingWorksTests {
     await host.until("the sent wake's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([["Fake provider's wake is waiting for alpha to be free.", false]]),
-      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Fake provider's wake is waiting for alpha to be free.", false]]),
+      JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.isTrue(host.adapter.requests[requests]?.prompt.includes("Bob finished.") ?? false);
   }
