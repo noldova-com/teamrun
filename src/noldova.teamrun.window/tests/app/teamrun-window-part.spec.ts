@@ -394,17 +394,18 @@ describe("TeamRun's window part", () => {
     footer.push(ChatDetails.footerAlways());
     context.changeSetting(Resources.messageFooterSetting, "On hover");
     footer.push(ChatDetails.footerAlways());
-    const others = [ChatDetails.groupsOtherChats(), [...ChatDetails.emptyReplies()]];
+    const others = [ChatDetails.groupsOtherChats(), ChatDetails.groupsSent(), [...ChatDetails.emptyReplies()]];
     context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
+    context.changeSetting(Resources.groupSentMessagesSetting, false);
     context.changeSetting(Resources.emptyRepliesSetting, [" . ", "ok"]);
-    others.push(ChatDetails.groupsOtherChats(), [...ChatDetails.emptyReplies()]);
+    others.push(ChatDetails.groupsOtherChats(), ChatDetails.groupsSent(), [...ChatDetails.emptyReplies()]);
     await part.deactivateAsync();
-    others.push(ChatDetails.groupsOtherChats(), [...ChatDetails.emptyReplies()]);
+    others.push(ChatDetails.groupsOtherChats(), ChatDetails.groupsSent(), [...ChatDetails.emptyReplies()]);
 
     const after = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
 
-    expect(others).toEqual([true, [], false, [".", "ok"], true, []]);
+    expect(others).toEqual([true, true, [], false, false, [".", "ok"], true, true, []]);
     expect([before, active, changed, after,
       context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
         || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
@@ -507,13 +508,14 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares grouping of messages from other chats, on by default, and the texts of an empty reply, none by default, in Chat details", () => {
-    const shown = ["teamrun.groupOtherChatMessages", "teamrun.emptyReplies"].map(t => settings.settings.find(u => u.name === t));
+  it("declares grouping of messages from and to other chats, on by default, and the texts of an empty reply, none by default, in Chat details", () => {
+    const shown = ["teamrun.groupOtherChatMessages", "teamrun.groupSentMessages", "teamrun.emptyReplies"].map(t => settings.settings.find(u => u.name === t));
 
     expect(shown.map(t => [t?.title, t?.type, t?.default, t?.locality, t?.page, t?.group])).toEqual([
       ["Group messages from other chats in a row", { kind: "Boolean" }, true, "Shared", "TeamRun", "Chat details"],
+      ["Group messages sent to other chats in a row", { kind: "Boolean" }, true, "Shared", "TeamRun", "Chat details"],
       ["Treat as an empty reply", { kind: "List", maxLength: 200 }, [], "Shared", "TeamRun", "Chat details"]]);
-    expect(declaration.contributes.settings).toEqual(expect.arrayContaining(["teamrun.groupOtherChatMessages", "teamrun.emptyReplies"]));
+    expect(declaration.contributes.settings).toEqual(expect.arrayContaining(["teamrun.groupOtherChatMessages", "teamrun.groupSentMessages", "teamrun.emptyReplies"]));
   });
 
   it("declares Messages from other chats in Chat details, Folded by default, for sent messages, wakes with no reply and messages from other chats", () => {

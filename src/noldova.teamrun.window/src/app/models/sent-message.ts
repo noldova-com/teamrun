@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import { DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
@@ -32,6 +32,11 @@ export class SentMessage {
     this.teammateIds = teammateIds;
     this.text = text;
     this.isReply = isReply;
+  }
+
+  public recipientsIn(teammates: readonly Teammate[]): readonly string[] {
+    const reported = teammates.find(t => t.id === this.teammateId)?.name;
+    return this.names.length > 0 || Object.isUndefined(reported) ? this.names : [reported];
   }
 
   public static returnedBy(message: Message): SentMessage | null {

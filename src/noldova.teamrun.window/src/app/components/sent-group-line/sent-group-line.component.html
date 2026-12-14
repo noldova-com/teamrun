@@ -1,0 +1,13 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<p class="sent-line">
+  <button type="button" class="sent-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" (click)="toggled.emit()"><span class="fold-text">{{ label() }}</span></button>
+  <button type="button" class="sent-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row
+    (click)="toggled.emit()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
+</p>

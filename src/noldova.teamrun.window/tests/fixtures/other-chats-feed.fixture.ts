@@ -375,7 +375,7 @@ export class OtherChatsFeed {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     const isReply = author === MessageAuthor.Provider;
-    const endedAt = status === MessageStatus.Running ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
+    const endedAt = [MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
     const previous = this.messages.findLast(t => t.author === MessageAuthor.User);
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, author, isReply ? Required.of(previous).id : null, status, details,
       isReply ? SampleData.provenance : null, at, isReply ? at : null, endedAt, [],

@@ -367,7 +367,11 @@ export class FormatterService {
     const text = last.text.trim();
     const isEmpty = message.status === MessageStatus.Completed ? ChatDetails.isEmptyText(text)
       : message.status === MessageStatus.Running && ChatDetails.startsEmptyText(text);
-    return isEmpty && !message.details.some(t => this.isWrittenNote(t)) ? last : null;
+    return isEmpty && !this.hasWrittenNote(message) ? last : null;
+  }
+
+  public hasWrittenNote(message: Message): boolean {
+    return message.details.some(t => this.isWrittenNote(t));
   }
 
   public planOf(message: Message): ReplyPlan | null {
