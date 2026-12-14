@@ -346,7 +346,7 @@ export class Resources {
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.Titles];
   public static readonly otherChatsCommandInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.CommandLine,
     InstructionKey.CommandMessages, InstructionKey.CommandSend, InstructionKey.CommandSendInput, InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault, InstructionKey.SentTo,
-    InstructionKey.CommandTitles, InstructionKey.CommandFlags];
+    InstructionKey.CommandFlags, InstructionKey.CommandTitles];
   public static readonly lockedInstructions: ReadonlySet<InstructionKey> = new Set([InstructionKey.Messages,
     InstructionKey.PagesLimit, InstructionKey.CommandSendInput, InstructionKey.SubAgentLimits,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.CommandMessages,

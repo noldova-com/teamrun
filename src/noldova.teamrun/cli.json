@@ -68,28 +68,6 @@
       ]
     },
     {
-      "name": "teamrun.flagForPerson",
-      "summary": "Puts one line in front of the person, for something to decide or look at that can wait, from a teammate's running turn.",
-      "arguments": [
-        { "name": "line", "description": "What to decide or look at, the rest of the line, at most 200 characters.", "variadic": true }
-      ],
-      "options": [],
-      "examples": [
-        { "arguments": "Which of the two names do you prefer?", "description": "Flags the question for the person." }
-      ]
-    },
-    {
-      "name": "teamrun.removeFlag",
-      "summary": "Removes one of the teammate's open flags for the person, from its running turn.",
-      "arguments": [
-        { "name": "flagId", "description": "The id of the flag." }
-      ],
-      "options": [],
-      "examples": [
-        { "arguments": "f2b7", "description": "Removes flag f2b7." }
-      ]
-    },
-    {
       "name": "teamrun.deleteChat",
       "summary": "Deletes a chat and its messages.",
       "arguments": [
@@ -354,6 +332,28 @@
       "description": "Prints each teammate's id, name, harness, provider with its email, model and effort, the chats it is in, and whether it is answering now, then its role, its last reply's usage in each chat and its provider's plan use. The JSON gives the same fields, leaving out the figures a provider doesn't report, and never a credential or the profile folder.",
       "arguments": [],
       "options": []
+    },
+    {
+      "name": "teamrun.flagForPerson",
+      "summary": "Puts one line in front of the person, for something to decide or look at that can wait, from a teammate's running turn.",
+      "arguments": [
+        { "name": "line", "description": "What to decide or look at, the rest of the line, at most 200 characters.", "variadic": true }
+      ],
+      "options": [],
+      "examples": [
+        { "arguments": "Which of the two names do you prefer?", "description": "Flags the question for the person." }
+      ]
+    },
+    {
+      "name": "teamrun.removeFlag",
+      "summary": "Removes one of the teammate's open flags for the person, from its running turn.",
+      "arguments": [
+        { "name": "flagId", "description": "The id of the flag." }
+      ],
+      "options": [],
+      "examples": [
+        { "arguments": "f2b7", "description": "Removes flag f2b7." }
+      ]
     }
   ]
 }
