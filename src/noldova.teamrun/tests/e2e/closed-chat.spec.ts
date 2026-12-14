@@ -54,6 +54,10 @@ test("closing a chat's tab lets go of its history while its composer still waits
   await page.keyboard.press("Escape");
   await RunningCommand.closeTabAsync(TeamRunApp.tabOf(page, TITLE), TITLE);
   await expect(TeamRunApp.tabOf(page, TITLE)).toHaveCount(0);
+  await page.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
+  await expect(page.locator(".nol-teamrun-refresh-models")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".nol-teamrun-refresh-models")).toHaveCount(0);
 
   const countKeptAsync = async (): Promise<number> => {
     await page.requestGC();
