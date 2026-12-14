@@ -705,10 +705,13 @@ export class PagesStoreTests {
     await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b>` }, "Sol");
 
     Assert.areEqual(`<b>${data}. ${data}&amp;${data}|${data}/a</b>`, readFileSync(pages.copyOf("c1", id), "utf8"));
-    for (const refused of [unknown, incomplete])
+    for (const refused of [unknown, incomplete, "kept-image:", "kept-image:\u2026"])
       Assert.areEqual(`Refused The page's current version keeps no picture ${refused}. Copy the text exactly as teamrun_read_page gives it, `
         + "or show the page from a file that names the picture by its path.",
-        await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html: `<b style="background: url(&quot;${refused}&quot;)">1</b>` }, "Sol"));
+        await pages.failureAsync(PagesHarness.edit, {
+          page_id: id, base_version: 2, html: `<b style="background: url(&quot;${refused}&quot;)"><img src="${refused}"></b>`
+        }, "Sol"));
+    Assert.areEqual(`<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b> 2`, await PagesStoreTests.currentAsync(pages, id));
   }
 
   @TestMethod
