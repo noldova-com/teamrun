@@ -215,6 +215,42 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async keepsASteeredMessageUntilTheReplyEndsWithoutTryingAgainAtOnceWhenItCantBeTakenOff(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const steers: string[] = [];
+    const release = WaitingSendsTests.offerSteer(host, t => {
+      steers.push(t.text);
+      return Promise.resolve(true);
+    });
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    await new Promise(resolve => setImmediate(resolve));
+    const connection = host.context.database.connection;
+    const allow = new SqlQuery("DROP TRIGGER IF EXISTS refused");
+    await connection.executeAsync(new SqlQuery(
+      "CREATE TEMP TRIGGER refused BEFORE DELETE ON main.waitingMessages BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"));
+    const write = host.log.write.bind(host.log);
+    host.log.write = line => {
+      write(line);
+      if (host.log.lines.length === 50)
+        void connection.executeAsync(allow);
+    };
+
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(Resources.formatSteeredMessageNotKept(chat.id, "Error ERR_SQLITE_ERROR"), host.log.lines.join("\n"));
+    Assert.areEqual(MessageDelivery.Steer, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.delivery).join());
+    await connection.executeAsync(allow);
+    release();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    Assert.areEqual("", steers.join());
+    Assert.areEqual("First,Steered", await WaitingSendsTests.sentAsync(host, chat.id));
+  }
+
+  @TestMethod
   public async steersOnlyIntoTheReplyOfATeammateItNames(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

@@ -141,7 +141,7 @@ export class WaitingSends {
       await this.sendWaitingAsync(chatId);
   }
 
-  public async sendWaitingAsync(chatId: string): Promise<void> {
+  public async sendWaitingAsync(chatId: string, steers: boolean = true): Promise<void> {
     if (this.state.closing || this.steering.has(chatId) || !this.beginSending(chatId))
       return;
     let idle = false;
@@ -165,7 +165,7 @@ export class WaitingSends {
     }
     if (Object.isUndefined(taken)) {
       this.endSending(chatId);
-      if (!idle)
+      if (!idle && steers)
         await this.steerWaitingAsync(chatId);
       return;
     }
@@ -263,19 +263,29 @@ export class WaitingSends {
       for (const [item, run] of this.state.replyRuns)
         if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message)) {
           this.steering.add(chatId);
-          this.track(chatId, this.steerIntoAsync(steered, item.message, run).catch((error: unknown) => {
-            this.log?.write(Resources.formatSteeredMessageNotKept(chatId, Resources.formatFailureKind(error)));
-          }).finally(() => {
-            this.steering.delete(chatId);
-            this.track(chatId, this.sendWaitingAsync(chatId));
-          }));
+          this.track(chatId, this.steerNextAsync(steered, item.message, run));
           return;
         }
   }
 
-  private async steerIntoAsync(listed: WaitingMessage, reply: Message, run: ReplyRun): Promise<void> {
+  private async steerNextAsync(listed: WaitingMessage, reply: Message, run: ReplyRun): Promise<void> {
     const chatId = listed.chatId;
-    const waiting = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    let taken = false;
+    try {
+      const waiting = await this.takeSteeredAsync(listed, reply);
+      taken = true;
+      if (!Object.isNull(waiting))
+        await this.steerIntoAsync(waiting, reply, run);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatSteeredMessageNotKept(chatId, Resources.formatFailureKind(error)));
+    }
+    this.steering.delete(chatId);
+    this.track(chatId, this.sendWaitingAsync(chatId, taken));
+  }
+
+  private takeSteeredAsync(listed: WaitingMessage, reply: Message): Promise<WaitingMessage | null> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.waiting.findAsync(listed.id, transaction);
       if (Object.isNull(found) || found.delivery !== MessageDelivery.Steer || !Object.isNull(found.failure) || found.fromOutside
         || !WaitingSends.steersInto(found.message, reply))
@@ -283,8 +293,10 @@ export class WaitingSends {
       await this.waiting.removeAsync(found.id, transaction);
       return found;
     });
-    if (Object.isNull(waiting))
-      return;
+  }
+
+  private async steerIntoAsync(waiting: WaitingMessage, reply: Message, run: ReplyRun): Promise<void> {
+    const chatId = waiting.chatId;
     const shown = await this.showWaitingAsync(chatId);
     let saved: readonly MessageAttachment[] = [];
     let steered = false;
