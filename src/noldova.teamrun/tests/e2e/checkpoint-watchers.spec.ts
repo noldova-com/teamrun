@@ -35,6 +35,7 @@ class Watched {
     await expect(page.getByRole("tabpanel", { name, exact: true }).getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
     await app.submitAsync(`Say hello in ${name}`);
     await expect.poll(() => app.runtimeProcessesRunning(WATCHER).length, TeamRunApp.pollOf(60_000)).toBe(watchers);
+    await Watched.replyEndedAsync(page, name);
     return new Watched(projectId, chatId);
   }
 
@@ -50,6 +51,11 @@ class Watched {
     await expect(page.getByRole("tabpanel", { name, exact: true }).getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
     await app.submitAsync(`Say hello in ${name}`);
     await expect.poll(() => app.runtimeProcessesRunning(WATCHER).length, TeamRunApp.pollOf(60_000)).toBe(watchers);
+    await Watched.replyEndedAsync(page, name);
+  }
+
+  private static async replyEndedAsync(page: Page, name: string): Promise<void> {
+    await expect(page.getByRole("tabpanel", { name, exact: true }).getByText(/^Worked for /).first()).toBeAttached({ timeout: 60_000 });
   }
 
   public static async chooseAsync(page: Page, name: string, item: string): Promise<void> {
@@ -75,6 +81,7 @@ test("a folder's checkpoint watcher stops when its only chat is deleted, moves a
   await expect.poll(() => app.runtimeProcessesRunning(WATCHER).length, TeamRunApp.pollOf(30_000)).toBe(1);
   await Watched.attachAsync(app, page, "Delta", 2);
   await Watched.chooseAsync(page, "Delta", "Detach the folder");
+  await expect(page.getByRole("button", { name: /^Works in the attached folder / })).toBeHidden({ timeout: 60_000 });
   await expect.poll(() => app.runtimeProcessesRunning(WATCHER).length, TeamRunApp.pollOf(30_000)).toBe(1);
 
   const left = app.runtimeProcessesRunning(WATCHER);
