@@ -177,14 +177,18 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
-  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
     const at = OtherChatsFeed.at(minute);
-    const isNew = sequence === this.messages.length;
     const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
-    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+    this.messages[sequence] = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
-    this.messages[sequence] = message;
-    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
+    return this;
+  }
+
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+    const isNew = sequence === this.messages.length;
+    this.put(sequence, origin, details, status, minute);
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, this.messageAt(sequence).toJson());
     await this.view.settleAsync();
   }
 

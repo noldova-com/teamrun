@@ -15,7 +15,7 @@ import type { OpenStats } from "../models/open-stats";
 
 @Injectable()
 export class GroupActivityService {
-  private readonly open: Map<string, WritableSignal<boolean>> = new Map();
+  private readonly open: Map<string, WritableSignal<boolean | null>> = new Map();
 
   private readonly blanks: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
@@ -46,11 +46,11 @@ export class GroupActivityService {
       this.blanks.update(t => new Set(isBlank ? [...t, id] : [...t].filter(u => u !== id)));
   }
 
-  public of(headId: string): WritableSignal<boolean> {
+  public of(headId: string, choice: boolean | null): WritableSignal<boolean | null> {
     const known = this.open.get(headId);
     if (!Object.isUndefined(known))
       return known;
-    const open = signal(false);
+    const open = signal(choice);
     this.open.set(headId, open);
     return open;
   }

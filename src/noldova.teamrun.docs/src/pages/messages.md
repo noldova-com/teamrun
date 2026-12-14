@@ -207,6 +207,7 @@ Waiting messages stay through a restart.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
+With **Show only a reply's last text** on, that line stands under every text they wrote before, and once the last one ends it stays with that reply, above its text.
 
 ## A reply's footer
 
