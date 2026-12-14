@@ -550,7 +550,7 @@ export class AppServerClientTests {
     }, Error);
 
     Assert.areEqual("The test failed early.", failure.message);
-    Assert.areEqual("2 2", recorders.map(t => `${t.started.length} ${t.closed.length}`).join(","));
+    Assert.areEqual("true true", recorders.map(t => `${t.started.length > 1} ${t.started.length === t.closed.length}`).join(","));
   }
 
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {

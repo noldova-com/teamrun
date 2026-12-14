@@ -890,7 +890,8 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const adapterOf = (account: string, command: ProcessCommand | null = host.command): CodexAdapter => host.keepAdapter(new CodexAdapter(command,
-      { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader, host.timer));
+      { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
+      host.timer));
 
     const checks = [await adapterOf("chatgpt").checkFoundSignIn(host.createProvider()), await adapterOf("none").checkFoundSignIn(host.createProvider()),
       await adapterOf("error").checkFoundSignIn(host.createProvider()), await adapterOf("chatgpt", null).checkFoundSignIn(host.createProvider())];
@@ -1070,7 +1071,8 @@ export class CodexAdapterTests {
     const errors: (string | null)[] = [];
     for (const mode of ["echo", "exit"]) {
       const adapter = host.keepAdapter(new CodexAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: mode }, host.clientInfo,
-        host.programs.wrap(host.starter), host.timings, host.versionReader, host.timer, undefined, null, log, undefined, undefined, host.idleTimer, null, keys));
+        host.programs.wrap(host.starter), host.timings, host.versionReader, host.timer, undefined, null, log, undefined, undefined, host.idleTimer,
+        null, keys));
       try {
         errors.push((await adapter.checkSignIn(keyed)).error);
         const turn = await adapter.runTurn(host.createRequest("echo", keyed), new RecordingTurnListener(), new AbortController().signal);
