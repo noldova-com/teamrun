@@ -122,6 +122,7 @@ Choose **Retry** beside that count to load the rest of that part.
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
 A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
+Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
 For an organization chat, you might see **Reply to Bob · Operations ›**.
@@ -145,6 +146,10 @@ Each line then shows as **Messages from other chats** says: folded until you cli
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
+A finished reply that only sent messages to other chats joins the group, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
+Open the group to see that reply, with its steps and **To** lines, in its place.
+A reply that runs, waits for you or failed, that changed a file, or whose message wasn't sent, never goes into a group.
+The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
 When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.
@@ -153,16 +158,17 @@ The line of a finished sub-agent or background command gets the same check when 
 Point at the check to see who answered, when and how long it took, and select it to show the reply.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
-A reply to another chat's message or to a background task that ran steps, changed files or sent messages always shows, but without a last text that counts as empty.
+A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a group holds it, but without a last text that counts as empty.
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
+![Two messages from Bob and Carol and one sent message folded into one line, the reply to Alice with its two messages to Bob and Carol in one line, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
 
 When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
 They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
 
 **Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
+**Group messages sent to other chats in a row** does the same for the messages one reply sends.
 
 ## Write while a reply runs
 

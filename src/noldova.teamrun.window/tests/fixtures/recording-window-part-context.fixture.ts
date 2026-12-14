@@ -77,6 +77,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
     Resources.showWakeReasonSetting, Resources.showTokenCountsSetting,
     Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting, Resources.groupOtherChatMessagesSetting,
+    Resources.groupSentMessagesSetting,
     Resources.emptyRepliesSetting, Resources.groupMinutesSetting,
     Resources.messageFooterSetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];

@@ -13,7 +13,7 @@ import type { SourceMember } from "./source-member";
 
 export class SourceRow {
   public constructor(public readonly message: Message, public readonly member: SourceMember | null, public readonly isTurnHidden: boolean,
-    public readonly answers: Message | null) {
+    public readonly answers: Message | null, public readonly sentCount: number, public readonly isWake: boolean) {
   }
 
   public get hasOwnWake(): boolean {
