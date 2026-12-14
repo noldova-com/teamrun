@@ -245,7 +245,7 @@ describe("OrganizationViewComponent", () => {
         .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 2 direct reports"], "Organization structure", 8]);
       expect(tree()).toEqual([
         ["Design", "2", "2 idle", ["Alice"], ["Bob"], [["UI", "1", "1 idle", ["Code Reviewer"], [], [], []]], []],
-        ["Build", "1", "1 stopped", [], ["Offline"], [], []]
+        ["Build", "1", "1 can't work", [], ["Offline"], [], []]
       ]);
       expect(texts(".role", department("Design"))).toEqual(["Review"]);
     });
@@ -334,7 +334,7 @@ describe("OrganizationViewComponent", () => {
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf([new Department("build", "Build", "department", OrganizationParent.person, "offline", 0, "c", "u")],
       [new TeammatePlacement("offline", OrganizationParent.department("build"), 0), ...underYou(["alice", "bob", "reviewer"])]).toJson());
 
-    await Wait.until(() => expect([tree(), reports(), texts(".owner .role")]).toEqual([[["Build", "1", "1 stopped", ["Offline"], [], [], []]], ["Alice", "Bob", "Code Reviewer"],
+    await Wait.until(() => expect([tree(), reports(), texts(".owner .role")]).toEqual([[["Build", "1", "1 can't work", ["Offline"], [], [], []]], ["Alice", "Bob", "Code Reviewer"],
       ["Owner · 4 direct reports"]]));
 
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf([new Department("build", "Build", "department", OrganizationParent.person, "offline", 0, "c", "u"),
@@ -420,7 +420,7 @@ describe("OrganizationViewComponent", () => {
     await create(context => context.answer(MethodName.OrganizationLayoutRead, () => ({ collapsedDepartments: ["ui", "build", "top"] })));
 
     await Wait.until(() => expect([shape(department("UI")), shape(department("Build"))])
-      .toEqual([["UI", "1", "1 idle", [], [], [], ["1 member hidden"]], ["Build", "1", "1 stopped", [], [], [], ["1 member hidden"]]]));
+      .toEqual([["UI", "1", "1 idle", [], [], [], ["1 member hidden"]], ["Build", "1", "1 can't work", [], [], [], ["1 member hidden"]]]));
 
     organization = SampleData.organizationOf([new Department("top", "Top", "department", OrganizationParent.person, null, 0, "c", "u"),
       new Department("ui", "UI", "department", OrganizationParent.department("top"), "reviewer", 0, "c", "u")],
@@ -2713,7 +2713,7 @@ describe("OrganizationViewComponent", () => {
           AppearanceFixture.expectPixels(canvas.top, top.bottom);
           AppearanceFixture.expectPixels(canvas.left, top.left);
           expect([owner.bottom <= bar.top || owner.right <= bar.left, owner.top >= canvas.top, owner.left >= canvas.left, all(".top .status-key nol-teamrun-teammate-status").length, texts(".top .tools .headcount")])
-            .toEqual([true, true, true, 4, ["4 teammates · 3 units"]]);
+            .toEqual([true, true, true, 6, ["4 teammates · 3 units"]]);
           if (wraps) {
             AppearanceFixture.expectPixels(tools.left, key.left);
             AppearanceFixture.expectPixels(key.top - top.top, space(2));
