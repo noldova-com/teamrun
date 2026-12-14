@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -16,6 +16,7 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
+import { GroupActivityService } from "../../../../src/app/services/group-activity.service";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's line of a group of replies", () => {
@@ -107,6 +108,80 @@ describe("HistoryComponent's line of a group of replies", () => {
         expect(gap).toBeLessThan(20);
         expect(feed.all("nol-teamrun-activity-block")).toEqual([]);
       });
+
+    it.each([["closed, at the end", false, 0], ["open, at the end", true, 0], ["closed, reading the answer", false, -200], ["open, reading the answer", true, -200]])(
+      "keeps the line under the newest reply's long answer as the earlier reply ends last, with the steps %s", async (_, isOpen, distance) => {
+        const group = new WorkingGroup(feed, [running, running]);
+        const answer = [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(16))];
+        await group.openAsync();
+        if (isOpen)
+          await feed.clickAsync(".activity-toggle");
+        await feed.putAsync(2, "m1", answer, ended, 0);
+        await Wait.until(() => expect(feed.all("[data-message-id=m2] .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+        await feed.scrollToEndAsync();
+        if (distance < 0)
+          await feed.scrollByAsync(distance);
+        const gaps = [group.topOf(WorkingGroup.line) - Required.of(group.textBottoms().at(-1))];
+        const parts = [new WatchedPart("line", () => feed.all(WorkingGroup.line).at(-1)),
+          new WatchedPart("answer", () => feed.all("[data-message-id=m2] .nol-markdown-view")[0])];
+        const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(1, "m0", WorkingGroup.answered(1), ended, 0));
+        gaps.push(group.topOf(WorkingGroup.line) - Required.of(group.textBottoms().at(-1)));
+
+        gaps.forEach(t => expect(t).toBeGreaterThanOrEqual(-0.5));
+        expect(Math.abs(Required.of(gaps[1]) - Required.of(gaps[0]))).toBeLessThan(0.5);
+        if (distance < 0)
+          expect(shifts).toEqual(["line 0 px", "answer 0 px"]);
+        expect(group.ownersOf(WorkingGroup.line)).toEqual(["m2"]);
+        expect(feed.all(".activity-dot")).toEqual([]);
+      });
+
+    it("shows, opens and moves the newest command while two replies run, and closes it as a newer one takes its place", async () => {
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      feed.context.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.MessageCommandMove, () => feed.messageAt(2).toJson());
+      feed.put(1, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0).put(2, "m1", WorkingGroup.runningCommand("Check the style"), running, 0);
+      await feed.openAsync();
+      feed.context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(feed.all(".step-move-live")).toHaveLength(1));
+      const titles = feed.shownTexts(".activity-step-title");
+      await feed.clickAsync(".step-move-live");
+      await feed.clickAsync(".step-live-toggle");
+      const cards = [feed.shownTexts(".live-step-card .nol-tool-call-title")];
+      await feed.putAsync(3, "m1", WorkingGroup.runningCommand("Build the app"), running, 0);
+      await Wait.until(() => expect(feed.shownTexts(".activity-step-title")).toEqual(["Build the app"]));
+      cards.push(feed.shownTexts(".live-step-card .nol-tool-call-title"));
+
+      expect(titles).toEqual(["Check the style"]);
+      expect(cards).toEqual([["Check the style"], []]);
+      expect(feed.context.parametersOf(MethodName.MessageCommandMove)).toEqual(new CommandMoveParams("m2", 1).toJson());
+    });
+
+    it("keeps no shared choice for replies on their own as they scroll by", async () => {
+      const shared = vi.spyOn(GroupActivityService.prototype, "of");
+      for (let minute = 0; minute < 12; minute++)
+        feed.replyWithStep("A long answer. ".repeat(60), 0).own("Go.", 0);
+      await feed.openAsync();
+      for (let page = 0; page < 6; page++)
+        await feed.scrollByAsync(-500);
+
+      expect(shared).not.toHaveBeenCalled();
+    });
+
+    it("keeps the steps open, and closed again, once the chat is left and shown again, when the group's first reply has scrolled out of the list", async () => {
+      const long = [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(60))];
+      feed.put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", WorkingGroup.answered(3), ended, 0);
+      await feed.openAsync();
+      const seen: string[] = [];
+      for (let round = 0; round < 2; round++) {
+        await feed.scrollToEndAsync();
+        await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
+        await feed.clickAsync(".activity-toggle");
+        await feed.reopenAsync();
+        await feed.scrollToEndAsync();
+        seen.push(...feed.all(".activity-toggle").map(t => `${t.getAttribute("aria-expanded")}`));
+      }
+
+      expect(seen).toEqual(["true", "false"]);
+    });
 
     it("keeps the steps open as the next reply joins, starts and ends, with the line on it", async () => {
       const group = new WorkingGroup(feed, [ended, ended]);

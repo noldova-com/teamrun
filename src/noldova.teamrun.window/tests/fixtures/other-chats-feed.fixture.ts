@@ -37,7 +37,7 @@ export class OtherChatsFeed {
   private readonly messages: Message[] = [];
   private readonly pages: ListedPages = new ListedPages(() => this.messages);
   private readonly earlier: DeferredResponse = new DeferredResponse();
-  private readonly fixture: ComponentFixture<HistoryComponent>;
+  private fixture: ComponentFixture<HistoryComponent>;
 
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
@@ -252,6 +252,10 @@ export class OtherChatsFeed {
     return Required.of(this.all(selector).at(-1)).getBoundingClientRect().left;
   }
 
+  public shownTexts(selector: string): readonly string[] {
+    return this.all(selector).map(t => t.textContent.trim());
+  }
+
   public unlabelled(): string[] {
     return this.all("[aria-labelledby]").filter(t => t.getBoundingClientRect().height > 0)
       .map(t => Required.of(t.getAttribute("aria-labelledby"))).filter(t => Object.isNull(document.getElementById(t)));
@@ -295,6 +299,14 @@ export class OtherChatsFeed {
     await this.view.openAsync("c1");
     await Wait.until(() => expect(this.view.element().querySelector(".nol-virtual-list-row > *")).not.toBeNull());
     await this.view.settleAsync();
+  }
+
+  public async reopenAsync(): Promise<void> {
+    const { height, width } = this.view.element().style;
+    this.fixture.destroy();
+    this.fixture = TestBed.createComponent(HistoryComponent);
+    Object.assign(this.view.element().style, { height, width });
+    await this.openAsync();
   }
 
   public set(name: string, value: JsonValue): this {

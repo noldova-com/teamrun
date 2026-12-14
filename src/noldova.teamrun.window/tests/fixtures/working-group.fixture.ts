@@ -52,6 +52,11 @@ export class WorkingGroup {
     return [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, `Part ${index} is done.`)];
   }
 
+  public static runningCommand(title: string): readonly MessageDetail[] {
+    return [WorkingGroup.woke,
+      new MessageDetail(1, DetailKind.Command, "> npm run check", { tool: "Bash", toolUseId: title, title, movable: true }, SampleData.timestamp)];
+  }
+
   private static detailsOf(index: number, status: MessageStatus): readonly MessageDetail[] {
     if (status === MessageStatus.Completed)
       return WorkingGroup.answered(index);

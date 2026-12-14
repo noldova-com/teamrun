@@ -11,11 +11,12 @@ import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
 import type { FooterFocus } from "../models/footer-focus";
+import { GroupChoice } from "../models/group-choice";
 import type { OpenStats } from "../models/open-stats";
 
 @Injectable()
 export class GroupActivityService {
-  private readonly open: Map<string, WritableSignal<boolean | null>> = new Map();
+  private readonly choices: Map<string, GroupChoice> = new Map();
 
   private readonly blanks: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
@@ -46,12 +47,16 @@ export class GroupActivityService {
       this.blanks.update(t => new Set(isBlank ? [...t, id] : [...t].filter(u => u !== id)));
   }
 
-  public of(headId: string, choice: boolean | null): WritableSignal<boolean | null> {
-    const known = this.open.get(headId);
+  public of(headId: string, choice: boolean | null): GroupChoice {
+    const known = this.choices.get(headId);
     if (!Object.isUndefined(known))
       return known;
-    const open = signal(choice);
-    this.open.set(headId, open);
-    return open;
+    const added = new GroupChoice(headId, choice, this.choices);
+    this.choices.set(headId, added);
+    return added;
+  }
+
+  public dissolve(headId: string): void {
+    this.choices.delete(headId);
   }
 }
