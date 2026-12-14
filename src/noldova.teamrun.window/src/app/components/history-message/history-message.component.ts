@@ -465,8 +465,8 @@ export class HistoryMessageComponent implements OnInit {
     const unreadNote = Object.isNull(this.unreadBefore()) ? null : Object.isNull(this.readableBefore()) ? Resources.tooManyRepliesNote : Resources.unreadRepliesNote;
     return workers.length > 1 || !Object.isNull(unreadNote)
       ? this.usage.groupStatsOf(workers, workers.map(t => this.formatter.modelLine(t, this.store.kinds(), this.store.loadedCatalogOf(t))),
-        new Set(workers.filter(t => !this.sharers().includes(t)).map(t => t.id)), unreadNote)
-      : this.usage.statsOf(this.message(), this.modelLine());
+        new Set(workers.filter(t => !this.sharers().includes(t)).map(t => t.id)), unreadNote, this.backgroundWorkOf(workers))
+      : this.usage.statsOf(this.message(), this.modelLine(), this.backgroundWorkOf([this.message()]));
   });
   private readonly keptStats: Signal<OpenStats | null> = computed(() => {
     const open = this.groupActivity?.openStats() ?? null;
@@ -485,17 +485,6 @@ export class HistoryMessageComponent implements OnInit {
   private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
   protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.workingMembers()));
-  protected readonly backgroundEnded: Signal<string | null> = computed(() => {
-    const message = this.message();
-    if (Object.isNull(message.endedAt) || this.isPerson())
-      return null;
-    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
-    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
-    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
-      return null;
-    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
-    return after >= Resources.backgroundEndedMinimum ? Resources.formatBackgroundEnded(Resources.formatDuration(after)) : null;
-  });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
     const message = this.message();
@@ -1222,6 +1211,21 @@ export class HistoryMessageComponent implements OnInit {
     dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
+  private backgroundWorkOf(messages: readonly Message[]): string | null {
+    let total = 0;
+    let reached = 0;
+    for (const message of messages) {
+      const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+      const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
+      if (Object.isNull(message.endedAt) || ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+        return null;
+      const start = Math.max(reached, Date.parse(message.endedAt));
+      reached = Math.max(start, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
+      total += reached - start;
+    }
+    return total >= Resources.backgroundEndedMinimum ? Resources.formatDuration(total) : null;
+  }
+
   private movesCommandsOf(message: Message): boolean {
     const kind = this.store.kinds().find(t => t.id === message.provenance?.requested.kind);
     return kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works;
@@ -1297,8 +1301,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private endBlocks(): readonly MessageBlock[] {
     const returned = this.returned();
-    return [...Object.isNull(returned) ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))],
-      ...Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)]];
+    return Object.isNull(returned) ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))];
   }
 
   private contentParts(): readonly MessageBlock[] {

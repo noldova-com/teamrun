@@ -222,13 +222,13 @@ describe("WakeLineComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
-    it(`turns its chat link toward the text colour on hover with no underline, as a send line's place does (${mode})`, async () => {
+    it(`turns its chat's name to the link colour on hover with no underline, as a send line's place does (${mode})`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
       await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
       const chat = PartReads.one(part.root, ".wake-chat");
       const probe = part.root.appendChild(document.createElement("span"));
-      probe.style.color = "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      probe.style.color = "var(--nol-link)";
       const expected = getComputedStyle(probe).color;
       probe.remove();
       const resting = getComputedStyle(chat).color;

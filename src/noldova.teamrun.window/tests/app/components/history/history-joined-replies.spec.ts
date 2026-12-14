@@ -8,13 +8,14 @@
 
 import { TestBed } from "@angular/core/testing";
 import {
-  Approval, ApprovalKind, ApprovalStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
+  Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
   MessageStatus, MethodName, ReplyRetryingPayload
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { BackgroundCase } from "../../../fixtures/background-case.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -213,6 +214,35 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(figures).toContain("Time worked3s");
     expect(quiet).toEqual([false, true, false]);
     expect(await copiedAsync("m3")).toEqual([`${texts[0]}\n\n${texts[1]}`]);
+  });
+
+  it.each([
+    new BackgroundCase("adds up the work of each", [91, 141], Resources.formatDuration(50_000)),
+    new BackgroundCase("counts work that ran at the same time once", [181, 191], Resources.formatDuration(130_000)),
+    new BackgroundCase("counts work that ended before the earlier reply's once", [181, 151], Resources.formatDuration(120_000)),
+    new BackgroundCase("says nothing while some still runs", [91, null], null),
+    new BackgroundCase("says nothing of work that ended with its reply", [61, 121], null)
+  ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown }) => {
+    const at = (seconds: number): string => new Date(Date.parse(SampleData.timestamp) + seconds * 1_000).toISOString();
+    const tasks = ends.map((end, index) => new BackgroundTask(`b${index}`, "c1", `m${index + 1}`, "codex", "npm test",
+      Object.isNull(end) ? BackgroundTaskStatus.Running : BackgroundTaskStatus.Completed, Object.isNull(end) ? null : 0, at(60), Object.isNull(end) ? null : at(end), ""));
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    const row = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-row")].find(t => t.textContent.includes(Resources.timeInBackgroundLabel));
+
+    expect(statsPanel()?.querySelector(".stats-replies-title")?.textContent).toBe("2 replies");
+    expect(row?.querySelector("dd")?.textContent ?? null).toBe(shown);
+  });
+
+  it("shows no time in background for a stopped reply whose end isn't known", async () => {
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([new BackgroundTask("b1", "c1", "m1", "codex", "npm test",
+      BackgroundTaskStatus.Completed, 0, SampleData.timestamp, SampleData.timestamp, "")]));
+    await feed.openAsync();
+    await feed.putAsync(1, "m0", [SampleData.detail(0, DetailKind.Text, texts[0])], MessageStatus.Cancelled, 1);
+    await openStatsAsync("m1");
+
+    expect(statsPanel()?.textContent).not.toContain(Resources.timeInBackgroundLabel);
   });
 
   it("says the last of the replies is retrying on the line they share", async () => {
