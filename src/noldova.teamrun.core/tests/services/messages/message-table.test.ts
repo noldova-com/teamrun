@@ -18,6 +18,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 import { ReplyReads } from "../../fixtures/reply-reads.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
@@ -341,6 +342,71 @@ export class MessageTableTests {
     Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
     Assert.areEqual("c2", await host.messages.findCheckpointAsync(reply.id));
     Assert.areEqual(JSON.stringify(reply.toJson()), await OpenReply.readStoredAsync(host.context));
+  }
+
+  @TestMethod
+  public async readsAReplyWithOnlyTheStatementAskedOnceItWasWrittenWhole(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    await host.messages.listOpenAsync();
+    const stepped = OpenReply.withStep(reply, "one");
+    await host.messages.updateAsync(stepped);
+    const ended = stepped.withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateFoundAsync(ended);
+    const read = await MessageTableTests.listStatementsAsync(host);
+    await host.messages.updateAsync(OpenReply.withStep(reply, "again"));
+    await host.messages.updateAsync(ended);
+    const readAgain = await MessageTableTests.listStatementsAsync(host);
+
+    Assert.areEqual(Resources.selectMessageById, read.join("|"));
+    Assert.areEqual(Resources.selectMessageById, readAgain.join("|"));
+    Assert.areEqual(JSON.stringify(ended.toJson()), await MessageTableTests.findAsync(host.messages));
+  }
+
+  @TestMethod
+  public async readsADeletedChatsReplyWithOnlyTheStatementAsked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    await host.messages.listOpenAsync();
+    await host.messages.updateAsync(OpenReply.withStep(reply, "one"));
+    await host.context.messageTable.runInTransactionAsync(t => host.context.messageTable.deleteByChatAsync(reply.chatId, t));
+
+    const read = await MessageTableTests.listStatementsAsync(host);
+
+    Assert.areEqual(Resources.selectMessageById, read.join("|"));
+    Assert.isNull(await host.messages.findAsync(reply.id));
+  }
+
+  @TestMethod
+  public async joinsAReplyWhoseWholeWriteWasRolledBackOrThatWasSavedAgainBehindIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    await host.messages.listOpenAsync();
+    const step = OpenReply.withStep(reply, "one");
+    await host.messages.updateAsync(step);
+    const table = host.context.messageTable;
+    const failure = new Error("stopped");
+
+    const thrown = await Assert.throwsAsync(() => table.runInTransactionAsync(async t => {
+      await host.messages.updateAsync(reply, t);
+      throw failure;
+    }), Error);
+    const rolledBack = await MessageTableTests.findAsync(host.messages);
+    await host.messages.updateAsync(step);
+    const next = OpenReply.withStep(step, "two");
+    const joined = table.queryAsync(new MessageQuery(Resources.selectMessageById, [reply.id], MessageReach.ofMessage(reply.id)));
+    const saved = host.messages.updateAsync(next);
+    await Promise.all([joined, saved]);
+
+    Assert.areEqual(failure, thrown);
+    Assert.areEqual(JSON.stringify(step.toJson()), rolledBack);
+    Assert.areEqual(JSON.stringify(next.toJson()), await MessageTableTests.findAsync(host.messages));
+  }
+
+  private static async listStatementsAsync(host: CoreHost): Promise<readonly string[]> {
+    using trap = new StatementTrap(host.context.database.connection);
+    await host.messages.findAsync(OpenReply.ID);
+    return trap.statements;
   }
 
   private static async findAsync(messages: MessagesService): Promise<string> {

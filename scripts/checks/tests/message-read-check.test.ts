@@ -68,6 +68,26 @@ describe("MessageReadCheck", () => {
       findingAt("src/noldova.teamrun.runtime/src/reader.ts:3"), "Checked 3 source files for 4 statements on the messages table."]);
   });
 
+  it("refuses a statement however its keywords and the table's name are written, and lets a file or a table of a like name pass", async () => {
+    const written = ["select json from messages where id = ?", "SELECT json FROM main.messages", 'Select json From \\"main\\".\\"messages\\"', "SELECT json FROM [messages]",
+      "SELECT c.id FROM chats c join Messages m", "insert into main . messages (id) VALUES (?)", "update MESSAGES SET json = ?"];
+    const direct = await runAsync({ [`${CORE}/resources.ts`]: RESOURCES, [READER]: written.map(t => `const sql = "${t}";\n`).join("") });
+    const named = await runAsync({
+      [`${CORE}/resources.ts`]: `export class Resources {\n${written.map((t, index) => `  public static readonly statement${index}: string = "${t}";\n`).join("")}}\n`,
+      [READER]: written.map((_, index) => `const sql = Resources.statement${index};\n`).join("")
+    });
+    const passing = await runAsync({
+      [`${CORE}/resources.ts`]: RESOURCES,
+      [READER]: "import { Reader } from \"messages.reader.js\";\nconst sql = \"SELECT json FROM waitingMessages\";\nconst other = \"SELECT json FROM main.messagesRead\";\n"
+    });
+
+    const expected = written.map((_, index) => findingAt(`${READER}:${index + 1}`));
+    assert.deepEqual(direct.lines, [...expected, "Checked 2 source files for 4 statements on the messages table."]);
+    assert.deepEqual(named.lines, [...expected, `Checked 2 source files for ${written.length} statements on the messages table.`]);
+    assert.deepEqual(passing.lines, ["Checked 2 source files for 4 statements on the messages table."]);
+    assert.equal(passing.passed, true);
+  });
+
   it("allows a listed statement only in the file it's listed for", async () => {
     const source = "connection.queryAsync(new SqlQuery(Resources.selectIndexStepRows));\n";
     const { passed, lines } = await runAsync({ [`${CORE}/resources.ts`]: RESOURCES, [`${CORE}/services/search-index-rebuild.ts`]: source, [READER]: source });

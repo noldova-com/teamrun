@@ -20,7 +20,7 @@ export class MessageReadCheck implements ICheck {
   private static readonly STATEMENTS: string = `${MessageReadCheck.CORE}resources.ts`;
   private static readonly TABLE: string = `${MessageReadCheck.CORE}services/messages/message-table.ts`;
   private static readonly SOURCE: RegExp = /^src\/[^/]+\/src\/.*(?<!\.d)\.ts$/;
-  private static readonly SQL: RegExp = /\b(?:FROM|JOIN|INTO|UPDATE)\s+["'`]?messages\b(?!\.)/;
+  private static readonly SQL: RegExp = /\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:(?:\\?["'`[])?\w+(?:\\?["'`\]])?\s*\.\s*)?(?:\\?["'`[])?messages\b(?!\.)/i;
   private static readonly MEMBERS: RegExp = /\n {2}(?=(?:public|private) static )/;
   private static readonly MEMBER_NAME: RegExp = /^(?:public|private) static (?:readonly )?(\w+)/;
   private static readonly QUERY: RegExp = /\bMessageQuery(?:\.ofPage)?\(/g;
