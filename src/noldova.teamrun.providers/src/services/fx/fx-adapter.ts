@@ -39,7 +39,7 @@ export class FxAdapter extends AcpAdapter {
     const agent = new FxAgent(command, environment, locate, platform, launchDirectory);
     super(agent, clientInfo, starter, timings, timer, null, log, processTree);
     this.fx = agent;
-    this.runner = new CommandRunner(starter);
+    this.runner = new CommandRunner(starter, undefined, timer);
     this.statusTimeout = timings.signInCheckTimeout;
   }
 

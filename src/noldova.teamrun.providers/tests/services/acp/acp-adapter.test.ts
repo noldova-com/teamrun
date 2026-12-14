@@ -1336,7 +1336,7 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], { agentCapabilities: { mcpCapabilities: { http: true } } }),
       host.directory.path);
     agent.sharedServerTransports = [SharedMcpTransport.Stdio, SharedMcpTransport.Http];
-    const adapter = host.createAcpAdapter(agent, starter, undefined, log, host.answerTimer);
+    const adapter = host.createAcpAdapter(agent, starter, undefined, log);
     const listener = new RecordingTurnListener();
     const tools = AcpAdapterTests.toolsOf();
 

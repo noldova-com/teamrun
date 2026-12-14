@@ -813,8 +813,8 @@ export class AcpTasksTests {
     const starter = new NodeProcessStarter(host.terminator);
     const listener = new TreeWatchingListener();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_TASK_OUTLIVES: "1" }, host.command, host.terminator, host.timings, starter,
-      new ProcessTree(process.platform, new CommandRunner(starter), process.env, Resources.processListTimeout, new TreeEndTimer(listener), host.timings.stopGrace),
-      host.answerTimer);
+      new ProcessTree(process.platform, new CommandRunner(starter), process.env, Resources.processListTimeout, new TreeEndTimer(listener),
+        host.timings.stopGrace));
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
     listener.tree = await AcpTasksTests.tree(host);

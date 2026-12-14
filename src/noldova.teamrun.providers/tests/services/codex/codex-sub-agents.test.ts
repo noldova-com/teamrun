@@ -1361,6 +1361,7 @@ export class CodexSubAgentsTests {
     listener.wakeTurn = wake;
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
       if (how === "cancel")
