@@ -89,6 +89,18 @@ export class MessageTests {
   }
 
   @TestMethod
+  public endsAReplyThatRanNoTurnWithItsUsageHandOffAndKeepsItsAuthorAndDetails(): void {
+    const queued = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], MessageTests.provenance, "t", null, null, [], "alice", "Alice");
+
+    const ended = queued.withDetail(MessageTests.text).withUsageHandOff("Alice handed off to Bob: out of usage", true, "end");
+
+    Assert.areEqual("Provider Completed end alice 2", [ended.author, ended.status, ended.endedAt, ended.teammateId, ended.details.length].join(" "));
+    Assert.areEqual(JSON.stringify(new MessageDetail(1, DetailKind.Note, "Alice handed off to Bob: out of usage", { source: "usageHandOff", handedOff: true }, "end").toJson()),
+      JSON.stringify(ended.details[1]?.toJson()));
+    Assert.areEqual(0, queued.details.length);
+  }
+
+  @TestMethod
   public keepsEarlierDetailsCutAcrossCopiesUntilItsDetailsAreReplaced(): void {
     const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
     const cut = whole.withDetails(whole.details, true);

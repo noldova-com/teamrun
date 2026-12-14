@@ -1293,7 +1293,7 @@ export class AcpAdapter implements IProviderAdapter {
     if (Object.isUndefined(reader))
       return models;
     const launch = reader.launch(provider, environment);
-    const result = await new CommandRunner(this.starter, Resources.levelListOutputLength).run(launch.command.withOrigin(this.originOf(provider)),
+    const result = await new CommandRunner(this.starter, Resources.levelListOutputLength, this.timer).run(launch.command.withOrigin(this.originOf(provider)),
       launch.environment, this.timings.requestTimeout, null, launch.directory).catch(() => null);
     if (Object.isNull(result) || !result.succeeded)
       return models;

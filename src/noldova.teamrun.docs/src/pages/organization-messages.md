@@ -65,6 +65,14 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 
 ![The panel beside the tree showing the chat with Reviewer](/screenshots/organization-one-teammate.png)
 
+## When a teammate waits for you
+
+When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line, with who waits and the chat it waits in.
+Choose the chat in the line to open it and answer there.
+Once you've answered, or the request was withdrawn, the line says that the teammate waited.
+
+![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open](/screenshots/organization-teammate-waiting.png)
+
 ## Organization chats
 
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.

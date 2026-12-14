@@ -436,7 +436,13 @@ export class PiAdapter implements IProviderAdapter {
     try {
       if (cancel.aborted)
         return new SignInCheck(AuthStatus.Error, null, version, Resources.piCheckReleased);
-      const defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
+      let defaultProvider: string | null;
+      try {
+        defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
+      }
+      catch (error) {
+        return new SignInCheck(AuthStatus.Error, null, version, cancel.aborted ? Resources.piCheckReleased : FailureDescriber.describe(error));
+      }
       if (Object.isNull(defaultProvider))
         return new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.piChooseModel);
       const result = await this.runner.run(command.withArguments(...Resources.piAuthCheckArguments, defaultProvider, Resources.piJsonArgument), environment,
@@ -590,11 +596,9 @@ export class PiAdapter implements IProviderAdapter {
     const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
     try {
       const state = await client.request(Resources.piGetStateCommand, {}, this.timings.signInCheckTimeout);
-      const starting = state.hasField(Resources.modelField) ? state.readObject(Resources.modelField).readNonBlankString(Resources.providerField) : null;
+      const model = state.hasField(Resources.modelField) ? state.readNullableObject(Resources.modelField) : null;
+      const starting = Object.isNull(model) ? null : model.readNonBlankString(Resources.providerField);
       return starting === Resources.piUnknownProvider ? null : starting;
-    }
-    catch {
-      return null;
     }
     finally {
       await this.close(client);

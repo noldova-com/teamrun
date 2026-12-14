@@ -11,6 +11,7 @@ import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CommandRunner, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator } from "@noldova/teamrun.providers";
 
+import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -82,6 +83,18 @@ export class CommandRunnerTests {
 
     Assert.isTrue(result.timedOut);
     Assert.isFalse(result.succeeded);
+  }
+
+  @TestMethod
+  public async measuresTheTimeoutOnTheTimerItIsGivenAndDropsItWhenTheCommandEnds(): Promise<void> {
+    const timer = new HeldDelayTimer(1);
+    const runner = new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform)), undefined, timer);
+
+    const result = await runner.run(new ProcessCommand(process.execPath, ["-e", "process.stdout.write('done')"]), process.env, 1);
+
+    Assert.areEqual("done", result.stdout);
+    Assert.isFalse(result.timedOut);
+    Assert.areEqual("1|1", `${timer.requested.join(",")}|${timer.aborted.join(",")}`);
   }
 
   @TestMethod

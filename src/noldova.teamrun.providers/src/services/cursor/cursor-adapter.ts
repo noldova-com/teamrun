@@ -39,7 +39,7 @@ export class CursorAdapter extends AcpAdapter {
     const agent = new CursorAgent(command, environment, defaultProfileDirectory, locate, platform);
     super(agent, clientInfo, starter, timings, timer, new CursorImageReader(), log, processTree);
     this.cursor = agent;
-    this.runner = new CommandRunner(starter);
+    this.runner = new CommandRunner(starter, undefined, timer);
     this.commandTimeout = timings.signInCheckTimeout;
     if (!Object.isNull(installation))
       this.installation = installation;

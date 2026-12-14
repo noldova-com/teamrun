@@ -38,6 +38,7 @@ import {
   ChatRewindParams,
   ChatRewindResult,
   CommandMoveParams,
+  DataFolder,
   DetailKind,
   ErrorCode,
   EventName,
@@ -679,8 +680,8 @@ describe("HistoryMessageComponent", () => {
     const startGap = box(".clipped-note").left - box(".nol-markdown-view").left;
     const topGap = box(".clipped-note").top - box(".nol-markdown-view").bottom;
     await click(retry);
-    await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.text).toBe("Start and the rest."));
-    await show(TestBed.inject(ClippedContentService).withLoaded(reply));
+    await Wait.until(() => expect(ClippedContentService.of(context).withLoaded(reply).details[0]?.text).toBe("Start and the rest."));
+    await show(ClippedContentService.of(context).withLoaded(reply));
 
     expect(loading).toBeNull();
     expect(look).toEqual([Resources.retryLabel, true, "status"]);
@@ -735,8 +736,8 @@ describe("HistoryMessageComponent", () => {
     expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, ContentClip.pathOf(["payload", "changes", 0, "diff"]),
       ErrorCode.NotFound, "Gone.")]);
     await click(one(".clipped-retry"));
-    await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.clips).toEqual([]));
-    await show(TestBed.inject(ClippedContentService).withLoaded(reply));
+    await Wait.until(() => expect(ClippedContentService.of(context).withLoaded(reply).details[0]?.clips).toEqual([]));
+    await show(ClippedContentService.of(context).withLoaded(reply));
 
     expect(element().querySelector(".clipped-note")).toBeNull();
     expect(textOf("nol-teamrun-edited-files .header .added")).toBe("+1");
@@ -4304,6 +4305,113 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(images().map(t => t.textContent?.trim())).toEqual(["my chart"]), MarkdownWait.coldImport);
     expect(element().querySelector("nol-teamrun-image-preview")).toBeNull();
     expect(context.count(MethodName.WrittenImageRead)).toBe(reads);
+  });
+
+  it("draws a finished reply's Markdown image from the chat's scratch folder and an extra folder, and says in its place that one anywhere else is outside the chat's folders, without reading it", async () => {
+    const extended = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp).withExtraFolders(["E:\\clone"], SampleData.timestamp);
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 32;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [extended.toJson()] : []);
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("shot.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    context.fail(MethodName.DataFolderRead, "The runtime is gone.");
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const images = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-markdown-image")];
+    const texts = (): (string | undefined)[] => images().map(t => t.textContent?.trim());
+    const drew = [detail(0, DetailKind.Text, "![far](<C:/temp/my chart.png>) ![up](../x.png) ![scratch](C:/data/scratch/c1/shot.png) "
+      + "![extra](E:/clone/out/shot.png) "
+      + "![other](C:/data/scratch/c2/shot.png) ![web](https://example.com/a.png) ![notes](C:/temp/notes.md)")];
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, drew));
+    await Wait.until(() => expect(texts()).toEqual(["far", "up", "scratch", "extra", "other", "web", "notes"]), MarkdownWait.coldImport);
+    expect([context.count(MethodName.DataFolderRead), context.count(MethodName.WrittenImageRead)]).toEqual([0, 0]);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, drew));
+    await Wait.until(() => expect(context.count(MethodName.DataFolderRead)).toBe(1));
+    await loads.settledAsync(1, "The extra folder's image's load");
+    fixture.detectChanges();
+    expect([texts()[0], texts()[2], element().querySelectorAll(".image-outside").length]).toEqual(["far", "scratch", 0]);
+
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    await store().learnDataFolder();
+    await store().learnDataFolder();
+    fixture.detectChanges();
+    await loads.settledAsync(2, "The scratch folder's image's load");
+    fixture.detectChanges();
+
+    expect(context.count(MethodName.DataFolderRead)).toBe(2);
+    const lines = [...element().querySelectorAll<HTMLElement>(".image-outside")];
+    expect(lines.map(t => t.firstChild?.textContent?.trim())).toEqual(["my chart.png", "x.png", "shot.png"].map(t => Resources.formatImageOutside(t)));
+    expect(lines.map(t => t.querySelector(".image-outside-alt")?.textContent)).toEqual(["far", "up", "other"].map(t => Resources.formatImageDescribed(t)));
+    expect([texts()[5], texts()[6]]).toEqual(["web", "notes"]);
+    expect([...element().querySelectorAll(".nol-teamrun-image-frame")].map(t => images().findIndex(u => u.contains(t)))).toEqual([2, 3]);
+    const reads = context.requests.filter(t => t.method === "teamrun.writtenImageRead").map(t => WrittenImageReadParams.fromJson(t.parameters).path);
+    expect([...new Set(reads)].sort())
+      .toEqual(["C:/data/scratch/c1/shot.png", "E:/clone/out/shot.png"]);
+
+    render(sentFrom("c1", [detail(0, DetailKind.Text, "See ![my chart](C:/temp/a.png).")]));
+    await Wait.until(() => expect(texts()).toEqual(["my chart"]), MarkdownWait.coldImport);
+  });
+
+  it("draws a picture whose address leads through parent folders into one of the chat's folders, and moves nothing as the line for one outside replaces its description", async () => {
+    const extended = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp).withExtraFolders(["D:\\clone"], SampleData.timestamp);
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 32;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [extended.toJson()] : []);
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("a.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    context.fail(MethodName.DataFolderRead, "The runtime is gone.");
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.Text, "![far](C:/temp/b.png)\n\n![extra](../clone/a.png)\n\n![main](out/../a.png)\n\nThe end.")]));
+    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2), MarkdownWait.coldImport);
+    const before = Required.of([...element().querySelectorAll("p")].at(-1)).getBoundingClientRect().top;
+
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    await store().learnDataFolder();
+    fixture.detectChanges();
+
+    expect(element().querySelectorAll(".image-outside")).toHaveLength(1);
+    expect(Math.abs(Required.of([...element().querySelectorAll("p")].at(-1)).getBoundingClientRect().top - before)).toBeLessThan(0.5);
+    const reads = context.requests.filter(t => t.method === "teamrun.writtenImageRead").map(t => WrittenImageReadParams.fromJson(t.parameters).path);
+    expect([...new Set(reads)].sort()).toEqual(["D:\\clone\\a.png", "D:\\repo\\a.png"]);
+  });
+
+  it("wraps the line for a picture outside the chat's folders within the reply however long its file's name is, and keeps its description for a screen reader alone", async () => {
+    const name = `${"a-very-long-picture-name-".repeat(12)}end.png`;
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.Text, `See ![The visitors by day, with one bar for each](C:/temp/${name}) and ![](C:/temp/b.png).`)]));
+    element().style.display = "block";
+    element().style.width = "20rem";
+    await Wait.until(() => expect(element().querySelectorAll(".image-outside")).toHaveLength(2), MarkdownWait.coldImport);
+    const lines = [...element().querySelectorAll<HTMLElement>(".image-outside")];
+    const line = Required.of(lines[0]);
+    const alt = Required.of(line.querySelector<HTMLElement>(".image-outside-alt"));
+    const text = document.createRange();
+    text.selectNode(Required.of(line.firstChild));
+
+    expect(line.textContent).toContain(Resources.formatImageOutside(name));
+    expect(text.getClientRects().length).toBeGreaterThan(2);
+    expect(Math.max(...[...text.getClientRects()].map(t => t.right))).toBeLessThanOrEqual(element().getBoundingClientRect().right + 0.5);
+    expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+    expect([alt.textContent, alt.offsetWidth, alt.offsetHeight, getComputedStyle(alt).visibility, alt.closest("[aria-hidden='true'], [hidden]")])
+      .toEqual([Resources.formatImageDescribed("The visitors by day, with one bar for each"), 1, 1, "visible", null]);
+    expect(lines.map(t => t.querySelectorAll(".image-outside-alt").length)).toEqual([1, 0]);
+  });
+
+  it("names a folder's path with the data folder's own separator", () => {
+    expect([Resources.formatScratchFolder("/data", "c1"), Resources.formatScratchFolder("C:\\data", "c1")])
+      .toEqual(["/data/scratch/c1", "C:\\data\\scratch\\c1"]);
+    expect(Resources.formatImageOutside("chart.png")).toBe("chart.png isn't shown: it's outside this chat's folders.");
+    expect(Resources.formatImageDescribed("the chart")).toBe("The picture's description: the chart");
   });
 
   it("draws a finished reply's Markdown image from a data URL in any chat, column-wide up to 24rem, opening in the viewer, and shows a web image as a link it never fetches, opened by a click or a middle click", async () => {

@@ -1574,12 +1574,15 @@ export class Resources {
   public static readonly contentLengthHeader: RegExp = /^content-length: *(\d{1,9})$/i;
   public static readonly listSeparator: string = ", ";
   public static readonly requestIdSeparator: string = ":";
+  public static readonly lineBreakPattern: RegExp = /\r\n?|[\n\v\f\u0085\u2028\u2029]/;
+  public static readonly blockSeparator: string = "\n\n";
   public static readonly ellipsis: string = "…";
   public static readonly jsonObjectStart: string = "{";
   public static readonly maximumOutputLength: number = 512 * 1024;
   public static readonly levelListOutputLength: number = 16 * 1024 * 1024;
   public static readonly maximumStderrChunks: number = 50;
   public static readonly maximumSummaryLength: number = 500;
+  public static readonly maximumCodexResultLength: number = 8000;
   public static readonly maximumReasoningLength: number = 4000;
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
@@ -3481,6 +3484,23 @@ export class Resources {
 
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
+  }
+
+  public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string {
+    return [prompt, ...results].join(Resources.blockSeparator);
+  }
+
+  public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
+    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
+      .slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
+    if (Object.isNull(result))
+      return `${ending}, without a message.`;
+    const quote = result.slice(0, Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern)
+      .map(t => `> ${t}`).join(Resources.lineSeparator);
+    const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
+    return result.length <= Resources.maximumCodexResultLength ? block
+      : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {

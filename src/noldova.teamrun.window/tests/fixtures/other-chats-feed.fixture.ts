@@ -27,6 +27,7 @@ import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { HistoryView } from "./history-view.fixture";
 import { ListedPages } from "./listed-pages.fixture";
+import type { ReplyMoment } from "./reply-moment.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
@@ -41,7 +42,7 @@ export class OtherChatsFeed {
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
 
-  public constructor(width: string = "900px", place: string = "Second") {
+  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false) {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     this.context = SampleData.createContext()
@@ -51,14 +52,17 @@ export class OtherChatsFeed {
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
       .answer(MethodName.MessagePage, t => this.pages.pageOf(t));
     ChatDetails.register(this.context);
+    const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
+      ChatStoreService.provider];
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
-      providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
-        ChatStoreService.provider, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(), provideCodeHighlighting(),
-        CodeHighlightingFixture.sharedShiki]
+      providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki]
     });
+    if (isPartOnly)
+      TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });
     this.fixture = TestBed.createComponent(HistoryComponent);
-    this.view = new HistoryView(() => this.fixture, () => this.context);
+    this.view = new HistoryView(() => this.fixture, () => this.context, () => this.fixture.debugElement.injector.get(ChatStoreService));
     this.view.element().style.height = "600px";
     this.view.element().style.width = width;
   }
@@ -114,6 +118,50 @@ export class OtherChatsFeed {
       SampleData.detail(1, DetailKind.Text, text)], minute, "Lead", null);
   }
 
+  public thought(text: string, minute: number, before: readonly MessageDetail[] = []): this {
+    return this.add(MessageAuthor.Provider, [...before, ...this.thoughtThen(before.length, text, minute)], minute, "Lead", null);
+  }
+
+  public noted(source: string, text: string, minute: number): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, text, { source, teammateName: "Lead", summary: "What was said.", chatId: "c2" }, at)], null, at, null, at));
+    return this;
+  }
+
+  public endSpace(selector: string): number {
+    const bottom = Math.max(...this.all(selector).map(t => t.getBoundingClientRect().bottom));
+    return Required.of(this.view.viewport()).getBoundingClientRect().bottom - bottom;
+  }
+
+  public async scrollByAsync(distance: number): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop += distance;
+    await this.view.settleAsync();
+  }
+
+  public async scrollToEndAsync(): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    if (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop >= 1) {
+      viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+      viewport.scrollTop = viewport.scrollHeight;
+    }
+    await this.view.settleAsync();
+  }
+
+  public claudeWake(text: string, minute: number, steps: readonly MessageDetail[] = []): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    const origin = Required.of(this.messages.findLast(t => t.author === MessageAuthor.Provider)).id;
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at), ...steps,
+        ...this.thoughtThen(steps.length + 1, text, minute)],
+      SampleData.provenance, at, at, at, [], "lead", "Lead", [], null));
+    return this;
+  }
+
   public holdEarlier(): this {
     this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
       : this.earlier.promise.then(() => this.pages.pageOf(t)));
@@ -123,6 +171,23 @@ export class OtherChatsFeed {
   public async readEarlierAsync(): Promise<void> {
     this.earlier.resolve(null);
     await this.view.settleAsync();
+  }
+
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+    const at = OtherChatsFeed.at(minute);
+    const isNew = sequence === this.messages.length;
+    const endedAt = status === MessageStatus.Completed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+      status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
+    this.messages[sequence] = message;
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
+    await this.view.settleAsync();
+  }
+
+  public playAsync(moment: ReplyMoment): Promise<void> {
+    if (!Object.isNull(moment.approval))
+      this.context.emit(moment.status === MessageStatus.AwaitingApproval ? EventName.ApprovalCreated : EventName.ApprovalUpdated, moment.approval.toJson());
+    return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
   }
 
   public async finishAsync(messageId: string, text: string): Promise<void> {
@@ -204,6 +269,14 @@ export class OtherChatsFeed {
     return this.all("nol-teamrun-reply-line").map(t => t.classList.contains("nol-teamrun-reply-line-tight"));
   }
 
+  public lineTopsOf(selector: string): number[] {
+    return this.all(selector).map(t => {
+      const range = document.createRange();
+      range.selectNodeContents(Required.of(document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode()));
+      return range.getBoundingClientRect().top;
+    });
+  }
+
   public topOf(messageId: string): number {
     return this.view.insideOf(this.all(`nol-teamrun-history-message[data-message-id=${messageId}]`)[0]);
   }
@@ -259,6 +332,11 @@ export class OtherChatsFeed {
 
   private textsOf(row: HTMLElement): string[] {
     return [...row.querySelectorAll(".nol-markdown-view")].map(t => t.textContent.trim());
+  }
+
+  private thoughtThen(sequence: number, text: string, minute: number): readonly MessageDetail[] {
+    const thought = new MessageDetail(sequence, DetailKind.Reasoning, "Nothing to answer here.", null, OtherChatsFeed.at(minute));
+    return text.length === 0 ? [thought] : [thought, SampleData.detail(sequence + 1, DetailKind.Text, text)];
   }
 
   private add(author: MessageAuthor, details: readonly MessageDetail[], minute: number, name: string | null, sender: MessageSender | null,

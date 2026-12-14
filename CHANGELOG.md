@@ -7,6 +7,56 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.28
+
+### Added
+
+- **The open file is marked in the Git view:** the row of the file whose diff is the tab in front is marked, whichever way you opened the diff (#1352).
+  A file that's in both Changes and Staged is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
+
+### Changed
+
+- **A file's diff opens only in its tab:** the Git view's file rows no longer have the button that opened the diff inside the list (#1342).
+  Choose the file to open its diff.
+- **Empty texts stay out of the chat:** a finished reply to a message from another chat or to a background task no longer shows a last text that **Treat as an empty reply** lists, whatever else the reply did (#1359).
+  A reply to your own message always keeps its text.
+  With **Show only a reply's last text** on, a reply that ends on a step or a listed text still shows the last text it wrote before.
+  A reply that only thought now becomes a check on the message's line too, and a finished background task whose reply says nothing leaves no row.
+  A From line now stands as far under a folded To line, and under its group's line, as a reply stands under its From line.
+- **Shorter tooltips on the Git view's row buttons:** they say only Stage, Unstage or Discard changes, without the file's path (#1365).
+  While a row shows its buttons, its line counts are hidden whole instead of being cut.
+
+### Fixed
+
+- **The database stops growing with every change:** TeamRun keeps only the latest copy of a changed message or other item for sync, instead of a whole copy each time it changed, which grew a busy install's database by gigabytes a day (#1105).
+  The first start after the update deletes the older copies, and the file shrinks in the background once the window has opened, in one rewrite, about 8 seconds for 2 GB on our test Mac and longer on a slower disk, when more than half of it is free, at most 2 GB is left and the disk has room, otherwise in small steps that don't pause TeamRun.
+  A start that ends before the file shrank leaves the rest to the next one.
+- **Less to read with a long history:** TeamRun starts, opens a teammate's profile and deletes a chat without reading every message, approval or page saved before, and `teamrun search` finds messages through the search index instead of reading each one (#1302).
+  The first start after the update makes the indexes this needs, 10 to 40 seconds for a 10 GB database on our test Macs.
+- **Long command outputs take less memory:** when the text of a Codex teammate's command step already contains the command's output, and the output is 256 characters or longer, the window holds it once instead of twice (#1326).
+- **Long replies stay light while they run:** sorting a reply's steps no longer takes longer with each new step, and leaves much less temporary data behind, so a long reply keeps updating more often (#1326).
+- **A manager's chat says who waits for you:** when a teammate's reply waits for your answer, its manager's Organization chat shows a line that names the teammate and opens the chat, instead of "No text" (#1331).
+  Once the request is answered or withdrawn, the line says that the teammate waited.
+- **Even space around a note line:** a note right after a reply, such as a hand-off for usage, stands as close to the reply's text as one paragraph to the next, above the reply's footer (#1331).
+  A reply after a line of its own, such as a new session or a teammate's new model, stands as far below it as below another reply.
+- **No update held up by a closed session:** once TeamRun closes a Claude or Codex session, nothing starts its 30-minute wait again (#1340).
+  Before, such a wait could keep TeamRun's stopped runtime running, and an update could then fail because the runtime didn't exit in time.
+- **Pictures from a chat's other folders show in its replies:** a reply shows a picture saved in the chat's scratch folder or one of its extra folders, not only in its main folder (#1349).
+  For a picture anywhere else, the reply names the file and says that it's outside the chat's folders, instead of showing only its description.
+  Teammates are told which folders a picture can be in.
+- **A working reply always says so:** while any reply of a message runs, its status dot, "Working for" and Stop stay together on one line (#1358).
+  Before, a background task that ended with nothing to say could hide the line of the reply still at work and leave Stop alone on an empty one.
+  Replies that share one line now share its Stop too: it stops all of them that run.
+- **The last line's buttons show whole:** the check and the arrow on a chat's last line are no longer cut off above the message box (#1360).
+- **Staging one change puts it in its place:** Stage change and Unstage change in a diff no longer put the change's lines in the wrong order when it sits among lines that moved, such as code indented a level deeper (#1365).
+- **The rest of a long message loads:** the part of a long message, tool output, picture or diff that the chat left out now loads in the installed app (#1393).
+  Before, loading it always failed there, and the chat offered no Retry and wrote no reason to the log.
+
+### Security
+
+- **hono 4.13.16, @hono/node-server 2.1.6 and fast-uri 3.1.9:** TeamRun now installs these versions, which fix eleven published flaws in three packages that come with its MCP server (#1353).
+  TeamRun doesn't use the parts of them that the flaws are in.
+
 ## 0.0.27
 
 ### Added

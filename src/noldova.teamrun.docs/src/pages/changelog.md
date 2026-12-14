@@ -5,6 +5,34 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.28
+
+*December 14, 2026*
+
+A much smaller database, a chat that stays in place while teammates work, and a Git view that marks the open file.
+
+- **A smaller database.**
+  TeamRun keeps only the latest copy of each changed message for sync, instead of a whole copy for every change.
+  The first start after the update takes longer, because TeamRun first makes a checked copy of your database: about a minute for 13 GB on our test Mac, and several minutes on a slower disk.
+  Please leave TeamRun open until its window shows.
+  The file then shrinks in the background.
+- **A working reply always says so.**
+  The status dot, "Working for" and Stop stay together on one line while any reply of a message runs.
+  Replies that share the line also share its Stop.
+- **Empty texts stay out of the chat.**
+  A text you list in **Settings › TeamRun › Treat as an empty reply** no longer shows after a teammate's steps either.
+  A reply to your own message always keeps its text.
+- **Who waits for you.**
+  When a teammate waits for your answer, its manager's chat says so and opens the right chat.
+- **Pictures from a chat's other folders.**
+  A reply shows pictures from the chat's scratch folder and its extra folders, and names one that it can't show.
+- **The rest of a long message.**
+  A very long message, output or diff, and a picture cut from a reply, now loads its rest when you look at it, and says so when it can't.
+- **The open file in the Git view.**
+  The row of the file whose diff is in front is marked, the buttons' tooltips are short, and staging one change keeps its lines in order.
+- **Long chats stay light.**
+  Long replies and long command outputs take less memory, and TeamRun starts without reading every saved message.
+
 ## 0.0.27
 
 *December 13, 2026*

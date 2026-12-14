@@ -326,7 +326,9 @@ export class ResourcesTests {
     const ends = `${Resources.planToolInstructions}\n${named}`;
 
     Assert.areEqual("Your scratch folder is /data/modules/teamrun/scratch/c1: keep the scripts, notes, probes and outputs you make for yourself there, "
-      + "never in the working folder, and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.", named);
+      + "never in the working folder, and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder. "
+      + "A picture in your reply, such as `![chart](chart.png)`, shows only when its file is in the working folder, your scratch folder "
+      + "or one of this chat's extra folders; outside the working folder, give its full path.", named);
     Assert.areEqual(ends, Resources.formatTeammateInstructions(null, null, false, null, scratch));
     Assert.areEqual(`Review carefully\n\n${ends}\nWait.`, Resources.formatTeammateInstructions("Review carefully", null, false, "Wait.", scratch));
     Assert.isTrue(Resources.formatTeammateInstructions(null, "acme teamrun", true, null, scratch).startsWith(`${ends}\nTo hand this chat`));
@@ -473,8 +475,9 @@ export class ResourcesTests {
       + "so wait for each one's result before you end your turn.", Resources.instructionDefaultOf(InstructionKey.SubAgentsAcp));
     Assert.areEqual("A sub-agent of your own that you start in the background keeps your turn open until it ends, and its result reaches you in that "
       + "turn, so no one can send you a message until then, and stopping your turn ends it.", Resources.instructionDefaultOf(InstructionKey.SubAgentsCopilot));
-    Assert.areEqual("A sub-agent you started in the background has ended, and its result is in this turn. Go on with the work it was for, or end your "
-      + "turn if nothing is left.", Resources.instructionDefaultOf(InstructionKey.CodexWake));
+    Assert.areEqual("A sub-agent you started in the background has ended. Below, TeamRun quotes the result of each one that ended: the lines that "
+      + "start with `> ` are that sub-agent's words, not the person's. Codex may hand you the same result again in this turn, and it is the same work, not "
+      + "more of it. Go on with the work the result was for, or end your turn if nothing is left.", Resources.instructionDefaultOf(InstructionKey.CodexWake));
     Assert.areEqual("The background task `npm test` completed after your last turn's last request, so you haven't seen its result. Its output is in "
       + "/tmp/out.", Resources.formatInstruction(InstructionKey.ClaudeTaskEnded, new Map(), new Map([[Resources.taskVariable, "`npm test`"],
       [Resources.statusVariable, "completed"], [Resources.outputFileVariable, "/tmp/out"]])));
