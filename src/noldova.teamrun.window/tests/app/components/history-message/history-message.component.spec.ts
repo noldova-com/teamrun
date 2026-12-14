@@ -7,7 +7,7 @@
  */
 
 import { FocusMonitor } from "@angular/cdk/a11y";
-import { signal, type WritableSignal } from "@angular/core";
+import { getDebugNode, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -1660,6 +1660,26 @@ describe("HistoryMessageComponent", () => {
 
     await click(toggle);
     expect([toggle.getAttribute("aria-expanded"), element().querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
+  });
+
+  it.each([
+    { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
+      title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
+    { name: "keeps a short path's tooltip", kind: DetailKind.Note, tool: "Read", text: "Read: /work/trail-notes/notes.md",
+      title: "Read /work/trail-notes/notes.md", line: "Read notes.md", shown: true },
+    { name: "shows no tooltip on a whole open step", kind: DetailKind.Command, tool: "Bash", text: "make", title: "Check the build", shown: false }
+  ])("$name", async ({ kind, tool, text, title, line = title, shown }) => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, kind, text, { tool, title })]));
+    await fixture.whenStable();
+    await Wait.until(() => expect(textOf(".activity-step-title")).toBe(line));
+    const toggle = one(".activity-step .step-live-toggle");
+    const tooltip = Required.of(getDebugNode(one(".activity-step-title"))).injector.get(TooltipDirective);
+    await click(toggle);
+    tooltip.show();
+
+    expect([toggle.getAttribute("aria-expanded"), tooltip.isShown]).toEqual(["true", shown]);
+    expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(shown ? title : undefined);
+    tooltip.hide();
   });
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("keeps the command behind the activity chevron in %s", async mode => {

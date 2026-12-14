@@ -26,7 +26,8 @@ describe("HistoryComponent's system lines", () => {
     feed = new OtherChatsFeed().from("Bob", "Is it done?", 0).replyWith([step,
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
       SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], []).toJson())), SampleData.detail(3, DetailKind.Text, "It's done."),
-      new MessageDetail(4, DetailKind.Note, "Out of usage, so Codex went on.", { source: "sustain" }, SampleData.timestamp)], 0)
+      new MessageDetail(4, DetailKind.Note, "Out of usage, so Codex went on.", { source: "sustain" }, SampleData.timestamp),
+      new MessageDetail(5, DetailKind.Note, "The hand-offs stopped. Send a message to go on.", { source: "handOff" }, SampleData.timestamp)], 0)
       .own("Thanks.", 1).noted("wentAhead", "Later replies went ahead.", 1);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().join(" ")).toContain("It's done."), MarkdownWait.coldImport);
@@ -45,8 +46,10 @@ describe("HistoryComponent's system lines", () => {
       expect(colors).toEqual(selectors.map(() => gray));
       expect(AppearanceFixture.contrast(gray, panel)).toBeGreaterThanOrEqual(4.5);
       const texts = [Required.of(feed.all("[data-message-id=m1] .nol-markdown-view")[0]), Required.of(feed.all(".nol-teamrun-waiting-line")[0]),
-        Required.of(feed.all(".sustain-note")[0])];
-      expect(texts.map(t => getComputedStyle(t).color)).toEqual(["--nol-text", "--nol-text-muted", "--nol-text-muted"].map(t => TokenColor.read(t, feed.view.element())));
+        Required.of(feed.all(".sustain-note")[0]), Required.of(feed.all(".hand-off-note")[0])];
+      expect(texts.map(t => getComputedStyle(t).color))
+        .toEqual(["--nol-text", "--nol-text-muted", "--nol-text-muted", "--nol-text-muted"].map(t => TokenColor.read(t, feed.view.element())));
+      expect(getComputedStyle(Required.of(texts[3])).borderInlineStartColor).toBe(TokenColor.read("--nol-text-muted", feed.view.element()));
     });
 
   it("turns a chat's name in a line to the link's colour under the pointer and on keyboard focus only", async () => {
