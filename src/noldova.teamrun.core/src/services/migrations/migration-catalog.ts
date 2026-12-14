@@ -54,6 +54,7 @@ import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-ap
 import { OwedReclaimsMigration } from "../../models/migrations/owed-reclaims-migration.js";
 import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
 import { HistoryIndexesMigration } from "../../models/migrations/history-indexes-migration.js";
+import { MessageChangeIdsMigration } from "../../models/migrations/message-change-ids-migration.js";
 import { OpenReplyStepsMigration } from "../../models/migrations/open-reply-steps-migration.js";
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
@@ -74,5 +75,6 @@ export class MigrationCatalog {
     new ClearedPlansMigration(), new PlacementNameOrderMigration(), new ApiKeysMigration(),
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
-    new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration()];
+    new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
+    new MessageChangeIdsMigration()];
 }

@@ -9,7 +9,7 @@
 import type { Stats } from "node:fs";
 import type { FileReadResult } from "node:fs/promises";
 
-import { type DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
+import { type Change, type DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -2113,6 +2113,18 @@ export interface IMessagesService {
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Reads the changes after a sequence, each message's as the message is now: the feed keeps only a message's id, so its `Insert` and its
+   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes.
+   * A `Delete`, every other entity's change, and a message that is gone come as the feed holds them.
+   * @param sequence The sequence to read after: `0` for the first change.
+   * @param limit The most changes to read.
+   * @param transaction The transaction to read in, or none.
+   * @returns The changes, in sequence order.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative or `limit` isn't positive, or either isn't a whole number.
+   */
+  listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
+
+  /**
    * Returns the sequence the conversation's next message takes: `0` for the first.
    * @param chatId The conversation id.
    * @param transaction The transaction to read in, or none.
@@ -4141,6 +4153,10 @@ export declare class Resources {
    * `vacuumWork`, and the reclaim that pays it truncates every free page from the file.
    */
   public static readonly fastSecureDelete: string;
+  /** The message change ids migration's fixed id: `20261214180000_MessageChangeIds`. */
+  public static readonly messageChangeIdsMigrationId: string;
+  /** Cuts the payload of each message's `Insert` and `Update` change to the message's id, while the message is in `messages`; any other change stays as it is. */
+  public static readonly cutMessageChanges: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
   public static readonly fullSecureDelete: string;
   /** Deletes every `Update` row of the change feed but each entity's latest, which holds its current state. */
@@ -5323,6 +5339,8 @@ export declare class Resources {
    * Selects the last sequence of a conversation, when it has messages: `chatId`.
    */
   public static readonly selectLastSequenceByChat: string;
+  /** Selects messages' ids and JSON, by a JSON array of ids. */
+  public static readonly selectMessagesByIds: string;
   /**
    * Selects a message's JSON: `id`.
    */
@@ -10001,7 +10019,7 @@ export declare class TaskEnd {
  * TeamRun's record in one data directory: the EF Core-style context over the SQLite database
  * `teamrun.db`, reached through `database` with its migrations and the change feed
  * (`database.changeFeed`, over the framework-owned `__changes` table; payloads are the records'
- * JSON text). The services are the only code that reads and writes through it, and the runtime
+ * JSON text, and a message's only its id, `{"id": ...}`). The services are the only code that reads and writes through it, and the runtime
  * keeps one context per data directory.
  * @remarks
  * Async disposable: `await using context = await DatabaseContext.openAsync(directory)` closes the connection at the end
@@ -11007,6 +11025,18 @@ export declare class MessagesService implements IMessagesService {
    * @returns The messages.
    */
   public listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Reads the changes after a sequence, each message's as the message is now: the feed keeps only a message's id, so its `Insert` and its
+   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes.
+   * A `Delete`, every other entity's change, and a message that is gone come as the feed holds them.
+   * @param sequence The sequence to read after: `0` for the first change.
+   * @param limit The most changes to read.
+   * @param transaction The transaction to read in, or none.
+   * @returns The changes, in sequence order.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative or `limit` isn't positive, or either isn't a whole number.
+   */
+  public listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
 
   /**
    * @inheritdoc
@@ -15654,6 +15684,22 @@ export declare class OpenReplyStepsMigration extends SqlMigration {
 
   /**
    * Creates the table, one row for each message and position.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Cuts each message's copies in the change feed to its id, since `messages` holds it, and owes a vacuum for the space. A change whose message
+ * is gone keeps its payload, and no message is read or changed.
+ */
+export declare class MessageChangeIdsMigration extends SqlMigration {
+  /**
+   * Uses the fixed message change ids migration id.
+   */
+  public constructor();
+
+  /**
+   * Cuts the payloads with `secure_delete` at `FAST` for that update only.
    */
   public override apply(builder: MigrationBuilder): void;
 }

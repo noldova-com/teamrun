@@ -9,7 +9,7 @@
 import path from "node:path";
 
 import "@noldova/context.core";
-import { ChangeOperation, type DataRecord } from "@noldova/context.data";
+import { Change, ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment,
@@ -344,6 +344,19 @@ export class MessagesService implements IMessagesService {
       .map(t => MessagesService.read(t));
   }
 
+  public async listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.listChangesAsync(sequence, limit, t));
+    const changes = await this.context.database.changeFeed.readAfterAsync(sequence, limit, transaction);
+    const changed = new Set(changes.filter(t => MessagesService.holdsMessage(t)).map(t => t.entityId));
+    if (changed.size === 0)
+      return changes;
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectMessagesByIds, [JSON.stringify([...changed])], MessageReach.all), transaction);
+    const messages = new Map(records.map(t => [t.readString(Resources.idColumn), t.readString(Resources.jsonColumn)]));
+    return changes.map(t => MessagesService.holdsMessage(t)
+      ? new Change(t.sequence, t.entity, t.entityId, t.operation, messages.get(t.entityId) ?? t.payload, t.createdAt) : t);
+  }
+
   public async nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number> {
     const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastSequenceByChat, [chatId], MessageReach.none), transaction);
     if (Object.isUndefined(record))
@@ -358,7 +371,7 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, ChangeOperation.Insert, json, transaction);
+    await this.recordAsync(message, ChangeOperation.Insert, transaction);
   }
 
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
@@ -373,7 +386,7 @@ export class MessagesService implements IMessagesService {
     const json = JSON.stringify(message.toJson());
     await this.table.updateAsync(message, json, transaction);
     if (!MessagesService.openStatuses.includes(message.status))
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, ChangeOperation.Update, json, transaction);
+      await this.recordAsync(message, ChangeOperation.Update, transaction);
   }
 
   public async updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
@@ -383,7 +396,7 @@ export class MessagesService implements IMessagesService {
     const json = JSON.stringify(message.toJson());
     const found = await this.table.updateAsync(message, json, transaction);
     if (found && !MessagesService.openStatuses.includes(message.status))
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, ChangeOperation.Update, json, transaction);
+      await this.recordAsync(message, ChangeOperation.Update, transaction);
     return found;
   }
 
@@ -393,6 +406,10 @@ export class MessagesService implements IMessagesService {
 
   public async setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void> {
     await this.table.executeAsync(new MessageQuery(Resources.updateMessageCheckpointFolder, [folderId, messageId], MessageReach.none), transaction);
+  }
+
+  private async recordAsync(message: Message, operation: ChangeOperation, transaction: SqlTransaction): Promise<void> {
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, operation, JSON.stringify({ [Resources.idColumn]: message.id }), transaction);
   }
 
   private forgetHeld(): void {
@@ -415,6 +432,10 @@ export class MessagesService implements IMessagesService {
 
   private async listInAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly Message[]> {
     return (await this.table.queryAsync(query, transaction)).map(t => MessagesService.read(t));
+  }
+
+  private static holdsMessage(change: Change): boolean {
+    return change.entity === ChangeEntity.Message && change.operation !== ChangeOperation.Delete;
   }
 
   private static read(record: DataRecord): Message {

@@ -55,6 +55,7 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { LastReplies } from "../../fixtures/last-replies.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
@@ -439,7 +440,56 @@ export class MessagesServiceTests {
     await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "t2"));
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Message);
     Assert.areEqual(3, changes.length);
+    Assert.isTrue(changes.every(t => t.payload === JSON.stringify({ id: t.entityId })), changes.map(t => t.payload).join());
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
+  }
+
+  @TestMethod
+  public async listsTheChangesWithEachMessageAsItIsNow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const first = MessagesServiceTests.userMessage(reply.chatId, 0, "First");
+    const gone = MessagesServiceTests.userMessage(reply.chatId, 2, "Gone");
+    const start = (await host.messages.listChangesAsync(0, 1000)).at(-1)?.sequence ?? 0;
+    await host.messages.insertAsync(first);
+    await host.messages.insertAsync(gone);
+    const edited = first.withDetails([new MessageDetail(0, DetailKind.Text, "Edited", null, "t")]);
+    await host.messages.updateAsync(edited);
+    await host.context.database.connection.runInTransactionAsync(async transaction => {
+      await host.context.messageTable.deleteFromSequenceAsync(reply.chatId, 2, transaction);
+      await host.context.recordDeletionAsync(ChangeEntity.Message, gone.id, transaction);
+    });
+    const grown = OpenReply.withText(reply, "Still growing");
+    await host.messages.updateAsync(grown);
+    const isStepped = (await OpenReply.readRowsAsync(host.context)).length > 0;
+
+    const all = await host.messages.listChangesAsync(0, 1000);
+    const later = await host.messages.listChangesAsync(start, 1000);
+    const limited = await host.messages.listChangesAsync(start, 1);
+
+    Assert.isTrue(isStepped);
+    Assert.areEqual(await OpenReply.readStoredAsync(host.context), all.find(t => t.entityId === reply.id)?.payload);
+    Assert.areEqual(JSON.stringify(grown.toJson()), JSON.stringify((await host.messages.findAsync(reply.id))?.toJson()));
+    Assert.areEqual([`Insert ${first.id}`, `Update ${first.id}`, `Delete ${gone.id}`].join(), later.map(t => `${t.operation} ${t.entityId}`).join());
+    Assert.areEqual([JSON.stringify(edited.toJson()), JSON.stringify(edited.toJson()), JSON.stringify({ id: gone.id })].join(), later.map(t => t.payload).join());
+    Assert.areEqual(first.id, limited.map(t => t.entityId).join());
+    const stored = await host.context.database.changeFeed.readAfterAsync(0, 1000);
+    Assert.areEqual(stored.map(t => `${t.sequence} ${t.createdAt}`).join(), all.map(t => `${t.sequence} ${t.createdAt}`).join());
+    Assert.areEqual(stored.filter(t => t.entity !== ChangeEntity.Message).map(t => t.payload).join(), all.filter(t => t.entity !== ChangeEntity.Message).map(t => t.payload).join());
+  }
+
+  @TestMethod
+  public async listsAGoneMessagesChangeAndChangesWithoutAMessageAsTheFeedHoldsThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const feed = host.context.database.changeFeed;
+    await feed.appendAsync(ChangeEntity.Preference, "layout", ChangeOperation.Update, "{}");
+    const before = await host.messages.listChangesAsync(0, 10);
+    await feed.appendAsync(ChangeEntity.Message, "gone", ChangeOperation.Insert, "{\"text\":\"last\"}");
+
+    const after = await host.messages.listChangesAsync(0, 10);
+
+    Assert.areEqual("{}", before.map(t => t.payload).join());
+    Assert.areEqual("{},{\"text\":\"last\"}", after.map(t => t.payload).join());
   }
 
   @TestMethod
