@@ -40,6 +40,10 @@ export class StoredDrafts {
     return this.keep(new DraftSaveParams(chatId, text, [], null));
   }
 
+  public drop(chatId: string): void {
+    this.drafts.delete(chatId);
+  }
+
   public holdRead(): DeferredResponse {
     const held = new DeferredResponse();
     this.heldReads.push(held);

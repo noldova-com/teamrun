@@ -5673,7 +5673,9 @@ describe("ComposerComponent", () => {
         expect([closed, closedAgain, stored.textOf("c1")]).toEqual([false, true, order === "before" ? "old\n\nA" : "A"]);
       });
 
-      it("when its tab closes and opens again at once, and more is typed", async () => {
+      it.each([["an unsent message", "old\n\nA\n\nB"], ["no unsent message", "A\n\nB"]])("when its tab closes and opens again at once, and more is typed, in a chat with %s", async (kind, both) => {
+        if (kind === "no unsent message")
+          stored.drop("c1");
         const read = stored.holdRead();
         await opening();
         write("A");
@@ -5685,7 +5687,69 @@ describe("ComposerComponent", () => {
         await closeWindow();
         await fixture.whenStable();
 
-        expect([box().value, stored.textOf("c1")]).toEqual(["old\n\nA\n\nB", "old\n\nA\n\nB"]);
+        expect([box().value, stored.textOf("c1")]).toEqual([both, both]);
+      });
+
+      it("when its tab closes, then the window, and the read of the message fails", async () => {
+        stored.refusesReads = true;
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        fixture.destroy();
+        const closing = closeWindow();
+
+        read.resolve(null);
+        const closed = await closing;
+        stored.refusesReads = false;
+        const closedAgain = await closeWindow();
+
+        expect([closed, closedAgain, stored.textOf("c1")]).toEqual([false, true, "old\n\nA"]);
+      });
+
+      it.each(["read", "save"])("when its tab closes, then the window, while the %s is under way", async step => {
+        const read = stored.holdRead();
+        const save = stored.holdSave();
+        await opening();
+        if (step === "save") {
+          read.resolve(null);
+          await fixture.whenStable();
+        }
+        write(`${box().value} A`);
+        fixture.destroy();
+        if (step === "save")
+          await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+        const closing = closeWindow();
+
+        read.resolve(null);
+        save.resolve(null);
+
+        expect([await closing, stored.textOf("c1")]).toEqual([true, step === "save" ? "old A" : "old\n\n A"]);
+      });
+
+      it.each(["read", "save"])("in one piece when a word goes on while a failed read's next %s is under way", async step => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        const read = stored.holdRead();
+        const save = stored.holdSave();
+        write("hello wor");
+        const closing = closeWindow();
+        await readTimes(2);
+        if (step === "save") {
+          read.resolve(null);
+          await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+          fixture.detectChanges();
+        }
+
+        write(`${box().value}ld`);
+        read.resolve(null);
+        save.resolve(null);
+        await closing;
+        await closeWindow();
+        await fixture.whenStable();
+
+        expect([box().value, stored.textOf("c1")]).toEqual(["old\n\nhello world", "old\n\nhello world"]);
       });
 
       it.each([["is refused", "old more"], ["arrives", null]])("when its tab closes while it is being sent and the send %s", async (end, kept) => {
