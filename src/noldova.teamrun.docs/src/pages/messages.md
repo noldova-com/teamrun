@@ -145,11 +145,14 @@ A message you have open when another one joins it stays open, and the words you 
 A reply with something to read ends the group, and the message it answers stays in view above it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time.
+When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.
 A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
 The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
 Point at the check to see who answered, when and how long it took, and select it to show the reply.
-A reply with steps, files or anything else besides its text always shows.
+A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
+
+A reply that ran steps, changed files or sent messages always shows, but without a last text that counts as empty.
+A reply that failed, was stopped, waits for your approval or has a note shows its text too.
 
 ![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
 

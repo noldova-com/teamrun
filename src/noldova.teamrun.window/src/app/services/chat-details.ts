@@ -69,6 +69,14 @@ export class ChatDetails {
     ChatDetails.footerShownAlways.set(false);
   }
 
+  public static isEmptyText(text: string): boolean {
+    return text.length === 0 || ChatDetails.emptyReplies().has(text);
+  }
+
+  public static startsEmptyText(text: string): boolean {
+    return text.length === 0 || [...ChatDetails.emptyReplies()].some(t => t.startsWith(text));
+  }
+
   private static followFooter(context: IWindowPartContext): () => void {
     const apply = (value: JsonValue | undefined): void => ChatDetails.footerShownAlways.set(value === Resources.messageFooterAlways);
     apply(context.readSetting(Resources.messageFooterSetting));

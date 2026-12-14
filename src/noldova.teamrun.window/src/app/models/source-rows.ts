@@ -224,7 +224,7 @@ export class SourceRows {
 
   private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: Message | null): Message | null {
     const text = this.startsQuiet(reply, shown) ? String.empty : this.plainTextOf(reply);
-    if (Object.isNull(text) || text.length > 0 && !ChatDetails.emptyReplies().has(text) || this.store.approvalsOf(reply.id).length > 0
+    if (Object.isNull(text) || !ChatDetails.isEmptyText(text) || this.store.approvalsOf(reply.id).length > 0
       || this.store.steersOf(reply.id).length > 0)
       return null;
     const source = Object.isNull(reply.inReplyTo) ? undefined : sources.get(reply.inReplyTo);
@@ -235,8 +235,13 @@ export class SourceRows {
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {
     return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && this.formatter.isActive(reply) && this.isSessionWake(reply)
-      && reply.details.every(t => this.formatter.isWakeNote(t)) && Object.isNull(Resources.messageStatusLabels[shown.status])
+      && this.isQuietSoFar(reply) && Object.isNull(Resources.messageStatusLabels[shown.status])
       && this.sessionStartOf(reply) === this.sessionStartOf(shown);
+  }
+
+  private isQuietSoFar(reply: Message): boolean {
+    const emptyText = this.formatter.emptyTextOf(reply);
+    return reply.details.every(t => this.formatter.isWakeNote(t) || t === emptyText || t.kind === DetailKind.Reasoning && !t.isNested);
   }
 
   private sessionStartOf(reply: Message): string | null {
@@ -279,9 +284,8 @@ export class SourceRows {
   }
 
   private isPlain(detail: MessageDetail): boolean {
-    return detail.kind === DetailKind.Text && !detail.isNested && !detail.isPartial
-      || this.formatter.isWakeReceivedNote(detail) || this.formatter.isWakeNote(detail)
-      || this.formatter.isWorkingTreeEvidence(detail);
+    return (detail.kind === DetailKind.Text && !detail.isPartial || detail.kind === DetailKind.Reasoning) && !detail.isNested
+      || this.formatter.isUnseenNote(detail);
   }
 
   private static keysOf(member: SourceMember): readonly string[] {

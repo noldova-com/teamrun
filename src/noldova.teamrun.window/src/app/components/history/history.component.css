@@ -62,3 +62,7 @@ nol-teamrun-history-message.after-source.empty-reply-shown,
 nol-teamrun-wake-line + nol-teamrun-history-message.empty-reply-shown {
   padding-block-start: var(--nol-space-2);
 }
+
+.last-row:last-child {
+  padding-block-end: var(--nol-teamrun-message-end);
+}

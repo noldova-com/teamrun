@@ -21,28 +21,29 @@ LICENSE file in the root directory of this source tree.
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)">
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (usageHandOffOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" />
+        <nol-teamrun-usage-hand-off-line [class.last-row]="item.id === lastRowId()" [note]="note" [labelId]="labelId" />
       } @else if (sessionResetOf(item); as reset) {
-        <nol-teamrun-session-reset-line [note]="reset" [labelId]="labelId" />
+        <nol-teamrun-session-reset-line [class.last-row]="item.id === lastRowId()" [note]="reset" [labelId]="labelId" />
       } @else if (memberSettingsOf(item); as settings) {
-        <nol-teamrun-member-settings-line [note]="settings" [labelId]="labelId" />
+        <nol-teamrun-member-settings-line [class.last-row]="item.id === lastRowId()" [note]="settings" [labelId]="labelId" />
       } @else if (sessionCompactedOf(item); as compacted) {
-        <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" />
+        <nol-teamrun-session-compacted-line [class.last-row]="item.id === lastRowId()" [note]="compacted" [labelId]="labelId" />
       } @else if (wakeOf(item); as received) {
-        <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
+        <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+          [class.last-row]="item.id === lastRowId()" />
       } @else if (chatReplyOf(item); as received) {
         @let flashed = flashedRepliesOf(item, received);
         @let run = rows.runOf(item);
         @let isGroupShown = run !== null && run.id === item.id;
         @if (run !== null && isGroupShown) {
           <nol-teamrun-source-group-line [run]="run" [rows]="rows" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
-            [class.after-folded]="previousEnd === resources.foldedRowEnd" />
+            [class.after-folded]="previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === lastRowId()" />
         }
         @for (reply of received.replies; track $index) {
           @if (rows.showsLine(item, $index)) {
             <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
               [labelId]="!isGroupShown && rows.isFirstShown(item, $index) ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
-              [class.after-folded]="$first && run === null && previousEnd === resources.foldedRowEnd"
+              [class.after-folded]="$first && run === null && previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === lastRowId()"
               [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
               (flashReady)="startFlash()" />
           }
@@ -50,7 +51,8 @@ LICENSE file in the root directory of this source tree.
       } @else {
         @let emptyWake = rows.emptyWakeOf(item);
         @if (emptyWake !== null) {
-          <nol-teamrun-wake-line [message]="item" [received]="emptyWake" [alone]="true" [checkRows]="rows" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
+          <nol-teamrun-wake-line [message]="item" [received]="emptyWake" [alone]="true" [checkRows]="rows" [labelId]="labelId"
+            [nolVirtualRowEnd]="resources.lineRowEnd" [class.last-row]="item.id === lastRowId()" />
         }
         @if (emptyWake === null || rows.areRepliesOpen(item)) {
           <nol-teamrun-history-message [message]="shownOf(item)" [groups]="rows.isEmptyWake(item) ? null : groups()" [rows]="rows"

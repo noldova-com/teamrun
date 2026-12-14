@@ -114,15 +114,21 @@ export class OtherChatsFeed {
       SampleData.detail(1, DetailKind.Text, text)], minute, "Lead", null);
   }
 
-  public holdEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
-      : this.earlier.promise.then(() => this.pages.pageOf(t)));
+  public thought(text: string, minute: number, before: readonly MessageDetail[] = []): this {
+    return this.add(MessageAuthor.Provider, [...before, ...this.thoughtThen(before.length, text, minute)], minute, "Lead", null);
+  }
+
+  public noted(source: string, text: string, minute: number): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, text, { source, teammateName: "Lead", summary: "What was said." }, at)], null, at, null, at));
     return this;
   }
 
-  public async readEarlierAsync(): Promise<void> {
-    this.earlier.resolve(null);
-    await this.view.settleAsync();
+  public endSpace(selector: string): number {
+    const bottom = Math.max(...this.all(selector).map(t => t.getBoundingClientRect().bottom));
+    return Required.of(this.view.viewport()).getBoundingClientRect().bottom - bottom;
   }
 
   public async scrollByAsync(distance: number): Promise<void> {
@@ -138,6 +144,28 @@ export class OtherChatsFeed {
       viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
       viewport.scrollTop = viewport.scrollHeight;
     }
+    await this.view.settleAsync();
+  }
+
+  public claudeWake(text: string, minute: number, steps: readonly MessageDetail[] = []): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    const origin = Required.of(this.messages.findLast(t => t.author === MessageAuthor.Provider)).id;
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at), ...steps,
+        ...this.thoughtThen(steps.length + 1, text, minute)],
+      SampleData.provenance, at, at, at, [], "lead", "Lead", [], null));
+    return this;
+  }
+
+  public holdEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
+      : this.earlier.promise.then(() => this.pages.pageOf(t)));
+    return this;
+  }
+
+  public async readEarlierAsync(): Promise<void> {
+    this.earlier.resolve(null);
     await this.view.settleAsync();
   }
 
@@ -286,6 +314,11 @@ export class OtherChatsFeed {
 
   private textsOf(row: HTMLElement): string[] {
     return [...row.querySelectorAll(".nol-markdown-view")].map(t => t.textContent.trim());
+  }
+
+  private thoughtThen(sequence: number, text: string, minute: number): readonly MessageDetail[] {
+    const thought = new MessageDetail(sequence, DetailKind.Reasoning, "Nothing to answer here.", null, OtherChatsFeed.at(minute));
+    return text.length === 0 ? [thought] : [thought, SampleData.detail(sequence + 1, DetailKind.Text, text)];
   }
 
   private add(author: MessageAuthor, details: readonly MessageDetail[], minute: number, name: string | null, sender: MessageSender | null,
