@@ -131,6 +131,8 @@ describe("the approving page's docs shots of a reply that left agents working in
     Required.of(framed.querySelector<HTMLElement>(".stats-button")).click();
     const stats = await Wait.until(() => Required.of(document.querySelector<HTMLElement>(".cdk-overlay-container nol-teamrun-reply-stats")));
     expect([...stats.querySelectorAll(".stats-row")].map(t => t.textContent.trim())).toContainEqual(expect.stringMatching(/Time in background\s*8m 25s/u));
-    await DocsShot.takeAsync("approving-background-ended", stats, true);
+    const pane = Required.of(stats.closest<HTMLElement>(".cdk-overlay-pane"));
+    pane.style.zoom = "2";
+    await DocsShot.takeAsync("approving-background-ended", pane, true);
   });
 });
