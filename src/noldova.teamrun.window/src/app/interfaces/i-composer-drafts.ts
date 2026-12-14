@@ -14,6 +14,7 @@ export interface IComposerDrafts {
   restore(conversationId: string): Promise<Draft | null>;
   onStale(watcher: (conversationId: string) => void): () => void;
   schedule(draft: ComposerDraft): void;
+  join(typed: ComposerDraft): void;
   flush(): Promise<boolean>;
   save(): Promise<void>;
   drop(conversationId: string): void;

@@ -61,6 +61,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
+  public static readonly draftJoin: string = "\n\n";
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -91,6 +92,7 @@ export class Resources {
   public static readonly dataUrlSeparator: string = ",";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
+  public static readonly keyupEvent: string = "keyup";
   public static readonly trueValue: string = "true";
   public static readonly filesTransferType: string = "Files";
   public static readonly composerLabel: string = "Message";

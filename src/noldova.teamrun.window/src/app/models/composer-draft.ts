@@ -7,9 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { type AttachmentInput, DraftSaveParams } from "@noldova/teamrun.protocol";
+import { type AttachmentInput, type Draft, DraftSaveParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../resources";
 import type { ComposerAttachment } from "./composer-attachment";
+import { SavedAttachment } from "./saved-attachment";
 
 export class ComposerDraft {
   public readonly conversationId: string;
@@ -22,8 +24,18 @@ export class ComposerDraft {
     this.attachments = [...attachments];
   }
 
+  public static of(draft: Draft): ComposerDraft {
+    return new ComposerDraft(draft.chatId, draft.text, draft.attachments.map(t => new SavedAttachment(t)));
+  }
+
   public get isEmpty(): boolean {
     return String.isNullOrWhitespace(this.text) && this.attachments.length === 0;
+  }
+
+  public after(earlier: ComposerDraft): ComposerDraft {
+    const text = String.isNullOrWhitespace(earlier.text) ? this.text
+      : String.isNullOrWhitespace(this.text) ? earlier.text : earlier.text + Resources.draftJoin + this.text;
+    return new ComposerDraft(this.conversationId, text, [...earlier.attachments, ...this.attachments].slice(0, ProtocolResources.maximumAttachments));
   }
 
   public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number): Promise<DraftSaveParams> {

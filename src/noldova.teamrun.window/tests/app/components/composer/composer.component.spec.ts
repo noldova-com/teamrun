@@ -3689,7 +3689,7 @@ describe("ComposerComponent", () => {
       expect([edited(), added()]).toEqual([[], ["Steer:c1:then the docs"]]);
     });
 
-    it("ends an edit when a draft save refused as stale shows the other window's draft, and leaves the waiting message's text as it was", async () => {
+    it("keeps an edit under way when a draft save is refused as stale, and shows the other window's draft once the edit is saved", async () => {
       const held = new DeferredResponse();
       await running();
       await listed(waiting("w1", "first"));
@@ -3697,20 +3697,24 @@ describe("ComposerComponent", () => {
         throw new RefusedError("The draft changed.", ErrorCode.Conflict, "c1");
       })).answer(MethodName.DraftRead, () => new Draft("c1", "from the other window", [], [], 4, SampleData.timestamp).toJson());
       await type("an aside");
+      const reads = context.count(MethodName.DraftRead);
       const saving = [...context.saves].at(-1)?.();
       await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
       await type("");
       await key("ArrowUp");
       await type("first, changed");
-      const edit = editingNote();
 
       held.resolve(null);
       await saving;
-      await Wait.until(() => expect(box().value).toBe("from the other window"));
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(reads + 1));
+      await fixture.whenStable();
+      const edit = [editingNote(), box().value];
       await key("Enter");
+      await Wait.until(() => expect(box().value).toBe("from the other window"));
 
-      expect([edit, editingNote(), edited()]).toEqual([Resources.editingWaitingNote, undefined, []]);
-      expect(added()).toEqual(["Steer:c1:from the other window"]);
+      expect([edit, editingNote(), edited(), added()])
+        .toEqual([[Resources.editingWaitingNote, "first, changed"], undefined, ["w1:first, changed:0"], []]);
+      expect(context.count(MethodName.DraftDiscard)).toBe(0);
     });
 
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {
@@ -4789,6 +4793,34 @@ describe("ComposerComponent", () => {
     const released = (dispose: MockInstance<() => void>): (string | null)[][] =>
       dispose.mock.contexts.map(t => attachmentOf(t)).map(t => [t.name, t.previewUrl()]);
 
+    const open = (conversationId: string = "c1"): void => {
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", conversationId);
+      fixture.detectChanges();
+    };
+    const enter = (text: string): void => {
+      box().value = text;
+      box().setSelectionRange(text.length, text.length);
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      fixture.detectChanges();
+    };
+    const attach = (files: readonly File[]): void => {
+      const input = Required.of(root().querySelector<HTMLInputElement>('input[type="file"]'));
+      input.files = transferOf(files).files;
+      input.dispatchEvent(new Event("change"));
+      fixture.detectChanges();
+    };
+    const storing = (first: Draft | null, read: Promise<unknown> = Promise.resolve()): void => {
+      let stored = first;
+      let revision = 10;
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1" ? read.then(() => stored?.toJson() ?? null) : null)
+        .answer(MethodName.DraftSave, t => {
+          stored = SampleData.savedDraft(DraftSaveParams.fromJson(t), ++revision);
+          return stored.toJson();
+        });
+    };
+    const hello = new Draft("c1", "hello", [], [], 5, SampleData.timestamp);
+
     beforeEach(() => context.answer(MethodName.MessageSend, answered));
 
     it("saves what is typed, the latest text once, with the files beside it", async () => {
@@ -4901,7 +4933,7 @@ describe("ComposerComponent", () => {
         expect(sent()[0]?.attachments.map(t => t.name)).toEqual(["notes.txt"]);
       });
 
-      it("sends its own text but discards no draft when the save it waits for is refused as stale, so the other window's newer draft stays", async () => {
+      it("sends its own text but discards no draft when the save it waits for is refused as stale, and shows the other window's newer draft once it is sent", async () => {
         const held = new DeferredResponse();
         context.answer(MethodName.DraftRead, () => drafted("c1", "where were we", [], [], 3));
         await prepare();
@@ -4913,12 +4945,13 @@ describe("ComposerComponent", () => {
         await type("mine");
 
         await send();
-        await Wait.until(() => expect(box().value).toBe("where we are now"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        const sending = box().value;
         held.resolve(null);
-        await Wait.until(() => expect(box().value).toBe(""));
+        await Wait.until(() => expect(box().value).toBe("where we are now"));
         await saveStep()();
 
-        expect(sent()[0]?.text).toBe("mine");
+        expect([sending, sent()[0]?.text]).toEqual(["mine", "mine"]);
         expect(context.count(MethodName.DraftDiscard)).toBe(0);
       });
 
@@ -5348,61 +5381,242 @@ describe("ComposerComponent", () => {
       expect(alert()).toBeUndefined();
     });
 
-    it("shows the unsent message a save's read finds after a failed read, in place of what was written, and saves nothing over it", async () => {
-      let readable = false;
-      context.answer(MethodName.DraftRead, () => readable
-        ? new Draft("c1", "a long unsent message", [], [], 3, SampleData.timestamp).toJson() : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+    it("joins what was written after a failed read to the unsent message a save's read finds, and shows both", async () => {
+      context.disconnect(MethodName.DraftRead, "unreadable");
       await prepare();
       await render();
       await type("ok");
-      readable = true;
+      storing(hello);
 
       await saveStep()();
 
-      await Wait.until(() => expect(box().value).toBe("a long unsent message"));
-      expect(context.count(MethodName.DraftSave)).toBe(0);
+      await Wait.until(() => expect(box().value).toBe("hello\n\nok"));
+      expect(saves().map(t => [t.text, t.revision])).toEqual([["hello\n\nok", 5]]);
     });
 
-    it("keeps the field closed and takes no files until the unsent message is read", async () => {
+    it("takes text and files while the unsent message is read, then puts them after it with a blank line between, the cursor where it was, and saves both", async () => {
       const response = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => response.promise);
       await prepare();
-      fixture = TestBed.createComponent(ComposerComponent);
-      fixture.componentRef.setInput("conversationId", "c1");
-      fixture.detectChanges();
+      open();
 
-      expect(box().readOnly).toBe(true);
-      const input = root().querySelector<HTMLInputElement>('input[type="file"]');
-      expect(input).not.toBeNull();
-      if (!Object.isNull(input)) {
-        input.files = transferOf([new File(["a"], "early.txt")]).files;
-        input.dispatchEvent(new Event("change"));
-      }
-      fixture.detectChanges();
-      expect(rows()).toHaveLength(0);
-      response.resolve(drafted("c1", "hello"));
+      const isClosed = box().readOnly;
+      enter("my words");
+      attach([new File(["a"], "early.txt")]);
+      box().setSelectionRange(1, 3);
+      const before = [box().value, rows().length, saves().length];
+      response.resolve(drafted("c1", "hello", [notes], [], 5));
+      await Wait.until(() => expect(box().value).toBe("hello\n\nmy words"));
       await fixture.whenStable();
 
-      expect(box().readOnly).toBe(false);
-      expect(box().value).toBe("hello");
+      expect([isClosed, before, fileNames()]).toEqual([false, ["my words", 1, 0], ["notes.txt", "early.txt"]]);
+      expect([box().selectionStart, box().selectionEnd]).toEqual([8, 10]);
+      await saveStep()();
+      expect(saves().map(t => [t.text, t.attachments.map(u => u.name), t.revision])).toEqual([["hello\n\nmy words", ["notes.txt", "early.txt"], 5]]);
     });
 
-    it("holds a focus the Focus the composer command asks for while the unsent message is read, and takes it once the field opens", async () => {
+    it("leaves what is typed as it is, with the cursor where it was, when the chat turns out to have no unsent message", async () => {
       const response = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => response.promise);
       await prepare();
-      fixture = TestBed.createComponent(ComposerComponent);
-      fixture.componentRef.setInput("conversationId", "c1");
-      fixture.detectChanges();
+      open();
+
+      enter(" my words");
+      box().setSelectionRange(2, 2);
+      response.resolve(null);
+      await fixture.whenStable();
+      await saveStep()();
+
+      expect([box().value, box().selectionStart, saves().map(t => t.text)]).toEqual([" my words", 2, [" my words"]]);
+    });
+
+    it("keeps what is typed when the unsent message can't be read", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await prepare();
+      open();
+
+      enter("my words");
+      response.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"));
+      await fixture.whenStable();
+
+      expect([box().value, alert()]).toEqual(["my words", Resources.formatDraftUnreadable("unreadable")]);
+      storing(hello);
+      await saveStep()();
+      expect(saves().map(t => t.text)).toEqual(["hello\n\nmy words"]);
+    });
+
+    it("waits until a composition ends before it shows the unsent message that came meanwhile", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await prepare();
+      open();
+
+      box().dispatchEvent(new CompositionEvent("compositionstart"));
+      enter("か");
+      response.resolve(drafted("c1", "hello"));
+      await fixture.whenStable();
+      const during = box().value;
+      enter("火");
+      box().dispatchEvent(new CompositionEvent("compositionend"));
+      await fixture.whenStable();
+
+      expect([during, box().value]).toEqual(["か", "hello\n\n火"]);
+    });
+
+    it("picks from a mention list that was open when the unsent message came at the place the mention moved to", async () => {
+      new TeammateFixture(context);
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await prepare();
+      open();
+      await Wait.until(() => {
+        enter("Ask @Ali");
+        expect(names()).toContain("Alice");
+      });
+
+      response.resolve(drafted("c1", "hello"));
+      await fixture.whenStable();
+      const listed = names();
+      await key("Enter");
+
+      expect([listed, box().value.trimEnd(), root().querySelectorAll(".nol-mention-chip").length]).toEqual([["Alice"], "hello\n\nAsk @Alice", 1]);
+    });
+
+    it("says that the files are too many, and keeps the unsent message's own, when those added while it was read don't fit", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await prepare();
+      open();
+      const many = Array.from({ length: ProtocolResources.maximumAttachments },
+        (_, index) => new MessageAttachment(`kept-${index}.txt`, "text/plain", 1, `D:/data/attachments/drafts/c1/kept-${index}.txt`));
+
+      attach([new File(["a"], "early.txt")]);
+      response.resolve(drafted("c1", "", many));
+      await fixture.whenStable();
+
+      expect([fileNames(), alert()]).toEqual([many.map(t => t.name), Resources.attachmentLimitExceeded]);
+    });
+
+    it("sends only what is typed while the unsent message is read, then shows that message and discards none", async () => {
+      const response = new DeferredResponse();
+      const answer = new DeferredResponse();
+      context.answer(MethodName.MessageSend, () => answer.promise);
+      const store = await prepare();
+      storing(hello);
+      await render();
+      fixture.destroy();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      open();
+      await Wait.until(() => expect(store.isActing()).toBe(false));
+      enter("my words");
+      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+
+      Required.of(sendButton()).click();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      response.resolve(hello.toJson());
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
+      const during = box().value;
+      answer.resolve(answered());
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      await saveStep()();
+
+      expect([sent().map(t => t.text), during, saves(), context.count(MethodName.DraftDiscard)]).toEqual([["my words"], "my words", [], 0]);
+    });
+
+    it("keeps a message sent while the unsent message is read, after it, when its send is refused once its chat is closed", async () => {
+      const read = new DeferredResponse();
+      const answer = new DeferredResponse();
+      context.answer(MethodName.MessageSend, () => answer.promise);
+      storing(hello, read.promise);
+      await prepare();
+      open();
+      enter("my words");
+      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+      Required.of(sendButton()).click();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      fixture.destroy();
+      read.resolve(null);
+      answer.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+
+      await Wait.until(() => expect(saves().map(t => t.text)).toEqual(["hello\n\nmy words"]));
+    });
+
+    it("discards no unsent message it hasn't read when a command clears what is typed", async () => {
+      const response = new DeferredResponse();
+      storing(hello);
+      await prepare();
+      await render();
+      fixture.destroy();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      open();
+      enter(Resources.resetCommand);
+      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+
+      Required.of(sendButton()).click();
+      await Wait.until(() => expect(box().value).toBe(""));
+      response.resolve(hello.toJson());
+      await fixture.whenStable();
+
+      expect([box().value, sent(), context.count(MethodName.DraftDiscard)]).toEqual(["hello", [], 0]);
+    });
+
+    it.each(["closes", "shows another chat"])("joins what was typed to the unsent message when the field %s before that message is read", async way => {
+      const read = new DeferredResponse();
+      storing(hello, read.promise);
+      await prepare();
+      open();
+      enter("my words");
+      attach([new File(["a"], "early.txt")]);
+
+      if (way === "closes")
+        fixture.destroy();
+      else {
+        fixture.componentRef.setInput("conversationId", "c2");
+        fixture.detectChanges();
+        expect([box().value, rows().length]).toEqual(["", 0]);
+      }
+      const early = saves().length;
+      read.resolve(null);
+
+      await Wait.until(() => expect(saves().map(t => [t.chatId, t.text, t.attachments.map(u => u.name), t.revision]))
+        .toEqual([["c1", "hello\n\nmy words", ["early.txt"], 5]]));
+      expect(early).toBe(0);
+    });
+
+    it("joins and saves what was typed when the window closes before the unsent message is read, and shows both if it stays open", async () => {
+      const read = new DeferredResponse();
+      storing(hello, read.promise);
+      await prepare();
+      open();
+      enter("my words");
+
+      const saving = saveStep()();
+      read.resolve(null);
+      await saving;
+      await Wait.until(() => expect(box().value).toBe("hello\n\nmy words"));
+      await saveStep()();
+
+      expect(saves().map(t => t.text)).toEqual(["hello\n\nmy words"]);
+    });
+
+    it("takes the focus the Focus the composer command asks for while the unsent message is read", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await prepare();
+      open();
       const targets = CommandTargetsService.of(context);
 
-      expect(targets.canFocusComposer("c1")).toBe(false);
+      const before = [targets.canFocusComposer("c1"), targets.isFresh("c1")];
       targets.focusComposer("c1");
+      const focused = document.activeElement === box();
+      enter("my words");
+      const typed = targets.isFresh("c1");
       response.resolve(drafted("c1", "hello"));
       await fixture.whenStable();
 
-      await Wait.until(() => expect(document.activeElement).toBe(box()));
-      expect(targets.canFocusComposer("c1")).toBe(true);
+      expect([before, focused, typed, document.activeElement === box()]).toEqual([[true, true], true, false, true]);
     });
 
     it("discards the unsent message when its text is cleared", async () => {
@@ -5581,7 +5795,7 @@ describe("ComposerComponent", () => {
       expect(reads()).toEqual([]);
     });
 
-    it("keeps the files of the conversation it leaves from being removed into the next one's draft while it switches", async () => {
+    it("shows none of the text and files of the conversation it leaves while the next one's unsent message is read", async () => {
       const held = new DeferredResponse();
       context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
       await prepare();
@@ -5594,15 +5808,13 @@ describe("ComposerComponent", () => {
 
       fixture.componentRef.setInput("conversationId", "c2");
       fixture.detectChanges();
-      const remove = Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove"));
-      expect(remove.disabled).toBe(true);
-      remove.click();
+      const during = [box().value, rows().length];
       held.resolve(SampleData.savedDraft(Required.of(saves()[0]), 1).toJson());
       await saving;
       await fixture.whenStable();
       await saveStep()();
 
-      expect(saves().map(t => [t.chatId, t.text])).toEqual([["c1", "mine"]]);
+      expect([during, saves().map(t => [t.chatId, t.text])]).toEqual([["", 0], [["c1", "mine"]]]);
       expect(box().value).toBe("other");
     });
 

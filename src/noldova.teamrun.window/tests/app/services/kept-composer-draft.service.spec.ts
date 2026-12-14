@@ -61,6 +61,15 @@ describe("KeptComposerDraftService", () => {
     expect([drafts.onStale()(), await drafts.save(), await drafts.flush(), await textOf(drafts, "c")]).toEqual([undefined, undefined, true, "Kept"]);
   });
 
+  it("joins what is handed over to the kept text, with a blank line between, and keeps it alone when there is none", async () => {
+    const drafts = new KeptComposerDraftService();
+    drafts.schedule(new ComposerDraft("c", "Kept", []));
+    drafts.join(new ComposerDraft("c", "Typed", []));
+    drafts.join(new ComposerDraft("d", "Alone", []));
+
+    expect([await textOf(drafts, "c"), await textOf(drafts, "d")]).toEqual(["Kept\n\nTyped", "Alone"]);
+  });
+
   it("goes on when the storage refuses a change", async () => {
     const drafts = new KeptComposerDraftService();
     drafts.schedule(new ComposerDraft("c", "Earlier", []));

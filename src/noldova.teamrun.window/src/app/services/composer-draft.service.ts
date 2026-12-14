@@ -18,7 +18,7 @@ import { DraftNotSavedException } from "../exceptions/draft-not-saved.exception"
 import { DraftUnreadableException } from "../exceptions/draft-unreadable.exception";
 import { DraftStaleException } from "../exceptions/draft-stale.exception";
 import type { IComposerDrafts } from "../interfaces/i-composer-drafts";
-import type { ComposerDraft } from "../models/composer-draft";
+import { ComposerDraft } from "../models/composer-draft";
 import { ChatStoreService } from "./chat-store.service";
 import { ClockService } from "./clock.service";
 
@@ -36,6 +36,7 @@ export class ComposerDraftService implements IComposerDrafts {
   private readonly arrivals: Map<string, number> = new Map();
   private readonly staleWatchers: Set<(conversationId: string) => void> = new Set();
   private readonly pending: Map<string, ComposerDraft> = new Map();
+  private readonly handedOver: Map<string, ComposerDraft> = new Map();
   private cancelSave: (() => void) | null = null;
   private writing: Promise<boolean> = Promise.resolve(true);
 
@@ -75,6 +76,11 @@ export class ComposerDraftService implements IComposerDrafts {
     this.cancelSave ??= this.clock.after(this.saveInterval, () => void this.flush());
   }
 
+  public join(typed: ComposerDraft): void {
+    this.handOver(typed, this.handedOver.get(typed.conversationId));
+    void this.flush();
+  }
+
   public flush(): Promise<boolean> {
     this.cancelSave?.();
     this.cancelSave = null;
@@ -90,6 +96,7 @@ export class ComposerDraftService implements IComposerDrafts {
   }
 
   public drop(conversationId: string): void {
+    this.handedOver.delete(conversationId);
     this.pending.delete(conversationId);
   }
 
@@ -107,34 +114,90 @@ export class ComposerDraftService implements IComposerDrafts {
 
   private async writeAll(drafts: readonly ComposerDraft[]): Promise<boolean> {
     let isSaved = true;
+    for (const conversationId of [...this.handedOver.keys()])
+      isSaved = await this.writeHandedOver(conversationId) && isSaved;
     for (const draft of drafts)
       isSaved = await this.write(draft) && isSaved;
     return isSaved;
   }
 
+  private async writeHandedOver(conversationId: string): Promise<boolean> {
+    const kept = await this.readAgain(conversationId);
+    if (Object.isUndefined(kept)) {
+      if (this.store.isDeleted(conversationId))
+        this.handedOver.delete(conversationId);
+      return !this.handedOver.has(conversationId);
+    }
+    const typed = this.handedOver.get(conversationId);
+    this.handedOver.delete(conversationId);
+    if (Object.isUndefined(typed) || await this.saveJoined(typed, kept))
+      return true;
+    this.handOver(this.handedOver.get(conversationId) ?? typed, typed);
+    return false;
+  }
+
   private async write(draft: ComposerDraft): Promise<boolean> {
-    if (this.unreadable.has(draft.conversationId)) {
-      let kept: Draft | null;
-      try {
-        kept = await this.store.readDraft(draft.conversationId);
+    const conversationId = draft.conversationId;
+    if (this.unreadable.has(conversationId)) {
+      const kept = await this.readAgain(conversationId);
+      if (Object.isUndefined(kept) && this.store.isDeleted(conversationId)) {
+        this.unreadable.delete(conversationId);
+        return true;
       }
-      catch (error) {
-        if (!ComposerDraftService.isReadFailure(error))
-          throw error;
-        if (this.store.isDeleted(draft.conversationId)) {
-          this.unreadable.delete(draft.conversationId);
-          return true;
-        }
+      if (Object.isUndefined(kept) || !Object.isNull(kept) && !await this.saveJoined(draft, kept)) {
         this.keep(draft);
         return false;
       }
-      this.unreadable.delete(draft.conversationId);
-      if (!Object.isNull(kept)) {
-        this.yieldTo(draft.conversationId);
+      this.unreadable.delete(conversationId);
+      if (!Object.isNull(kept))
         return true;
-      }
-      this.revisions.delete(draft.conversationId);
     }
+    try {
+      if (await this.saveDraft(draft))
+        return true;
+    }
+    catch (error) {
+      if (!(error instanceof DraftStaleException))
+        throw error;
+      this.yieldTo(conversationId);
+      return true;
+    }
+    this.keep(draft);
+    return false;
+  }
+
+  private async readAgain(conversationId: string): Promise<Draft | null | undefined> {
+    let kept: Draft | null;
+    try {
+      kept = await this.store.readDraft(conversationId);
+    }
+    catch (error) {
+      if (!ComposerDraftService.isReadFailure(error))
+        throw error;
+      return undefined;
+    }
+    if (Object.isNull(kept))
+      this.revisions.delete(conversationId);
+    else
+      this.revisions.set(conversationId, kept.revision);
+    return kept;
+  }
+
+  private async saveJoined(typed: ComposerDraft, kept: Draft | null): Promise<boolean> {
+    try {
+      if (!await this.saveDraft(Object.isNull(kept) ? typed : typed.after(ComposerDraft.of(kept))))
+        return false;
+    }
+    catch (error) {
+      if (!(error instanceof DraftStaleException))
+        throw error;
+      return false;
+    }
+    this.yieldTo(typed.conversationId);
+    return true;
+  }
+
+  private async saveDraft(draft: ComposerDraft): Promise<boolean> {
     const prepared: MessageAttachment[] = [];
     const grant = (file: File): Promise<string> => this.store.grantFile(file);
     let saved: Draft | null;
@@ -147,22 +210,12 @@ export class ComposerDraftService implements IComposerDrafts {
         return new AttachmentInput(file.name, file.mediaType, null, file.path);
       }, this.revisions.get(draft.conversationId) ?? 0));
     }
-    catch (error) {
-      if (!(error instanceof DraftStaleException))
-        throw error;
-      this.yieldTo(draft.conversationId);
-      return true;
-    }
     finally {
       for (const file of prepared)
         await this.store.discardAttachment(file);
     }
-    if (Object.isNull(saved) && this.store.isDeleted(draft.conversationId))
-      return true;
-    if (Object.isNull(saved)) {
-      this.keep(draft);
-      return false;
-    }
+    if (Object.isNull(saved))
+      return this.store.isDeleted(draft.conversationId);
     this.revisions.set(draft.conversationId, saved.revision);
     draft.attachments.forEach((t, index) => {
       const attachment = saved.attachments.at(index);
@@ -170,6 +223,10 @@ export class ComposerDraftService implements IComposerDrafts {
         t.markSaved(attachment);
     });
     return true;
+  }
+
+  private handOver(typed: ComposerDraft, earlier: ComposerDraft | undefined): void {
+    this.handedOver.set(typed.conversationId, Object.isUndefined(earlier) || typed === earlier ? typed : typed.after(earlier));
   }
 
   private keep(draft: ComposerDraft): void {
@@ -180,7 +237,7 @@ export class ComposerDraftService implements IComposerDrafts {
   private yieldTo(conversationId: string): void {
     this.revisions.delete(conversationId);
     this.arrive(conversationId);
-    this.drop(conversationId);
+    this.pending.delete(conversationId);
     for (const watcher of this.staleWatchers)
       watcher(conversationId);
   }

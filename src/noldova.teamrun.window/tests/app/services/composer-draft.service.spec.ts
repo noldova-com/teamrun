@@ -378,7 +378,7 @@ describe("ComposerDraftService", () => {
     expect(saved().map(t => [t.text, t.revision])).toEqual([["later", 2]]);
   });
 
-  it("rejects with the reason a stored draft could not be read, saves nothing over it while a save's own read still fails, and when that read finds the draft, saves nothing over it either and tells its watchers, as for a stale save", async () => {
+  it("rejects with the reason a stored draft could not be read, saves nothing over it while a save's own read still fails, and when that read finds the draft, saves what was typed after it and tells its watchers", async () => {
     answerSaves();
     const refusedOver: string[] = [];
     drafts.onStale(t => refusedOver.push(t));
@@ -393,12 +393,98 @@ describe("ComposerDraftService", () => {
     drafts.schedule(draft("ok"));
     context.answer(MethodName.DraftRead, () => stored(4).toJson());
     await drafts.save();
-    expect([saved(), context.count(MethodName.DraftRead), refusedOver]).toEqual([[], 3, ["c1"]]);
+    expect([saved().map(t => [t.text, t.revision]), context.count(MethodName.DraftRead), refusedOver]).toEqual([[["hello\n\nok", 4]], 3, ["c1"]]);
 
     await drafts.restore("c1");
     drafts.schedule(draft("ok again"));
     await drafts.save();
-    expect([saved().map(t => [t.chatId, t.text, t.revision]), context.count(MethodName.DraftRead)]).toEqual([[["c1", "ok again", 4]], 4]);
+    expect([saved().map(t => [t.chatId, t.text, t.revision]), context.count(MethodName.DraftRead)]).toEqual([[["c1", "hello\n\nok", 4], ["c1", "ok again", 4]], 4]);
+  });
+
+  it("joins what is handed over to the stored draft, with a blank line between, and tells its watchers", async () => {
+    answerSaves();
+    const joined: string[] = [];
+    drafts.onStale(t => joined.push(t));
+    context.answer(MethodName.DraftRead, () => stored(4).toJson());
+
+    drafts.join(draft("typed"));
+    await drafts.save();
+    await drafts.save();
+
+    expect([saved().map(t => [t.text, t.revision]), joined]).toEqual([[["hello\n\ntyped", 4]], ["c1"]]);
+  });
+
+  it("keeps what is handed over while the stored draft can't be read or the save fails or is refused as stale, adds what is handed over meanwhile, and saves all of it once", async () => {
+    context.disconnect(MethodName.DraftRead, "unreadable");
+    drafts.join(draft("one"));
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    context.answer(MethodName.DraftRead, () => stored(4).toJson()).fail(MethodName.DraftSave, "disk full");
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    context.refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    context.answer(MethodName.DraftSave, () => {
+      drafts.join(draft("two"));
+      throw new Error("disk full");
+    });
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    const tries = saved().length;
+    answerSaves();
+    await drafts.save();
+    await drafts.save();
+
+    expect(saved().slice(tries).map(t => [t.text, t.revision])).toEqual([["hello\n\none\n\ntwo", 4]]);
+  });
+
+  it("keeps what was typed after a failed read when its save fails too, and joins it to the stored draft once", async () => {
+    context.disconnect(MethodName.DraftRead, "unreadable");
+    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
+    context.answer(MethodName.DraftRead, () => stored(4).toJson()).fail(MethodName.DraftSave, "disk full");
+    drafts.schedule(draft("typed"));
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    const tries = saved().length;
+    answerSaves();
+    await drafts.save();
+
+    expect(saved().slice(tries).map(t => [t.text, t.revision])).toEqual([["hello\n\ntyped", 4]]);
+  });
+
+  it("lets a failure of a hand-over's save that is no stale refusal through", async () => {
+    vi.spyOn(store, "saveDraft").mockRejectedValue(new Error("lost"));
+    drafts.join(draft("typed"));
+
+    await expect(drafts.save()).rejects.toThrow("lost");
+  });
+
+  it("drops what is handed over for a chat deleted before or while its stored draft is read", async () => {
+    answerSaves();
+    await store.initialize();
+    const response = new DeferredResponse();
+    context.answer(MethodName.DraftRead, () => response.promise);
+    drafts.join(draft("dropped", "c2"));
+    drafts.join(draft("gone"));
+    drafts.drop("c2");
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    response.reject(new RuntimeRequestException(ErrorCode.NotFound, "The chat was not found."));
+    await drafts.save();
+    context.answer(MethodName.DraftRead, () => null);
+    await drafts.save();
+
+    expect(saved()).toEqual([]);
+  });
+
+  it("saves nothing for a hand-over dropped while its stored draft is read", async () => {
+    answerSaves();
+    const response = new DeferredResponse();
+    context.answer(MethodName.DraftRead, () => response.promise);
+    drafts.join(draft("typed"));
+    const saving = drafts.save();
+    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+
+    drafts.drop("c1");
+    response.resolve(null);
+    await saving;
+
+    expect(saved()).toEqual([]);
   });
 
   it("rejects with an unreadable draft when the stored draft isn't one", async () => {

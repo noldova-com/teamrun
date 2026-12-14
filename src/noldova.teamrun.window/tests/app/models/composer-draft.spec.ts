@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AttachmentInput, MessageAttachment } from "@noldova/teamrun.protocol";
+import { AttachmentInput, Draft, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { SavedAttachment } from "../../../src/app/models/saved-attachment";
@@ -27,6 +27,15 @@ describe("ComposerDraft", () => {
     attachments.pop();
 
     expect(draft.attachments).toEqual([saved]);
+  });
+
+  it("goes after an earlier draft with a blank line between, or takes the text of the one that has some, and keeps the earlier files first up to the limit", () => {
+    const earlier = ComposerDraft.of(new Draft("c1", "first", [new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt")], [], 3, "2026-01-01T00:00:00.000Z"));
+    const textAfter = (text: string, before: string): string => new ComposerDraft("c1", text, []).after(new ComposerDraft("c1", before, [])).text;
+    const full = new ComposerDraft("c1", "", Array.from({ length: ProtocolResources.maximumAttachments }, () => saved)).after(earlier);
+
+    expect([textAfter("second", "first"), textAfter(" ", "first"), textAfter(" second", " "), textAfter(" ", "")]).toEqual(["first\n\nsecond", "first", " second", " "]);
+    expect([full.attachments.length, full.attachments[0]?.name, full.text]).toEqual([ProtocolResources.maximumAttachments, "a.txt", "first"]);
   });
 
   it("becomes the save parameters of its conversation, text, files and the revision it replaces, taking each file's input after the one before", async () => {

@@ -12,7 +12,7 @@ import { Draft } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { IComposerDrafts } from "../interfaces/i-composer-drafts";
-import type { ComposerDraft } from "../models/composer-draft";
+import { ComposerDraft } from "../models/composer-draft";
 
 @Injectable()
 export class KeptComposerDraftService implements IComposerDrafts {
@@ -27,6 +27,11 @@ export class KeptComposerDraftService implements IComposerDrafts {
 
   public schedule(draft: ComposerDraft): void {
     KeptComposerDraftService.write(new Map(KeptComposerDraftService.read()).set(draft.conversationId, draft.text));
+  }
+
+  public join(typed: ComposerDraft): void {
+    const id = typed.conversationId;
+    this.schedule(typed.after(new ComposerDraft(id, KeptComposerDraftService.read().get(id) ?? String.empty, [])));
   }
 
   public flush(): Promise<boolean> {
