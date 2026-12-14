@@ -874,7 +874,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesASteerCodexTookButDidntAnswerInTimeUnknown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const timer = new HeldDelayTimer(host.timings.requestTimeout);
     const adapter = host.createAdapter(undefined, undefined, undefined, timer);
     const listener = new RecordingTurnListener();
