@@ -1851,6 +1851,9 @@ export declare class Resources {
   /** The refusal of a send that names its sender other than by its turn's token. */
   public static readonly senderFromTokenOnly: string;
   public static readonly wakeWhenDoneField: string;
+  public static readonly answeredFlagIdsField: string;
+  /** The refusal of a send by a teammate's turn that answers flags. */
+  public static readonly answersFromPersonOnly: string;
   public static readonly wakeFromTokenOnly: string;
   public static readonly deliveryField: string;
   /** The refusal of a waiting message with a teammate's sender token. */
@@ -12163,6 +12166,11 @@ export declare class MessageSendParams {
    */
   public readonly wakeWhenDone: boolean;
   /**
+   * The ids of the chat's open flags the person's text answers. Core ends them once the message goes to the teammate, so one that
+   * still waits leaves them open; an id that names no open flag of the chat does nothing. Omitted from JSON when empty.
+   */
+  public readonly answeredFlagIds: readonly string[];
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -12179,17 +12187,19 @@ export declare class MessageSendParams {
    * @param responderTeammateId The named default responder, or `null` for the unnamed one; defaults to `null`.
    * @param senderToken The token of the sending teammate's turn, or `null` for the person; defaults to `null`.
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
+   * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
-   * settings, or when `wakeWhenDone` is `true` without `senderToken`; a send with `senderToken` may name none, and its chat's
-   * chosen responder answers it.
+   * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
+   * comes with `senderToken`; a send with `senderToken` may name none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
     mentionedTeammateIds?: readonly string[],
     responderTeammateId?: string | null,
     senderToken?: string | null,
-    wakeWhenDone?: boolean);
+    wakeWhenDone?: boolean,
+    answeredFlagIds?: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.

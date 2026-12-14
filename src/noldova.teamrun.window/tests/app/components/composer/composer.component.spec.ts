@@ -1838,6 +1838,7 @@ describe("ComposerComponent", () => {
     const price = SampleFlags.of("f2", "The price page needs your words.", "bob");
     const line = (): string | undefined => root().querySelector("nol-teamrun-person-flags .line")?.textContent?.trim();
     const button = (name: string): HTMLButtonElement => Required.of(root().querySelector<HTMLButtonElement>(`nol-teamrun-person-flags .${name}`));
+    const answering = (): string[] => sent().map(t => t.answeredFlagIds.join(","));
     const done = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.PersonFlagDone))
       .map(t => PersonFlagIdParams.fromJson(t.parameters).flagId);
 
@@ -1847,7 +1848,7 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.MessageSend, answered);
     });
 
-    it("answers a flag with its line quoted and the name of the teammate who raised it, and ends that flag alone once the message is sent", async () => {
+    it("answers a flag with its line quoted and the name of the teammate who raised it, and sends that flag's id alone with the message", async () => {
       await prepare();
       await render();
       await type("From main.");
@@ -1858,12 +1859,16 @@ describe("ComposerComponent", () => {
       const again = box().value;
       await send();
 
-      await Wait.until(() => expect(line()).toBe(price.line));
-      expect([quoted, again, sent().map(t => t.text), done()]).toEqual([[`> ${branch.line}\n\n@Alice From main.`, true], `> ${branch.line}\n\n@Alice From main.`,
-        [`> ${branch.line}\n\n@Alice From main.`], ["f1"]]);
+      await Wait.until(() => expect(box().value).toBe(""));
+      await type(`> ${branch.line}\n\nAnother matter`);
+      await send();
+
+      const text = `> ${branch.line}\n\n@Alice From main.`;
+      await Wait.until(() => expect(answering()).toEqual(["f1", ""]));
+      expect([quoted, again, sent()[0]?.text, line(), done()]).toEqual([[text, true], text, text, branch.line, []]);
     });
 
-    it("ends only the flag it answers when another teammate raised the same line, and both once both are answered", async () => {
+    it("names only the flag it answers when another teammate raised the same line", async () => {
       const same = SampleFlags.of("f4", branch.line, "bob");
       SampleFlags.listIn(context, same, branch);
       await prepare();
@@ -1871,24 +1876,14 @@ describe("ComposerComponent", () => {
 
       await click(button("answer"));
       await send();
-      await Wait.until(() => expect(done()).toEqual(["f1"]));
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      SampleFlags.emitIn(context, "c1", same);
+      await fixture.whenStable();
       await click(button("answer"));
       await send();
 
-      await Wait.until(() => expect(done()).toEqual(["f1", "f4"]));
+      await Wait.until(() => expect(answering()).toEqual(["f1", "f4"]));
       expect(sent().map(t => t.text)).toEqual([`> ${branch.line}\n\n@Alice`, `> ${branch.line}\n\n@Bob`]);
-    });
-
-    it("keeps a flag whose line the person quoted without Answer", async () => {
-      await prepare();
-      await render();
-
-      await type(`> ${branch.line}\n\nAnother matter`);
-      await send();
-      await Wait.until(() => expect(box().value).toBe(""));
-      await fixture.whenStable();
-
-      expect([line(), done()]).toEqual([branch.line, []]);
     });
 
     it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {
@@ -1901,32 +1896,31 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe(`> ${branch.line}\n\n`);
     });
 
-    it("keeps a flag whose quote was taken out before sending, or whose message wasn't sent", async () => {
+    it("answers no flag whose line the person quoted without Answer, or whose quote was taken out before sending", async () => {
       await prepare();
       await render();
+      await type(`> ${branch.line}\n\nAnother matter`);
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
       await click(button("answer"));
       await type("@Alice something else");
       await send();
-      await Wait.until(() => expect(box().value).toBe(""));
+
+      await Wait.until(() => expect(answering()).toEqual(["", ""]));
+    });
+
+    it("still answers the flag when the message goes on the second try", async () => {
+      await prepare();
+      await render();
       context.fail(MethodName.MessageSend, "Busy.");
       await click(button("answer"));
       await send();
-      await Wait.until(() => expect(context.count(MethodName.MessageSend)).toBe(2));
+      await Wait.until(() => expect(context.count(MethodName.MessageSend)).toBe(1));
       await fixture.whenStable();
-
-      expect([line(), done()]).toEqual([branch.line, []]);
-    });
-
-    it("says so when the answered flag couldn't be ended", async () => {
-      context.fail(MethodName.PersonFlagDone, "Busy.");
-      await prepare();
-      await render();
-      await click(button("answer"));
+      context.answer(MethodName.MessageSend, answered);
       await send();
 
-      await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.title, t.text]))
-        .toEqual([[Resources.chatActionTitles[ChatAction.EndFlag], Resources.flagNotEnded]]));
-      expect(line()).toBe(branch.line);
+      await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
     });
 
     it("gives the box the focus when the person is done with a flag", async () => {
@@ -3561,6 +3555,31 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.ChatCancel)).toBe(0);
       await escape();
       expect(context.count(MethodName.ChatCancel)).toBe(1);
+    });
+
+    it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {
+      const flag = SampleFlags.of("f1", "Which branch?");
+      const quote = `> ${flag.line}`;
+      const message = (text: string): WaitingMessage => new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", text,
+        SampleData.provenance.requested, "a1", [], [], null, null, false, [flag.id]), SampleData.timestamp);
+      const answersOf = (method: MethodName): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(method))
+        .map(t => method === MethodName.WaitingMessageAdd ? WaitingMessageAddParams.fromJson(t.parameters).message
+          : WaitingMessageEditParams.fromJson(t.parameters).message).map(t => t.answeredFlagIds.join(","));
+      await running();
+      SampleFlags.emitIn(context, "c1", flag);
+      await fixture.whenStable();
+
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+      await write(`${quote}\n\nFrom main.`);
+      await write(`${quote}\n\nAnother matter`);
+      await listed(message(`${quote}\n\nFrom main.`));
+      await key("ArrowUp");
+      await write(`${quote}\n\nFrom the release branch.`);
+      await key("ArrowUp");
+      await write("Never mind.");
+
+      expect([answersOf(MethodName.WaitingMessageAdd), answersOf(MethodName.WaitingMessageEdit), context.count(MethodName.PersonFlagDone)])
+        .toEqual([["f1", ""], ["f1", ""], 0]);
     });
 
     it("leaves a waiting message whose text the runtime clipped out of an edit on Up", async () => {

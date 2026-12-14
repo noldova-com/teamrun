@@ -13,7 +13,7 @@ import { Resources } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, MethodName,
   PersonFlag, PersonFlagAddParams, PersonFlagIdParams, PersonFlagList, PersonFlagRemoveParams, Request, RequestedSettings, type Response, SenderEnvironment,
-  type Teammate, TeammateCreateParams, TeammateIdParams, WaitingMessageAddParams
+  type Teammate, TeammateCreateParams, TeammateIdParams, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -162,6 +162,88 @@ export class PersonFlagsServiceTests {
   }
 
   @TestMethod
+  public async endsTheFlagsAMessageAnswersOnceItGoesToTheTeammateAndNotWhileItWaitsOrWhenItsRemoved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const bob = await PersonFlagsServiceTests.teammateAsync(host, "Bob");
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => host.adapter.requests.length === 1 ? held.promise : Promise.resolve();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob look", null, null, [], [bob.id]));
+    await host.adapter.requested(1);
+    const reply = await PersonFlagsServiceTests.replyAsync(host, chat, 0);
+    const [name, price, kept] = [await host.personFlags.addAsync(reply, "Which name?"), await host.personFlags.addAsync(reply, "Which price?"),
+      await host.personFlags.addAsync(reply, "Read this.")];
+    const answer = (text: string, flag: PersonFlag): WaitingMessageAddParams => new WaitingMessageAddParams(
+      PersonFlagsServiceTests.answerOf(chat, bob, text, flag), MessageDelivery.Queue);
+
+    const removed = await host.engine.addWaitingAsync(answer("Neither", name));
+    const waiting = await PersonFlagsServiceTests.linesAsync(host);
+    await host.engine.removeWaitingAsync(new WaitingMessageIdParams(removed.id));
+    const afterRemoval = await PersonFlagsServiceTests.linesAsync(host);
+    await host.engine.addWaitingAsync(answer("The first", name));
+    const edited = await host.engine.addWaitingAsync(answer("Neither", name));
+    await host.engine.editWaitingAsync(new WaitingMessageEditParams(edited.id, PersonFlagsServiceTests.answerOf(chat, bob, "Ten", price)));
+    const beforeTheEnd = await PersonFlagsServiceTests.linesAsync(host);
+    held.resolve();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    const all = "Which name?,Which price?,Read this.";
+    Assert.areEqual([all, all, all].join("|"), [waiting, afterRemoval, beforeTheEnd].join("|"));
+    Assert.areEqual(kept.line, await PersonFlagsServiceTests.linesAsync(host));
+    const prompts = host.adapter.requests.map(t => t.prompt);
+    Assert.isTrue(Listed.at(prompts, 1).endsWith(`The first\n\n${Resources.formatOpenPersonFlags([price, kept])}`), prompts[1]);
+    Assert.isTrue(Listed.at(prompts, 2).endsWith(`Ten\n\n${Resources.formatOpenPersonFlags([kept])}`), prompts[2]);
+    Assert.areEqual(5, host.listener.names().filter(t => t === EventName.PersonFlagsChanged).length);
+  }
+
+  @TestMethod
+  public async endsTheAnsweredFlagsOfASteeredMessageOnceTheTurnTakesItAndOfOneSentAtOnceInItsOwnChatAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    const bob = await PersonFlagsServiceTests.teammateAsync(host, "Bob");
+    await PersonFlagsServiceTests.askAsync(host, other, "@Bob look", bob);
+    const elsewhere = await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, other, 0), "Elsewhere");
+    const held = Promise.withResolvers<void>();
+    const steers: string[] = [];
+    const openAtSteer: string[] = [];
+    host.adapter.holdTurn = () => {
+      if (host.adapter.requests.length !== 2)
+        return Promise.resolve();
+      host.adapter.lastListener?.onSteerable?.(async t => {
+        openAtSteer.push(await PersonFlagsServiceTests.linesAsync(host));
+        steers.push(t.text);
+        return steers.length === 1;
+      });
+      return held.promise;
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob look", null, null, [], [bob.id]));
+    await host.adapter.requested(2);
+    const reply = await PersonFlagsServiceTests.replyAsync(host, chat, 0);
+    const [name, price] = [await host.personFlags.addAsync(reply, "Which name?"), await host.personFlags.addAsync(reply, "Which price?")];
+
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, bob, "The first", name), MessageDelivery.Steer));
+    await host.until("the ended flag", async () => await PersonFlagsServiceTests.linesAsync(host) === "Elsewhere,Which price?", host.runs());
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, bob, "Ten", price), MessageDelivery.Steer));
+    await host.until("the refused steer", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id)))
+      .messages[0]?.delivery === MessageDelivery.Queue, host.runs());
+    const refused = await PersonFlagsServiceTests.linesAsync(host);
+    held.resolve();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    const delivered = await PersonFlagsServiceTests.linesAsync(host);
+    await host.engine.sendAsync(PersonFlagsServiceTests.answerOf(chat, bob, "Not here", elsewhere));
+    await host.engine.waitForIdle();
+    const foreign = await PersonFlagsServiceTests.linesAsync(host);
+    await host.engine.sendAsync(PersonFlagsServiceTests.answerOf(other, bob, "Here", elsewhere));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`The first\n\n${Resources.formatOpenPersonFlags([price])}`, "Ten"]), JSON.stringify(steers));
+    Assert.areEqual("Elsewhere,Which name?,Which price?|Elsewhere,Which price?", openAtSteer.join("|"));
+    Assert.areEqual("Elsewhere,Which price?|Elsewhere|Elsewhere|", [refused, delivered, foreign, await PersonFlagsServiceTests.linesAsync(host)].join("|"));
+  }
+
+  @TestMethod
   public async removesAFlagThroughTheTurnsTokenAndKnowsNoFlagsWithoutTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -186,6 +268,14 @@ export class PersonFlagsServiceTests {
 
   private static async dispatchAsync(host: CoreHost, method: MethodName, payload: JsonObject | null): Promise<Response> {
     return await host.dispatcher.dispatch(new Request("r1", method, payload));
+  }
+
+  private static answerOf(chat: Chat, teammate: Teammate, text: string, flag: PersonFlag): MessageSendParams {
+    return new MessageSendParams(chat.id, text, null, null, [], [], teammate.id, null, false, [flag.id]);
+  }
+
+  private static async linesAsync(host: CoreHost): Promise<string> {
+    return (await host.personFlags.listAsync()).map(t => t.line).join(",");
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate): Promise<void> {

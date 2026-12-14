@@ -56,6 +56,22 @@ export class PersonFlagStoreTests {
   }
 
   @TestMethod
+  public async removesTheAnsweredFlagsOfTheMessagesChatAloneAndGivesTheOnesLeft(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await PersonFlagStoreTests.openAsync(directory);
+
+    const left = await context.database.connection.runInTransactionAsync(async transaction => [
+      await context.personFlags.removeAnsweredAsync("c1", [], transaction),
+      await context.personFlags.removeAnsweredAsync("c1", ["f2", "gone"], transaction),
+      await context.personFlags.removeAnsweredAsync("c1", ["f1", "f2"], transaction)
+    ]);
+
+    Assert.areEqual("none,none,c1:f3", left.map(t => Object.isNull(t) ? "none" : `${t.chatId}:${PersonFlagStoreTests.idsOf(t.flags)}`).join(","));
+    Assert.areEqual("f2,f3,f4", PersonFlagStoreTests.idsOf(await context.personFlags.listAsync()));
+    Assert.areEqual("f3", PersonFlagStoreTests.idsOf((await context.personFlags.ofChatAsync("c1")).flags));
+  }
+
+  @TestMethod
   public async writesTheOpenFlagsOfTheChatAloneIntoThePromptInThePersonsWordsAndNothingWithoutAny(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     await using context = await PersonFlagStoreTests.openAsync(directory);
@@ -64,6 +80,7 @@ export class PersonFlagStoreTests {
     Assert.areEqual(`\n\n${Resources.formatOpenPersonFlags([PersonFlagStoreTests.BOBS])}`, await context.personFlags.promptOfAsync("c1", "bob", new Map()));
     Assert.areEqual(`\n\n${Resources.formatOpenPersonFlags([PersonFlagStoreTests.BOBS], edits)}`, await context.personFlags.promptOfAsync("c1", "bob", edits));
     Assert.areEqual(String.empty, await context.personFlags.promptOfAsync("c1", "alice", new Map()));
+    Assert.areEqual(String.empty, await context.personFlags.promptOfAsync("c1", "bob", edits, ["f1"]));
   }
 
   private static async openAsync(directory: TemporaryDataDirectory): Promise<DatabaseContext> {

@@ -47,6 +47,7 @@ import type {
   CommandStartParams,
   PersonFlag,
   PersonFlagIdParams,
+  PersonFlagsPayload,
   Chat,
   ChatCreateParams,
   ChatIdParams,
@@ -15837,10 +15838,17 @@ export declare class PersonFlagStore {
   public listAsync(transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Lists the open flags of a teammate in every chat, or with no teammate those of the chat's default teammate. */
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
+  /** Gives a chat's open flags as `PersonFlagsChanged` carries them. */
+  public ofChatAsync(chatId: string, transaction?: SqlTransaction): Promise<PersonFlagsPayload>;
   /** Keeps a flag. */
   public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
   /** Removes a flag, or does nothing when it isn't kept. */
   public removeAsync(id: string, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Removes the flags a message to the chat answers, leaving alone an id that names none of the chat's open flags.
+   * @returns The chat's flags that stay open, or `null` when none was removed.
+   */
+  public removeAnsweredAsync(chatId: string, ids: readonly string[], transaction: SqlTransaction): Promise<PersonFlagsPayload | null>;
   /** Removes a deleted teammate's flags. */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
   /** Removes the flags a removed reply raised. */
@@ -15850,8 +15858,9 @@ export declare class PersonFlagStore {
   /**
    * The text a teammate reads after a person's message in a chat: its open flags there with their ids, after a blank line, or an empty
    * text when it has none.
+   * @param answeredIds The flags that message answers, which the text leaves out; defaults to empty.
    */
-  public promptOfAsync(chatId: string, teammateId: string | null, edits: ReadonlyMap<string, string>): Promise<string>;
+  public promptOfAsync(chatId: string, teammateId: string | null, edits: ReadonlyMap<string, string>, answeredIds?: readonly string[]): Promise<string>;
 }
 
 /** The teammates' flags for the person: something to decide or look at that can wait. */

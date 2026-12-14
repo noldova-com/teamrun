@@ -208,6 +208,7 @@ A question it can't go on without still comes as a [question card](approving.md)
 
 A blue dot, **For you, no rush**, marks the teammate and the chat's row.
 It's still once the teammate has finished, and fades in and out while it works on.
+If the teammate also can't work or is at its usage limit, the blue dot stays until the running reply ends, and then the red ring takes its place.
 Click the dot in the Projects view, or choose **Show what's for you** in the row's menu, to open that chat at the message the line came with.
 
 ![The Projects view: Ada with a still blue dot, Leo with a blue dot that fades while Leo works, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
@@ -218,7 +219,8 @@ The line shows above the message box:
 
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
-  Once you send the message with the quote still in it, that flag goes.
+  That flag goes once the message, with the quote still in it, reaches the teammate.
+  While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 

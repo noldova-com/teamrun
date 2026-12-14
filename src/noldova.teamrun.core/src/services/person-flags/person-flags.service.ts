@@ -7,8 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { SqlTransaction } from "@noldova/context.data.sql";
-import { ErrorCode, Event, EventName, type Message, PersonFlag, type PersonFlagIdParams, PersonFlagsPayload,
+import { ErrorCode, Event, EventName, type Message, PersonFlag, type PersonFlagIdParams, type PersonFlagsPayload,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -39,7 +38,7 @@ export class PersonFlagsService implements IPersonFlagsService {
       if (open.length >= ProtocolResources.maximumPersonFlags)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatPersonFlagLimit(open), open.map(t => t.id));
       await this.context.personFlags.addAsync(flag, transaction);
-      return await this.ofChatAsync(reply.chatId, transaction);
+      return await this.context.personFlags.ofChatAsync(reply.chatId, transaction);
     });
     this.publish(left);
     return flag;
@@ -51,7 +50,7 @@ export class PersonFlagsService implements IPersonFlagsService {
       if (Object.isUndefined(flag))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatPersonFlagNotFound(flagId), [flagId]);
       await this.context.personFlags.removeAsync(flagId, transaction);
-      return await this.ofChatAsync(flag.chatId, transaction);
+      return await this.context.personFlags.ofChatAsync(flag.chatId, transaction);
     });
     this.publish(left);
   }
@@ -62,14 +61,10 @@ export class PersonFlagsService implements IPersonFlagsService {
       if (Object.isUndefined(flag))
         return null;
       await this.context.personFlags.removeAsync(flag.id, transaction);
-      return await this.ofChatAsync(flag.chatId, transaction);
+      return await this.context.personFlags.ofChatAsync(flag.chatId, transaction);
     });
     if (!Object.isNull(left))
       this.publish(left);
-  }
-
-  private async ofChatAsync(chatId: string, transaction: SqlTransaction): Promise<PersonFlagsPayload> {
-    return new PersonFlagsPayload(chatId, (await this.context.personFlags.listAsync(transaction)).filter(t => t.chatId === chatId));
   }
 
   private publish(flags: PersonFlagsPayload): void {

@@ -189,7 +189,7 @@ describe("TeammateStatusStoreService", () => {
     expect(ChatStoreService.of(context).pendingApprovals().map(t => t.messageId)).toEqual(["m9"]);
   });
 
-  it("has something for you while a flag of its own is open in any chat, working or not, though a wait, a limit or a provider that can't serve comes first", async () => {
+  it("is blue while a flag of its own is open, though a wait comes first, and a limit or a provider that can't serve once no reply runs", async () => {
     await create();
 
     SampleFlags.emitIn(context, "c2", SampleFlags.of("f1", "Which branch?", "alice", "c2"), SampleFlags.of("f2", "Sign me in.", "offline", "c2"),
@@ -212,7 +212,7 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
     SampleFlags.emitIn(context, "c2");
 
-    expect([usedUp, signedOut, back]).toEqual([[TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.CannotWork, TeammateStatus.CannotWork],
+    expect([usedUp, signedOut, back]).toEqual([[TeammateStatus.ForYou, TeammateStatus.UsageLimit], [TeammateStatus.ForYou, TeammateStatus.CannotWork],
       [TeammateStatus.ForYou, TeammateStatus.Idle]]);
     expect([flagged, working, waiting, limited, statuses()]).toEqual([
       [TeammateStatus.ForYou, TeammateStatus.Idle, TeammateStatus.CannotWork, false], [TeammateStatus.ForYou, TeammateStatus.Idle, true],

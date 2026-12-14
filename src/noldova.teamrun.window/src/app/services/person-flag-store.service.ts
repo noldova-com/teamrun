@@ -71,22 +71,24 @@ export class PersonFlagStoreService {
     return isNew;
   }
 
-  public takeAnswered(chatId: string, text: string): readonly PersonFlag[] {
-    const answered = this.answeredIn(chatId, text);
+  public answerAgain(chatId: string, ids: readonly string[]): void {
+    this.answered.set(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)));
+  }
+
+  public answeredIn(chatId: string, text: string): readonly PersonFlag[] {
+    const lines = text.split(Resources.lineSeparator);
+    const answered = this.answered.get(chatId) ?? [];
+    return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
+  }
+
+  public forgetAnswered(chatId: string): void {
     this.answered.delete(chatId);
-    return answered;
   }
 
   public async endAsync(flag: PersonFlag): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
     this.version++;
     this.flagsSignal.update(t => t.filter(u => u.id !== flag.id));
-  }
-
-  private answeredIn(chatId: string, text: string): readonly PersonFlag[] {
-    const lines = text.split(Resources.lineSeparator);
-    const answered = this.answered.get(chatId) ?? [];
-    return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
   }
 
   private onChanged(payload: PersonFlagsPayload): void {

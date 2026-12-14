@@ -87,6 +87,8 @@ export class Resources {
   public static readonly senderTokenField: string = "senderToken";
   public static readonly senderFromTokenOnly: string = "A send names its sender only by the token of the teammate's turn it comes from.";
   public static readonly wakeWhenDoneField: string = "wakeWhenDone";
+  public static readonly answeredFlagIdsField: string = "answeredFlagIds";
+  public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";

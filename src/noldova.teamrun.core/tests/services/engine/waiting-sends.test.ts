@@ -1320,13 +1320,14 @@ export class WaitingSendsTests {
       MessageDelivery.Queue));
 
     const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, new MessageSendParams(chat.id, "Then hand it to @Reviewer.",
-      null, null, [], [reviewer.id], builder.id)));
+      null, null, [], [reviewer.id], builder.id, null, false, ["f1"])));
     gate.resolve();
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
 
     Assert.areEqual(0, edited.message.mentionedTeammateIds.length);
+    Assert.areEqual("f1", edited.message.answeredFlagIds.join(","));
     Assert.areEqual("First:|Then hand it to @Reviewer.:", messages.filter(t => t.author === MessageAuthor.User)
       .map(t => `${t.details[0]?.text}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
     Assert.areEqual(`${builder.id},${builder.id}`, messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateId).join(","));

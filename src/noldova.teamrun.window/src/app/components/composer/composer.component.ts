@@ -78,7 +78,6 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { ChatAction } from "../../enums/chat-action";
 import { ImageOpenMode } from "../../enums/image-open-mode";
 import { SendKey } from "../../enums/send-key";
 import { DraftUnreadableException } from "../../exceptions/draft-unreadable.exception";
@@ -793,6 +792,7 @@ export class ComposerComponent {
   protected editWaiting(waiting: WaitingMessage): void {
     this.filesRefused.set(false);
     this.editingSignal.set(waiting);
+    this.flags.answerAgain(waiting.chatId, waiting.message.answeredFlagIds);
     this.value.set(waiting.message.text);
     this.box().nativeElement.focus();
   }
@@ -803,12 +803,6 @@ export class ComposerComponent {
     if (this.flags.answer(flag, this.text()))
       this.value.set(Resources.formatFlagAnswer(quote, name, this.text()));
     this.box().nativeElement.focus();
-  }
-
-  private async endAnsweredAsync(text: string, conversationId: string): Promise<void> {
-    const open = this.flags.ofChat(conversationId).map(t => t.id);
-    for (const flag of this.flags.takeAnswered(conversationId, text).filter(t => open.includes(t.id)))
-      await this.flags.endAsync(flag).catch(() => this.store.reportFailure(ChatAction.EndFlag, flag.id, Resources.flagNotEnded, conversationId));
   }
 
   protected cancelEditing(): void {
@@ -1356,7 +1350,7 @@ export class ComposerComponent {
       }
       if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery)) {
         if (!this.isFanOut()) {
-          void this.endAnsweredAsync(text, conversationId);
+          this.flags.forgetAnswered(conversationId);
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
           this.choices.remember(conversationId, settings);
           this.defaults.remember(settings);
@@ -1393,16 +1387,19 @@ export class ComposerComponent {
     const fanOut = this.fanOut();
     if (!Object.isNull(fanOut))
       return fanOut.send(text, settings, attachments, sources);
+    const answered = this.flags.answeredIn(conversationId, text).map(t => t.id);
     const editing = this.editing();
     if (!Object.isNull(editing))
-      return this.saveEdit(editing, text, conversationId, mentioned);
+      return this.saveEdit(editing, text, conversationId, mentioned, answered);
     if (Object.isNull(this.runningReply()))
-      return this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId());
-    return this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId());
+      return this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId(), answered);
+    return this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId(),
+      answered);
   }
 
-  private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[]): Promise<boolean> {
-    const saved = await this.store.editWaiting(editing, text, editing.message.attachments, mentioned);
+  private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[],
+    answered: readonly string[]): Promise<boolean> {
+    const saved = await this.store.editWaiting(editing, text, editing.message.attachments, mentioned, answered);
     if (saved && this.editingSignal() === editing)
       this.editingSignal.set(null);
     if (!saved && conversationId !== this.conversationId())

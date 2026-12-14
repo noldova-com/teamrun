@@ -21,6 +21,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { Guid } from "../../models/guid.js";
 import { KeptWaitingFiles } from "../../models/kept-waiting-files.js";
+import { SteeredMessage } from "../../models/steered-message.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { WaitingEdit } from "../../models/waiting-edit.js";
 import { Resources } from "../../resources.js";
@@ -203,7 +204,7 @@ export class WaitingSends {
   private keepWaitingFiles(id: string, message: MessageSendParams): KeptWaitingFiles {
     const kept = this.attachments.saveWaiting(message.chatId, id, message.attachments);
     return new KeptWaitingFiles(new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, kept.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path)),
-      message.mentionedTeammateIds, message.responderTeammateId, message.senderToken, message.wakeWhenDone), kept);
+      message.mentionedTeammateIds, message.responderTeammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds), kept);
   }
 
   private async fitWaitingAsync(message: MessageSendParams, chat: Chat, transaction?: SqlTransaction): Promise<MessageSendParams> {
@@ -211,7 +212,7 @@ export class WaitingSends {
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [], message.responderTeammateId,
-        message.senderToken, message.wakeWhenDone);
+        message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
     if (!MentionCheck.matches(message.text, message.mentionedTeammateIds, available, false))
       throw new ServiceException(ErrorCode.Conflict, Resources.waitingMentionsMismatch, []);
@@ -291,7 +292,8 @@ export class WaitingSends {
     try {
       saved = this.attachments.save(waiting.message.attachments);
       const flags = Resources.slashCommandPattern.test(waiting.message.text.trim()) ? String.empty
-        : await this.context.personFlags.promptOfAsync(chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync());
+        : await this.context.personFlags.promptOfAsync(chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync(),
+          waiting.message.answeredFlagIds);
       steered = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved));
     }
     catch (error) {
@@ -307,14 +309,16 @@ export class WaitingSends {
     const now = new Date().toISOString();
     const params = waiting.message;
     const mentions = (await this.teammates.listAsync()).filter(t => params.mentionedTeammateIds.includes(t.id)).map(t => new TeammateMention(t.id, t.name));
-    const message = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const { message, flags: left } = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const inserted = new Message(Guid.createVersion7().toString(), chatId, await this.messages.nextSequenceAsync(chatId, transaction), MessageAuthor.User, null,
         MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, params.text, { [Resources.steeredIntoField]: reply.id }, now)], null, now, null, now, saved,
         null, null, mentions, null);
       await this.messages.insertAsync(inserted, transaction);
-      return inserted;
+      return new SteeredMessage(inserted, await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, transaction));
     });
     this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
+    if (!Object.isNull(left))
+      this.events.publish(new Event(EventName.PersonFlagsChanged, left.toJson()));
     if (!shown)
       await this.showWaitingAsync(chatId);
   }

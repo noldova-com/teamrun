@@ -51,17 +51,30 @@ describe("PersonFlagStoreService", () => {
     expect(PersonFlagStoreService.of(context)).not.toBe(store);
   });
 
-  it("takes as answered the flags whose quotes are still in the text, telling equal lines apart, and forgets them once taken", async () => {
+  it("takes as answered the flags whose quotes are still in the text, telling equal lines apart, until they're forgotten", async () => {
     const same = SampleFlags.of("f4", branch.line, "bob");
     const quote = `> ${branch.line}`;
     const store = await listen(branch, same, other);
-    const first = [store.answer(branch, ""), store.answer(branch, quote), ids(store.takeAnswered("c1", quote)), ids(store.takeAnswered("c1", quote))];
-    const both = [store.answer(branch, ""), store.answer(same, quote), store.answer(other, ""), ids(store.takeAnswered("c1", `${quote}\n${quote}`))];
-    const oneGone = [store.answer(branch, ""), store.answer(same, quote), ids(store.takeAnswered("c1", quote))];
-    const again = [store.answer(branch, ""), store.answer(branch, "My own words"), ids(store.takeAnswered("c1", quote))];
+    const first = [store.answer(branch, ""), store.answer(branch, quote), ids(store.answeredIn("c1", quote)), ids(store.answeredIn("c1", quote))];
+    store.forgetAnswered("c1");
+    const forgotten = ids(store.answeredIn("c1", quote));
+    const both = [store.answer(branch, ""), store.answer(same, quote), store.answer(other, ""), ids(store.answeredIn("c1", `${quote}\n${quote}`)),
+      ids(store.answeredIn("c1", quote))];
+    store.forgetAnswered("c1");
+    const again = [store.answer(branch, ""), store.answer(branch, "My own words"), ids(store.answeredIn("c1", quote))];
 
-    expect([first, both, oneGone, again, ids(store.takeAnswered("c2", `> ${other.line}`))])
-      .toEqual([[true, false, ["f1"], []], [true, true, true, ["f1", "f4"]], [true, true, []], [true, true, ["f1"]], ["f3"]]);
+    expect([first, forgotten, both, again, ids(store.answeredIn("c2", `> ${other.line}`))])
+      .toEqual([[true, false, ["f1"], ["f1"]], [], [true, true, true, ["f1", "f4"], []], [true, true, ["f1"]], ["f3"]]);
+  });
+
+  it("takes up again the chat's flags a waiting message answers, in place of those of the draft, and leaves out an ended one", async () => {
+    const price = SampleFlags.of("f5", "Which price?");
+    const store = await listen(branch, price, other);
+    store.answer(branch, "");
+
+    store.answerAgain("c1", ["f5", "f3", "gone"]);
+
+    expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f5"]);
   });
 
   it("gives a teammate's flags over all chats and a chat's flags of all teammates, and none without a chat", async () => {

@@ -188,14 +188,14 @@ export class TeammateStatusStoreService {
     const replies = this.repliesOf(teammateId);
     if (this.chats.waitingTeammates().has(teammateId))
       return TeammateStatus.WaitingForYou;
-    const isFlagged = this.flags.ofTeammate(teammateId).length > 0;
-    if (replies.length > 0 && !isFlagged)
-      return TeammateStatus.Working;
+    const status = this.flags.ofTeammate(teammateId).length > 0 ? TeammateStatus.ForYou : null;
+    if (replies.length > 0)
+      return status ?? TeammateStatus.Working;
     if (this.chats.isTeammateUnavailable(teammateId))
       return TeammateStatus.CannotWork;
     if (this.chats.teammates().some(t => t.id === teammateId && this.isUsedUp(t.providerId) && !this.sustainHasRoom(t)))
       return TeammateStatus.UsageLimit;
-    return isFlagged ? TeammateStatus.ForYou : TeammateStatus.Idle;
+    return status ?? TeammateStatus.Idle;
   }
 
   private sustainHasRoom(teammate: Teammate): boolean {
