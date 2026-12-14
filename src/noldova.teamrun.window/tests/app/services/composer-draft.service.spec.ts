@@ -11,9 +11,10 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { DraftSaveParams, MethodName } from "@noldova/teamrun.protocol";
+import { AttachmentInput, DraftSaveParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
+import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../src/app/services/clock.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
@@ -154,6 +155,49 @@ describe("ComposerDraftService", () => {
     await drafts.save();
 
     expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["typed", 1]);
+  });
+
+  it("refuses the close while a closed tab's text isn't saved, also when the close begins during the save that then fails, until a save stores it", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("typed");
+    const save = stored.holdSave();
+    box.draft.release();
+    await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+    const closings = [drafts.save(), drafts.save()].map(t => expect(t).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation])));
+
+    stored.refusesSaves = true;
+    save.resolve(null);
+    await Promise.all(closings);
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    const unsaved = [drafts.count, stored.textOf("c1")];
+    stored.refusesSaves = false;
+    await drafts.save();
+
+    expect([unsaved, drafts.count, stored.textOf("c1")]).toEqual([[1, null], 0, "typed"]);
+  });
+
+  it("keeps every file of a draft two windows' files take over the limit, says why it isn't saved, and refuses the close until files are removed", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    const theirs = Array.from({ length: ProtocolResources.maximumAttachments }, (_, i) => `theirs-${i}.txt`);
+    stored.store("c1", "theirs", theirs.map(t => new AttachmentInput(t, "text/plain", null, `D:/data/${t}`)));
+    box.type("mine", [new PickedAttachment(new File(["a"], "mine.txt", { type: "text/plain" }))]);
+    box.draft.release();
+
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
+    const said = context.noticeText();
+    const reopened = new DraftBox(drafts);
+    await reopened.opened;
+    const held = [reopened.text, reopened.attachments.map(t => t.name)];
+    const before = stored.filesOf("c1");
+    reopened.type(reopened.text, reopened.attachments.slice(1));
+    await drafts.save();
+
+    expect([said, held, before]).toEqual([Resources.formatDraftNotSaved(Resources.attachmentLimitExceeded), ["theirs\n\nmine", [...theirs, "mine.txt"]], theirs]);
+    expect([stored.textOf("c1"), stored.filesOf("c1")]).toEqual(["theirs\n\nmine", [...theirs.slice(1), "mine.txt"]]);
   });
 
   it("refuses the close at once while a waiting message's edit holds changed words, until the edit or its tab ends", async () => {
