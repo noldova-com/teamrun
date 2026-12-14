@@ -81,7 +81,10 @@ export class PagesResources {
   public static readonly canvasPath: RegExp = /^\/canvases\/([0-9a-f-]{1,64})$/;
   public static readonly imageElement: string = "img";
   public static readonly sourceAttribute: string = "src";
-  public static readonly addressAttributes: ReadonlySet<string> = new Set(["src", "href"]);
+  public static readonly addressAttributes: ReadonlySet<string> = new Set(["src", "href", "poster", "background", "data"]);
+  public static readonly addressListAttributes: ReadonlySet<string> = new Set(["srcset", "imagesrcset"]);
+  public static readonly listedAddress: RegExp =
+    /([^\t\n\f\r ,][^\t\n\f\r ]*[^\t\n\f\r ,]|[^\t\n\f\r ,])(?:,+(?=[\t\n\f\r ]|$)|[\t\n\f\r ]+(?:\([^)]*\)?|[^,(])*|$)/gu;
   public static readonly styleName: string = "style";
   public static readonly urlFunction: string = "url";
   public static readonly fontRule: string = "font-face";
@@ -92,7 +95,7 @@ export class PagesResources {
   public static readonly keptPicture: RegExp = /data:image\/[a-z+-]+;name=([\w%.!~-]*);base64,([A-Za-z0-9+/]*={0,2})/gu;
   public static readonly pictureMark: RegExp =
     /kept-image:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes|(?<![\w-])kept-image:[0-9a-f]{16}[^\s"'()<>\\,;#&]*/gu;
-  public static readonly wholePictureAddress: RegExp = /^kept-image:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes/u;
+  public static readonly keptAddress: string = "data:";
   public static readonly pictureAddress: RegExp = /^kept-image:[^\s"'()<>\\,;#&]*/iu;
   public static readonly addressBreaks: RegExp = /[\t\n\r]/gu;
   public static readonly pictureHashLength: number = 16;

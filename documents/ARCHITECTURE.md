@@ -2265,7 +2265,9 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   `KeptPictures` gives a teammate who reads a page `kept-image:<id>/<name>/<size>-bytes` for each of those `data:` URLs, and puts the picture back where that text stands when the page is edited, or shown again from a file, so a read never carries a picture's data.
   That text ends at `-bytes` whatever follows it, such as the `&quot;` of a quoted address in a `style` attribute, and one the page's current version has no picture for is refused.
   One that isn't whole is refused too: with its whole id, wherever it stands, and down to `kept-image:` alone in an address.
-  `PageMarkup` finds those addresses in the parsed page, each decoded `src` and `href` and each `url()` `PageStyles` reads, so text that only shows such an address, or a page's own name, such as a style's `--kept-image: none`, stays as written.
+  `PageMarkup` finds those addresses in the parsed page: each decoded `src`, `href`, `poster`, `background` and `data`, each address a `srcset` lists, and each `url()` `PageStyles` reads.
+  An address that only decodes to a picture's text, such as one with `&#58;` for its colon, is refused as well, since the picture is put back only where the text stands as it was read.
+  So text that only shows such an address, or a page's own name, such as a style's `--kept-image: none`, stays as written.
   `FolderFiles` follows each path one name at a time, through every link, and stops before it touches anything outside the chat's folders, so a page never learns whether a file there exists.
   It then opens the file and reads it only when the open file is the one it checked, by device, file number and size.
   The pictures' size is counted as each image is added, before its file is read, then the whole page's, and a refusal names the largest pictures; a source's `#fragment` stays on its `data:` URL, since it chooses an SVG image's view.

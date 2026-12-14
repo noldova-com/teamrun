@@ -723,6 +723,7 @@ export class PagesStoreTests {
   @TestData("<style>.kept-image:hover { color: red }</style>")
   @TestData("<p>A read gives kept-image: and the picture's name.</p>")
   @TestData("<code>&lt;img src=\"kept-image:\"&gt;</code><!-- <img src=\"kept-image:\"> --><a href=\"#kept-image:\">1</a>")
+  @TestData("<img alt=\"kept-image: 1x\" srcset=\"https://example.com/a.png?kept-image: 1x, https://example.com/b.png (kept-image:, 2x) 2x\">")
   public async keepsAPagesOwnNamesThatOnlyLookLikeAPictureText(html: string): Promise<void> {
     using pages = new PagesHarness();
     pages.file("a.html", html);
@@ -743,6 +744,16 @@ export class PagesStoreTests {
   @TestData("<svg><image xlink:href=\"&Tab;*\"/></svg>", "kept-image:")
   @TestData("<video src=\"*\"></video>", "kept-image:")
   @TestData("<template><img src=\"*\"></template>", "kept-image:")
+  @TestData("<video poster=\"&Tab;*\"></video>", "kept-image:")
+  @TestData("<body background=\"*\">", "kept-image:")
+  @TestData("<object data=\"*\"></object>", "kept-image:")
+  @TestData("<img srcset=\"* 1x\">", "kept-image:")
+  @TestData("<img srcset=\"*\">", "kept-image:")
+  @TestData("<img srcset=\"data:image/png;base64,AA== 1x,&#10;* 2x\">", "kept-image:")
+  @TestData("<picture><source srcset=\"https://example.com/a.png, , *,\"></picture>", "kept-image:")
+  @TestData("<img src=\"kept-image&#58;0123456789abcdef/a.png/1-bytes\">", "kept-image:0123456789abcdef/a.png/1-bytes")
+  @TestData("<img srcset=\"kept-image&colon;0123456789abcdef/a.png/1-bytes 2x\">", "kept-image:0123456789abcdef/a.png/1-bytes")
+  @TestData("<b style=\"background: url(kept-image\\3a 0123456789abcdef/a.png/1-bytes)\">1</b>", "kept-image:0123456789abcdef/a.png/1-bytes")
   @TestData("<b style=\"background: url(&Tab;*)\">1</b>", "kept-image:")
   @TestData("<style>.a { background: url(\"\\6b ept-image:\") }</style>", "kept-image:")
   @TestData("<b>*</b>", "kept-image:0123456789abcdef")
@@ -762,6 +773,37 @@ export class PagesStoreTests {
     Assert.areEqual(refusal,
       await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [{ find: "<p>1</p>", replace: page }] }, "Sol"));
     Assert.areEqual("<p>1</p> 1", await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  public async keepsAPictureInAPosterAndASrcsetAndRefusesItsTextWrittenInAnotherWay(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    pages.file("a.png", content);
+    pages.file("a.html", "<img src=\"a.png\">");
+    const id = await pages.showAsync();
+    const mark = /kept-image:[^"]+/u.exec(await PagesStoreTests.currentAsync(pages, id))?.[0] ?? String.empty;
+    const data = PagesStoreTests.dataOf("a.png", content);
+    const pageOf = (address: string): string => `<video poster="${address}"></video><img srcset="${address} 1x, ${address} 2x">`;
+    const refusal = `Refused The page's current version keeps no picture ${mark}. Copy the text exactly as teamrun_read_page gives it, `
+      + "or show the page from a file that names the picture by its path.";
+
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: pageOf(mark) }, "Sol");
+    const kept = readFileSync(pages.copyOf("c1", id), "utf8");
+    const encoded = mark.replace(":", "&#58;");
+    const answers: string[] = [];
+    const refused = [`<img src="${encoded}">`, `<video poster="${encoded}"></video>`,
+      `<img srcset="${mark} 1x, ${encoded} 2x">`, `<img srcset="${mark} 1x, kept-image: 2x">`];
+    for (const html of refused) {
+      pages.file("a.html", html);
+      answers.push(await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html }, "Sol"),
+        await pages.failureAsync(PagesHarness.show, { path: "a.html", title: "A", page_id: id, base_version: 2 }));
+    }
+
+    Assert.areEqual(pageOf(data), kept);
+    const cut = refusal.replace(mark, "kept-image:");
+    Assert.areEqual([...Array.from({ length: 6 }, () => refusal), cut, cut].join("\n"), answers.join("\n"));
+    Assert.areEqual(`${pageOf(mark)} 2`, await PagesStoreTests.currentAsync(pages, id));
   }
 
   @TestMethod

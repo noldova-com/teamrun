@@ -64,6 +64,9 @@ export class PageMarkup {
   private read(element: DefaultTreeAdapterTypes.Element): void {
     for (const attribute of element.attrs.filter(t => PagesResources.addressAttributes.has(t.name)))
       this.checkAddress(attribute.value);
+    for (const attribute of element.attrs.filter(t => PagesResources.addressListAttributes.has(t.name)))
+      for (const listed of attribute.value.matchAll(PagesResources.listedAddress))
+        this.checkAddress(String(listed[1]));
     if (element.tagName === PagesResources.imageElement)
       this.readAttribute(element, PagesResources.sourceAttribute, this.dataOf);
     this.readAttribute(element, PagesResources.styleName, t => PageStyles.embed(t, this.dataOf));

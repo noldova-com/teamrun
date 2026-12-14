@@ -32,8 +32,8 @@ export class KeptPictures {
     throw new PageException(ToolFailureCode.TooLarge, sizes.length === 0 ? PagesResources.tooLarge : PagesResources.formatPicturesTooLarge(sizes));
   }
 
-  public static requireWhole(html: string): void {
-    PageMarkup.checkAddresses(html, t => KeptPictures.requireWholeAddress(t));
+  public static requireAsRead(html: string): void {
+    PageMarkup.checkAddresses(html.replace(PagesResources.pictureMark, PagesResources.keptAddress), t => KeptPictures.refuseMark(t));
   }
 
   public expand(html: string): string {
@@ -52,9 +52,9 @@ export class KeptPictures {
     });
   }
 
-  private static requireWholeAddress(source: string): null {
+  private static refuseMark(source: string): null {
     const address = PagesResources.pictureAddress.exec(source.replace(PagesResources.addressBreaks, String.empty).trim());
-    if (!Object.isNull(address) && !PagesResources.wholePictureAddress.test(address[0]))
+    if (!Object.isNull(address))
       throw new PageException(ToolFailureCode.Refused, PagesResources.formatPictureUnknown(address[0]));
     return null;
   }
