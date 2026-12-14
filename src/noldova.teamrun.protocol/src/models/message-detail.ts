@@ -66,11 +66,14 @@ export class MessageDetail {
   }
 
   public static fromReader(reader: JsonReader): MessageDetail {
+    const sequence = reader.readInteger(Resources.sequenceField);
+    const kind = reader.readOneOf(Resources.kindField, Object.values(DetailKind));
+    const text = reader.readString(Resources.textField);
     return new MessageDetail(
-      reader.readInteger(Resources.sequenceField),
-      reader.readOneOf(Resources.kindField, Object.values(DetailKind)),
-      reader.readString(Resources.textField),
-      reader.readValue(Resources.payloadField),
+      sequence,
+      kind,
+      text,
+      MessageDetail.withSharedOutput(reader.readValue(Resources.payloadField), text),
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null,
       reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
@@ -88,5 +91,27 @@ export class MessageDetail {
       ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
       ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) })
     };
+  }
+
+  private static withSharedOutput(payload: JsonValue, text: string): JsonValue {
+    if (!MessageDetail.isJsonObject(payload))
+      return payload;
+    const output = payload[Resources.shellOutputField];
+    if (!Object.isString(output) || output.length < Resources.sharedOutputMinimumLength)
+      return payload;
+    const start = text.lastIndexOf(output);
+    const length = output.length;
+    if (start < 0)
+      return payload;
+    return {
+      ...payload,
+      get [Resources.shellOutputField](): string {
+        return text.substring(start, start + length);
+      }
+    };
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }
