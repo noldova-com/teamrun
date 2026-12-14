@@ -253,7 +253,7 @@ export class FormatterService {
   }
 
   public static handsOff(detail: MessageDetail): boolean {
-    return FormatterService.payloadOf(detail)?.[Resources.handedOffField] === true;
+    return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
   public static steeredIntoOf(message: Message): string | null {

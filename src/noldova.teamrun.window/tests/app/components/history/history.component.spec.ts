@@ -830,6 +830,72 @@ describe("HistoryComponent", () => {
           expect(went.places).toEqual(came.places);
         });
 
+      it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
+        "moves nothing in any painted frame as a queued reply becomes a hand-off line under the reply before it and the next teammate's reply comes, with the reader $place",
+        async ({ isAtEnd, id }) => {
+          const at = SampleData.timestamp;
+          const queued = (messageId: string, sequence: number): Message => new Message(messageId, id, sequence, MessageAuthor.Provider, `${id}-10`, MessageStatus.Pending, [],
+            SampleData.provenance, at, null, null);
+          const reply = (): HTMLElement => Required.of(feed.slotOf(11));
+          await steps.workAsync(id);
+          context.emit(EventName.MessageUpdated, StepLine.replyOf(id, MessageStatus.Completed, [StepLine.text]).toJson());
+          leaving.create(queued("r12", 12));
+          await Wait.until(() => expect(feed.store().isWorking(id)).toBe(true));
+          await feed.settleAsync();
+          if (!isAtEnd)
+            await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+          const part = (): Element | null => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null;
+
+          const became = await feed.paintedAsync(async () => {
+            context.emit(EventName.MessageUpdated, queued("r12", 12).withUsageHandOff("Bob handed off to Rita: out of usage", true, at).toJson());
+            await Wait.until(() => expect(reply().querySelectorAll("nol-teamrun-usage-hand-off-line")).toHaveLength(1));
+            await feed.settleAsync();
+          }, part);
+          const followed = await feed.paintedAsync(async () => {
+            leaving.create(queued("r13", 13));
+            await Wait.until(() => expect(feed.store().isWorking(id)).toBe(true));
+            await feed.settleAsync();
+          }, part);
+
+          expect([became.places.length, became.heights.length, followed.places.length, followed.heights.length]).toEqual([1, 2, 1, 2]);
+          expect(followed.places).toEqual(became.places);
+          expect(SteeredMessage.isAbove(reply().querySelector("nol-teamrun-usage-hand-off-line"), Required.of(reply().querySelector(".nol-message-footer")))).toBe(true);
+          expect(feed.element().querySelectorAll("nol-teamrun-usage-hand-off-line")).toHaveLength(1);
+        });
+
+      it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
+        "moves nothing in any painted frame as a reply to a finished task becomes a check with a waiting line under it, with the reader $place", async ({ isAtEnd, id }) => {
+          const at = SampleData.timestamp;
+          const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
+          const woken = (status: MessageStatus, endedAt: string | null): Message => new Message("r13", id, 13, MessageAuthor.Provider, "w12", status,
+            [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at)], SampleData.provenance, at, at, endedAt);
+          const line = (): Element | null => feed.element().querySelector("nol-teamrun-waiting-line");
+          await steps.workAsync(id);
+          context.emit(EventName.MessageUpdated, StepLine.replyOf(id, MessageStatus.Completed, [StepLine.text]).toJson());
+          leaving.create(new Message("w12", id, 12, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Woken.",
+            { source: "chatWake", wakeId: "wake-12", wakeSourceMessageId: `${id}-10`, wakeReplyId: "r13", ...wake }, at)], null, at, null, at));
+          leaving.create(woken(MessageStatus.Running, null));
+          leaving.create(new Message("n14", id, 14, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+            [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, at)], null, at, null, at));
+          if (isAtEnd)
+            await Wait.until(() => expect(line()?.closest("nol-teamrun-history-message")?.getAttribute("data-message-id")).toBe("r13"));
+          await feed.settleAsync();
+          if (!isAtEnd)
+            await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+
+          const checked = await feed.paintedAsync(async () => {
+            context.emit(EventName.MessageUpdated, woken(MessageStatus.Completed, at).toJson());
+            await Wait.until(() => expect(feed.store().isWorking(id)).toBe(false));
+            if (isAtEnd)
+              await Wait.until(() => expect(feed.element().querySelectorAll(".empty-reply")).toHaveLength(1));
+            await feed.settleAsync();
+          }, () => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null);
+
+          expect(checked.places).toHaveLength(1);
+          if (isAtEnd)
+            expect([line()?.closest("nol-teamrun-history-message"), SteeredMessage.isAbove(feed.element().querySelector("nol-teamrun-wake-line:has(.empty-reply)"), Required.of(line()))]).toEqual([null, true]);
+        });
+
       it("keeps the text a reader is on where it was in every painted frame as the line moves below their view, at the reply's end", async () => {
         await steps.workAsync("left-step-inside");
         const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
@@ -1884,9 +1950,10 @@ describe("HistoryComponent", () => {
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
         HistorySamples.usageReply("r1", 1, handedOff, true),
         new Message("r2", "c3", 2, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at),
-        HistorySamples.usageReply("r3", 3, noOneLeft, false)];
+        new Message("q3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Try again.")], null, at, null, at),
+        HistorySamples.usageReply("r4", 4, noOneLeft, false)];
       context
-        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
@@ -1901,7 +1968,7 @@ describe("HistoryComponent", () => {
       expect(rows.usageLines().map(t => [t.querySelector("[role='note'] > .nol-teamrun-usage-hand-off-glyph")?.textContent?.trim(),
         t.querySelector("[role='note'] > .nol-teamrun-usage-hand-off-text")?.textContent?.trim()]))
         .toEqual([[Resources.usageHandedOffGlyph, handedOff], [Resources.usageStoppedGlyph, noOneLeft]]);
-      expect(feed.element().querySelectorAll("nol-teamrun-history-message").length).toBe(2);
+      expect(feed.element().querySelectorAll("nol-teamrun-history-message").length).toBe(3);
       for (const line of rows.usageLines()) {
         const glyph = ReplyRows.rectOf(line, "glyph");
         const text = ReplyRows.rectOf(line, "text");
@@ -2240,10 +2307,11 @@ describe("HistoryComponent", () => {
         [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at);
       const asked = (sequence: number): Message => new Message(`q${sequence}`, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
         [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at);
-      const payloads: readonly JsonObject[] = [{ source: "usageHandOff" }, { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null },
+      const payloads: readonly JsonObject[] = [{ source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null },
         { source: "memberSettings", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null, settings: { model: "opus", effort: "high", speed: null } },
         { source: "sessionCompacted", teammateName: "Bob" }, { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, { source: "laterVersion" }];
-      const messages = [...payloads.flatMap((t, index) => [asked(3 * index), note(3 * index + 1, t), replied(3 * index + 2)]), asked(18),
+      const notes = [HistorySamples.usageReply("n1", 1, "Bob handed off to Rita: out of usage", true), ...payloads.map((t, index) => note(3 * index + 4, t))];
+      const messages = [...notes.flatMap((t, index) => [asked(3 * index), t, replied(3 * index + 2)]), asked(18),
         note(19, { source: "laterVersion" }), note(20, { source: "laterVersion" })];
       context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 21).toJson() : listed.pageOf(t));
       feed.element().style.height = "3000px";
@@ -2275,7 +2343,7 @@ describe("HistoryComponent", () => {
       const replied = (id: string, sequence: number, text: string): Message => new Message(id, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Completed,
         [SampleData.detail(0, DetailKind.Text, text)], SampleData.provenance, at, at, at);
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
-        replied("r1", 1, "Capped it."), note(2, { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }), note(3, { source: "usageHandOff" }),
+        replied("r1", 1, "Capped it."), note(2, { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }), HistorySamples.usageReply("n3", 3, "Bob handed off to Rita: out of usage", true),
         note(4, { source: "laterVersion" }), replied("r5", 5, "Checked it."), note(6, { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null })];
       context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 7).toJson() : listed.pageOf(t));
 

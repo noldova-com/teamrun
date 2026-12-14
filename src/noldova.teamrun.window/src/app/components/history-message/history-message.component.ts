@@ -102,7 +102,7 @@ import { KeyedImage } from "../../models/keyed-image";
 import { KeyedMissingImage } from "../../models/keyed-missing-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
 import { MessageControlState } from "../../models/message-control-state";
-import type { NoteRows } from "../../models/note-rows";
+import { NoteRows } from "../../models/note-rows";
 import { OrganizationPlace } from "../../models/organization-place";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyFold } from "../../models/reply-fold";
@@ -650,7 +650,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly noteLines: Signal<readonly Message[]> = computed(() => this.noteRows()?.linesAfter(this.message()) ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   protected readonly waitingOf: (note: Message) => WaitingNote | null = (note: Message): WaitingNote | null => WaitingNote.of(note);
-  protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => FormatterService.teamRunNoteOf(note);
+  protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => NoteRows.noteOf(note);
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() =>
     [...this.contentBlocks(), ...this.noteLines().map(t => new MessageSlot(Resources.formatNoteSlot(t.id)))]);
   private readonly contentBlocks: Signal<readonly MessageBlock[]> = computed(() => {

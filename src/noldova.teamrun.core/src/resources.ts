@@ -427,8 +427,6 @@ export class Resources {
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
-  public static readonly usageHandOffSource: string = "usageHandOff";
-  public static readonly handedOffField: string = "handedOff";
   public static readonly sharedMcpServerReservedPrefix: string = "teamrun_";
   public static readonly sharedMcpServerNameReserved: string = "A shared MCP server's name can't start with teamrun_, as TeamRun's own tools do.";
   public static readonly sharedMcpSignInReferencePrefix: string = "teamrun.mcpSignIn";

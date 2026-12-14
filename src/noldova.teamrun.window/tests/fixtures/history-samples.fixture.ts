@@ -19,8 +19,8 @@ export class HistorySamples {
   public static usageReply(id: string, sequence: number, text: string, handsOff: boolean): Message {
     const at = SampleData.timestamp;
 
-    return new Message(id, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Note, text, { source: "usageHandOff", handedOff: handsOff }, at)], SampleData.provenance, at, at, at);
+    return new Message(id, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Pending, [], SampleData.provenance, at, null, null)
+      .withUsageHandOff(text, handsOff, at);
   }
 
   public static chatWake(id: string, sequence: number, reply: string | null): Message {

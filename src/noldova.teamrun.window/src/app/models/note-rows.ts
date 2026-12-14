@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, type MessageDetail } from "@noldova/teamrun.protocol";
 
 import { MemberSettingsNote } from "./member-settings-note";
 import { SessionCompactedNote } from "./session-compacted-note";
@@ -17,6 +17,10 @@ import { FormatterService } from "../services/formatter.service";
 
 export class NoteRows {
   public constructor(private readonly rows: SourceRows, private readonly isTurnHidden: (message: Message) => boolean) {
+  }
+
+  public static noteOf(message: Message): MessageDetail | null {
+    return FormatterService.usageHandOffOf(message) ?? FormatterService.teamRunNoteOf(message);
   }
 
   public replyBefore(note: Message): Message | null {
@@ -52,7 +56,7 @@ export class NoteRows {
   }
 
   private static isLine(message: Message): boolean {
-    return !Object.isNull(FormatterService.teamRunNoteOf(message)) && Object.isNull(SessionResetNote.of(message))
+    return !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(SessionResetNote.of(message))
       && Object.isNull(MemberSettingsNote.of(message)) && Object.isNull(SessionCompactedNote.of(message));
   }
 }

@@ -1038,7 +1038,6 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly workingTreeSource: string = "workingTree";
   public static readonly handOffSource: string = "handOff";
-  public static readonly handedOffField: string = "handedOff";
   public static readonly usageHandedOffGlyph: IconName = "arrow_forward";
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly waitingGlyph: IconName = "pan_tool";
