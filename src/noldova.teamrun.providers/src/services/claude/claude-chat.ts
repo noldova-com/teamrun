@@ -403,8 +403,10 @@ export class ClaudeChat {
     this.changeToolGate();
     this.dropEnded();
     this.clearGrace();
-    this.unstarted.stop();
+    this.unstarted.end();
     this.keepOpen();
+    this.silence.end();
+    this.idle.end();
     this.stoppedAgents = this.closeStepAsync(this.subAgents.stopAllAsync());
     this.input.end();
     this.onClosed(this);
@@ -931,7 +933,7 @@ export class ClaudeChat {
   }
 
   private closeWhenIdle(): void {
-    if (!Object.isNull(this.pending) || this.reserved || this.waking)
+    if (this.closed || !Object.isNull(this.pending) || this.reserved || this.waking)
       return;
     if (this.isRunningTasks) {
       this.stopIdle();

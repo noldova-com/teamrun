@@ -157,6 +157,26 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async waitsForNothingWhenItsQueryStillAnswersAfterTheChatIsClosed(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([
+      SdkMessages.init("s-797", "none", null, []),
+      SdkMessages.success("s-797", "Done"),
+      new WaitForCloseStep(),
+      SdkMessages.sessionState("s-797", "idle")
+    ]);
+    const result = await adapter.runTurn(host.createRequest("Start"), new RecordingTurnListener(), new AbortController().signal);
+    await Wait.until(() => host.idleTimer.pendingWithin(host.timings.idleLimit) === 1, "The chat did not wait for its idle limit.");
+
+    await adapter.shutdown();
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(0, host.idleTimer.pending);
+  }
+
+  @TestMethod
   public async closesTheQueryOnceNoTurnAndNoTaskIsLeft(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

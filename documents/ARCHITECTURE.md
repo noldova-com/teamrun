@@ -1363,6 +1363,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - Every provider keeps a chat's session open after its turn, so the chat's next turn sends its prompt on it without starting the provider's program or loading the session again, which took up to 4.4 seconds a turn.
   The session closes once it has had no turn for 30 minutes (the provider timings' `idleLimit`); background work the turn left running keeps it open while the work reports at least every 4 hours (`silenceLimit`), and the 30 minutes start once the work ends.
   The next turn after a close starts the program again and resumes the session with its history, as after a restart, and quitting TeamRun closes every kept session.
+  Once a session is closed, nothing starts its 30-minute or 4-hour wait again, whatever its program still reports, so no wait keeps TeamRun's runtime running after it has stopped.
   Deleting a chat, or forgetting its project, closes the sessions its turns used without waiting for the 30 minutes: the engine notes the session of each reply and of each sub-agent it starts by provider kind, and each adapter's `closeSessions` closes an idle kept session at once, and one that runs a turn or background work once that work ends.
   A background sub-agent can still run when its chat is deleted, since it holds no reply open, so the session of one that ends after the delete is closed at once.
   A failed close is logged, whether it rejects or throws, and a kind no longer registered, such as a removed agent, is skipped; the delete goes on either way.
