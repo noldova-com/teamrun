@@ -27,7 +27,7 @@ import { NpmCommand } from "./toolchain/npm-command.ts";
 import { JsonFields } from "./totals/json-fields.ts";
 
 export class App {
-  private static readonly USAGE: string = "Usage: npm run install:app | npm run lock:app | npm run build:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run seed:stress [-- --pairs <count>]\n";
+  private static readonly USAGE: string = "Usage: npm run install:app | npm run lock:app | npm run build:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run seed:stress [-- --pairs <count>] | npm run seed:large -- --gigabytes <size>\n";
   private static readonly USAGE_EXIT_CODE: number = 2;
   private static readonly INSTALL_COMMAND: string = "install";
   private static readonly LOCK_COMMAND: string = "lock";
@@ -36,6 +36,7 @@ export class App {
   private static readonly PACKAGE_SMOKE_COMMAND: string = "package-smoke";
   private static readonly START_COMMAND: string = "start";
   private static readonly SEED_STRESS_COMMAND: string = "seed-stress";
+  private static readonly SEED_LARGE_COMMAND: string = "seed-large";
   private static readonly FOLDER: string = "app";
   private static readonly MANIFEST_NAME: string = "package.json";
   private static readonly LOCKFILE_NAME: string = "package-lock.json";
@@ -58,6 +59,7 @@ export class App {
   private static readonly APP_PACKAGE_SMOKE_ARGUMENTS: readonly string[] = ["run", "package:smoke"];
   private static readonly APP_START_ARGUMENTS: readonly string[] = ["start", "--"];
   private static readonly APP_SEED_STRESS_ARGUMENTS: readonly string[] = ["run", "seed:stress", "--"];
+  private static readonly APP_SEED_LARGE_ARGUMENTS: readonly string[] = ["run", "seed:large", "--"];
 
   private readonly root: string;
   private readonly folder: string;
@@ -104,6 +106,12 @@ export class App {
         if (installed !== 0)
           return installed ?? 1;
         return await this.runNpmAsync([...App.APP_SEED_STRESS_ARGUMENTS, ...rest]) ?? 1;
+      }
+      if (command === App.SEED_LARGE_COMMAND) {
+        const installed = await this.installAsync();
+        if (installed !== 0)
+          return installed ?? 1;
+        return await this.runNpmAsync([...App.APP_SEED_LARGE_ARGUMENTS, ...rest]) ?? 1;
       }
       this.output.write(App.USAGE);
       return App.USAGE_EXIT_CODE;

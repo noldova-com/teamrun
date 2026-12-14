@@ -523,6 +523,29 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsAPageOfLargeMessagesOnlyUpToTheReadLengthAndSaysThereAreMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const text = "x".repeat(2 * ProtocolResources.messagePageLength);
+    for (let i = 0; i < 6; i++)
+      await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, i, text));
+    const pageOf = async (before: number | null, after: number | null, limit: number): Promise<string> => {
+      const page = await host.messages.pageAsync(new MessagePageParams(chat.id, before, after, limit));
+      return `${page.messages.map(t => t.sequence).join(",")} ${String(page.hasEarlier)} ${String(page.hasLater)}`;
+    };
+    const firstOf = async (after: number | null, kinds: readonly DetailKind[] = []): Promise<string> =>
+      (await host.messages.listFirstAsync(new MessageListParams(chat.id, after, kinds))).map(t => t.sequence).join(",");
+
+    const pages = [await pageOf(null, null, 50), await pageOf(2, null, 50), await pageOf(null, 0, 50), await pageOf(null, 4, 50), await pageOf(null, null, 2)];
+    const lists = [await firstOf(null), await firstOf(3), await firstOf(5), await firstOf(null, [DetailKind.Text])];
+    const all = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual("2,3,4,5 true false|0,1 false true|1,2,3,4 true true|5 true false|4,5 true false", pages.join("|"));
+    Assert.areEqual("0,1,2,3|4,5||0,1,2,3,4,5", lists.join("|"));
+    Assert.areEqual(6, all.length);
+  }
+
+  @TestMethod
   public async findsTheOpenReplyAndUpdatesMessages(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

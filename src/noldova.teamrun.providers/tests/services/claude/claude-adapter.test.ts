@@ -5307,7 +5307,7 @@ export class ClaudeAdapterTests {
       host.factory.next = ClaudeAdapterTests.usageQuery("s-windows", "user", { "claude-sonnet-5": window });
       await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
     };
-    const all = "200000+400000+1000000:100000-1000000:false";
+    const all = "200000+400000+1000000:100000-null:false";
 
     const before = await list(provider);
     await run(200_000);
@@ -5325,13 +5325,14 @@ export class ClaudeAdapterTests {
     Assert.areEqual(`200000:100000-200000:true|${all}`, kept);
     Assert.areEqual(`:100000-150000:true|${all}`, custom);
     Assert.areEqual(`none|${all}`, tooSmall);
-    Assert.areEqual(`200000+400000+1000000:100000-1000000:true|${all}`, await list(provider));
+    Assert.areEqual(`200000+400000+1000000:100000-2000000:true|${all}`, await list(provider));
   }
 
   @TestMethod
   @TestData(400_000, 400_000, 1)
   @TestData(400_000, null, 2)
   @TestData(null, 150_000, 2)
+  @TestData(1_000_000, 1_100_000, 2)
   public async sendsAChosenContextWindowAsTheAutoCompactWindowAndItsEnvironmentVariableAndResumesTheSessionOnANewQueryWhenItChanges(first: number | null, second: number | null,
     queries: number): Promise<void> {
     using host = new ClaudeTestHost();
@@ -6017,7 +6018,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async capsTheAutoCompactWindowOfAModelServerAtItsMaximumButKeepsTheServersWholeWindowAsync(): Promise<void> {
+  public async sendsAModelServersWholeWindowAsTheAutoCompactWindowTooAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     await using server = await LocalChatServer.start();
     const adapter = host.createAdapter();
@@ -6031,7 +6032,7 @@ export class ClaudeAdapterTests {
 
     const options = host.factory.lastOptions;
     const settings = JsonReader.fromValue(options?.settings);
-    Assert.areEqual(JSON.stringify([1_000_000, "1000000", "2000000"]), JSON.stringify([settings.readInteger("autoCompactWindow"),
+    Assert.areEqual(JSON.stringify([2_000_000, "2000000", "2000000"]), JSON.stringify([settings.readInteger("autoCompactWindow"),
       settings.readObject("env").readString("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
   }
 

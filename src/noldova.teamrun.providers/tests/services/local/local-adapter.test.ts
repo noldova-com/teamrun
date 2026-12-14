@@ -284,7 +284,7 @@ export class LocalAdapterTests {
     const list = await turn.adapter.listModels(turn.managedProvider);
 
     Assert.areEqual(JSON.stringify([
-      ["this-pc/Old-Q4_0", { presets: [], minimum: 2048, maximum: 10000000, reported: false }],
+      ["this-pc/Old-Q4_0", { presets: [], minimum: 2048, maximum: null, reported: false }],
       ["this-pc/Tiny-Q4_0", { presets: [8192, 16384, 32768, 40960], minimum: 2048, maximum: 40960, reported: true }]]),
       JSON.stringify(list.models.map(t => [t.id, LocalAdapterTests.windowsOf(t)])));
   }
@@ -309,7 +309,7 @@ export class LocalAdapterTests {
     turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: false } });
     listed.push(await LocalAdapterTests.describeAsync(turn));
 
-    const unknown = { presets: [], minimum: 2048, maximum: 10000000, reported: false };
+    const unknown = { presets: [], minimum: 2048, maximum: null, reported: false };
     Assert.areEqual(JSON.stringify([
       [`On ${turn.server.address}`, false, unknown],
       [`On ${turn.server.address}`, true, { presets: [8192], minimum: 8192, maximum: 8192, reported: true }],
@@ -805,7 +805,7 @@ export class LocalAdapterTests {
 
     const list = await turn.adapter.listModels(turn.managedProvider);
 
-    const unknown = { presets: [], minimum: 2048, maximum: 10000000, reported: false };
+    const unknown = { presets: [], minimum: 2048, maximum: null, reported: false };
     Assert.areEqual(JSON.stringify([["this-pc/Cut-Q4_0", false, unknown], ["this-pc/Huge-Q4_0", false, unknown],
       ["this-pc/Long-Q4_0", false, { presets: [8192, 16384, 32768, 65536, 131072], minimum: 2048, maximum: 131072, reported: true }],
       ["this-pc/Odd-Q4_0", false, unknown], ["this-pc/Plain-Q4_0", false, unknown],
@@ -833,7 +833,7 @@ export class LocalAdapterTests {
     turn.server.tellText("GET", "/api/v0/models/fake-model", "not JSON");
     listed.push(await LocalAdapterTests.describeAsync(turn));
 
-    const unknown = [`On ${turn.server.address}`, false, { presets: [], minimum: 2048, maximum: 10000000, reported: false }];
+    const unknown = [`On ${turn.server.address}`, false, { presets: [], minimum: 2048, maximum: null, reported: false }];
     Assert.areEqual(JSON.stringify([unknown, unknown, unknown, unknown, unknown]), JSON.stringify(listed));
   }
 

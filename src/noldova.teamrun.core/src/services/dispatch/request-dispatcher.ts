@@ -636,7 +636,7 @@ export class RequestDispatcher {
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:
-        return (await this.messages.listAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.messages.listFirstAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.MessageListOpen:
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
@@ -777,7 +777,11 @@ export class RequestDispatcher {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.contextWindowUnavailable, [ProtocolResources.contextWindowField]);
     if (!windows.allows(contextWindow))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatContextWindowOutOfBounds(contextWindow,
-        ProviderContextWindows.nameOf(windows.minimum), ProviderContextWindows.nameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
+        RequestDispatcher.windowNameOf(windows.minimum), RequestDispatcher.windowNameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
+  }
+
+  private static windowNameOf(tokens: number | null): string | null {
+    return Object.isNull(tokens) ? null : ProviderContextWindows.nameOf(tokens);
   }
 
   private async requireSustain(providerId: string, model: string | null, effort: string | null, sustain: boolean,

@@ -47,6 +47,13 @@ export class MessagesService implements IMessagesService {
     return (await (transaction ?? this.context.database.connection).queryAsync(query)).map(t => MessagesService.read(t));
   }
 
+  public async listFirstAsync(params: MessageListParams): Promise<readonly Message[]> {
+    if (params.kinds.length > 0)
+      return this.listAsync(params);
+    const after = Object.isNull(params.afterSequence) ? -1 : params.afterSequence;
+    return MessagesService.readPageAsync(Resources.selectMessagesAfterSequenceLimited, [params.chatId, after], -1, this.context.database.connection);
+  }
+
   public async listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]> {
     const after = Object.isNull(afterSequence) ? -1 : afterSequence;
     return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageOutlinesByChat, [chatId, after])))
@@ -56,12 +63,12 @@ export class MessagesService implements IMessagesService {
   public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.pageAsync(params, t));
-    const records = Object.isNull(params.beforeSequence) && Object.isNull(params.afterSequence)
-      ? (await transaction.queryAsync(new SqlQuery(Resources.selectNewestMessagesByChat, [params.chatId, params.limit]))).toReversed()
-      : Object.isNull(params.afterSequence)
-        ? (await transaction.queryAsync(new SqlQuery(Resources.selectMessagesBeforeSequence, [params.chatId, params.beforeSequence, params.limit]))).toReversed()
-        : await transaction.queryAsync(new SqlQuery(Resources.selectMessagesAfterSequenceLimited, [params.chatId, params.afterSequence, params.limit]));
-    const messages = records.map(t => MessagesService.read(t));
+    const messages = !Object.isNull(params.afterSequence)
+      ? await MessagesService.readPageAsync(Resources.selectMessagesAfterSequenceLimited, [params.chatId, params.afterSequence], params.limit, transaction)
+      : (Object.isNull(params.beforeSequence)
+        ? await MessagesService.readPageAsync(Resources.selectNewestMessagesByChat, [params.chatId], params.limit, transaction)
+        : await MessagesService.readPageAsync(Resources.selectMessagesBeforeSequence, [params.chatId, params.beforeSequence], params.limit, transaction))
+        .toReversed();
     const first = messages[0];
     const last = messages.at(-1);
     const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(Resources.selectEarlierMessageExists, params.chatId, first.sequence, transaction);
@@ -390,6 +397,11 @@ export class MessagesService implements IMessagesService {
 
   private folderOf(record: DataRecord, chatId: string = record.readString(Resources.chatIdColumn)): string {
     return record.readNullableString(Resources.folderColumn) ?? this.context.chatFolders.pathOf(chatId);
+  }
+
+  private static async readPageAsync(statement: string, values: readonly (string | number)[], limit: number,
+    connection: SqlTransaction | SqlConnection): Promise<readonly Message[]> {
+    return (await connection.queryAsync(new SqlQuery(statement, [...values, ...values, limit]))).map(t => MessagesService.read(t));
   }
 
   private static read(record: DataRecord): Message {

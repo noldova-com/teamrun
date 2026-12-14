@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { DocsScene } from "../fixtures/docs-scene.ts";
@@ -19,6 +20,8 @@ class Teammates {
   public static readonly TALL: number = 1000;
 
   public static async sizeAsync(app: TeamRunApp, height: number): Promise<void> {
+    if (Object.isNull(DocsShot.folder))
+      return;
     await app.electronApp.evaluate(({ BrowserWindow }, wanted) => {
       for (const shown of BrowserWindow.getAllWindows())
         shown.setContentSize(wanted.width, wanted.height);
@@ -29,7 +32,7 @@ class Teammates {
   }
 }
 
-test("the teammates page's shots: the Teammates tab with four teammates, Edit teammate for Reviewer and a chat's members bar", async ({ app }) => {
+test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, a custom context window and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
@@ -46,8 +49,17 @@ test("the teammates page's shots: the Teammates tab with four teammates, Edit te
   await teammates.getByRole("button", { name: `Edit ${DocsTeam.REVIEWER}`, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(DocsTeam.REVIEWER);
-  await expect(dialog.getByText("Teammate", { exact: true })).toBeInViewport({ ratio: 1 });
+  const heading = dialog.getByText("Teammate", { exact: true });
+  if (Object.isNull(DocsShot.folder))
+    await heading.scrollIntoViewIfNeeded();
+  await expect(heading).toBeInViewport({ ratio: 1 });
   await DocsShot.takeAsync(page, "teammates-dialog", dialog);
+  await dialog.locator("nol-select.nol-teamrun-context-window").getByRole("button").click();
+  await page.getByRole("listbox", { name: "Context window" }).getByRole("option", { name: "Custom" }).click();
+  const contextWindow = dialog.locator(".nol-teamrun-field").filter({ has: page.locator("nol-select.nol-teamrun-context-window") });
+  await contextWindow.getByRole("textbox").fill("400K");
+  await expect(contextWindow).toContainText("Type a size of 64K or more, with K or M after it.");
+  await DocsShot.takeAsync(page, "messages-context-window", contextWindow);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await Teammates.sizeAsync(app, Teammates.HEIGHT);

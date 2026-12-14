@@ -1906,6 +1906,15 @@ export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists a conversation's messages as `MessageList` answers: from the oldest one after the sequence until their stored size reaches
+   * `Resources.messageReadLength`, and always at least one, so a caller reads on after the last one until a list comes back empty. A list
+   * of chosen kinds holds every message.
+   * @param params The conversation id, the sequence to start after, or `null` for the first, and the kinds.
+   * @returns The messages with their details.
+   */
+  listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
+
+  /**
    * Lists a conversation's messages in sequence order, optionally after a sequence, without their details,
    * which SQLite leaves out before the JSON is read.
    * @param chatId The conversation's id.
@@ -1917,6 +1926,8 @@ export interface IMessagesService {
 
   /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
+   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its limit
+   * and says there are earlier or later ones.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
@@ -3291,15 +3302,22 @@ export declare class Resources {
    */
   public static readonly updateChatProject: string;
   /**
-   * Selects a conversation's newest messages, newest first, up to a limit.
+   * The bytes of stored messages one page is read from, each message counted as at most `messagePageLength`: four times what a page
+   * carries, since cutting long strings makes some messages shorter. A page reads on from the message that reaches it.
+   */
+  public static readonly messageReadLength: number;
+  /**
+   * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
   public static readonly selectNewestMessagesByChat: string;
   /**
-   * Selects a conversation's messages before a sequence number, newest first, up to a limit.
+   * Selects a conversation's messages before a sequence number, newest first, up to a limit and to `messageReadLength`, and always at
+   * least one.
    */
   public static readonly selectMessagesBeforeSequence: string;
   /**
-   * Selects a conversation's messages after a sequence number, oldest first, up to a limit.
+   * Selects a conversation's messages after a sequence number, oldest first, up to a limit and to `messageReadLength`, and always at
+   * least one.
    */
   public static readonly selectMessagesAfterSequenceLimited: string;
   /**
@@ -5155,6 +5173,18 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
+  /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
+  public static readonly selectAttachmentPaths: string;
+  /** Selects the approved questions whose answer hasn't reached its provider, by id. */
+  public static readonly selectUnsentAnswers: string;
+  /** Selects each teammate's latest reply that reports usage in each chat, while that reply is in the teammate's current session there. */
+  public static readonly selectTeammateUsage: string;
+  /** Inserts a wake: its id, chat, state, JSON and the time it changed. */
+  public static readonly insertChatWake: string;
+  /** Saves a background task over any earlier row: its id, chat, JSON without the output, and the output. */
+  public static readonly saveBackgroundTask: string;
+  /** Deletes a chat's wakes. Its one parameter is the chat's id. */
+  public static readonly deleteChatWakes: string;
   /**
    * Selects every reply still pending, running, or awaiting an approval, oldest first.
    */
@@ -6632,9 +6662,10 @@ export declare class Resources {
   public static readonly contextWindowUnavailable: string;
 
   /**
-   * Why a context window outside the model's bounds is refused: the size in tokens, and the bounds named as "200K" or "1M".
+   * Why a context window outside the model's bounds is refused: the size in tokens, and the bounds named as "200K" or "1M", naming only the
+   * bound the model has when the provider reports no other.
    */
-  public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string;
+  public static formatContextWindowOutOfBounds(tokens: number, minimum: string | null, maximum: string | null): string;
 
   /**
    * Why Sustain is refused for a teammate whose own provider is of a kind whose usage limits TeamRun can't read: the kind's display name.
@@ -7012,6 +7043,15 @@ export declare class Resources {
    * @returns The prompt and the line.
    */
   public static formatImagesLeftOut(prompt: string, names: readonly string[]): string;
+
+  /**
+   * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
+   * the messages, and reads only those before `messageReadLength` is reached.
+   * @param condition Which messages to page, with its values as parameters.
+   * @param direction `ASC` to start at the oldest message, or `DESC` at the newest.
+   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit.
+   */
+  public static formatMessagePageQuery(condition: string, direction: string): string;
 
   /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
@@ -10396,6 +10436,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc

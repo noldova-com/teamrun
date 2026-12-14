@@ -12,6 +12,7 @@ import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, Message
 
 export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
+  listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;

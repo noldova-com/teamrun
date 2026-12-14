@@ -1041,11 +1041,10 @@ export class Resources {
   public static readonly selectMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
-  public static readonly selectNewestMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT ?";
-  public static readonly selectMessagesBeforeSequence: string =
-    "SELECT json FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
-  public static readonly selectMessagesAfterSequenceLimited: string =
-    "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
+  public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
+  public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
+  public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
   public static readonly selectEarlierMessagesEndedAfter: string =
     "SELECT json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(json, '$.endedAt') IS NULL OR json_extract(json, '$.endedAt') > ?) "
     + "ORDER BY sequence DESC LIMIT ?";
@@ -3000,6 +2999,13 @@ export class Resources {
     [ReplyPanel.SubAgents]: Resources.subAgentsReplyPredicate
   };
 
+  public static formatMessagePageQuery(condition: string, direction: string): string {
+    const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
+    return `SELECT json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
+      + `FROM (SELECT sequence, min(octet_length(json), ${ProtocolResources.messagePageLength}) AS size ${page} ?)) `
+      + `WHERE held < ${Resources.messageReadLength})`;
+  }
+
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
     return "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(d.value)) FROM json_each(m.json, '$.details') d "
       + `WHERE json_extract(d.value, '$.kind') != '${DetailKind.Text}'))) AS json FROM messages m WHERE chatId = ? AND sequence < ? AND sequence > ? `
@@ -3199,7 +3205,11 @@ export class Resources {
     return `The model ${model} isn't one ${kind} lists.`;
   }
 
-  public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string {
+  public static formatContextWindowOutOfBounds(tokens: number, minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(maximum))
+      return `A context window of ${tokens} tokens is below what this model takes, ${minimum} or more.`;
+    if (Object.isNull(minimum))
+      return `A context window of ${tokens} tokens is above what this model takes, up to ${maximum}.`;
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
   }
 

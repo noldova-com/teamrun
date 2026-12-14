@@ -53,7 +53,7 @@ test("the browser page's shots: a chat with its Browser page in a tab of its own
     await settings.getByRole("button", { name: "Close Settings", exact: true }).click();
     await expect(settings).toHaveCount(0);
 
-    await app.sendAsync(Browser.ASK);
+    await app.submitAsync(Browser.ASK);
     const tab = page.getByRole("tab", { name: Browser.TITLE, exact: true });
     await expect(tab).toBeVisible({ timeout: 60_000 });
     await DocsTeam.openAsync(page, DocsTeam.CHAT);

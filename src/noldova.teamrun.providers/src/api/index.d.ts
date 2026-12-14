@@ -2961,16 +2961,13 @@ export declare class Resources {
    */
   public static readonly codexModelContextWindowSetting: string;
   /**
-   * The smallest context window TeamRun offers a Codex model, in tokens, since `model/list` names none: 64K.
+   * The smallest context window TeamRun takes for a Codex model, in tokens: 64K. Codex names no largest, so TeamRun sets none.
    */
   public static readonly codexContextWindowMinimum: number;
   /**
-   * The only context window offered, and the maximum, until a thread started without a window reports the model's own: 128K.
-   * Codex lowers a larger size to the model's maximum only when its model catalog names one, so a larger size waits for the model's window.
-   */
-  public static readonly codexUnreportedContextWindow: number;
-  /**
-   * The context windows offered by name, in tokens: 128K, 256K and 500K, each below the model's own window, which is offered last once reported.
+   * The context windows offered by name, in tokens: 128K, 256K and 500K, with the model's own window among them once a thread started without a
+   * window reports it. Codex's `model/list` names no window, so TeamRun sets no maximum and takes any size from the minimum; Codex lowers a size
+   * above the model's maximum to it when its own catalog names one.
    */
   public static readonly codexContextWindowPresets: readonly number[];
   /**
@@ -3533,10 +3530,9 @@ export declare class Resources {
   public static readonly claudeUtilizationField: string;
   public static readonly claudeResetsAtField: string;
   /**
-   * The sizes Claude Code's `autoCompactWindow` setting takes, in tokens: from 100K to 1M, which it caps at the model's window.
+   * The smallest size Claude Code's auto-compact window takes, in tokens: 100K. TeamRun sets no largest one: Claude Code caps a size at what it takes.
    */
   public static readonly claudeAutoCompactWindowMinimum: number;
-  public static readonly claudeAutoCompactWindowMaximum: number;
   /**
    * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
    * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
@@ -9306,8 +9302,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Lists the models Claude Code offers, with whether its account answer says it is signed in.
    * @param provider The provider, or `null` for the default profile.
    * @returns The models from `supportedModels()`, and the sign-in state from `accountInfo()`, read on its own: `null` when it fails or misses the timeout.
-   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or up to
-   * `Resources.claudeAutoCompactWindowMaximum` before one did, with the presets that fit; none when that window is below the minimum.
+   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
+   * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
 

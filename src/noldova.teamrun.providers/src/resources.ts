@@ -468,7 +468,6 @@ export class Resources {
   public static readonly codexTierNotServedReason: string = "tier_not_served";
   public static readonly codexModelContextWindowSetting: string = "model_context_window";
   public static readonly codexContextWindowMinimum: number = 64_000;
-  public static readonly codexUnreportedContextWindow: number = 128_000;
   public static readonly codexContextWindowPresets: readonly number[] = [128_000, 256_000, 500_000];
   public static readonly codexUsableWindowShare: number = 0.95;
   public static readonly codexWindowRounding: number = 1_000;
@@ -2623,7 +2622,6 @@ export class Resources {
   public static readonly claudeUtilizationField: string = "utilization";
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
-  public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
   public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeBaseUrlVariable: string = ClaudeKeyResources.baseUrlVariable;
   public static readonly claudeAuthTokenVariable: string = ClaudeKeyResources.authTokenVariable;

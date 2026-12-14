@@ -15,7 +15,7 @@ export class DevelopmentApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     const expected = [
-      "PngEncoder", "StressChatCommand", "StressChatComposer", "StressChatImage", "StressChatProject", "StressChatResources", "StressChatScenario",
+      "FullScan", "LargeChatShape", "LargeDatabaseCommand", "LargeDatabaseSeeder", "PngEncoder", "QueryPlanCheck", "QueryPlanResources", "RecordedStatement", "StatementRecorder", "StressChatCommand", "StressChatComposer", "StressChatImage", "StressChatProject", "StressChatResources", "StressChatScenario",
       "StressChatSeeder"
     ];
 
