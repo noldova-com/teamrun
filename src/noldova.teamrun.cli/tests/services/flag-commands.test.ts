@@ -25,7 +25,7 @@ export class FlagCommandsTests {
     const removed = await context.runAsync("teamrun.removeFlag", { flagId: "f1" });
 
     Assert.areEqual("Flagged for the person as f1: Which name?", raised.text);
-    Assert.areEqual(JSON.stringify(flag.toJson()), JSON.stringify(raised.data));
+    Assert.areEqual(JSON.stringify(flag.toJson()), JSON.stringify(raised.value));
     Assert.areEqual("Removed flag f1.", removed.text);
     Assert.areEqual(JSON.stringify([{ senderToken: "token-1", line: "Which name?" }]), JSON.stringify(context.payloadsOf("teamrun.personFlagAdd")));
     Assert.areEqual(JSON.stringify([{ senderToken: "token-1", flagId: "f1" }]), JSON.stringify(context.payloadsOf("teamrun.personFlagRemove")));
