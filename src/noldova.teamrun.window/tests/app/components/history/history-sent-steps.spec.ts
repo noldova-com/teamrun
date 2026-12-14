@@ -24,8 +24,10 @@ describe("HistoryComponent's steps that sent a message", () => {
   const result = JSON.stringify(SendSteps.result("c2", [], []).toJson());
   const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c2", text: "Please check it." });
   const sent = [call, SendSteps.answer(3, 2, result)];
-  const refused = [call, SampleData.detail(3, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-2", isError: true, denied: true })];
-  const failed = [call, SampleData.detail(3, DetailKind.Note, "No chat c2.", { toolUseId: "tu-2", isError: true })];
+  const refused = [call, new MessageDetail(3, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-2", isError: true, denied: true },
+    SampleData.timestamp)];
+  const failed = [call, new MessageDetail(3, DetailKind.Note, "No chat c2.", { toolUseId: "tu-2", isError: true },
+    SampleData.timestamp)];
   const lines = "nol-teamrun-sent-message .sent-toggle";
   const toggles = ".activity-toggle, .run-toggle";
   let feed: OtherChatsFeed;
