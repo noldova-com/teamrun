@@ -568,7 +568,7 @@ export class FakeAcpAgent {
         this.startBackground(id, prompt);
         return;
       }
-      if (prompt === "Go ahead with the plan." && this.planLeftCancelled) {
+      if (this.planLeftCancelled) {
         this.planLeftCancelled = false;
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ restarted: parts.map(t => t.toJson()["text"] ?? null), sets: this.sets }) } });
         this.respond(id, { stopReason: "end_turn" });

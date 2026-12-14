@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
+import { InstructionKey, AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { ExecutableNotFoundException, OpencodeAgent, ProcessCommand, Resources } from "@noldova/teamrun.providers";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -19,7 +19,7 @@ export class OpencodeAgentTests {
   @TestMethod
   public tellsItsTeammatesTheirBackgroundSubAgentsEndWithTheirTurn(): void {
     using directory = new TemporaryDirectory();
-    Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new OpencodeAgent(new ProcessCommand("opencode", []), {}, directory.resolve("usual")).backgroundSubAgentsNote);
+    Assert.areEqual(InstructionKey.SubAgentsAcp, new OpencodeAgent(new ProcessCommand("opencode", []), {}, directory.resolve("usual")).backgroundSubAgentsNote);
   }
 
   @TestMethod

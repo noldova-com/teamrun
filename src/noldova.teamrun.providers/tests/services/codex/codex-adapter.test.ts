@@ -17,7 +17,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTim
   SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools, WakeReach,
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider,
+import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
   ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
@@ -5681,7 +5681,7 @@ export class CodexAdapterTests {
       }
       if (conversation.includes("call_write_"))
         return [model.text("Wrote")];
-      if (conversation.includes(Resources.codexWakePrompt) && tools.includes("mcp__docs") && !conversation.includes("Again"))
+      if (conversation.includes(CoreResources.instructionDefaultOf(InstructionKey.CodexWake)) && tools.includes("mcp__docs") && !conversation.includes("Again"))
         return [model.call("mcp__docs", CountingMcpServer.TOOL, { text: "hello" })];
       if (conversation.includes("call_spawn_agent_"))
         return [model.text(conversation.includes("\"Started\"") ? "Done." : "Started")];
@@ -5718,7 +5718,7 @@ export class CodexAdapterTests {
       await adapter.shutdown();
     }
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
-    const woke = model.conversations.filter(t => t.includes("subagent_notification") && !t.includes("Again")).length;
+    const woke = model.conversations.filter(t => t.includes(CoreResources.instructionDefaultOf(InstructionKey.CodexWake)) && t.includes("> Helper done.") && !t.includes("Again")).length;
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
       JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));

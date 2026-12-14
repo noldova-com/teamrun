@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { BackgroundTask, BackgroundTaskStatus, MethodName } from "@noldova/teamrun.protocol";
@@ -43,7 +44,8 @@ describe("the settings page's folded failed background task docs shot", () => {
     ChatDetails.register(details);
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks))
       .answer(MethodName.BackgroundTaskRead, () => null);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
+      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }] });
     fixture = TestBed.createComponent(BackgroundTasksViewComponent);
     element().style.width = "478px";
     element().style.zoom = "2";

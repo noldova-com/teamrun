@@ -17,6 +17,7 @@ import {
   ApprovalAsk,
   ApprovalNotDeniableException,
   type CommandAsk,
+  InstructionsService,
   type ITurnListener,
   QuestionAsk,
   Resources,
@@ -56,6 +57,8 @@ import {
   ErrorCode,
   EventName,
   Harness,
+  InstructionEditParams,
+  InstructionKey,
   type Message,
   MessageAuthor,
   MessageIdParams,
@@ -1283,6 +1286,7 @@ export class ChildRunsTests {
   @TestMethod
   public async marksAHelperFailedWithItsReasonStoppedWhenItEndsInterruptedOrStoppedAndCutsALongResult(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    await new InstructionsService(host.context, host.events).editAsync(new InstructionEditParams(InstructionKey.SubAgentResultCut, "[{count} left out]"));
     const chat = await host.createChatAsync();
     const waits: SubAgentWaitResult[] = [];
     host.adapter.turnTexts = [[], [], [], ["x".repeat(Resources.subAgentResultLimit + 5)], [], [], []];
@@ -1327,7 +1331,7 @@ export class ChildRunsTests {
     Assert.isDefined(waited);
     Assert.areEqual(JSON.stringify([
       ["Fail with a result.", SubAgentStatus.Failed, "Tests broke"], ["End interrupted.", SubAgentStatus.Stopped, null],
-      ["Say a lot.", SubAgentStatus.Completed, `${"x".repeat(Resources.subAgentResultLimit)}${Resources.formatSubAgentResultCut(5)}`],
+      ["Say a lot.", SubAgentStatus.Completed, `${"x".repeat(Resources.subAgentResultLimit)}\n\n[5 left out]`],
       ["Throw before working.", SubAgentStatus.Failed, "No session"], ["Throw a string.", SubAgentStatus.Failed, "Lost"],
       ["Throw once stopped.", SubAgentStatus.Stopped, "Killed"]
     ]), JSON.stringify(waited.ended.map(t => [t.description, t.status, t.summary])));

@@ -17,7 +17,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type IProviderApiKeys, type ITimer, type ITurnListener, NodeTimer, ProfileSearch,
   SharedMcpRefusal, SignInCheck, type IProviderKindInstallation, SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart, type TurnSteer, type TurnTools } from "@noldova/teamrun.core";
-import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
+import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type InstructionKey, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
   ProviderMode, ProviderModel, ProviderModelList, ProviderProfile, type ProviderSignInCommand, ReplyAction, type RequestedSettings,
   Resources as ProtocolResources, SenderEnvironment, type SharedMcpServerDefinition }
   from "@noldova/teamrun.protocol";
@@ -67,7 +67,7 @@ export class PiAdapter implements IProviderAdapter {
   public readonly explorerMode: string = Resources.piReadOnlyMode;
   public readonly planMode: string | null = null;
   public readonly takesTeamRunTools: boolean = true;
-  public readonly backgroundSubAgentsNote: string | null = null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = null;
   private readonly commands: CommandSource;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly usualFolder: string;
@@ -246,7 +246,7 @@ export class PiAdapter implements IProviderAdapter {
         return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionFile, observed, null);
       }
       const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || this.sessionsWithoutChat.delete(resume)
-        ? request.freshPrompt ?? request.prompt : request.prompt), request.attachments);
+        ? request.freshPrompt ?? request.prompt : request.prompt, request.instructionEdits), request.attachments);
       if (!Object.isNull(alone) && Object.isNull(resume))
         this.sessionsWithoutChat.add(sessionFile);
       if (signal.aborted)

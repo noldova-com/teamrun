@@ -15,7 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ApprovalAsk, ChatEngine, type ITurnListener, QuestionAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart,
+import { ApprovalAsk, ChatEngine, InstructionsService, type ITurnListener, QuestionAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart,
   TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import {
   ApprovalDecideParams,
@@ -35,6 +35,9 @@ import {
   DetailKind,
   EventName,
   Harness,
+  InstructionEditParams,
+  InstructionKey,
+  InstructionKeyParams,
   Message,
   MessageAuthor,
   MessageDelivery,
@@ -467,6 +470,29 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("Work:search,Work:,Home:", [before, revoked, moved].join(","));
+  }
+
+  @TestMethod
+  public async givesAWakeThePersonsEditsAsTheyAreNowRatherThanAsItsReplyStartedWithThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = new InstructionsService(host.context, host.events);
+    const work = await host.createProviderAsync("fake", "Work");
+    const chat = await host.createChatAsync();
+    await service.editAsync(new InstructionEditParams(InstructionKey.CodexWake, "It ended."));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    const shown = async (): Promise<string> => Resources.formatInstruction(InstructionKey.CodexWake, await turn?.instructionEditsNowAsync() ?? new Map());
+
+    const before = await shown();
+    await service.editAsync(new InstructionEditParams(InstructionKey.CodexWake, "It ended just now."));
+    const saved = await shown();
+    await service.resetAsync(new InstructionKeyParams(InstructionKey.CodexWake));
+    const reset = await shown();
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(["It ended.", "It ended just now.", Resources.instructionDefaultOf(InstructionKey.CodexWake)].join("|"), [before, saved, reset].join("|"));
   }
 
   @TestMethod

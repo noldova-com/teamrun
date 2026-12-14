@@ -38,6 +38,7 @@ export class TurnRequest {
   public readonly extraDirectories: readonly string[];
   public readonly memory: TurnMemory | null;
   public readonly delegates: boolean;
+  public readonly instructionEdits: ReadonlyMap<string, string>;
   private readonly senderAdopter: (token: string) => boolean;
 
   public constructor(
@@ -63,7 +64,8 @@ export class TurnRequest {
     scratchDirectory: string | null = null,
     extraDirectories: readonly string[] = [],
     memory: TurnMemory | null = null,
-    delegates: boolean = true) {
+    delegates: boolean = true,
+    instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
     if (!Object.isNull(resumeNativeSessionId))
@@ -104,6 +106,7 @@ export class TurnRequest {
     this.extraDirectories = [...extraDirectories];
     this.memory = memory;
     this.delegates = delegates;
+    this.instructionEdits = instructionEdits;
   }
 
   public adoptSender(token: string): boolean {
@@ -113,16 +116,18 @@ export class TurnRequest {
   public withRequested(requested: RequestedSettings): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
-      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates);
+      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
+      this.instructionEdits);
   }
 
   public withoutImages(): TurnRequest {
     const images = this.attachments.filter(t => t.isImage).map(t => JSON.stringify(t.name));
     if (images.length === 0)
       return this;
-    return new TurnRequest(this.provider, this.workingDirectory, Resources.formatImagesLeftOut(this.prompt, images), this.requested, this.resumeNativeSessionId,
-      this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images),
+    return new TurnRequest(this.provider, this.workingDirectory, Resources.formatImagesLeftOut(this.prompt, images, this.instructionEdits), this.requested, this.resumeNativeSessionId,
+      this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images, this.instructionEdits),
       this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
-      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates);
+      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
+      this.instructionEdits);
   }
 }

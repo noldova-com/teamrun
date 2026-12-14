@@ -8,7 +8,7 @@
 
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import type { ProfileSearch, SharedMcpRefusal } from "@noldova/teamrun.core";
-import type { OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModel, ProviderSignInCommand, RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import type { InstructionKey, OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModel, ProviderSignInCommand, RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import type { AcpLaunch } from "../models/acp-launch.js";
 import type { AcpMcpTool } from "../models/acp-mcp-tool.js";
@@ -62,7 +62,7 @@ export interface IAcpAgent {
   readonly isolatedMode?: string | undefined;
   hasNoIsolatedAsk?(provider: Provider | null): boolean;
   readonly followsTasks: boolean;
-  readonly backgroundSubAgentsNote: string | null;
+  readonly backgroundSubAgentsNote: InstructionKey | null;
   readonly routedMcpTool: string | null;
   readonly awaitsTeamRunTools: boolean;
   readonly interactiveSignIn: boolean;

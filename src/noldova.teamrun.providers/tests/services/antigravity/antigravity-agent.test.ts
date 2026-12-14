@@ -10,7 +10,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { dirname, join } from "node:path";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AuthStatus, Provider, ProviderModel, RequestedSettings } from "@noldova/teamrun.protocol";
+import { InstructionKey, AuthStatus, Provider, ProviderModel, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AntigravityAgent, AntigravityProfile, AntigravityServer, ExecutableNotFoundException, ExecutableSource, ProcessCommand, Resources }
   from "@noldova/teamrun.providers";
 
@@ -51,7 +51,7 @@ export class AntigravityAgentTests {
 
   @TestMethod
   public tellsItsTeammatesTheirBackgroundSubAgentsEndWithTheirTurn(): void {
-    Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").backgroundSubAgentsNote);
+    Assert.areEqual(InstructionKey.SubAgentsAcp, new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").backgroundSubAgentsNote);
   }
 
   @TestMethod

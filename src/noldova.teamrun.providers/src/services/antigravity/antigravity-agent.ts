@@ -10,7 +10,7 @@ import { rmSync } from "node:fs";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { type ILog, ProfileSearch, SharedMcpRefusal } from "@noldova/teamrun.core";
-import { type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { InstructionKey, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
@@ -66,7 +66,7 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null = new SharedMcpRefusal(Resources.antigravitySharedServersKept,
     Resources.antigravitySharedServersKeptShort);
   public readonly followsTasks: boolean = false;
-  public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = InstructionKey.SubAgentsAcp;
   public readonly subAgentUnavailable: string | undefined = Resources.acpSubAgentUnavailable;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
