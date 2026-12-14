@@ -105,6 +105,7 @@ import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inli
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
+import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { HeaderLook } from "../../../fixtures/header-look.fixture";
 import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
@@ -2017,6 +2018,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(cards()).toHaveLength(1));
     expect([...element().querySelectorAll("[data-nol-option]")].map(t => t.textContent?.trim())).toEqual(["Approve", "Deny"]);
     expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
+    HeaderChipLook.expectAsTime(element());
 
     await click(element().querySelector<HTMLElement>("[data-nol-option=\"yes\"]"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-reply-approvals")).toBeNull());
@@ -2954,6 +2956,7 @@ describe("HistoryMessageComponent", () => {
     expect(header()).toEqual(["\"Codex on alpha\"", "from outside TeamRun", "Outside"]);
     expect([element().querySelector(".sender-fold"), element().textContent?.includes("what changed?")]).toEqual([null, true]);
     expect(element().querySelector(".sender-outside")?.textContent?.trim()).toBe("from outside TeamRun");
+    HeaderChipLook.expectAsTime(element());
   });
 
   it("opens a reply that a background task's end started with its mark, the command as code, and keeps the mark out of its Activity", async () => {

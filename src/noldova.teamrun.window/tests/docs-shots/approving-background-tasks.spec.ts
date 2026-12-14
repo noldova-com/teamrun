@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { BackgroundTask, BackgroundTaskStatus, MethodName } from "@noldova/teamrun.protocol";
@@ -33,7 +34,8 @@ describe("the approving page's Background tasks docs shot", () => {
 
   beforeEach(() => {
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
+      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }] });
     fixture = TestBed.createComponent(BackgroundTasksViewComponent);
     host = fixture.nativeElement;
     host.style.width = "478px";

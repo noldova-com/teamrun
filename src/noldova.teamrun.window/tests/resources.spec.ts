@@ -269,11 +269,11 @@ describe("Resources", () => {
     expect([Resources.formatRunningTasks(1), Resources.formatRunningTasks(3)]).toEqual(["1 task running", "3 tasks running"]);
   });
 
-  it("words a reply's running tasks and background agents together, for none, one and many of each", () => {
-    expect([Resources.formatRunningWork(1, 0), Resources.formatRunningWork(3, 0), Resources.formatRunningWork(0, 1), Resources.formatRunningWork(0, 2)])
-      .toEqual(["1 task running", "3 tasks running", "1 agent running", "2 agents running"]);
-    expect([Resources.formatRunningWork(1, 1), Resources.formatRunningWork(1, 2), Resources.formatRunningWork(3, 1), Resources.formatRunningWork(2, 4)])
-      .toEqual(["1 task, 1 agent running", "1 task, 2 agents running", "3 tasks, 1 agent running", "2 tasks, 4 agents running"]);
+  it("words a reply's task count and running background agents for one and for many, and what choosing them opens", () => {
+    expect([Resources.formatTaskCount(1), Resources.formatTaskCount(3), Resources.formatRunningAgents(1), Resources.formatRunningAgents(2)])
+      .toEqual(["1 task", "3 tasks", "1 agent running", "2 agents running"]);
+    expect([Resources.formatOpenPanel("Sub-agents"), Resources.formatRunningWorkName("1 agent running", "Sub-agents")])
+      .toEqual(["Open Sub-agents", "1 agent running, open Sub-agents"]);
   });
 
   it("words the questions before deleting or moving a chat without a project, by how many files its folder holds", () => {

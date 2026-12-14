@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
@@ -30,10 +31,12 @@ import { BackgroundTasksViewComponent } from "../../../../src/app/components/bac
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -49,6 +52,8 @@ describe("BackgroundTasksViewComponent", () => {
     new BackgroundTasksClearedPayload(SampleData.conversation.id, at(seconds), count);
 
   let context: FakeWindowPartContext;
+  let clock: FakeClock;
+  let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<BackgroundTasksViewComponent>;
   let tasks: BackgroundTask[];
   let details: FakeWindowPartContext | null = null;
@@ -85,7 +90,8 @@ describe("BackgroundTasksViewComponent", () => {
   const create = async (read: (parameters: JsonValue) => JsonValue = () => null,
     list: (parameters: JsonValue) => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks)): Promise<void> => {
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, list).answer(MethodName.BackgroundTaskRead, read);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
+      { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }, { provide: ClockService, useValue: clock }] });
     fixture = TestBed.createComponent(BackgroundTasksViewComponent);
     const store = ChatStoreService.of(context);
     fixture.autoDetectChanges();
@@ -119,6 +125,8 @@ describe("BackgroundTasksViewComponent", () => {
   };
 
   beforeEach(() => {
+    shown = signal(true);
+    clock = new FakeClock(now);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     tasks = [
@@ -905,6 +913,121 @@ describe("BackgroundTasksViewComponent", () => {
     expect(host.scrollTop).toBeGreaterThan(0);
     expect(row("tail -f log").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
     expect(BackgroundTaskStoreService.of(context).takeMoved(SampleData.conversation.id)).toBeNull();
+  });
+
+  describe("asked for a reply's tasks", () => {
+    const other = (id: string, command: string, started: number, ended: number | null): BackgroundTask =>
+      new BackgroundTask(id, SampleData.conversation.id, "r2", "codex", command,
+        Object.isNull(ended) ? BackgroundTaskStatus.Running : BackgroundTaskStatus.Completed, Object.isNull(ended) ? null : 0, at(started),
+        Object.isNull(ended) ? null : at(ended), "");
+    const markedTitles = (): string[] => titles(element()).filter(t => row(t).classList.contains("task-marked"));
+    const isInside = (inner: HTMLElement): boolean => {
+      const box = inner.getBoundingClientRect();
+      const view = element().getBoundingClientRect();
+      return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+    };
+    const ask = (...messageIds: string[]): void => BackgroundTaskStoreService.of(context).askFor(SampleData.conversation.id, messageIds);
+
+    it("scrolls to the reply's newest running task, marks all it runs and no other reply's, and puts the focus on the newest", async () => {
+      const all = [...Array.from({ length: 30 }, (_, i) => task(`t${i}`, `make ${i}`, BackgroundTaskStatus.Running, null, -100 + i, null)),
+        other("o2", "lint", -87.5, null), other("o1", "serve", -88.5, null), other("o0", "build", -110, -105)];
+      const host = await createScrollingAsync(() => SampleData.tasks(all));
+      expect(isInside(row("lint"))).toBe(false);
+
+      ask("r2");
+      await settle();
+
+      expect(markedTitles()).toEqual(["serve", "lint"]);
+      expect(isInside(row("lint"))).toBe(true);
+      expect(row("lint").contains(host.ownerDocument.activeElement)).toBe(true);
+      expect(BackgroundTaskStoreService.of(context).asked()).toBeNull();
+      const top = host.scrollTop;
+      await startAsync("n1", "watch", 1);
+      expect(host.scrollTop).toBe(top);
+    });
+
+    it("shows the reply's task that ended just before under Finished, opening it and the ones past the last ten", async () => {
+      tasks = [...Array.from({ length: 12 }, (_, i) => task(`f${i}`, `old ${i}`, BackgroundTaskStatus.Completed, 0, -100 + i, -50 + i)),
+        other("o1", "first", -200, -190), other("o2", "build", -180, -170)];
+      await create();
+      await userEvent.click(toggle());
+      await settle();
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+
+      ask("r2");
+      await settle();
+
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      expect(markedTitles()).toEqual(["build"]);
+      expect(row("build").contains(element().ownerDocument.activeElement)).toBe(true);
+    });
+
+    it("waits until its view shows and its chat is the open one, and asks nothing for a reply with no task", async () => {
+      tasks = [...tasks, other("o1", "serve", -3, null)];
+      shown.set(false);
+      await create();
+      ask("r9");
+      expect(BackgroundTaskStoreService.of(context).asked()).toBeNull();
+      BackgroundTaskStoreService.of(context).askFor(SampleData.conversation.id, ["r2"]);
+      await settle();
+      expect(markedTitles()).toEqual([]);
+
+      shown.set(true);
+      await settle();
+      expect(markedTitles()).toEqual(["serve"]);
+    });
+
+    it("marks a task for a moment, from the start again when it's asked for once more, and drops an ask whose task was cleared", async () => {
+      tasks = [...tasks, other("o1", "serve", -3, null)];
+      await create();
+      ask("r2");
+      await settle();
+      const mark = (): Animation => {
+        const found = row("serve").getAnimations()[0];
+        if (Object.isUndefined(found))
+          throw new Error("The row plays no mark.");
+        return found;
+      };
+      mark().pause();
+      mark().currentTime = 1000;
+      ask("r2");
+      await settle();
+      expect(mark().currentTime).toBe(0);
+
+      clock.advance(Resources.taskMarkMilliseconds - 1);
+      await settle();
+      expect(markedTitles()).toEqual(["serve"]);
+      clock.advance(1);
+      await settle();
+      expect(markedTitles()).toEqual([]);
+
+      const focused = element().ownerDocument.activeElement;
+      shown.set(false);
+      ask("r2");
+      context.emit(EventName.BackgroundTaskUpdated, other("o1", "serve", -3, -1).toJson());
+      context.emit(EventName.BackgroundTasksCleared, cleared().toJson());
+      shown.set(true);
+      await settle();
+      expect(BackgroundTaskStoreService.of(context).asked()).toBeNull();
+      expect(element().ownerDocument.activeElement === focused || element().ownerDocument.activeElement === document.body).toBe(true);
+    });
+
+    it("doesn't mark a task again whose row left while it was marked and came back after the mark's time", async () => {
+      tasks = [...tasks, other("o2", "lint", -8, -7)];
+      await create();
+      ask("r2");
+      await settle();
+      expect(markedTitles()).toEqual(["lint"]);
+
+      await userEvent.click(toggle());
+      await settle();
+      clock.advance(Resources.taskMarkMilliseconds);
+      await userEvent.click(toggle());
+      await settle();
+
+      expect(row("lint").isConnected).toBe(true);
+      expect(markedTitles()).toEqual([]);
+    });
   });
 
   it("keeps the scroll place for a later task of a reply whose command moved while the panel showed another chat", async () => {
