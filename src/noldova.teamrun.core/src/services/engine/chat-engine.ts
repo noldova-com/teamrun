@@ -511,12 +511,18 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const reader = new WrittenImageReader();
     if (message.details.some(t => reader.storedPathOf(t) === params.path))
       return new WrittenImageFolder(join(this.context.dataDirectory, Resources.imagesDirectoryName), true, params.path);
-    if (!reader.pathsOf(message, folder.path).includes(params.path) && !reader.markdownImagePathsOf(message, folder.path).includes(params.path)
-      && !reader.markdownLinkImagePathsOf(message, folder.path).includes(params.path)
-      && !message.details.some(t => reader.generatedPathOf(t, folder.path) === params.path))
+    const isInMain = reader.pathsOf(message, folder.path).includes(params.path) || reader.markdownImagePathsOf(message, folder.path).includes(params.path)
+      || reader.markdownLinkImagePathsOf(message, folder.path).includes(params.path)
+      || message.details.some(t => reader.generatedPathOf(t, folder.path) === params.path);
+    const extras = await this.workFolders.extraFoldersOfAsync(chat, folder.path);
+    const scratch = this.context.chatScratch.findOwn(chat.id);
+    const others = Object.isNull(scratch) ? extras : [...extras, scratch];
+    if (!isInMain && !reader.markdownImagePathsIn(message, folder.path, others).includes(params.path))
       throw notFound;
-    const places = [new WrittenImageFolder(folder.path, false, params.path), ...(await this.workFolders.extraFoldersOfAsync(chat, folder.path))
-      .map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))];
+    const places = isInMain
+      ? [new WrittenImageFolder(folder.path, false, params.path),
+        ...extras.map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))]
+      : [folder.path, ...others].filter(t => ChatEngine.isInside(t, params.path)).map(t => new WrittenImageFolder(t, false, params.path));
     const place = places.find(t => ChatEngine.isFileWithin(t.path, t.target));
     if (Object.isUndefined(place))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(places.map(t => t.target)), places.map(t => t.target));

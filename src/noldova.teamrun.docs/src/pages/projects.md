@@ -53,6 +53,7 @@ A move, attach or detach is refused while a reply or a teammate's background wor
 Each chat has a scratch folder in TeamRun's data folder, separate from the folder you work in.
 Teammates use it for their own scripts, notes and temporary output.
 Ask the teammate to save anything you want to keep in the working folder.
+A picture in the scratch folder shows in a reply that names it by its full path, until you delete the chat.
 TeamRun removes the scratch folder when you delete the chat.
 
 ## Extra folders

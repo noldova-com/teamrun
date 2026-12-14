@@ -382,12 +382,15 @@ export class HistoryMessageComponent implements OnInit {
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
       : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
   });
+  private readonly otherFolders: Signal<readonly string[]> = computed(() => this.store.otherFoldersOf(this.message().chatId));
+  private readonly hasOutsideImage: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive()
+    && new WrittenImageReader().markdownImageSourcesOf(this.message()).some(t => !Object.isNull(this.outsidePathOf(t))));
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
     const message = this.message();
     const rootPath = this.rootPath();
     const reader = new WrittenImageReader();
     return this.isPerson() || this.isActive() ? [] : reader.markdownImageSourcesOf(message).flatMap((t, i) => {
-      const path = Object.isNull(rootPath) ? null : reader.markdownImagePathOf(t, rootPath);
+      const path = Object.isNull(rootPath) ? null : reader.markdownImagePathIn(t, rootPath, this.otherFolders());
       const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t) : ViewedImage.written(message.chatId, message.id, path);
       return Object.isNull(image) ? [] : [new MarkdownImageSource(t, image)];
     });
@@ -765,6 +768,10 @@ export class HistoryMessageComponent implements OnInit {
       untracked(() => this.clipped.loadShown(this, message));
     });
     effect(() => {
+      if (this.hasOutsideImage())
+        untracked(() => void this.store.learnDataFolder());
+    });
+    effect(() => {
       const open = this.isActivityOpen();
       const groupActivity = this.groupActivity;
       if (!this.continued() && this.followers().length > 0 && !Object.isNull(groupActivity))
@@ -912,8 +919,14 @@ export class HistoryMessageComponent implements OnInit {
   protected markdownImageOf(source: string): ViewedImage | null {
     const sources = this.markdownImageSources();
     const rootPath = this.rootPath();
-    const path = sources.length === 0 || Object.isNull(rootPath) ? null : new WrittenImageReader().markdownImagePathOf(source, rootPath);
+    const path = sources.length === 0 || Object.isNull(rootPath) ? null : new WrittenImageReader().markdownImagePathIn(source, rootPath, this.otherFolders());
     return sources.find(t => Object.isNull(path) ? t.source === source.trim() : t.image.path === path)?.image ?? null;
+  }
+
+  protected outsideImageOf(source: string): string | null {
+    const isKnown = !Object.isNull(this.store.scratchFolderOf(this.message().chatId));
+    const path = isKnown && this.hasOutsideImage() ? this.outsidePathOf(source) : null;
+    return Object.isNull(path) ? null : ViewedImage.nameOf(path);
   }
 
   protected isWebAddress(source: string): boolean {
@@ -993,6 +1006,11 @@ export class HistoryMessageComponent implements OnInit {
     const entries = this.finishedEntriesOf(segment);
     const only = entries.length === 1 && this.activitySegments().length === 1 ? this.lastStepTitle() : null;
     return only ?? this.formatter.activitySummary(entries);
+  }
+
+  private outsidePathOf(source: string): string | null {
+    const rootPath = this.rootPath();
+    return Object.isNull(rootPath) ? null : new WrittenImageReader().outsideMarkdownImagePathOf(source, rootPath, this.otherFolders());
   }
 
   private finishedEntriesOf(segment: ReplySegment): readonly ActivityEntry[] {

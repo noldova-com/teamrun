@@ -62,6 +62,7 @@ export class Resources {
   public static readonly defaultSenderNamePattern: RegExp = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,100}$/u;
   public static readonly outsideLabelPattern: RegExp = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}@]{1,40}$/u;
   public static readonly profilesDirectoryName: string = "profiles";
+  public static readonly scratchDirectoryName: string = "scratch";
   public static readonly profileFolderNameLimit: number = 60;
   public static readonly profileFolderUnsafePattern: RegExp = /[<>:"/\\|?*\u0000-\u001f]/gu;
   public static readonly profileFolderEdgePattern: RegExp = /^[. ]+|[. ]+$/gu;
@@ -277,6 +278,8 @@ export class Resources {
   public static readonly deleteKind: string = "delete";
   public static readonly savedPathField: string = "savedPath";
   public static readonly storedPathField: string = "storedPath";
+  public static readonly parentSegment: string = "..";
+  public static readonly currentSegment: string = ".";
   public static readonly parentSegmentPattern: RegExp = /(?:^|\/)\.\.(?:\/|$)/;
   public static readonly imageDataField: string = "imageData";
   public static readonly writtenImagePathPattern: RegExp = /\.(?:png|jpe?g|gif|webp|svg)$/i;

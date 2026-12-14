@@ -10191,6 +10191,13 @@ export declare class ChatScratchFolders {
   public pathOf(chatId: string): string;
 
   /**
+   * Finds the folder only when it is the chat's own, so one replaced by a link never opens the files the link leads to.
+   * @param chatId The conversation id.
+   * @returns The folder's path; `null` when it is missing, can't be read, or it or the `scratch` folder is a link.
+   */
+  public findOwn(chatId: string): string | null;
+
+  /**
    * Makes the folder when it is missing, keeping what it holds.
    * @param chatId The conversation id.
    * @returns The folder's path.
