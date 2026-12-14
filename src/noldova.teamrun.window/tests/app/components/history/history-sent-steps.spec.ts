@@ -20,7 +20,7 @@ import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's steps that sent a message", () => {
   const { Completed: ended, Running: running } = MessageStatus;
-  const listed = new MessageDetail(0, DetailKind.Command, "> ls\nsrc", { tool: "Bash", toolUseId: "b0" }, SampleData.timestamp);
+  const listed = new MessageDetail(0, DetailKind.Command, "> ls\nsrc", { tool: "Bash" }, SampleData.timestamp);
   const result = JSON.stringify(SendSteps.result("c2", [], []).toJson());
   const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c2", text: "Please check it." });
   const sent = [call, SendSteps.answer(3, 2, result)];
