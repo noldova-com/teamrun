@@ -18,6 +18,7 @@ import type { DiscoveredTestClass, DiscoveredTestMethod, TestClassResult, TestCo
 
 import { ModuleLoadException } from "./module-load.exception.ts";
 import { PackageTestMethod } from "./package-test-method.ts";
+import { PackageTestPrograms } from "./package-test-programs.ts";
 import { PackageTestProject } from "./package-test-project.ts";
 import type { PackageTestProgress } from "./package-test-progress.ts";
 
@@ -54,6 +55,7 @@ export class PackageTestEntry {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly writeError: (text: string) => void;
   private isStopped: boolean = false;
+  private openPrograms: () => readonly string[] = () => [];
 
   public constructor(commandArguments: readonly string[], environment: NodeJS.ProcessEnv, writeError: (text: string) => void) {
     this.commandArguments = commandArguments;
@@ -65,10 +67,11 @@ export class PackageTestEntry {
     return `A test exceeded its time limit, so the run stopped after it; ${unreached} ${unreached === 1 ? "test" : "tests"} not yet started count as unreached.\n`;
   }
 
-  public static formatUnclosed(resources: readonly string[]): string {
+  public static formatUnclosed(resources: readonly string[], programs: readonly string[] = []): string {
+    const opened = programs.map(t => `Still open: ${t}.\n`).join("");
     return resources.length === 0
-      ? `The tests finished, but the process didn't exit within ${PackageTestEntry.SHUTDOWN_GRACE_MILLISECONDS} ms and Node names no open resource; a worker thread or a native handle keeps it alive.\n`
-      : `The tests finished, but resources remain open: ${resources.join(", ")}.\n`;
+      ? `The tests finished, but the process didn't exit within ${PackageTestEntry.SHUTDOWN_GRACE_MILLISECONDS} ms and Node names no open resource; a worker thread or a native handle keeps it alive.\n${opened}`
+      : `The tests finished, but resources remain open: ${resources.join(", ")}.\n${opened}`;
   }
 
   public static formatUnloaded(url: string): string {
@@ -167,10 +170,13 @@ export class PackageTestEntry {
     const { PackageTestProgress } = await import("./package-test-progress.ts");
     const reporter = this.createReporter(testing, t => process.stdout.write(t), process.stdout.isTTY === true);
     const progress = new PackageTestProgress(reporter, this.environment[PackageTestEntry.PROGRESS_VARIABLE] ?? null);
+    const programs = new PackageTestPrograms(() => progress.moment);
+    this.openPrograms = () => programs.listOpen();
     const claims = this.environment[PackageTestEntry.CLAIMS_VARIABLE];
     let result: TestRunResult;
     let wanted: number;
     let stoppedClaiming = false;
+    programs.start();
     try {
       const filters = this.readList(PackageTestEntry.FILTERS_VARIABLE, PackageTestEntry.FILTERS_INVALID);
       const projects = this.readProjects();
@@ -214,6 +220,9 @@ export class PackageTestEntry {
       this.writeError(`${inspect(error)}\n`);
       return PackageTestEntry.FAILED_EXIT_CODE;
     }
+    finally {
+      programs.stop();
+    }
     this.isStopped = progress.isStopping;
     const unreached = result.selection.selected - result.total;
     reporter.writeSummary(result, result.selection);
@@ -253,7 +262,7 @@ export class PackageTestEntry {
       return;
     }
     setTimeout(() => {
-      writeSync(PackageTestEntry.STANDARD_ERROR, PackageTestEntry.formatUnclosed(process.getActiveResourcesInfo()));
+      writeSync(PackageTestEntry.STANDARD_ERROR, PackageTestEntry.formatUnclosed(process.getActiveResourcesInfo(), this.openPrograms()));
       PackageTestEntry.exitFlushed(PackageTestEntry.FAILED_EXIT_CODE);
     }, PackageTestEntry.SHUTDOWN_GRACE_MILLISECONDS).unref();
   }
