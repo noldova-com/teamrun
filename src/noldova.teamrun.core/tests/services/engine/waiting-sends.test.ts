@@ -482,13 +482,13 @@ export class WaitingSendsTests {
     await host.adapter.requested(1);
     const connection = host.context.database.connection;
     const runInTransactionAsync = connection.runInTransactionAsync.bind(connection);
-    connection.runInTransactionAsync = async work => {
-      connection.runInTransactionAsync = runInTransactionAsync;
-      return await runInTransactionAsync(async transaction => {
-        await work(transaction);
+    let failed = 0;
+    connection.runInTransactionAsync = async work => await runInTransactionAsync(async transaction => {
+      const result = await work(transaction);
+      if (result instanceof WaitingMessage && failed++ === 0)
         throw new Error("The disk is full");
-      });
-    };
+      return result;
+    });
 
     const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
     const notKept = Resources.formatSteeredMessageNotKept(chat.id, "Error");
