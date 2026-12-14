@@ -1028,6 +1028,23 @@ export class DatabaseContextTests {
     const log = new RecordingLog();
     await using context = await DatabaseContext.openAsync(directory.path, log, new RecordedRests());
     const connection = context.database.connection;
+    const empty = new StatementTrap(connection, t => t.text === Resources.selectMergeBegun ? new SqlQuery("SELECT 1 WHERE 0") : t);
+
+    await DatabaseContextTests.oweBothAsync(context);
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    empty[Symbol.dispose]();
+
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), log.lines.join("|"));
+    Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
+  public async aReclaimThatReadsNoIndexStructureFailsWithTheFailureLoggedAndStaysOwed(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log, new RecordedRests());
+    const connection = context.database.connection;
     const empty = new StatementTrap(connection, t => t.text === Resources.selectMessageTextStructure ? new SqlQuery("SELECT 1 WHERE 0") : t);
 
     await DatabaseContextTests.oweBothAsync(context);
