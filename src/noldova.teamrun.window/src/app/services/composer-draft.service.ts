@@ -103,10 +103,8 @@ export class ComposerDraftService implements IComposerDrafts, ILeftoverDrafts {
   }
 
   public join(typed: ComposerDraft): void {
-    if (!this.resume(typed)) {
-      this.handOver(typed, this.handedOver.get(typed.conversationId));
-      this.hold();
-    }
+    this.handOver(typed, this.handedOver.get(typed.conversationId));
+    this.hold();
     void this.flush();
   }
 
