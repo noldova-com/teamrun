@@ -12982,8 +12982,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    *   default.
    * @param tasks Where the reply's background tasks are kept; nowhere by default.
    * @param planUsage Where the plan use the reply's provider reports is kept; nowhere by default.
-   * @param wakes Starts the reply for a turn the provider began on its own after this one, told whether this reply still runs, so the provider
-   *   runs that turn ahead of it; none by default, so no such turn shows.
+   * @param wakes Starts the reply for a turn the provider began on its own after this one, at once or, for a wake with `waitsItsTurn`,
+   *   once the chat has no other reply open; none by default, so no such turn shows.
    * @param checkpoints Where the reply takes a checkpoint of its work folder before its turn, and reads the files its turn changed as
    *   its evidence; none by default, so the reply has neither.
    * @param folder The folder the reply works in, its project's or its chat's own; none by default.
@@ -13008,7 +13008,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
-    wakes?: ((source: Message, wake: TurnWake, ahead: boolean) => Promise<WakeTurn | null>) | null,
+    wakes?: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null,
     checkpoints?: ReplyCheckpoints | null,
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
