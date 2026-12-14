@@ -244,6 +244,7 @@ TeamRun finds `pi` on the PATH, and on Windows the script behind npm's `pi.cmd`,
 Pi 1.1.0 or later is needed, since TeamRun waits for Pi's `agent_settled`; an older Pi fails the sign-in check and the turn, naming both versions.
 A Pi provider's profile is a Pi folder, `~/.pi/agent` by default, named to Pi by `PI_CODING_AGENT_DIR`, so Pi in TeamRun shares its settings, sign-ins, sessions and extensions with the person's own Pi.
 The sign-in check runs `pi auth check --provider <provider> --json` for the provider that `defaultProvider` in the profile's `settings.json` names, or else the provider of the model Pi starts with, as `get_state` reports it, so a key in the environment counts; with neither, the provider shows signed out, saying to choose a model in Pi.
+When Pi fails or doesn't answer `get_state` within the check's 30 seconds, the check shows an error with the reason, never signed out.
 A model listing and that `get_state` run Pi with `--no-session --no-mcp --no-skills --no-context-files --no-prompt-templates --no-themes`, and a fork runs it with the same switches except `--no-session`.
 So Pi's own MCP connects none of the person's servers, and no skills, prompt templates, themes or `AGENTS.md` and `CLAUDE.md` files load.
 The person's extensions still load, since an extension can register the models the list shows, and an extension that connects servers itself can still do so.

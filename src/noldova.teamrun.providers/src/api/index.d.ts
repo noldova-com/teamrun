@@ -14137,8 +14137,9 @@ export declare class PiAdapter implements IProviderAdapter {
   public readSignInCommand(provider: Provider): Promise<ProviderSignInCommand | null>;
 
   /**
-   * An error without `pi` or with a Pi older than the minimum, naming both versions; signed out with "choose a model in Pi" when the profile's
-   * `settings.json` names no `defaultProvider`; otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
+   * An error without `pi` or with a Pi older than the minimum, naming both versions. When the profile's `settings.json` names no `defaultProvider`, the
+   * provider of the model Pi reports in its state counts: signed out with "choose a model in Pi" when it reports none, and an error with the reason when
+   * it doesn't answer in time or fails. Otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
    * 1 signed out, anything else an error.
    */
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
