@@ -26,11 +26,14 @@ export class HistoryView {
   public static readonly revealLimit: number = 30_000;
   private readonly host: () => ComponentFixture<HistoryComponent>;
   private readonly context: () => FakeWindowPartContext;
+  private readonly heldStore: () => ChatStoreService;
   private readonly observers: MutationObserver[] = [];
 
-  public constructor(host: () => ComponentFixture<HistoryComponent>, context: () => FakeWindowPartContext) {
+  public constructor(host: () => ComponentFixture<HistoryComponent>, context: () => FakeWindowPartContext,
+    store: () => ChatStoreService = () => TestBed.inject(ChatStoreService)) {
     this.host = host;
     this.context = context;
+    this.heldStore = store;
   }
 
   public static renderedFrameAsync(): Promise<void> {
@@ -53,7 +56,7 @@ export class HistoryView {
   }
 
   public store(): ChatStoreService {
-    return TestBed.inject(ChatStoreService);
+    return this.heldStore();
   }
 
   public viewport(): HTMLElement | null {

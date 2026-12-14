@@ -42,7 +42,7 @@ export class OtherChatsFeed {
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
 
-  public constructor(width: string = "900px", place: string = "Second") {
+  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false) {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     this.context = SampleData.createContext()
@@ -52,14 +52,17 @@ export class OtherChatsFeed {
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
       .answer(MethodName.MessagePage, t => this.pages.pageOf(t));
     ChatDetails.register(this.context);
+    const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
+      ChatStoreService.provider];
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
-      providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
-        ChatStoreService.provider, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(), provideCodeHighlighting(),
-        CodeHighlightingFixture.sharedShiki]
+      providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki]
     });
+    if (isPartOnly)
+      TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });
     this.fixture = TestBed.createComponent(HistoryComponent);
-    this.view = new HistoryView(() => this.fixture, () => this.context);
+    this.view = new HistoryView(() => this.fixture, () => this.context, () => this.fixture.debugElement.injector.get(ChatStoreService));
     this.view.element().style.height = "600px";
     this.view.element().style.width = width;
   }
