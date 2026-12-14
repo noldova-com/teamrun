@@ -50,6 +50,6 @@ export class StepPaceTests {
     failing.delayAsync = () => Promise.reject(new Error("The timer failed."));
 
     Assert.areEqual(0, timer.pending);
-    await Assert.throwsExactlyAsync(Error, () => new StepPace(failing).restAsync(10, new AbortController().signal));
+    await Assert.throwsAsync(() => new StepPace(failing).restAsync(10, new AbortController().signal), Error);
   }
 }
