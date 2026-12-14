@@ -2262,7 +2262,10 @@ export class Resources {
 
   public static formatSnippet(text: string, query: string): string {
     const flat = text.replace(Resources.whitespacePattern, Resources.space).trim();
-    const index = Resources.foldCase(flat).indexOf(Resources.foldCase(query.replace(Resources.whitespacePattern, Resources.space).trim()));
+    const folded = Resources.foldCase(flat);
+    const typed = Resources.foldCase(query.replace(Resources.whitespacePattern, Resources.space));
+    const spaced = folded.indexOf(typed);
+    const index = spaced < 0 ? folded.indexOf(typed.trim()) : spaced + typed.length - typed.trimStart().length;
     const start = Math.max(0, index - Resources.snippetLead);
     const end = Math.min(flat.length, start + Resources.snippetLength);
     const lead = start > 0 ? Resources.ellipsis : String.empty;

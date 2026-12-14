@@ -7872,7 +7872,7 @@ export declare class Resources {
    * Renders the part of a text around the first match of a query, whitespace collapsed, with an ellipsis where the text
    * goes on.
    * @param text The text.
-   * @param query The text found in it.
+   * @param query The text found in it; its first match with the spaces around it comes before one without them.
    * @returns The snippet.
    */
   public static formatSnippet(text: string, query: string): string;
