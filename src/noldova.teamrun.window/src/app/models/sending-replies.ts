@@ -10,11 +10,11 @@ import "@noldova/context.core";
 import { DetailKind, FileChangeReader, type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { PageCardComponent } from "../components/pages/page-card/page-card.component";
 import { SegmentKind } from "../enums/segment-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
-import { PageStep } from "./pages/page-step";
 import type { ReplySegment } from "./reply-segment";
 import { SendingReply } from "./sending-reply";
 import { SentMessage } from "./sent-message";
@@ -49,7 +49,7 @@ export class SendingReplies {
     const returned = SentMessage.returnedBy(reply);
     const count = sent + (Object.isNull(returned) ? 0 : 1);
     if (count === 0 || sent < called || !segments.every(t => SendingReplies.isStepOrText(t))
-      || entries.some(t => !Object.isNull(PageStep.of(t.detail.payload, t.detail.text, t.result?.text ?? null))))
+      || entries.some(t => !Object.isNull(PageCardComponent.stepTitleOf(t.detail.payload, t.detail.text, t.result?.text ?? null, false, false))))
       return null;
     const texts = segments.filter(t => t.kind === SegmentKind.Text && t.key !== returned?.sequence).map(t => t.requiredDetail.text);
     return new SendingReply(count, texts.join(Resources.paragraphSeparator).trim());
