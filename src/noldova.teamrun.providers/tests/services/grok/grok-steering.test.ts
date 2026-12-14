@@ -11,7 +11,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome, TurnSteer } from "@noldova/teamrun.core";
 import { MessageAttachment } from "@noldova/teamrun.protocol";
-import { GrokSteering, Resources } from "@noldova/teamrun.providers";
+import { AcpConnectionException, GrokSteering, Resources } from "@noldova/teamrun.providers";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -41,6 +41,30 @@ export class GrokSteeringTests {
       Assert.areEqual("function|null", offers.map(t => Object.isNull(t) ? "null" : typeof t).join("|"));
       Assert.isTrue(listener.texts.join("").endsWith(JSON.stringify({ text: "Look again", content: [{ type: "text", text: "Look again" },
         { type: "image", mimeType: "image/png", data: Buffer.from("png").toString("base64") }] })), listener.texts.join("|"));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async leavesASteerTheAgentExitedWithoutAnsweringUnknown(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    try {
+      const running = adapter.runTurn(host.request("cancel"), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await Wait.until(() => offers.length === 1, "The listener did not get a steering offer.");
+      const offered = offers[0];
+      const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
+      await Assert.throwsAsync(() => offered?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), AcpConnectionException);
+      const result = await running;
+
+      Assert.areEqual(false, unread);
+      Assert.areEqual(TurnOutcome.Failed, result.outcome);
     }
     finally {
       await adapter.shutdown();

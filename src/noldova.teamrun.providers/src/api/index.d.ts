@@ -895,6 +895,16 @@ export declare class PiRpcException extends ProvidersException {
 }
 
 /**
+ * Pi refused a command.
+ */
+export declare class PiRefusedException extends PiRpcException {
+  /**
+   * The exception's name, `"PiRefusedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+}
+
+/**
  * The Codex app-server is not running, did not answer in time, or exited.
  */
 export declare class AppServerUnavailableException extends ProvidersException {
@@ -14252,7 +14262,8 @@ export declare class PiRpcClient {
 
   /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
-   * @throws {PiRpcException} When Pi isn't running, refuses the command, exits first or doesn't answer within the timeout.
+   * @throws {PiRefusedException} When Pi refuses the command.
+   * @throws {PiRpcException} When Pi isn't running, exits first or doesn't answer within the timeout.
    */
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader>;
 
@@ -15481,8 +15492,8 @@ export interface IAcpToolGate {
 
 /**
  * How an ACP agent's running turn takes a person's message. `AcpAdapter` offers it once its turn's prompt is sent and withdraws it when the
- * turn ends; a request that fails counts as refused. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
- * up to the request timeout, before the agent's process closes, so a steer the agent took isn't counted as refused and sent again.
+ * turn ends; a request the agent answers with an error counts as refused, and one it never answers is unknown. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
+ * up to the request timeout, before the agent's process closes, which makes it unknown, so it isn't sent again by itself.
  */
 export interface IAcpSteering {
   /**

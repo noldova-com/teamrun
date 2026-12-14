@@ -828,6 +828,8 @@ export class FakeAcpAgent {
     }
     else if (method === "_x.ai/interject" || method === "x.ai/interject") {
       if (Object.isNull(this.held)) { this.fail(id, "No prompt is running"); return; }
+      if (params.toJson()["text"] === "Answer never")
+        process.exit(0);
       this.respond(id, { status: "queued" });
       this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ text: params.toJson()["text"], content: params.toJson()["content"] }) } });
       this.respond(this.held, { stopReason: "end_turn" });

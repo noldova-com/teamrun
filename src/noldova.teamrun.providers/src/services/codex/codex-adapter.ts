@@ -1918,8 +1918,10 @@ export class CodexAdapter implements IProviderAdapter {
         this.timings.requestTimeout);
       return true;
     }
-    catch {
-      return false;
+    catch (error) {
+      if (error instanceof AppServerException)
+        return false;
+      throw error;
     }
   }
 

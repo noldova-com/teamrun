@@ -31,6 +31,7 @@ import { CodexModelListRecording } from "../../fixtures/codex-model-list.recordi
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
+import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
@@ -870,6 +871,33 @@ export class CodexAdapterTests {
       await adapter.shutdown();
     }
   }
+
+  @TestMethod
+  public async leavesASteerCodexTookButDidntAnswerInTimeUnknown(): Promise<void> {
+    using host = new CodexTestHost();
+    const timer = new HeldDelayTimer(host.timings.requestTimeout);
+    const adapter = host.createAdapter(undefined, undefined, undefined, timer);
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    try {
+      const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "hold", new RequestedSettings("codex", null, null), null), listener,
+        new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      const unanswered = Assert.throwsAsync(() => offers[0]?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), AppServerUnavailableException);
+      const result = await running;
+      timer.release();
+      const failure = await unanswered;
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.isTrue(listener.details.some(t => t.text.includes("Answer never")));
+      Assert.areEqual(Resources.formatAppServerTimedOut(Resources.turnSteerMethod), failure.message);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
   @TestMethod
   public async startsItsAppServerForTheProviderItServes(): Promise<void> {
     using host = new CodexTestHost();

@@ -17,7 +17,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndp
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
-import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -1472,6 +1472,27 @@ export class PiAdapterTests {
 
     const [keptPi, , runningPi] = host.programs.started.map(t => t.processId);
     Assert.areEqual(JSON.stringify([[keptPi], [keptPi, runningPi], TurnOutcome.Completed]), JSON.stringify([first, host.programs.ended, result.outcome]));
+  }
+
+  @TestMethod
+  public async leavesASteerPiExitedWithoutAnsweringUnknown(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
+    await Wait.untilOrSettled(() => offers.length === 1, running);
+    const offered = offers[0];
+    const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
+    const failure = await Assert.throwsAsync(() => offered?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), PiRpcException);
+    const result = await running;
+
+    Assert.areEqual(false, unread);
+    Assert.isFalse(failure instanceof PiRefusedException);
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("Answer never", host.commands("steer").map(t => t["message"]).join());
   }
 
   @TestMethod

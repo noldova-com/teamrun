@@ -20,11 +20,11 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { SteerOutcome } from "../../enums/steer-outcome.js";
 import { Guid } from "../../models/guid.js";
 import { HandedSteer } from "../../models/handed-steer.js";
 import { KeptWaitingFiles } from "../../models/kept-waiting-files.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SettledSteer } from "../../models/settled-steer.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { WaitingEdit } from "../../models/waiting-edit.js";
 import { Resources } from "../../resources.js";
@@ -48,7 +48,7 @@ export class WaitingSends {
   private readonly waiting: WaitingMessages;
   private readonly steering: Set<string> = new Set();
   private readonly held: Set<string> = new Set();
-  private readonly unsettled: Set<HandedSteer> = new Set();
+  private readonly unsettled: Map<string, HandedSteer> = new Map();
   private readonly untaken: Map<string, ReplyWork[]> = new Map();
   private lastWaitingTime: number = 0;
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
@@ -103,6 +103,7 @@ export class WaitingSends {
   }
 
   public async editWaitingAsync(params: WaitingMessageEditParams, fromOutside: boolean): Promise<WaitingMessage> {
+    await this.settleAgainAsync(t => t.waiting.id === params.id);
     const { current, edited, kept } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       if (params.message.chatId !== found.chatId)
@@ -122,6 +123,7 @@ export class WaitingSends {
   }
 
   public async removeWaitingAsync(params: WaitingMessageIdParams): Promise<void> {
+    await this.settleAgainAsync(t => t.waiting.id === params.id);
     const current = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       await this.waiting.removeAsync(found.id, transaction);
@@ -134,6 +136,7 @@ export class WaitingSends {
   }
 
   public async sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage> {
+    await this.settleAgainAsync(t => t.waiting.id === params.id);
     const now = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireWaitingAsync(params.id, transaction);
       const changed = current.withMessage(current.message).withDelivery(MessageDelivery.StopAndSend);
@@ -162,8 +165,7 @@ export class WaitingSends {
     let shown = true;
     let taken: WaitingMessage | null = null;
     try {
-      for (const steer of [...this.unsettled].filter(t => t.chatId === chatId))
-        await this.settleAgainAsync(steer);
+      await this.settleAgainAsync(t => t.chatId === chatId);
       idle = await this.isIdleAsync(chatId, true);
       if (idle && !this.state.closing && !this.steering.has(chatId))
         taken = await this.takeAsync(transaction => this.findNextAsync(chatId, transaction));
@@ -288,6 +290,8 @@ export class WaitingSends {
     const found = await this.waiting.findAsync(id, transaction);
     if (Object.isNull(found) || this.held.has(id))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWaitingMessageNotFound(id), [id]);
+    if (this.unsettled.has(id))
+      throw new ServiceException(ErrorCode.Conflict, Resources.steerNotStored, [id]);
     return found;
   }
 
@@ -365,21 +369,35 @@ export class WaitingSends {
 
   private async steerIntoAsync(waiting: WaitingMessage, reply: Message, run: ReplyRun): Promise<void> {
     let saved: readonly MessageAttachment[] = [];
-    let accepted = false;
+    let outcome = SteerOutcome.Refused;
     try {
       await this.showWaitingAsync(waiting.chatId);
       saved = this.attachments.save(waiting.message.attachments);
-      accepted = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved), saved));
+      outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved), saved));
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(waiting.chatId, Resources.formatFailureKind(error)));
     }
     finally {
-      await this.settleSteerAsync(new HandedSteer(waiting, reply.id, saved, accepted, new Date().toISOString()));
+      if (outcome === SteerOutcome.Unknown) {
+        this.held.delete(waiting.id);
+        await this.showWaitingAsync(waiting.chatId);
+      }
+      else
+        await this.settleSteerAsync(new HandedSteer(waiting, reply.id, saved, outcome === SteerOutcome.Accepted, new Date().toISOString()));
     }
   }
 
-  private async settleAgainAsync(steer: HandedSteer): Promise<void> {
+  private async settleAgainAsync(isChosen: (steer: HandedSteer) => boolean): Promise<void> {
+    const chosen = [...this.unsettled.values()].filter(isChosen);
+    for (const { waiting } of chosen) {
+      this.held.add(waiting.id);
+      this.unsettled.delete(waiting.id);
+    }
+    await Promise.all(chosen.map(t => this.settleKeptAsync(t)));
+  }
+
+  private async settleKeptAsync(steer: HandedSteer): Promise<void> {
     try {
       await this.settleSteerAsync(steer);
     }
@@ -390,47 +408,43 @@ export class WaitingSends {
 
   private async settleSteerAsync(steer: HandedSteer): Promise<void> {
     const { chatId, waiting } = steer;
-    let settled: SettledSteer;
+    let message: Message | null;
     try {
-      settled = await this.storeSteerAsync(steer);
+      message = await this.storeSteerAsync(steer);
     }
     catch (error) {
-      this.unsettled.add(steer);
+      this.unsettled.set(waiting.id, steer);
       this.held.delete(waiting.id);
       await this.showWaitingAsync(chatId);
       throw error;
     }
-    this.unsettled.delete(steer);
     this.held.delete(waiting.id);
-    if (settled.leaves)
-      this.removeWaitingFiles(waiting.id, () => this.attachments.removeWaitingFiles(chatId, waiting.id));
-    if (Object.isNull(settled.message))
+    if (Object.isNull(message))
       this.removeWaitingFiles(waiting.id, () => this.attachments.discard(steer.attachments));
-    else
-      this.events.publish(new Event(EventName.MessageCreated, settled.message.toJson()));
+    else {
+      this.removeWaitingFiles(waiting.id, () => this.attachments.removeWaitingFiles(chatId, waiting.id));
+      this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
+    }
     await this.showWaitingAsync(chatId);
   }
 
-  private async storeSteerAsync(steer: HandedSteer): Promise<SettledSteer> {
+  private async storeSteerAsync(steer: HandedSteer): Promise<Message | null> {
     const { chatId, waiting } = steer;
     const params = waiting.message;
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const marked = (await this.waiting.findAsync(waiting.id, transaction))?.failure === Resources.steerUncertain;
       if (!steer.accepted) {
-        if (marked)
-          await this.waiting.updateAsync(waiting.withDelivery(MessageDelivery.Queue), transaction);
-        return new SettledSteer(null, false);
+        await this.waiting.updateAsync(waiting.withDelivery(MessageDelivery.Queue), transaction);
+        return null;
       }
       if (Object.isNull(await this.chats.findAsync(chatId, transaction)))
-        return new SettledSteer(null, false);
+        return null;
       const mentions = (await this.teammates.listAsync(transaction)).filter(t => params.mentionedTeammateIds.includes(t.id)).map(t => new TeammateMention(t.id, t.name));
       const message = new Message(Guid.createVersion7().toString(), chatId, await this.messages.nextSequenceAsync(chatId, transaction), MessageAuthor.User, null,
         MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, params.text, { [Resources.steeredIntoField]: steer.replyId }, steer.answeredAt)], null,
         steer.answeredAt, null, steer.answeredAt, steer.attachments, null, null, mentions, null);
-      if (marked)
-        await this.waiting.removeAsync(waiting.id, transaction);
+      await this.waiting.removeAsync(waiting.id, transaction);
       await this.messages.insertAsync(message, transaction);
-      return new SettledSteer(message, marked);
+      return message;
     });
   }
 

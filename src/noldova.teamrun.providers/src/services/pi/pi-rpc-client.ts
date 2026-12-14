@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 
+import { PiRefusedException } from "../../exceptions/pi-refused.exception.js";
 import { PiRpcException } from "../../exceptions/pi-rpc.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { ProcessCommand } from "../../models/process-command.js";
@@ -172,7 +173,7 @@ export class PiRpcClient {
     if (field(Resources.successField) === true)
       pending.answer.resolve(JsonReader.fromValue(Object.isObject(data) && !Array.isArray(data) ? data : {}, Resources.dataField));
     else
-      pending.answer.reject(new PiRpcException(Resources.formatPiRefused(pending.type, Object.isString(error) ? error : null)));
+      pending.answer.reject(new PiRefusedException(Resources.formatPiRefused(pending.type, Object.isString(error) ? error : null)));
   }
 
   private handleEvent(event: JsonReader): void {

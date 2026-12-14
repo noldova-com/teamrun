@@ -48,6 +48,7 @@ import { ChatMemberParams,
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { SteerOutcome } from "../../enums/steer-outcome.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
@@ -721,25 +722,25 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
-  public async steer(steer: TurnSteer): Promise<boolean> {
+  public async steer(steer: TurnSteer): Promise<SteerOutcome> {
     const to = this.steerTo;
     if (Object.isNull(to))
-      return false;
+      return SteerOutcome.Refused;
     const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
     if (!Object.isNull(verdict.refusal)) {
       this.stopRefused(verdict.refusal);
-      return false;
+      return SteerOutcome.Refused;
     }
     if (this.finished || this.run.signal.aborted || this.steerTo !== to)
-      return false;
+      return SteerOutcome.Refused;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer);
     try {
-      return await to(steer);
+      return await to(steer) ? SteerOutcome.Accepted : SteerOutcome.Refused;
     }
     catch (error) {
-      this.log?.write(Resources.formatSteerRefused(this.message.id, Resources.formatFailureKind(error)));
-      return false;
+      this.log?.write(Resources.formatSteerUnknown(this.message.id, Resources.formatFailureKind(error)));
+      return SteerOutcome.Unknown;
     }
   }
 
