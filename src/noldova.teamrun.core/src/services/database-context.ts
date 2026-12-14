@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, rmSync, statfsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.data.sql.sqlite";
@@ -18,15 +17,12 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../interfaces/i-log.js";
-import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
 import { ChatFolders } from "./chats/chat-folders.js";
 import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
 import { InstructionEditStore } from "./instructions/instruction-edit-store.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { ProjectActivity } from "./projects/project-activity.js";
-import { SearchIndexRebuild } from "./search-index-rebuild.js";
-import { StepPace } from "./step-pace.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
@@ -40,8 +36,6 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
   private isReclaimPending: boolean = false;
-  private isVacuumed: boolean = false;
-  private isRenumbered: boolean = false;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null) {
     super(options, MigrationCatalog.all);
@@ -80,10 +74,6 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     await this.database.changeFeed.appendAsync(entity, entityId, ChangeOperation.Delete, JSON.stringify({ [Resources.idColumn]: entityId }), transaction);
   }
 
-  public async oweReclaimAsync(transaction: SqlTransaction): Promise<void> {
-    await transaction.executeAsync(new SqlQuery(Resources.oweReclaims));
-  }
-
   public reclaimSpace(): void {
     this.isReclaimPending = true;
     if (this.isReclaimRunning)
@@ -93,7 +83,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   public reclaimOwedSpace(): void {
-    this.reclaimSpace();
+    if (existsSync(this.owedFile))
+      this.reclaimSpace();
   }
 
   public async whenReclaimedAsync(): Promise<void> {
@@ -121,193 +112,53 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private async reclaimAsync(): Promise<void> {
     const signal = this.reclaimStop.signal;
     try {
-      const owed = await this.oweAsync();
-      if (owed.size === 0)
-        return;
-      await StepPace.yieldAsync();
-      const isIndexed = !owed.has(Resources.indexWork) || await this.remakeSearchIndexAsync(signal);
-      const isMerged = isIndexed && await this.mergeOwedAsync(owed.get(Resources.mergeWork), signal);
-      const vacuum = owed.get(Resources.vacuumWork);
-      if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
-        await this.forgetAsync(Resources.vacuumWork, vacuum);
+      writeFileSync(this.owedFile, "");
+      await DatabaseContext.yieldAsync();
+      const merged = await this.mergeAsync(signal);
+      const vacuumed = await this.vacuumAsync(signal);
+      if (!signal.aborted) {
+        await this.database.connection.reclaimSpaceAsync();
+        if (merged && vacuumed)
+          rmSync(this.owedFile, { force: true });
+      }
     }
     catch (error) {
-      this.log?.write(Resources.formatSpaceNotReclaimed(Resources.formatDatabaseFailure(error)));
+      this.log?.write(Resources.formatSpaceNotReclaimed(Resources.formatFailureReason(error)));
     }
-  }
-
-  private async oweAsync(): Promise<ReadonlyMap<string, number>> {
-    if (existsSync(this.owedFile)) {
-      await this.database.connection.executeAsync(new SqlQuery(Resources.oweReclaims));
-      rmSync(this.owedFile, { force: true });
-    }
-    const owed = await this.readOwedAsync();
-    if (!owed.has(Resources.mergeWork) || owed.has(Resources.vacuumWork))
-      return owed;
-    await this.database.connection.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.vacuumWork]));
-    return await this.readOwedAsync();
-  }
-
-  private async readOwedAsync(): Promise<ReadonlyMap<string, number>> {
-    const rows = await this.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims));
-    return new Map(rows.map(t => [t.readString(Resources.workColumn), t.readInteger(Resources.generationColumn)]));
-  }
-
-  private async forgetAsync(work: string, generation: number): Promise<void> {
-    await this.database.connection.executeAsync(new SqlQuery(Resources.forgetReclaim, [work, generation]));
-  }
-
-  private async remakeSearchIndexAsync(signal: AbortSignal): Promise<boolean> {
-    try {
-      const isDone = await new SearchIndexRebuild(this.database.connection).runAsync(signal);
-      if (isDone)
-        this.log?.write(Resources.messageTextRemade);
-      return isDone;
-    }
-    catch (error) {
-      this.log?.write(Resources.formatMessageTextNotRemade(Resources.formatDatabaseFailure(error)));
-      return false;
-    }
-  }
-
-  private async mergeOwedAsync(generation: number | undefined, signal: AbortSignal): Promise<boolean> {
-    if (Object.isUndefined(generation))
-      return true;
-    if (!await this.mergeAsync(signal))
-      return false;
-    await this.forgetAsync(Resources.mergeWork, generation);
-    return true;
   }
 
   private async mergeAsync(signal: AbortSignal): Promise<boolean> {
     for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted; step++) {
       if (!await this.mergeStepAsync())
         return true;
-      await StepPace.yieldAsync();
+      await DatabaseContext.yieldAsync();
     }
     return false;
   }
 
   private async vacuumAsync(signal: AbortSignal): Promise<boolean> {
-    if (signal.aborted || await DatabaseContext.readCountAsync(this.database.connection, Resources.selectAutoVacuum) !== Resources.incrementalAutoVacuum)
-      return false;
-    if (await this.vacuumWholeAsync(signal))
-      return true;
-    for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
-      const started = performance.now();
-      await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
-      pages = StepPace.next(pages, Resources.vacuumStepPages, performance.now() - started);
-      await StepPace.yieldAsync();
+    for (let steps = Math.ceil(await this.readCountAsync(Resources.selectFreePages) / Resources.vacuumStepPages); steps > 0 && !signal.aborted; steps--) {
+      await this.database.connection.queryAsync(new SqlQuery(Resources.vacuumStep));
+      await DatabaseContext.yieldAsync();
     }
     return !signal.aborted;
   }
 
-  private async vacuumWholeAsync(signal: AbortSignal): Promise<boolean> {
-    this.isVacuumed = false;
-    this.isRenumbered = false;
-    try {
-      const isDone = await this.database.connection.runInTransactionAsync(t => this.vacuumInTurnAsync(t, signal));
-      if (this.isRenumbered) {
-        this.log?.write(Resources.messagesRenumbered);
-        this.isReclaimPending = true;
-      }
-      return isDone;
-    }
-    catch (error) {
-      const reason = Resources.formatDatabaseFailure(error);
-      this.log?.write(this.isVacuumed ? Resources.formatMessageTextNotRemade(reason) : Resources.formatVacuumFailed(reason));
-      this.isReclaimPending ||= this.isVacuumed;
-      return this.isVacuumed;
-    }
-  }
-
-  private async vacuumInTurnAsync(transaction: SqlTransaction, signal: AbortSignal): Promise<boolean> {
-    if (await SearchIndexRebuild.isOwedAsync(transaction))
-      return false;
-    const [file] = await transaction.queryAsync(new SqlQuery(Resources.selectVacuumInputs));
-    if (Object.isUndefined(file))
-      throw new DataException(Resources.formatCountUnread(Resources.selectVacuumInputs));
-    const pages = file.readInteger(Resources.pagesColumn);
-    const free = file.readInteger(Resources.freeColumn);
-    if (signal.aborted || free * 2 <= pages)
-      return false;
-    const room = new VacuumRoom((pages - free) * file.readInteger(Resources.pageSizeColumn));
-    if (!room.isWithinLimit)
-      return false;
-    const refusal = DatabaseContext.refusalOf(room, this.dataDirectory);
-    if (!Object.isNull(refusal)) {
-      this.log?.write(refusal);
-      return false;
-    }
-    const gaps = file.readInteger(Resources.gapsColumn);
-    const index = await DatabaseContext.readCountAsync(transaction, Resources.oweIndex);
-    await transaction.executeAsync(new SqlQuery(Resources.commitStatement));
-    try {
-      await transaction.executeAsync(new SqlQuery(Resources.vacuumStatement));
-    }
-    catch (error) {
-      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
-      throw error;
-    }
-    finally {
-      await transaction.executeAsync(new SqlQuery(Resources.beginStatement));
-    }
-    this.isVacuumed = true;
-    this.isRenumbered = await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) !== gaps;
-    if (!this.isRenumbered)
-      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
-    return true;
-  }
-
-  private async checkpointAsync(): Promise<boolean> {
-    await this.database.connection.queryAsync(new SqlQuery(Resources.limitJournalSize));
-    if (Object.isNull(await this.checkpointPassivelyAsync()))
-      return false;
-    await this.restartLogAsync();
-    const restarted = await this.checkpointPassivelyAsync();
-    if (Object.isNull(restarted))
-      return false;
-    await this.restartLogAsync();
-    return await this.checkpointPassivelyAsync() === restarted;
-  }
-
-  private async restartLogAsync(): Promise<void> {
-    await this.database.connection.executeAsync(new SqlQuery(Resources.restartLog, [Resources.vacuumWork]));
-  }
-
-  private async checkpointPassivelyAsync(): Promise<number | null> {
-    const [checkpoint] = await this.database.connection.queryAsync(new SqlQuery(Resources.passiveCheckpoint));
-    if (Object.isUndefined(checkpoint))
-      return null;
-    const log = checkpoint.readInteger(Resources.checkpointLogColumn);
-    return checkpoint.readInteger(Resources.checkpointBusyColumn) === 0 && log >= 0 && log === checkpoint.readInteger(Resources.checkpointedColumn) ? log : null;
-  }
-
   private async mergeStepAsync(): Promise<boolean> {
-    const before = await DatabaseContext.readCountAsync(this.database.connection, Resources.selectTotalChanges);
+    const before = await this.readCountAsync(Resources.selectTotalChanges);
     await this.database.connection.executeAsync(new SqlQuery(Resources.mergeMessageTextStep));
-    return await DatabaseContext.readCountAsync(this.database.connection, Resources.selectTotalChanges) - before > 1;
+    return await this.readCountAsync(Resources.selectTotalChanges) - before > 1;
   }
 
-  private static async readCountAsync(source: SqlConnection | SqlTransaction, statement: string): Promise<number> {
-    const [row] = await source.queryAsync(new SqlQuery(statement));
+  private async readCountAsync(statement: string): Promise<number> {
+    const [row] = await this.database.connection.queryAsync(new SqlQuery(statement));
     if (Object.isUndefined(row))
       throw new DataException(Resources.formatCountUnread(statement));
     return row.readInteger(Resources.countColumn);
   }
 
-  private static refusalOf(room: VacuumRoom, dataDirectory: string): string | null {
-    try {
-      return room.refusalOf(DatabaseContext.measureFreeBytes(dataDirectory), DatabaseContext.measureFreeBytes(tmpdir()));
-    }
-    catch (error) {
-      return Resources.formatVacuumSpaceUnread(Resources.formatDatabaseFailure(error));
-    }
-  }
-
-  private static measureFreeBytes(folder: string): number {
-    const space = statfsSync(folder);
-    return space.bavail * space.bsize;
+  private static yieldAsync(): Promise<void> {
+    return new Promise<void>(resolve => setImmediate(resolve));
   }
 
   private static assertCompatible(applied: readonly string[]): void {

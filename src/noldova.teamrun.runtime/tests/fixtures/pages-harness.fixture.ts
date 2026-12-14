@@ -25,6 +25,7 @@ export class FakePagesHost implements IPagesHost {
   public chats: ReadonlySet<string> = new Set(["c1", "c2", "c3"]);
   public failure: unknown = null;
   public chatFailure: unknown = null;
+  public extras: readonly string[] = [];
   private readonly folder: string;
 
   public constructor(folder: string) {
@@ -39,6 +40,10 @@ export class FakePagesHost implements IPagesHost {
 
   public folderOf(): string {
     return this.folder;
+  }
+
+  public extraFoldersOfAsync(): Promise<readonly string[]> {
+    return Promise.resolve(this.extras);
   }
 
   public authorOf(call: ToolCall): PageAuthor {

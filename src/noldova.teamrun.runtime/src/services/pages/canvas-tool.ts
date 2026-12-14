@@ -20,6 +20,7 @@ import { ArtboardPlace } from "../../models/pages/artboard-place.js";
 import { CanvasArtboardChange } from "../../models/pages/canvas-artboard-change.js";
 import type { CanvasContent } from "../../models/pages/canvas-content.js";
 import type { CanvasRevision } from "../../models/pages/canvas-revision.js";
+import { PageFolders } from "../../models/pages/page-folders.js";
 import { PageTextEdit } from "../../models/pages/page-text-edit.js";
 import type { CanvasStore } from "./canvas-store.js";
 import { PagesResources } from "./pages-resources.js";
@@ -60,7 +61,7 @@ export class CanvasTool implements IToolHandler {
         return CanvasTool.contentJson(await this.store.readAsync(chatId, input.readNonBlankString(PagesResources.canvasIdArgument),
           CanvasTool.optionalInteger(input, PagesResources.versionArgument)));
       case PagesResources.addArtboardTool:
-        return this.revisedTo(await this.store.addArtboardAsync(chatId, this.host.folderOf(call), this.host.authorOf(call),
+        return this.revisedTo(await this.store.addArtboardAsync(chatId, await PageFolders.ofAsync(this.host, call), this.host.authorOf(call),
           input.readNonBlankString(PagesResources.canvasIdArgument), input.readInteger(PagesResources.baseVersionArgument),
           input.readNonBlankString(PagesResources.pathArgument), input.readNonBlankString(PagesResources.titleArgument),
           CanvasTool.optionalText(input, PagesResources.canvasPageArgument), new ArtboardPlace(CanvasTool.optionalNumber(input, PagesResources.xArgument),
@@ -71,7 +72,7 @@ export class CanvasTool implements IToolHandler {
           ? input.readObjectArray(PagesResources.editsArgument)
             .map(t => new PageTextEdit(t.readString(PagesResources.findArgument), t.readString(PagesResources.replaceArgument)))
           : [];
-        return this.revisedTo(await this.store.reviseArtboardAsync(chatId, this.host.folderOf(call), this.host.authorOf(call),
+        return this.revisedTo(await this.store.reviseArtboardAsync(chatId, await PageFolders.ofAsync(this.host, call), this.host.authorOf(call),
           input.readNonBlankString(PagesResources.canvasIdArgument), input.readInteger(PagesResources.baseVersionArgument),
           input.readNonBlankString(PagesResources.artboardIdArgument), CanvasTool.optionalText(input, PagesResources.pathArgument),
           input.hasField(PagesResources.htmlArgument) ? input.readString(PagesResources.htmlArgument) : null, edits,
