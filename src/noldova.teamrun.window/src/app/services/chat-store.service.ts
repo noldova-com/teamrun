@@ -998,8 +998,8 @@ export class ChatStoreService {
     this.actionFailed(action, target, conversationId)(text);
   }
 
-  public reportNotice(action: ChatAction, target: string, text: string, conversationId: string | null): void {
-    this.actionFailed(action, target, conversationId, NotificationSeverity.Info)(text);
+  public reportNotice(action: ChatAction, target: string, text: string, conversationId: string | null, title: string = Resources.chatActionTitles[action]): void {
+    this.actionFailed(action, target, conversationId, NotificationSeverity.Info, () => title)(text);
   }
 
   public hasFailedLoads(): boolean {

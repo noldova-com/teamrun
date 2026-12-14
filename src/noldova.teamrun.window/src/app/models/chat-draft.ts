@@ -237,7 +237,7 @@ export class ChatDraft {
     const isSaved = draft.isEmpty ? await this.discardAsync() : await this.storeAsync(draft);
     const isRefused = !this.isRead;
     if (isRefused && await this.findAsync())
-      this.store.reportNotice(ChatAction.MergeDraft, this.conversationId, Resources.draftMerged, this.conversationId);
+      this.store.reportNotice(ChatAction.SaveDraft, this.conversationId, Resources.draftMerged, this.conversationId, Resources.draftMergedTitle);
     if ((isSaved || isRefused) && this.isRead && this.isUnsaved)
       this.schedule();
   }

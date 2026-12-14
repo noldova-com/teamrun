@@ -4904,7 +4904,7 @@ describe("ComposerComponent", () => {
 
       expect([...rows()].map(t => t.textContent)).toEqual([expect.stringContaining("notes.txt"), expect.stringContaining("more.txt")]);
       expect(context.shownNotices().map(t => [t.title, t.text, t.severity]))
-        .toEqual([[Resources.chatActionTitles[ChatAction.MergeDraft], Resources.draftMerged, NotificationSeverity.Info]]);
+        .toEqual([[Resources.draftMergedTitle, Resources.draftMerged, NotificationSeverity.Info]]);
       expect(saves().map(t => [t.text, t.revision])).toEqual([["where were we?", 2], ["where we are now\n\nwhere were we?", 4]]);
     });
 
