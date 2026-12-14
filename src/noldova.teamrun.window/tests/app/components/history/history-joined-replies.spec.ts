@@ -426,6 +426,17 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(document.activeElement?.matches(".stats-button")).toBe(false);
   });
 
+  it("keeps the Show stats panel open when the person closes it and opens it again at once", async () => {
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    const button = Required.of(footerOf("m2").querySelector<HTMLElement>(".stats-button"));
+    button.click();
+    button.click();
+    await feed.view.settleAsync();
+
+    expect(panelState()).toBe("2 replies, opened in m2, 1 open, focus in the panel");
+  });
+
   it("takes Show stats away and puts the focus on Stop when the person closes the panel while the joined reply is still written", async () => {
     await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
     await openStatsAsync("m2");

@@ -57,7 +57,7 @@ export class HeaderGroups {
     for (const member of members)
       if (!this.groups.continues(member))
         this.groups.workersAfter(member).forEach(t => workers.set(t.id, t));
-    const first = members.reduce((earliest, t) => t.sequence < earliest.sequence ? t : earliest);
+    const first = members.reduce(earliest => earliest);
     return new HeaderGroup(members, [...workers.values()].toSorted((a, b) => a.sequence - b.sequence), this.unreadBefore(first));
   }
 
