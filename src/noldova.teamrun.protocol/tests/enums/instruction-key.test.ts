@@ -14,6 +14,6 @@ export class InstructionKeyTests {
   public usesMemberNamesAsValues(): void {
     for (const [name, value] of Object.entries(InstructionKey))
       Assert.areEqual(name, value);
-    Assert.areEqual(31, Object.values(InstructionKey).length);
+    Assert.areEqual(102, Object.values(InstructionKey).length);
   }
 }

@@ -43,6 +43,7 @@ import { RoleApplication,
   AuthStatus,
   DetailKind,
   ForkedSession,
+  InstructionKey,
   ObservedSettings,
   OwnMcpServer,
   OwnMcpServerState,
@@ -1108,11 +1109,13 @@ export class CodexAdapter implements IProviderAdapter {
     signal: AbortSignal): Promise<void> {
     const release = await this.lockThread(parent.threadId, false, null);
     try {
-      if (!await this.beginWakeAsync(client, parent, target, held, starts, signal))
+      const edits = await this.beginWakeAsync(client, parent, target, held, starts, signal);
+      if (Object.isNull(edits))
         return;
       const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval),
         parent.keyLabel);
-      target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.formatCodexWakePrompt(held.results))],
+      target.end(await this.runTurnOnThread(client, turn, target,
+        [CodexAdapter.textInputOf(Resources.formatCodexWakePrompt(CoreResources.formatInstruction(InstructionKey.CodexWake, edits), held.results))],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
         target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots)
         .catch((error: unknown) => {
@@ -1126,12 +1129,12 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async beginWakeAsync(client: AppServerClient, parent: CodexTurn, target: WakeTurn, held: ICodexHold, starts: number | undefined,
-    signal: AbortSignal): Promise<boolean> {
+    signal: AbortSignal): Promise<ReadonlyMap<string, string> | null> {
     try {
       if (signal.aborted || this.turnStarts.get(parent.threadId) !== starts) {
         await this.endUnrun(client, parent, target, held, signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed,
           signal.aborted ? null : Resources.codexWakeTaken);
-        return false;
+        return null;
       }
       const stop = await LaunchReach.stopNoteAsync(this.reaches.get(parent.threadId), target, this.log);
       if (!Object.isNull(stop)) {
@@ -1140,18 +1143,18 @@ export class CodexAdapter implements IProviderAdapter {
         held.reload = true;
         await this.closeSessions([parent.threadId]);
         await this.endUnrun(client, parent, target, held, TurnOutcome.Completed, stop);
-        return false;
+        return null;
       }
       if (!Object.isNull(held.sender) && !target.adoptSender(held.sender))
         await this.refuseSenderAsync(target, parent.threadId);
       await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
       await target.onObservedAsync(parent.observed);
-      return true;
+      return await target.instructionEditsNowAsync();
     }
     catch (error) {
       this.logWakeFailure(parent.threadId, error);
       await this.endUnrun(client, parent, target, held, TurnOutcome.Failed, null, FailureDescriber.describe(error));
-      return false;
+      return null;
     }
   }
 

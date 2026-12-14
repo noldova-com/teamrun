@@ -10,7 +10,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
+import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
   SharedMcpServerDefinition, SharedMcpTransport, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, DeltaStream, type IOrphanSweep, Resources, UnsupportedServerRequestException }
   from "@noldova/teamrun.providers";
@@ -1158,6 +1158,71 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.areEqual(Resources.readOnlyPolicy, JsonReader.fromValue(policy["sandboxPolicy"] ?? null).toJson()["type"]);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("A sub-agent you started is done; read its result.")
+  @TestData(null)
+  public async wakesWithTheWakePromptAsItIsWhenItWakesRatherThanAsItsReplyStartedWithIt(edit: string | null): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "prompt" });
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const edits = new Map<string, string>(Object.isNull(edit) ? [] : [[InstructionKey.CodexWake, edit]]);
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, () => Promise.resolve(edits));
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    try {
+      const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate", new RequestedSettings("codex", null, null), null, [], null, null,
+        {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, new Map([[InstructionKey.CodexWake, "An earlier edit."]])),
+        listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await running;
+      const ended = await wake;
+
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      const [prompt, ...results] = reply.texts.join(String.empty).split("\n\n");
+      Assert.areEqual(edit ?? CoreResources.instructionDefaultOf(InstructionKey.CodexWake), prompt);
+      Assert.isTrue(results.join().includes("> notes.txt says hello."), results.join());
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async endsTheWakeAsFailedReleasesItsThreadOnceAndWakesTheSameSessionAgainWhenTheEditsCannotBeRead(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
+    const endpoint = new RecordingMcpEndpoint(new SessionTokens(), "turn-1");
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+    const nextReply = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, () => Promise.reject(new Error("database is locked")));
+    next.wakeTurn = new WakeTurn({});
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const nextWake = next.wakeTurn.follow(nextReply, new AbortController().signal);
+    const unsubscribed = host.directory.resolve("profile", "unsubscribed");
+    const request = (resume: string | null): TurnRequest => new TurnRequest(host.createProvider(), host.directory.path, "subAgentWakes",
+      new RequestedSettings("codex", null, null), resume, [], null, null, {}, false, Object.isNull(resume) ? CodexSubAgentsTests.tools(endpoint) : null);
+    try {
+      const result = await adapter.runTurn(request(null), listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const ended = await wake;
+      host.idleTimer.advance(host.timings.idleLimit);
+      await Wait.until(() => existsSync(unsubscribed) && !endpoint.isLive(endpoint.lastIssued), "The thread was not released after its failed wake.");
+      const released = readFileSync(unsubscribed, "utf8");
+      const again = await adapter.runTurn(request(result.nativeSessionId), next, new AbortController().signal);
+      const woken = await nextWake;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "database is locked"]), JSON.stringify([ended.outcome, ended.error]));
+      Assert.isTrue(log.lines.includes(Resources.formatCodexWakeFailed(String(result.nativeSessionId), "database is locked")));
+      Assert.areEqual(0, reply.texts.length);
+      Assert.areEqual(String(result.nativeSessionId), released);
+      Assert.areEqual(JSON.stringify([result.nativeSessionId, TurnOutcome.Completed]), JSON.stringify([again.nativeSessionId, woken.outcome]));
+      Assert.isTrue(nextReply.texts.includes("Woken with: notes.txt says hello."));
     }
     finally { await adapter.shutdown(); }
   }

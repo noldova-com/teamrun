@@ -874,7 +874,8 @@ export class FakeCodexAppServer {
         return;
       }
       const woken = process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "policy" ? JSON.stringify({ sandboxPolicy: params["sandboxPolicy"] ?? null })
-        : `Woken with: ${process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "late" ? prompt : String(this.subAgentResult)}`;
+        : process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "prompt" ? prompt
+          : `Woken with: ${process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "late" ? prompt : String(this.subAgentResult)}`;
       this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: woken } });
       this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
       return;

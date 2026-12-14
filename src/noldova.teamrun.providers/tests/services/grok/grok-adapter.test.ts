@@ -17,7 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Resources as CoreResources, ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpValues, type TurnDetail, TurnOutcome,
   TurnRequest, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
+import { AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
   SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
 
@@ -642,6 +642,23 @@ export class GrokAdapterTests {
       `${TurnOutcome.Completed} 2 null 0 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"allow-once"}},"sets":["mode=plan"],"cancelled":false}`,
       `${TurnOutcome.Failed} 1 Mode refused (code -32603) 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`].join("\n"),
       seen.join("\n"));
+  }
+
+  @TestMethod
+  public async restartsAnApprovedPlanFirstTurnWithThePersonsEditOfThePlansApproval(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter();
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const edits = new Map<string, string>([[InstructionKey.PlanApproved, "Do the plan."]]);
+    const request = new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested.withPlanFirst(true), null, [], null, null, {}, false, null, [], null,
+      undefined, undefined, null, false, null, false, null, [], null, true, edits);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+
+    const turn = await adapter.runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} {"restarted":["Do the plan."],"sets":["mode=plan","mode=ask"]}`,
+      [turn.outcome, listener.texts.find(t => t.includes("\"restarted\""))].join(" "));
   }
 
   @TestMethod

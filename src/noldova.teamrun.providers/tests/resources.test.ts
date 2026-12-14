@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { SubAgentStatus } from "@noldova/teamrun.protocol";
+import { InstructionKey, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -70,5 +70,14 @@ export class ResourcesTests {
     Assert.areEqual("TeamRun couldn't move the new Grok into place at p (EBUSY), as something such as a virus scanner still held it, so Grok was kept as it was. "
       + "Install again in a moment.", Resources.formatGrokNotReady("p", "EBUSY", true));
     Assert.areEqual("TeamRun couldn't move the new Grok into place at p, so Grok was kept as it was.", Resources.formatGrokNotReady("p", String.empty, false));
+  }
+
+  @TestMethod
+  public wrapsTheRoleAsBeforeAndAsThePersonEditedIt(): void {
+    Assert.areEqual("TeamRun teammate role for this turn (replaces any previous teammate role):\nBe brief\n\nTask:\n\nHi", Resources.formatRolePrompt("Be brief", "Hi"));
+    Assert.areEqual("TeamRun teammate role for this turn (replaces any previous teammate role):\nNo additional teammate role instructions.\n\nTask:\n\nHi",
+      Resources.formatRolePrompt(null, "Hi"));
+    const edits = new Map([[InstructionKey.RolePrompt, "Role: {role}\n---\n{message}"], [InstructionKey.RoleNone, "None."]]);
+    Assert.areEqual("Role: None.\n---\nHi {role}", Resources.formatRolePrompt(null, "Hi {role}", edits));
   }
 }

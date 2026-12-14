@@ -42,16 +42,19 @@ export class WakeTurn implements ITurnListener {
   private readonly senderAdopter: (token: string) => boolean;
   private readonly reachReader: () => Promise<WakeReach | null>;
   private readonly planFirstReader: () => Promise<boolean>;
+  private readonly editsReader: () => Promise<ReadonlyMap<string, string>>;
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
     mode: string | null = null, reach: () => Promise<WakeReach | null> = WakeTurn.unknownReachAsync,
-    readPlanFirst: () => Promise<boolean> = () => Promise.resolve(planFirst)) {
+    readPlanFirst: () => Promise<boolean> = () => Promise.resolve(planFirst),
+    readInstructionEdits: () => Promise<ReadonlyMap<string, string>> = () => Promise.resolve(Resources.noInstructionEdits)) {
     this.environment = environment;
     this.planFirst = planFirst;
     this.mode = mode;
     this.senderAdopter = adoptSender;
     this.reachReader = reach;
     this.planFirstReader = readPlanFirst;
+    this.editsReader = readInstructionEdits;
   }
 
   public adoptSender(token: string): boolean {
@@ -64,6 +67,10 @@ export class WakeTurn implements ITurnListener {
 
   public plansFirstNowAsync(): Promise<boolean> {
     return this.planFirstReader();
+  }
+
+  public instructionEditsNowAsync(): Promise<ReadonlyMap<string, string>> {
+    return this.editsReader();
   }
 
   public onInterrupt(interrupt: () => void): void {
