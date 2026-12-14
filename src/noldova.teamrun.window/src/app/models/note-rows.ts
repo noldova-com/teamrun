@@ -23,6 +23,11 @@ export class NoteRows {
     return FormatterService.usageHandOffOf(message) ?? FormatterService.teamRunNoteOf(message);
   }
 
+  public static isLine(message: Message): boolean {
+    return !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(SessionResetNote.of(message))
+      && Object.isNull(MemberSettingsNote.of(message)) && Object.isNull(SessionCompactedNote.of(message));
+  }
+
   public replyBefore(note: Message): Message | null {
     if (!NoteRows.isLine(note))
       return null;
@@ -53,10 +58,5 @@ export class NoteRows {
 
   private isReply(row: Message): boolean {
     return row.author === MessageAuthor.Provider && !this.rows.isEmptyReply(row) && Object.isNull(FormatterService.usageHandOffOf(row));
-  }
-
-  private static isLine(message: Message): boolean {
-    return !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(SessionResetNote.of(message))
-      && Object.isNull(MemberSettingsNote.of(message)) && Object.isNull(SessionCompactedNote.of(message));
   }
 }

@@ -15,6 +15,7 @@ import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
 import type { ConversationHistorySource } from "./conversation-history-source";
+import { NoteRows } from "./note-rows";
 import { SourceArrangement } from "./source-arrangement";
 import { SourceChoices } from "./source-choices";
 import { SourceLabel } from "./source-label";
@@ -45,7 +46,7 @@ export class SourceRows {
       const isQuiet = answers === message && Object.isNull(FormatterService.wakeReceivedOf(message));
       const row = new SourceRow(message, member, isQuiet || this.isTurnHidden(message), answers);
       rows.push(row);
-      if (!row.isPassed)
+      if (!row.isPassed && (shown?.author !== MessageAuthor.Provider || !NoteRows.isLine(message)))
         shown = message;
     }
     return new SourceArrangement(rows);
