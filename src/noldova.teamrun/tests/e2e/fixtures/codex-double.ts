@@ -185,6 +185,8 @@ export class CodexDouble {
 
   private handleRequest(id: number | string, method: string, params: JsonReader): void {
     CodexDouble.log(`request ${method}`);
+    if (CodexDouble.isUnanswered(method))
+      return;
     switch (method) {
       case "initialize":
         this.respond(id, { userAgent: `codex-cli/${CodexDouble.VERSION} (double)`, codexHome: process.env["CODEX_HOME"] ?? null });
@@ -553,6 +555,11 @@ export class CodexDouble {
   private static readScene(): JsonReader | null {
     const file = process.env[CodexDouble.SCENE_VARIABLE];
     return file === undefined || file.length === 0 ? null : JsonReader.parse(readFileSync(file, "utf8"));
+  }
+
+  private static isUnanswered(method: string): boolean {
+    const scene = CodexDouble.readScene();
+    return scene?.hasField("unanswered") === true && scene.readStringArray("unanswered").includes(method);
   }
 
   private sceneOf(method: string): Json | null {
