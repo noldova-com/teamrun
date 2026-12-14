@@ -14,7 +14,6 @@ import {
 } from "@noldova/teamrun.protocol";
 import { LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { WakeReceived } from "../../../../src/app/models/wake-received";

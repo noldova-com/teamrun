@@ -107,10 +107,12 @@ describe("ActivityBlockComponent", () => {
   };
   const childrenOf = (row: Element): HTMLElement[] => [...row.querySelectorAll<HTMLElement>(":scope .nol-tool-call-children > nol-tool-call")];
 
-  beforeEach(() => {
+  const provideContent = (): void => {
     const context = SampleData.createContext();
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ClippedContentService.provider] });
-  });
+  };
+
+  beforeEach(() => provideContent());
 
   it("sums the steps and shows each as the kit's tool call, titled relative to the project", () => {
     const element = render(new ReplyExpansion()).nativeElement as HTMLElement;
@@ -755,6 +757,7 @@ describe("ActivityBlockComponent", () => {
       expect(announced).toContainEqual(expect.stringMatching(/^List all files: /));
       expect(announced).not.toContainEqual(expect.stringMatching(/^L: /));
       TestBed.resetTestingModule();
+      provideContent();
 
       const agent = new MessageDetail(2, DetailKind.SubAgent, "Explore the parser",
         new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Running, false, 3, 1200).toJson(), SampleData.timestamp);
@@ -780,6 +783,7 @@ describe("ActivityBlockComponent", () => {
         await EmulatedMediaFixture.resetAsync();
       }
       TestBed.resetTestingModule();
+      provideContent();
 
       const fixture = live(working(make));
       fixture.componentRef.setInput("streaming", false);
@@ -790,14 +794,17 @@ describe("ActivityBlockComponent", () => {
     it("titles the newest thought by its step title once the person opens it, or when it is not the reply's newest step", () => {
       expect(titles(live(working(thought(grown)), false))).toEqual(["Checking the build first."]);
       TestBed.resetTestingModule();
+      provideContent();
       expect(titles(live(working(thought(grown)), false, true, opened()))).toEqual(["Weighing a temporary project."]);
       TestBed.resetTestingModule();
+      provideContent();
       expect(titles(live(working(thought(grown)), false, false))).toEqual(["Weighing a temporary project."]);
     });
 
     it("shows a thought the block is first drawn with at once, and under reduced motion shows each thought as it arrives, with no reveal", async () => {
       expect(titles(live(working(thought(grown)), false))).toEqual(["Checking the build first."]);
       TestBed.resetTestingModule();
+      provideContent();
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
       try {
         const fixture = live(working(thought(first)));

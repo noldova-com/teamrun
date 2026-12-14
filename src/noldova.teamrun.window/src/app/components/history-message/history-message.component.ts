@@ -350,6 +350,9 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
     if (t.kind === DetailKind.Plan && t.clips.length > 0)
       return [new ClippedNote(t.sequence, Resources.clippedPlanNote)];
+    const image = this.formatter.isGeneratedImage(t) ? this.formatter.clippedImageOf(this.message(), t, this.rootPath()) : null;
+    if (!Object.isNull(image))
+      return [new ClippedNote(t.sequence, Resources.formatImageLoadFailed(image.name))];
     const clip = t.kind === DetailKind.Text || t.kind === DetailKind.Error ? t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
@@ -403,7 +406,7 @@ export class HistoryMessageComponent implements OnInit {
     const images = new Map<number, ViewedImage>();
     for (const t of this.segments().filter(u => u.kind === SegmentKind.Image)) {
       const image = this.formatter.generatedImageOf(message, t.requiredDetail, rootPath);
-      if (!Object.isNull(image))
+      if (!Object.isNull(image) && Object.isNull(this.formatter.clippedImageOf(message, t.requiredDetail, rootPath)))
         images.set(t.key, image);
     }
     return images;
@@ -1266,6 +1269,8 @@ export class HistoryMessageComponent implements OnInit {
       return [new MessageText(this.linkedText(segment.key, segment.detail.text)), ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);
+    if (segment.kind === SegmentKind.Image && !Object.isUndefined(this.clippedNoteOf(segment.requiredDetail)))
+      return this.clippedBlocks(segment.requiredDetail);
     if (this.generatedImages().has(segment.key) || this.missingImages().some(t => t.key === segment.key))
       return [new MessageSlot(this.imageSlotOf(segment.key))];
     return [];
