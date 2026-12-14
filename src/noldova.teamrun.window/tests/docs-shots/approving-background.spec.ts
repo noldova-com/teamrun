@@ -133,6 +133,9 @@ describe("the approving page's docs shots of a reply that left agents working in
     expect([...stats.querySelectorAll(".stats-row")].map(t => t.textContent.trim())).toContainEqual(expect.stringMatching(/Time in background\s*8m 25s/u));
     const pane = Required.of(stats.closest<HTMLElement>(".cdk-overlay-pane"));
     pane.style.zoom = "2";
+    pane.style.setProperty("position", "fixed", "important");
+    pane.style.setProperty("inset", "0 auto auto 0", "important");
+    await Wait.until(() => expect(pane.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
     await DocsShot.takeAsync("approving-background-ended", pane, true);
   });
 });
