@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CommandExit, Resources } from "@noldova/teamrun.core";
-import { InstructionKey } from "@noldova/teamrun.protocol";
+import { InstructionKey, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { CodedError } from "./fixtures/coded-error.fixture.js";
 import { NumberCodedError } from "./fixtures/number-coded-error.fixture.js";
@@ -522,5 +522,63 @@ export class ResourcesTests {
     Assert.areEqual("Before:\n\nUser: Hi\n\nNow:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", true, edits));
     Assert.areEqual("From TeamRun: stopped - a", Resources.formatStoppedCommands(["- a"], edits));
     Assert.areEqual("Look\n\nNo images: a.png.", Resources.formatImagesLeftOut("Look", ["a.png"], edits));
+  }
+
+  @TestMethod
+  public buildsTheWakeAndCutLinesByteEqualToTodaysWithNoEdits(): void {
+    Assert.areEqual([
+      "@Ann replied (message m1):\nDone.", "@Ann replied without text (message m1).", "@Ann's reply (message m1) was cancelled.",
+      "@Ann's reply (message m1) failed.", "@Ann's reply (message m1) was interrupted."
+    ].join("|"), [
+      Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, "Done."), Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, null),
+      ...[MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReply("Ann", "m1", t, "Half"))
+    ].join("|"));
+    Assert.areEqual("Also ended there, from hand-offs: @Bo (message m2).", Resources.formatWakeHandOffs("@Bo (message m2)"));
+    Assert.areEqual("That chat has since been deleted, so its messages can't be read.", Resources.instructionDefaultOf(InstructionKey.WakeChatDeletedSince));
+    Assert.areEqual("TeamRun restarted before the 2 pieces of work you sent to chat \"Docs\" (c1) ended, so no results came back and this chat wasn't woken.",
+      Resources.formatWakeLost("Docs", "c1", 2));
+    Assert.areEqual("The chat c1 that you sent 2 pieces of work to was deleted before their results came back, so this chat wasn't woken.",
+      Resources.formatWakeChatDeleted("c1", 2));
+    Assert.areEqual("2 chats you sent work to sent no result back, so this chat wasn't woken by them:\n- a\n- b", Resources.formatWakesLost(["- a", "- b"]));
+    Assert.areEqual("[9 bytes of this result are left out; message 4 holds it whole.]", Resources.formatHandoverCut(9, 4));
+  }
+
+  @TestMethod
+  public buildsTheWakeAndCutLinesFromThePersonsEdits(): void {
+    const edits = new Map<string, string>([
+      [InstructionKey.WakeReply, "{message id} from {teammate}:"],
+      [InstructionKey.WakeReplyEmpty, "{teammate} said nothing in {message id}."],
+      [InstructionKey.WakeReplyUnfinished, "{message id} of {teammate} {ending}!"],
+      [InstructionKey.WakeHandOffs, "Handed on: {teammates}."],
+      [InstructionKey.WakeLostMany, "{count} lost in {chat}."],
+      [InstructionKey.WakeChatDeletedMany, "The chat {chat id} lost {count}."],
+      [InstructionKey.WakesLost, "{count} chats:\n{chats}"],
+      [InstructionKey.HandoverResultCut, "[cut {bytes} of {message}]"],
+      [InstructionKey.SubAgentResultCut, "[{count} cut]"]]);
+
+    Assert.areEqual("m1 from @Ann:\nDone.|@Ann said nothing in m1.|m1 of @Ann failed!", [Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, "Done.", edits),
+      Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, null, edits), Resources.formatWakeReply("Ann", "m1", MessageStatus.Failed, null, edits)].join("|"));
+    Assert.areEqual("Handed on: @Bo.", Resources.formatWakeHandOffs("@Bo", edits));
+    Assert.areEqual("2 lost in \"Docs\" (c1).", Resources.formatWakeLost("Docs", "c1", 2, edits));
+    Assert.areEqual("The chat c1 lost 2.", Resources.formatWakeChatDeleted("c1", 2, edits));
+    Assert.areEqual("1 chats:\n- a", Resources.formatWakesLost(["- a"], edits));
+    Assert.areEqual("[cut 9 of 4]", Resources.formatHandoverCut(9, 4, edits));
+    Assert.areEqual("\n\n[5 cut]", Resources.formatSubAgentResultCut(5, edits));
+  }
+
+  @TestMethod
+  public listsTheRefusalsAndLabelsWithTheirOwnTexts(): void {
+    Assert.areEqual(JSON.stringify([
+      "User: \nAssistant: \n@{name}: ", Resources.senderTurnEnded, Resources.sendNotAllowed, Resources.formatNotYourReport("{teammate}"),
+      Resources.formatReportThrough("{teammate}", "{manager to ask}"), Resources.formatMemberSettingsOutsideChat("{chat id}"),
+      Resources.formatSessionResetOutsideChat("{chat id}"), Resources.panelRefused, Resources.mcpTokenRefused, Resources.mcpNoRunningTurn,
+      Resources.mcpTurnStopped, "TeamRun runs this Pi chat read-only.", "The person refused this tool in TeamRun.",
+      Resources.formatExplorerUnavailable("{provider}", null), Resources.formatExplorerDenied("{description}"), Resources.commandsUnavailable
+    ]), JSON.stringify([
+      InstructionKey.TranscriptLabels, InstructionKey.SenderTurnEnded, InstructionKey.SendNotAllowed, InstructionKey.NotYourReport,
+      InstructionKey.ReportThrough, InstructionKey.MemberSettingsRefused, InstructionKey.SessionResetRefused, InstructionKey.PanelRefused,
+      InstructionKey.McpTokenRefused, InstructionKey.McpNoRunningTurn, InstructionKey.McpTurnStopped, InstructionKey.PiReadOnly, InstructionKey.PiRefused,
+      InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable
+    ].map(t => Resources.lockedInstructions.has(t) ? Resources.instructionDefaultOf(t) : null)));
   }
 }

@@ -10,7 +10,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { InstructionKey } from "@noldova/teamrun.protocol";
 
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { LocalChatMessage } from "../../models/local-chat-message.js";
@@ -58,8 +57,8 @@ export class LocalSession {
   }
 
   private static withSummary(instructions: string, summary: string, heading: string): string {
-    const at = [heading, CoreResources.instructionDefaultOf(InstructionKey.LocalSummary)].map(t => instructions.indexOf(t)).filter(t => t >= 0);
-    const base = (at.length === 0 ? instructions : instructions.slice(0, Math.min(...at))).trimEnd();
+    const at = instructions.indexOf(CoreResources.localSummaryHeading);
+    const base = (at < 0 ? instructions : instructions.slice(0, at)).trimEnd();
     const added = `${heading}\n\n${summary}`;
     return base.length === 0 ? added : `${base}\n\n${added}`;
   }

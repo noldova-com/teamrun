@@ -160,14 +160,14 @@ export class ParticipantContext {
     const teammates = await this.teammatesAsync();
     const edits = await this.editsAsync();
     const titles = await this.titlesAsync([...chat, sent]);
-    const all = this.turnsOf(reply, sent.id, chat, teammates, titles);
+    const all = this.turnsOf(reply, sent.id, chat, teammates, titles, edits);
     const text = this.askedTextOf(sent, reply, teammates);
     const asked = this.prefixOf(sent, titles, [], false, true) + text;
     const lines = new Map<number, string>([...all.map((t): [number, string] => [t.sequence, t.text]), [sent.sequence, asked]]);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const turns = all.filter(t => lines.has(t.sequence));
     const written = Object.isNull(continued) ? []
-      : [Resources.formatSustainContinued(this.handoverTextOf(continued, false, teammates), edits)];
+      : [Resources.formatSustainContinued(this.handoverTextOf(continued, null, teammates), edits)];
     const opening = Resources.formatParticipantContext(reply.teammateName, true, lines.has(sent.sequence) ? Resources.transcriptSeparator + asked : String.empty,
       edits);
     const after = [...closes, ...written].map(t => Resources.transcriptSeparator + t);
@@ -193,8 +193,8 @@ export class ParticipantContext {
       return null;
     const through = ParticipantContext.throughOf(point);
     const earlier = chat.filter(t => t.sequence <= through);
-    const turns = this.turnsOf(reply, sent.id, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const edits = await this.editsAsync();
+    const turns = this.turnsOf(reply, sent.id, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier), edits);
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty, edits)], [], Number.MAX_SAFE_INTEGER);
     const history = Handover.choose(reply.chatId, turns, budget, null, edits);
     return Object.isNull(history) ? null : new SummaryPrompt(through, Resources.formatOwnSummaryPrompt(history.text, edits));
@@ -204,8 +204,8 @@ export class ParticipantContext {
     const chat = [...await this.chatBeforeAsync(reply, null), reply];
     const point = ParticipantContext.pointOf(chat, reply.teammateId);
     const earlier = Object.isUndefined(point) ? chat : ParticipantContext.sinceOf(chat, point);
-    const turns = this.turnsOf(reply, triggerId, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const edits = await this.editsAsync();
+    const turns = this.turnsOf(reply, triggerId, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier), edits);
     const asked = Handover.bytesOf(Resources.formatOwnSummaryPrompt(String.empty, edits));
     const budget = windowTokens - Math.floor(windowTokens / Resources.ownCompactionKeptDivisor) - asked;
     const history = Handover.choose(reply.chatId, turns, budget, ParticipantContext.ownSummaryOf(point), edits);
@@ -218,7 +218,7 @@ export class ParticipantContext {
     const since = Object.isUndefined(point) ? chat : ParticipantContext.sinceOf(chat, point);
     const teammates = await this.teammatesAsync();
     const summary = ParticipantContext.ownSummaryOf(point);
-    return [...Object.isNull(summary) ? [] : [summary.text], ...since.map(t => this.handoverTextOf(t, false, teammates))].join(Resources.transcriptSeparator);
+    return [...Object.isNull(summary) ? [] : [summary.text], ...since.map(t => this.handoverTextOf(t, null, teammates))].join(Resources.transcriptSeparator);
   }
 
   public async compactedAsync(reply: Message, continued: Message | null): Promise<boolean> {
@@ -290,14 +290,14 @@ export class ParticipantContext {
     return AttachmentStore.formatPrompt(MentionResolver.rewrite(text, t => ParticipantContext.nameOf(t, message, teammates)), message.attachments);
   }
 
-  private handoverTextOf(message: Message, cut: boolean, teammates: ReadonlyMap<string, Teammate>): string {
+  private handoverTextOf(message: Message, cut: ReadonlyMap<string, string> | null, teammates: ReadonlyMap<string, Teammate>): string {
     if (message.author === MessageAuthor.User)
       return this.textOf(message, teammates);
     const parts = message.details.filter(t => !t.isNested).flatMap(t => {
       const plain = ParticipantContext.plainOf(t);
       if (Object.isString(plain))
         return [plain];
-      const result = (text: string): string => cut ? Handover.cut(text, message.sequence) : text;
+      const result = (text: string): string => Object.isNull(cut) ? text : Handover.cut(text, message.sequence, cut);
       if (t.kind === DetailKind.Command || t.kind === DetailKind.FileChange || t.kind === DetailKind.SubAgent) {
         const end = t.text.indexOf(Resources.lineSeparator);
         const output = end < 0 ? String.empty : t.text.slice(end + 1).trim();
@@ -371,7 +371,7 @@ export class ParticipantContext {
   }
 
   private turnsOf(reply: Message, sentId: string | null, chat: readonly Message[], teammates: ReadonlyMap<string, Teammate>,
-    titles: ReadonlyMap<string, string | null>): readonly HandoverTurn[] {
+    titles: ReadonlyMap<string, string | null>, edits: ReadonlyMap<string, string>): readonly HandoverTurn[] {
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
     for (const message of chat) {
@@ -383,9 +383,9 @@ export class ParticipantContext {
         ParticipantContext.addRecipient(recipients, message.inReplyTo, message.teammateName);
     }
     return chat.filter(t => t.id !== sentId).flatMap(t => {
-      const body = this.handoverTextOf(t, true, teammates);
+      const body = this.handoverTextOf(t, edits, teammates);
       return body.length === 0 ? [] : [new HandoverTurn(t.sequence, this.prefixOf(t, titles, recipients.get(t.id), answered.has(t.id)) + body,
-        t.author !== MessageAuthor.User && body !== this.handoverTextOf(t, false, teammates), ParticipantContext.hasTools(t))];
+        t.author !== MessageAuthor.User && body !== this.handoverTextOf(t, null, teammates), ParticipantContext.hasTools(t))];
     });
   }
 

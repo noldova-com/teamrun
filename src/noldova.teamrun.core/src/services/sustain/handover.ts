@@ -71,13 +71,13 @@ export class Handover {
       ...leftOut.length === 0 ? [] : [Resources.formatHandoverCarriedLeftOut(leftOut)]];
   }
 
-  public static cut(result: string, sequence: number): string {
+  public static cut(result: string, sequence: number, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     const size = Handover.bytesOf(result);
     if (size <= Resources.handoverResultBytes)
       return result;
     const ends = Handover.endsOf(result, Resources.handoverResultBytes / 2);
     const left = size - Handover.bytesOf(ends.start) - Handover.bytesOf(ends.end);
-    return [ends.start, Resources.formatHandoverCut(left, sequence), ends.end].join(Resources.lineSeparator);
+    return [ends.start, Resources.formatHandoverCut(left, sequence, edits), ends.end].join(Resources.lineSeparator);
   }
 
   public static bytesOf(text: string): number {

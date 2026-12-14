@@ -15,7 +15,7 @@ import { Resources as CoreResources, type ForkRequest, type ILog, type IProvider
   SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult,
   type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
   from "@noldova/teamrun.core";
-import { type InstructionKey, RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
+import { InstructionKey, RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
   ProviderIdentity, type ProviderKind, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
   SenderEnvironment, type SharedMcpServerDefinition, type ProviderSignInCommand } from "@noldova/teamrun.protocol";
 
@@ -561,9 +561,10 @@ export class AcpAdapter implements IProviderAdapter {
           if (!Object.isNull(left))
             await listener.onPlanLeftAsync(left);
           if (!signal.aborted && result.readNonBlankString(Resources.acpStopReasonField) === Resources.acpCancelled) {
-            turn.noteSent(CoreResources.planApprovedPrompt);
+            const approved = CoreResources.formatInstruction(InstructionKey.PlanApproved, request.instructionEdits);
+            turn.noteSent(approved);
             const sending = [...held];
-            const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: await this.restartBlocksOf(sending) }, null);
+            const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: await this.restartBlocksOf(approved, sending) }, null);
             restarts.delete(sessionId);
             sending.forEach(t => t.sent.resolve(true));
             result = JsonReader.fromValue(await answer);
@@ -770,8 +771,8 @@ export class AcpAdapter implements IProviderAdapter {
     }
   }
 
-  private async restartBlocksOf(steers: readonly AcpHeldSteer[]): Promise<JsonValue[]> {
-    const blocks = await this.blocksOf(CoreResources.planApprovedPrompt, []);
+  private async restartBlocksOf(approved: string, steers: readonly AcpHeldSteer[]): Promise<JsonValue[]> {
+    const blocks = await this.blocksOf(approved, []);
     for (const held of steers) {
       try {
         blocks.push(...await this.blocksOf(held.steer.text, held.steer.attachments));

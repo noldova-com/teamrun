@@ -4094,6 +4094,14 @@ export declare class Resources {
   public static readonly limitVariable: string;
   /** A refused sub-agent's name: `name`. */
   public static readonly nameVariable: string;
+  /** The teammates whose hand-offs ended: `teammates`. */
+  public static readonly teammatesVariable: string;
+  /** How many: `count`. */
+  public static readonly countVariable: string;
+  /** The chats whose work was lost, one per line: `chats`. */
+  public static readonly chatsVariable: string;
+  /** The teammate who manages the way down to a report: `manager to ask`. */
+  public static readonly throughVariable: string;
   /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
   /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
@@ -4104,6 +4112,14 @@ export declare class Resources {
   public static readonly claudeOtherMcpToolDenied: string;
   /** The line telling a teammate its reply goes back to the outside session that sent the message; a locked instruction. */
   public static readonly outsideAnswerNote: string;
+  /** The marker before a local model's summary of its session; an edit keeps it first, since a later compaction finds the earlier summary by it. */
+  public static readonly localSummaryHeading: string;
+  /** Pi's refusal of a changing tool in its read-only mode; a locked instruction. */
+  public static readonly piReadOnlyDenied: string;
+  /** Pi's answer to a tool the person refused; a locked instruction. */
+  public static readonly piToolRefused: string;
+  /** How a wake says a reply ended that didn't finish, by its status. */
+  public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string>;
   /**
    * The first words an edit must keep, by instruction: a lost wake's, which the window reads, and a sender's, such as the Organization view's or
    * TeamRun's own.
@@ -6674,7 +6690,7 @@ export declare class Resources {
    * The note after a sub-agent's result that was cut, with how many characters were left out.
    * @param left How many characters were cut.
    */
-  public static formatSubAgentResultCut(left: number): string;
+  public static formatSubAgentResultCut(left: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Formats a join or continuation for the selected participant: a join opens with who the teammate is, such as "You are @Cursor, a teammate in
@@ -7043,7 +7059,7 @@ export declare class Resources {
   /**
    * The line in place of the middle of a tool result a handover cut.
    */
-  public static formatHandoverCut(left: number, sequence: number): string;
+  public static formatHandoverCut(left: number, sequence: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The compaction summary in a handover, under a line saying it is the session's own summary of the chat before the messages after it.
@@ -11605,7 +11621,7 @@ export declare class Handover {
    * @param result The result.
    * @param sequence The sequence number of the message that holds it whole.
    */
-  public static cut(result: string, sequence: number): string;
+  public static cut(result: string, sequence: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text's size in UTF-8 bytes, which a handover counts as its tokens.

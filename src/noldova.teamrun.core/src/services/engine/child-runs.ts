@@ -193,6 +193,7 @@ export class ChildRuns {
       if (plansFirst)
         child.planFirst();
       const edits = await this.context.instructionEdits.readTextsAsync();
+      child.useInstructionEdits(edits);
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
         Resources.formatSubAgentInstructions(instructions, scratch, extras, edits),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits);

@@ -327,6 +327,10 @@ export class Resources {
   public static readonly modeVariable: string = "mode";
   public static readonly limitVariable: string = "limit";
   public static readonly nameVariable: string = "name";
+  public static readonly teammatesVariable: string = "teammates";
+  public static readonly countVariable: string = "count";
+  public static readonly chatsVariable: string = "chats";
+  public static readonly throughVariable: string = "manager to ask";
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.ReadTools, InstructionKey.Messages,
     InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Pages,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.Titles];
@@ -339,7 +343,11 @@ export class Resources {
     InstructionKey.HandOffIn, InstructionKey.FromTeammate, InstructionKey.FromCommandLine, InstructionKey.SummaryNoTools, InstructionKey.Title,
     InstructionKey.ResumedChat, InstructionKey.Attachments, InstructionKey.DefaultSender, InstructionKey.OutsideSender, InstructionKey.OutsideAnswer,
     InstructionKey.OutsideEnd, InstructionKey.TeamRunSender, InstructionKey.ReadOnlyRefused, InstructionKey.UnrestrictedRefused,
-    InstructionKey.ClaudeMcpRefused, InstructionKey.SubAgentUnavailable, InstructionKey.SubAgentLimit, InstructionKey.CommandLimit]);
+    InstructionKey.ClaudeMcpRefused, InstructionKey.SubAgentUnavailable, InstructionKey.SubAgentLimit, InstructionKey.CommandLimit,
+    InstructionKey.TranscriptLabels, InstructionKey.SenderTurnEnded, InstructionKey.SendNotAllowed, InstructionKey.NotYourReport,
+    InstructionKey.ReportThrough, InstructionKey.MemberSettingsRefused, InstructionKey.SessionResetRefused, InstructionKey.PanelRefused,
+    InstructionKey.McpTokenRefused, InstructionKey.McpNoRunningTurn, InstructionKey.McpTurnStopped, InstructionKey.PiReadOnly,
+    InstructionKey.PiRefused, InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable]);
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Plan tool",
     [InstructionKey.Scratch]: "Scratch folder",
@@ -380,22 +388,33 @@ export class Resources {
     [InstructionKey.RoleNone]: "No role",
     [InstructionKey.LocalSummary]: "Local model's summary",
     [InstructionKey.WakeChat]: "Work sent to another chat ended",
+    [InstructionKey.WakeReply]: "A reply to work sent to another chat",
+    [InstructionKey.WakeReplyEmpty]: "A reply without text",
+    [InstructionKey.WakeReplyUnfinished]: "A reply that didn't finish",
+    [InstructionKey.WakeHandOffs]: "Hand-offs that ended with the work",
     [InstructionKey.WakeReadWhole]: "Reading a message whole",
+    [InstructionKey.WakeChatDeletedSince]: "A chat deleted after its work ended",
     [InstructionKey.WakeSubAgent]: "A sub-agent ended",
     [InstructionKey.WakeCommand]: "A background command ended",
     [InstructionKey.WakeLost]: "Work lost to a restart",
+    [InstructionKey.WakeLostMany]: "Several pieces of work lost to a restart",
     [InstructionKey.WakeChatDeleted]: "Work lost with a deleted chat",
+    [InstructionKey.WakeChatDeletedMany]: "Several pieces of work lost with a deleted chat",
+    [InstructionKey.WakesLost]: "Work lost in several chats",
     [InstructionKey.WakeCommandLost]: "A background command lost to a restart",
     [InstructionKey.WakeSubAgentLost]: "A sub-agent lost to a restart",
     [InstructionKey.HandoverSummary]: "The session's own summary",
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
     [InstructionKey.HandoverCut]: "A summary cut in a handover",
+    [InstructionKey.HandoverResultCut]: "A tool result cut in a handover",
+    [InstructionKey.SubAgentResultCut]: "A sub-agent's result cut",
     [InstructionKey.Compacted]: "This session was compacted",
     [InstructionKey.OrganizationRole]: "Place in the organization",
     [InstructionKey.PlanApproved]: "Going ahead with a plan",
     [InstructionKey.QuestionReply]: "Answer to a provider's question",
     [InstructionKey.Joining]: "Joining a chat",
     [InstructionKey.CatchingUp]: "Catching up",
+    [InstructionKey.TranscriptLabels]: "Who said what in a transcript",
     [InstructionKey.Resumed]: "A chat without its session",
     [InstructionKey.ResumedPerson]: "The person's message after the transcript",
     [InstructionKey.ResumedChat]: "A message from another chat after the transcript",
@@ -411,8 +430,23 @@ export class Resources {
     [InstructionKey.ReadOnlyRefused]: "A changing tool in a read-only mode",
     [InstructionKey.UnrestrictedRefused]: "A teammate asking for an unrestricted mode",
     [InstructionKey.ClaudeMcpRefused]: "Claude calling another MCP tool",
+    [InstructionKey.SenderTurnEnded]: "A send from a turn that ended",
+    [InstructionKey.SendNotAllowed]: "A send the person didn't allow",
+    [InstructionKey.NotYourReport]: "Messaging someone who isn't a report",
+    [InstructionKey.ReportThrough]: "Messaging a report's report",
+    [InstructionKey.MemberSettingsRefused]: "Setting a model in another chat",
+    [InstructionKey.SessionResetRefused]: "Resetting sessions in another chat",
+    [InstructionKey.PanelRefused]: "Opening a panel while the person types",
+    [InstructionKey.McpTokenRefused]: "A tool call from no member",
+    [InstructionKey.McpNoRunningTurn]: "A tool call without a turn",
+    [InstructionKey.McpTurnStopped]: "A tool call after a stopped turn",
+    [InstructionKey.PiReadOnly]: "A changing tool in a read-only Pi chat",
+    [InstructionKey.PiRefused]: "A Pi tool the person refused",
     [InstructionKey.SubAgentUnavailable]: "An unknown sub-agent",
+    [InstructionKey.ExplorerUnavailable]: "An explorer on a provider that can't run one",
+    [InstructionKey.ExplorerDenied]: "An explorer changing something",
     [InstructionKey.SubAgentLimit]: "Too many sub-agents",
+    [InstructionKey.CommandsUnavailable]: "Background commands can't run",
     [InstructionKey.CommandLimit]: "Too many background commands"
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
@@ -455,22 +489,33 @@ export class Resources {
     [InstructionKey.RoleNone]: "Inside the message, for a teammate with no role",
     [InstructionKey.LocalSummary]: "After a local model's session is compacted",
     [InstructionKey.WakeChat]: "When work sent with wake_when_done ends",
+    [InstructionKey.WakeReply]: "When work sent with wake_when_done ends",
+    [InstructionKey.WakeReplyEmpty]: "When work sent with wake_when_done ends with a reply without text",
+    [InstructionKey.WakeReplyUnfinished]: "When a reply to work sent with wake_when_done was cancelled, failed or was interrupted",
+    [InstructionKey.WakeHandOffs]: "When work sent with wake_when_done handed work on in that chat",
     [InstructionKey.WakeReadWhole]: "When work sent with wake_when_done ends",
+    [InstructionKey.WakeChatDeletedSince]: "When the chat was deleted before the wake came",
     [InstructionKey.WakeSubAgent]: "When a teammate's sub-agent ends",
     [InstructionKey.WakeCommand]: "When a teammate's background command ends",
     [InstructionKey.WakeLost]: "When TeamRun restarted before work sent to another chat ended",
+    [InstructionKey.WakeLostMany]: "When TeamRun restarted before several pieces of work sent to another chat ended",
     [InstructionKey.WakeChatDeleted]: "When a chat that work was sent to is deleted",
+    [InstructionKey.WakeChatDeletedMany]: "When a chat that several pieces of work were sent to is deleted",
+    [InstructionKey.WakesLost]: "When work sent to several chats was lost",
     [InstructionKey.WakeCommandLost]: "When TeamRun restarted before a background command ended",
     [InstructionKey.WakeSubAgentLost]: "When TeamRun restarted before a sub-agent ended",
     [InstructionKey.HandoverSummary]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverCut]: "When a handover cuts a long summary",
+    [InstructionKey.HandoverResultCut]: "When a handover cuts a long tool result",
+    [InstructionKey.SubAgentResultCut]: "When a sub-agent's result is longer than TeamRun passes on",
     [InstructionKey.Compacted]: "After TeamRun's own compaction",
     [InstructionKey.OrganizationRole]: "When the person sends from the Organization view",
     [InstructionKey.PlanApproved]: "When the person approves a plan",
     [InstructionKey.QuestionReply]: "When the person answers a provider's question",
     [InstructionKey.Joining]: "When a teammate joins a chat with messages",
     [InstructionKey.CatchingUp]: "When a teammate's turn brings messages since its last reply",
+    [InstructionKey.TranscriptLabels]: "Before each message of a transcript",
     [InstructionKey.Resumed]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.ResumedPerson]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.ResumedChat]: "When a session is no longer available and the transcript stands in",
@@ -486,8 +531,23 @@ export class Resources {
     [InstructionKey.ReadOnlyRefused]: "When a teammate in a read-only mode calls a tool that changes things",
     [InstructionKey.UnrestrictedRefused]: "When a teammate's message asks for an unrestricted mode",
     [InstructionKey.ClaudeMcpRefused]: "When Claude calls an MCP tool TeamRun doesn't let it use",
+    [InstructionKey.SenderTurnEnded]: "When a send names a teammate's turn that has ended",
+    [InstructionKey.SendNotAllowed]: "When the person refuses a teammate's send",
+    [InstructionKey.NotYourReport]: "When a teammate messages one who isn't its report",
+    [InstructionKey.ReportThrough]: "When a teammate messages one who reports to its report",
+    [InstructionKey.MemberSettingsRefused]: "When a teammate sets a model or effort outside its own chat",
+    [InstructionKey.SessionResetRefused]: "When a teammate resets a session outside its own chat",
+    [InstructionKey.PanelRefused]: "When a teammate opens or closes a panel while the person types",
+    [InstructionKey.McpTokenRefused]: "When TeamRun's tools are called with a token of no member of a chat",
+    [InstructionKey.McpNoRunningTurn]: "When TeamRun's tools are called while the teammate has no turn running",
+    [InstructionKey.McpTurnStopped]: "When TeamRun's tools are called after the person stopped the turn",
+    [InstructionKey.PiReadOnly]: "When Pi calls a changing tool in its read-only mode",
+    [InstructionKey.PiRefused]: "When the person refuses a tool Pi asked for",
     [InstructionKey.SubAgentUnavailable]: "When a teammate starts a sub-agent TeamRun doesn't know",
+    [InstructionKey.ExplorerUnavailable]: "When a teammate starts an explorer on a provider without an enforced read-only mode",
+    [InstructionKey.ExplorerDenied]: "When an explorer tries to change something",
     [InstructionKey.SubAgentLimit]: "When a reply starts more sub-agents than the limit",
+    [InstructionKey.CommandsUnavailable]: "When a teammate starts a background command where TeamRun can't start one",
     [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit"
   };
   public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
@@ -1387,6 +1447,8 @@ export class Resources {
   public static readonly wakeWatchesNothing: string = "A wake watches at least one reply or sub-agent.";
   public static readonly wakeQuoteLength: number = 2_000;
   public static readonly wakeReadWhole: string = "Read a message whole with `teamrun_list_messages`.";
+  public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string> = new Map([[MessageStatus.Cancelled, "was cancelled"],
+    [MessageStatus.Failed, "failed"], [MessageStatus.Interrupted, "was interrupted"]]);
   public static readonly wakeChatDeletedSince: string = "That chat has since been deleted, so its messages can't be read.";
   public static readonly wakeSenderGone: string = "the reply that asked for it is gone.";
   public static readonly wakeTeammateGone: string = "the teammate that asked for it is no longer in this chat.";
@@ -1396,9 +1458,14 @@ export class Resources {
   public static readonly outsideAnswerNote: string = "Your reply to it goes back to that session, so answer it, or ask it something, in your reply; "
     + "don't look for another way to reach it. ";
   public static readonly claudeOtherMcpToolDenied: string = "TeamRun lets Claude use only TeamRun's own MCP tools and the shared servers turned on for it.";
+  public static readonly localSummaryHeading: string = "--- TeamRun's summary of this session so far ---";
+  public static readonly piReadOnlyDenied: string = "TeamRun runs this Pi chat read-only.";
+  public static readonly piToolRefused: string = "The person refused this tool in TeamRun.";
   public static readonly instructionLockedStarts: ReadonlyMap<InstructionKey, string> = new Map([
     [InstructionKey.WakeLost, ProtocolResources.wakeLostOpening],
     [InstructionKey.WakeChatDeleted, ProtocolResources.wakeChatDeletedOpening],
+    [InstructionKey.WakeChatDeletedMany, ProtocolResources.wakeChatDeletedOpening],
+    [InstructionKey.LocalSummary, Resources.localSummaryHeading],
     [InstructionKey.WakeCommandLost, ProtocolResources.wakeCommandLostOpening],
     [InstructionKey.WakeSubAgentLost, ProtocolResources.wakeSubAgentLostOpening],
     [InstructionKey.OrganizationRole, "The person sent you this message from TeamRun's Organization view. "],
@@ -1881,8 +1948,9 @@ export class Resources {
     return `The compaction summary of a session on provider ${providerId} couldn't be read (${reason}); its handover takes the chat from its beginning.`;
   }
 
-  public static formatHandoverCut(left: number, sequence: number): string {
-    return `[${left} bytes of this result are left out; message ${sequence} holds it whole.]`;
+  public static formatHandoverCut(left: number, sequence: number, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.HandoverResultCut, edits,
+      new Map([[Resources.bytesVariable, `${left}`], [Resources.messageVariable, `${sequence}`]]));
   }
 
   public static formatHandoverTool(line: string): string {
@@ -2693,8 +2761,8 @@ export class Resources {
     return `The sub-agent ${subAgentId} couldn't be stopped cleanly, so a restart shows it as it was at its last save: ${reason}`;
   }
 
-  public static formatSubAgentResultCut(left: number): string {
-    return `\n\n[${left} more characters cut]`;
+  public static formatSubAgentResultCut(left: number, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.transcriptSeparator + Resources.formatInstruction(InstructionKey.SubAgentResultCut, edits, new Map([[Resources.countVariable, `${left}`]]));
   }
 
   public static formatWakeNote(description: string | null, command: string | null): string {
@@ -2718,15 +2786,14 @@ export class Resources {
     return Resources.formatInstruction(InstructionKey.WakeChat, edits, new Map([[Resources.chatVariable, Resources.formatChatName(title, chatId)]]));
   }
 
-  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null): string {
-    if (status === MessageStatus.Cancelled)
-      return `@${name}'s reply (message ${messageId}) was cancelled.`;
-    if (status === MessageStatus.Failed)
-      return `@${name}'s reply (message ${messageId}) failed.`;
-    if (status === MessageStatus.Interrupted)
-      return `@${name}'s reply (message ${messageId}) was interrupted.`;
-    return Object.isNull(quote) ? `@${name} replied without text (message ${messageId}).`
-      : `@${name} replied (message ${messageId}):${Resources.lineSeparator}${Resources.formatWakeQuote(quote)}`;
+  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null,
+    edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    const values = new Map([[Resources.teammateVariable, `@${name}`], [Resources.messageIdVariable, messageId]]);
+    const ending = Resources.unfinishedReplyEndings.get(status);
+    if (!Object.isUndefined(ending))
+      return Resources.formatInstruction(InstructionKey.WakeReplyUnfinished, edits, values.set(Resources.endingVariable, ending));
+    return Object.isNull(quote) ? Resources.formatInstruction(InstructionKey.WakeReplyEmpty, edits, values)
+      : `${Resources.formatInstruction(InstructionKey.WakeReply, edits, values)}${Resources.lineSeparator}${Resources.formatWakeQuote(quote)}`;
   }
 
   public static formatWakeQuote(text: string): string {
@@ -2776,8 +2843,8 @@ export class Resources {
     return `The chat ${chatId} waits for the person's answer, and telling so failed: ${kind}.`;
   }
 
-  public static formatWakeHandOffs(names: string): string {
-    return `Also ended there, from hand-offs: ${names}.`;
+  public static formatWakeHandOffs(names: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.WakeHandOffs, edits, new Map([[Resources.teammatesVariable, names]]));
   }
 
   public static formatWakeHandOff(name: string, messageId: string): string {
@@ -2807,13 +2874,13 @@ export class Resources {
   public static formatWakeLost(title: string, chatId: string, count: number = 1, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     if (count === 1)
       return Resources.formatInstruction(InstructionKey.WakeLost, edits, new Map([[Resources.chatVariable, Resources.formatChatName(title, chatId)]]));
-    return `TeamRun restarted before the ${count} pieces of work you sent to chat ${Resources.formatChatName(title, chatId)} ended, so no results came back `
-      + "and this chat wasn't woken.";
+    return Resources.formatInstruction(InstructionKey.WakeLostMany, edits,
+      new Map([[Resources.countVariable, `${count}`], [Resources.chatVariable, Resources.formatChatName(title, chatId)]]));
   }
 
-  public static formatWakesLost(lines: readonly string[]): string {
-    return `${lines.length} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}`
-      + lines.join(Resources.lineSeparator);
+  public static formatWakesLost(lines: readonly string[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.WakesLost, edits,
+      new Map([[Resources.countVariable, `${lines.length}`], [Resources.chatsVariable, lines.join(Resources.lineSeparator)]]));
   }
 
   public static formatLostChatLine(title: string, chatId: string, count: number): string {
@@ -2860,8 +2927,8 @@ export class Resources {
   public static formatWakeChatDeleted(chatId: string, count: number = 1, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     if (count === 1)
       return Resources.formatInstruction(InstructionKey.WakeChatDeleted, edits, new Map([[Resources.chatIdVariable, chatId]]));
-    return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent ${count} pieces of work to was deleted before their results came back, `
-      + "so this chat wasn't woken.";
+    return Resources.formatInstruction(InstructionKey.WakeChatDeletedMany, edits,
+      new Map([[Resources.chatIdVariable, chatId], [Resources.countVariable, `${count}`]]));
   }
 
   public static formatWakeProviderRefused(reason: string): string {
@@ -3647,7 +3714,7 @@ export class Resources {
       case InstructionKey.RoleNone:
         return "No additional teammate role instructions.";
       case InstructionKey.LocalSummary:
-        return "--- TeamRun's summary of this session so far ---";
+        return Resources.localSummaryHeading;
       case InstructionKey.WakeChat:
         return `The work you sent to chat ${token(Resources.chatVariable)} has ended.`;
       case InstructionKey.WakeReadWhole:
@@ -3724,6 +3791,60 @@ export class Resources {
         return `This reply already runs ${token(Resources.limitVariable)} sub-agents; wait for one to end first.`;
       case InstructionKey.CommandLimit:
         return `This chat already runs ${token(Resources.limitVariable)} background commands; wait for one to end, or stop one, first.`;
+      case InstructionKey.WakeReply:
+        return `${token(Resources.teammateVariable)} replied (message ${token(Resources.messageIdVariable)}):`;
+      case InstructionKey.WakeReplyEmpty:
+        return `${token(Resources.teammateVariable)} replied without text (message ${token(Resources.messageIdVariable)}).`;
+      case InstructionKey.WakeReplyUnfinished:
+        return `${token(Resources.teammateVariable)}'s reply (message ${token(Resources.messageIdVariable)}) ${token(Resources.endingVariable)}.`;
+      case InstructionKey.WakeHandOffs:
+        return `Also ended there, from hand-offs: ${token(Resources.teammatesVariable)}.`;
+      case InstructionKey.WakeChatDeletedSince:
+        return Resources.wakeChatDeletedSince;
+      case InstructionKey.WakeLostMany:
+        return `TeamRun restarted before the ${token(Resources.countVariable)} pieces of work you sent to chat ${token(Resources.chatVariable)} ended, so no results came back and this chat wasn't woken.`;
+      case InstructionKey.WakeChatDeletedMany:
+        return `${ProtocolResources.wakeChatDeletedOpening}${token(Resources.chatIdVariable)} that you sent ${token(Resources.countVariable)} pieces of work to was deleted before their results came back, `
+          + "so this chat wasn't woken.";
+      case InstructionKey.WakesLost:
+        return `${token(Resources.countVariable)} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}${token(Resources.chatsVariable)}`;
+      case InstructionKey.HandoverResultCut:
+        return `[${token(Resources.bytesVariable)} bytes of this result are left out; message ${token(Resources.messageVariable)} holds it whole.]`;
+      case InstructionKey.SubAgentResultCut:
+        return `[${token(Resources.countVariable)} more characters cut]`;
+      case InstructionKey.TranscriptLabels:
+        return [Resources.transcriptUserPrefix, Resources.transcriptAssistantPrefix, Resources.formatParticipantLabel(token(Resources.nameVariable))]
+          .join(Resources.lineSeparator);
+      case InstructionKey.SenderTurnEnded:
+        return Resources.senderTurnEnded;
+      case InstructionKey.SendNotAllowed:
+        return Resources.sendNotAllowed;
+      case InstructionKey.NotYourReport:
+        return Resources.formatNotYourReport(token(Resources.teammateVariable));
+      case InstructionKey.ReportThrough:
+        return Resources.formatReportThrough(token(Resources.teammateVariable), token(Resources.throughVariable));
+      case InstructionKey.MemberSettingsRefused:
+        return Resources.formatMemberSettingsOutsideChat(token(Resources.chatIdVariable));
+      case InstructionKey.SessionResetRefused:
+        return Resources.formatSessionResetOutsideChat(token(Resources.chatIdVariable));
+      case InstructionKey.PanelRefused:
+        return Resources.panelRefused;
+      case InstructionKey.McpTokenRefused:
+        return Resources.mcpTokenRefused;
+      case InstructionKey.McpNoRunningTurn:
+        return Resources.mcpNoRunningTurn;
+      case InstructionKey.McpTurnStopped:
+        return Resources.mcpTurnStopped;
+      case InstructionKey.PiReadOnly:
+        return Resources.piReadOnlyDenied;
+      case InstructionKey.PiRefused:
+        return Resources.piToolRefused;
+      case InstructionKey.ExplorerUnavailable:
+        return Resources.formatExplorerUnavailable(token(Resources.providerVariable), null);
+      case InstructionKey.ExplorerDenied:
+        return Resources.formatExplorerDenied(token(Resources.descriptionVariable));
+      case InstructionKey.CommandsUnavailable:
+        return Resources.commandsUnavailable;
     }
   }
 

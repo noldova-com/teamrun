@@ -1776,7 +1776,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const view = await this.wakeViewOfAsync(wake, end, transaction);
       const watched = Object.isNull(view) ? null : await this.chats.findAsync(wake.watchedChatId, transaction);
       const body = Object.isNull(view) || !Object.isNull(end) || !Object.isNull(watched) ? text
-        : `${text}${Resources.transcriptSeparator}${Resources.wakeChatDeletedSince}`;
+        : [text, Resources.formatInstruction(InstructionKey.WakeChatDeletedSince, await this.context.instructionEdits.readTextsAsync(transaction))]
+          .join(Resources.transcriptSeparator);
       const id = Guid.createVersion7().toString();
       const sender = await this.wakeSenderOfAsync(wake, transaction);
       const messageOf = (reply: string | null): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
@@ -1919,12 +1920,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const id of wake.watchedIds) {
       const reply = await this.messages.findAsync(id, transaction);
       if (!Object.isNull(reply))
-        replies.push(Resources.formatWakeReply(this.nameOf(reply), reply.id, reply.status, ChatEngine.quoteOf(reply)));
+        replies.push(Resources.formatWakeReply(this.nameOf(reply), reply.id, reply.status, ChatEngine.quoteOf(reply), edits));
     }
     const handOffs = work.filter(t => !wake.watchedIds.includes(t.message.id) && t.trigger.author === MessageAuthor.Provider)
       .map(t => Resources.formatWakeHandOff(this.nameOf(t.message), t.message.id));
     return [Resources.formatWakeHeader((await this.requireChatAsync(wake.watchedChatId, transaction)).title, wake.watchedChatId, edits), ...replies,
-      ...handOffs.length === 0 ? [] : [Resources.formatWakeHandOffs(handOffs.join(Resources.listSeparator))],
+      ...handOffs.length === 0 ? [] : [Resources.formatWakeHandOffs(handOffs.join(Resources.listSeparator), edits)],
       Resources.formatInstruction(InstructionKey.WakeReadWhole, edits)]
       .join(Resources.transcriptSeparator);
   }
@@ -1967,7 +1968,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           : Resources.formatWakeLost(watched.title, watchedChatId, count, edits));
       }
       const alone = chats.length === 1;
-      const text = alone ? texts.join(Resources.lineSeparator) : Resources.formatWakesLost(lines);
+      const text = alone ? texts.join(Resources.lineSeparator) : Resources.formatWakesLost(lines, edits);
       const view = alone ? { ...chats.at(0), [ProtocolResources.wakeRepliesField]: [] }
         : { [ProtocolResources.wakeChatsField]: chats, [ProtocolResources.wakeEndField]: ProtocolResources.wakeLostEnd };
       const now = new Date().toISOString();

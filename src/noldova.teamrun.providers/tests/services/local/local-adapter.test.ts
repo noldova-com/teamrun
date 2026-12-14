@@ -175,11 +175,12 @@ export class LocalAdapterTests {
 
     await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work.", 0),
       new AbortController().signal);
-    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "All the work.", 0,
-      new Map([[InstructionKey.LocalSummary, "## Summary"]])), new AbortController().signal);
+    for (const [summary, added] of [["Most of the work.", " (first)"], ["All the work.", " (second)"]])
+      await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, String(summary), 0,
+        new Map([[InstructionKey.LocalSummary, `${LocalAdapterTests.SUMMARY_HEADING}${String(added)}`]])), new AbortController().signal);
     await turn.runAsync({ prompt: "Second question.", resume: session });
 
-    Assert.areEqual(JSON.stringify(["system ## Summary\n\nAll the work.", "user Second question."]),
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING} (second)\n\nAll the work.`, "user Second question."]),
       JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
