@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -23,6 +23,8 @@ import { SpecPart } from "../spec-part.ts";
 const folders: string[] = [];
 const SECONDS = { "a.spec.ts": 50, "b.spec.ts": 30, "c.spec.ts": 20, "docs-shots/d.spec.ts": 40, "gone.spec.ts": 900 };
 const TIMES = Object.fromEntries(Object.entries(SECONDS).map(([file, seconds]) => [file, { [process.platform]: seconds, other: 100 - seconds }]));
+const HELPER_FOLDERS = ["fixtures/", "interfaces/", "types/"];
+const PLATFORMS = new Map([["linux", "linux"], ["windows", "win32"], ["macos", "darwin"]]);
 
 class RecordingRunner extends ProcessRunner {
   public readonly runs: string[] = [];
@@ -58,6 +60,10 @@ const runIn = async (root: string, runner: RecordingRunner, args: readonly strin
   const exitCode = await new EndToEndTest(root, runner, { GITHUB_EVENT_NAME: event }, output).runAsync(args);
   return { exitCode, text };
 };
+
+const specsOnDisk = (folder: string): readonly string[] => readdirSync(folder, { recursive: true, encoding: "utf8" })
+  .map(t => t.replaceAll(path.sep, "/"))
+  .filter(t => t.endsWith(".ts") && !t.endsWith(".config.ts") && !HELPER_FOLDERS.some(u => t.startsWith(u)));
 
 describe("EndToEndTest", () => {
   const all = ["a.spec.ts", "b.spec.ts", "c.spec.ts", "docs-shots/d.spec.ts"];
@@ -125,25 +131,35 @@ describe("EndToEndTest", () => {
     assert.deepEqual([other.files, other.seconds], [["a.spec.ts", "c.spec.ts"], 130]);
   });
 
-  it("gives every end-to-end spec of this repository to exactly one part", async () => {
-    const specs = new EndToEndSpecs(path.resolve(import.meta.dirname, "..", "..", "..", "src", "noldova.teamrun", "tests", "e2e"), "win32", false);
-    const selected: string[][] = [];
-    for (const count of [1, 2, 3, 4, 6]) {
-      const files: string[] = [];
-      for (let part = 1; part <= count; part++) {
-        const parsed = SpecPart.parse(`${part}/${count}`);
-        if (!Object.isNull(parsed))
-          files.push(...(await specs.selectAsync(parsed)).files);
-      }
-      selected.push(files.sort());
-    }
-    const [none, ...whole] = selected;
+  it("runs every end-to-end spec of this repository in exactly one of the parts the workflow starts, on each system", async () => {
+    const repository = path.resolve(import.meta.dirname, "..", "..", "..");
+    const onDisk = specsOnDisk(path.join(repository, "src", "noldova.teamrun", "tests", "e2e"));
+    const folder = path.join(rootWith([...onDisk, "untimed.spec.ts"]), "src", "noldova.teamrun", "tests", "e2e");
+    copyFileSync(path.join(repository, "src", "noldova.teamrun", "tests", "e2e", EndToEndSpecs.TIMES_FILE), path.join(folder, EndToEndSpecs.TIMES_FILE));
+    const workflow = readFileSync(path.join(repository, ".github", "workflows", "build-and-test.yml"), "utf8");
+    const shards = /^ +end-to-end-shards: (?<shards>.+)$/mu.exec(workflow)?.groups?.["shards"] ?? "";
+    const [push = [], pullRequest = [], ...others] = [...shards.matchAll(/'(?<targets>[^']+=[^']+)'/gu)].map(t => (t.groups?.["targets"] ?? "").split(" "));
+    const jobs = [...push.map(t => ({ target: t, isPullRequest: false })), ...pullRequest.map(t => ({ target: t, isPullRequest: true }))];
+    const everySpec = [...onDisk, "untimed.spec.ts"].sort();
+    const seen: string[] = [];
 
-    assert.deepEqual(none, []);
-    assert.ok((whole[0]?.length ?? 0) > 0);
-    for (const files of whole) {
-      assert.equal(new Set(files).size, files.length);
-      assert.deepEqual(files, whole[0]);
+    for (const { target, isPullRequest } of jobs) {
+      const [name = "", count = ""] = target.split("=");
+      const specs = new EndToEndSpecs(folder, PLATFORMS.get(name.split("-")[0] ?? "") ?? "", isPullRequest);
+      const files: string[] = [];
+      for (let number = 1; number <= Number(count); number++) {
+        const part = SpecPart.parse(`${number}/${count}`);
+        assert.ok(!Object.isNull(part));
+        const selected = (await specs.selectAsync(part)).files;
+        assert.ok(selected.length > 0, `Part ${number} of ${target} is empty.`);
+        files.push(...selected);
+      }
+      assert.deepEqual(files.sort(), everySpec.filter(t => !isPullRequest || !t.startsWith("docs-shots/")), target);
+      seen.push(name);
     }
+
+    assert.deepEqual(others, []);
+    assert.deepEqual(seen, ["linux-x64", "linux-arm64", "windows-x64", "windows-arm64", "macos-x64", "macos-arm64", "linux-x64", "windows-x64", "macos-arm64"]);
+    assert.ok(onDisk.some(t => t.startsWith("docs-shots/")));
   });
 });
