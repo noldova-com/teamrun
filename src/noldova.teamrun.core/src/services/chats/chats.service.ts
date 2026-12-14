@@ -371,7 +371,7 @@ export class ChatsService implements IChatsService {
     let sent: readonly string[];
     try {
       await this.requireFilesAsync(chat.id, counts ? expectedFiles : null);
-      sent = await this.context.database.connection.runInTransactionAsync(async t => {
+      sent = await this.table.runInTransactionAsync(async t => {
         const paths = await this.sentPathsAsync(params.chatId, t);
         await this.deleteInAsync(params, t, counts);
         return paths;
@@ -430,7 +430,7 @@ export class ChatsService implements IChatsService {
 
   public async removeFromAsync(chatId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]> {
     if (Object.isUndefined(transaction)) {
-      const removed = await this.context.database.connection.runInTransactionAsync(t => this.removeFromAsync(chatId, fromSequence, t));
+      const removed = await this.table.runInTransactionAsync(t => this.removeFromAsync(chatId, fromSequence, t));
       this.context.reclaimSpace();
       return removed;
     }
