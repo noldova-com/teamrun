@@ -189,6 +189,7 @@
   --nol-teamrun-sustain-note-line: calc(var(--nol-text-message) * var(--nol-line-message));
 
   gap: calc(var(--nol-space-1) * 1.5);
+  color: var(--nol-text-muted);
   font-size: var(--nol-text-message);
   line-height: var(--nol-teamrun-sustain-note-line);
 }

@@ -25,7 +25,8 @@ describe("HistoryComponent's system lines", () => {
     const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().from("Bob", "Is it done?", 0).replyWith([step,
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
-      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], []).toJson())), SampleData.detail(3, DetailKind.Text, "It's done.")], 0)
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], []).toJson())), SampleData.detail(3, DetailKind.Text, "It's done."),
+      new MessageDetail(4, DetailKind.Note, "Out of usage, so Codex went on.", { source: "sustain" }, SampleData.timestamp)], 0)
       .own("Thanks.", 1).noted("wentAhead", "Later replies went ahead.", 1);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().join(" ")).toContain("It's done."), MarkdownWait.coldImport);
@@ -34,7 +35,7 @@ describe("HistoryComponent's system lines", () => {
   afterEach(() => feed.release());
 
   it.each([[ThemeMode.Light, "rgb(114, 114, 114)"], [ThemeMode.Dark, "rgb(136, 136, 136)"]])(
-    "draws steps, From and To lines, a chat's name in them, and times in one gray that reads on the panel, in %s", (mode, gray) => {
+    "draws steps, From and To lines, a chat's name in them, and times in one gray that reads on the panel, and leaves what a person must read, in %s", (mode, gray) => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const panel = AppearanceFixture.readColor(DefaultTheme.theme, mode, "panel");
       const selectors = ["nol-teamrun-reply-line .sent-toggle", ".reply-time", ".run-toggle", "nol-teamrun-sent-message .sent-toggle", ".sent-chat",
@@ -43,8 +44,9 @@ describe("HistoryComponent's system lines", () => {
 
       expect(colors).toEqual(selectors.map(() => gray));
       expect(AppearanceFixture.contrast(gray, panel)).toBeGreaterThanOrEqual(4.5);
-      const texts = [Required.of(feed.all("[data-message-id=m1] .nol-markdown-view")[0]), Required.of(feed.all(".nol-teamrun-waiting-line")[0])];
-      expect(texts.map(t => getComputedStyle(t).color)).toEqual(["--nol-text", "--nol-text-muted"].map(t => TokenColor.read(t, feed.view.element())));
+      const texts = [Required.of(feed.all("[data-message-id=m1] .nol-markdown-view")[0]), Required.of(feed.all(".nol-teamrun-waiting-line")[0]),
+        Required.of(feed.all(".sustain-note")[0])];
+      expect(texts.map(t => getComputedStyle(t).color)).toEqual(["--nol-text", "--nol-text-muted", "--nol-text-muted"].map(t => TokenColor.read(t, feed.view.element())));
     });
 
   it("turns a chat's name in a line to the link's colour under the pointer and on keyboard focus only", async () => {

@@ -5945,7 +5945,7 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("opens a Reply to line's text in its line's muted colour and size, and underlines no place on hover", async () => {
+    it("opens a Reply to line's text in its line's muted colour and size, 1.5 times that size high, and underlines no place on hover", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("c1", "t1", "Code Reviewer").toJson() });
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
@@ -5964,7 +5964,7 @@ describe("HistoryMessageComponent", () => {
         await userEvent.unhover(link);
         return [style.color, style.fontSize, style.lineHeight, ...hovered, resting === Required.of(hovered[1]) ? "same" : "changed"];
       };
-      const expected = [line.color, line.fontSize, line.lineHeight, "none", hoverColor, "changed"];
+      const expected = [line.color, line.fontSize, `${1.5 * Number.parseFloat(line.fontSize)}px`, "none", hoverColor, "changed"];
       await click(one(".sent-toggle"));
       const reply = await looks(one(".sent-chat"));
 

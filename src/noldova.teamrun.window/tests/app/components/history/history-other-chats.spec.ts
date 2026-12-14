@@ -322,6 +322,22 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(feed.outline()).toEqual(["From Bob | 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM | Yes.", "From Bob | 12:03 PM", "From Alice | 12:04 PM"]);
   });
 
+  it("keeps the gap under an open message's text what it is under its folded line, and every line's height", async () => {
+    feed = new OtherChatsFeed().set(Resources.groupOtherChatMessagesSetting, false).from("Bob", "First.", 2).from("Alice", "Second.", 2);
+    await feed.openAsync();
+    const lines = (): DOMRect[] => feed.all(".reply-line").map(t => t.getBoundingClientRect());
+    const folded = lines();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+    await Wait.until(() => expect(feed.all(".sent-text p")).toHaveLength(1), MarkdownWait.coldImport);
+    const open = lines();
+    const text = Required.of(feed.all(".sent-text")[0]).getBoundingClientRect();
+
+    AppearanceFixture.expectPixels(Required.of(open[1]).top - text.bottom, Required.of(folded[1]).top - Required.of(folded[0]).bottom);
+    AppearanceFixture.expectPixels(Required.of(open[0]).top, Required.of(folded[0]).top);
+    for (const index of [0, 1])
+      AppearanceFixture.expectPixels(Required.of(open[index]).height, Required.of(folded[index]).height);
+  });
+
   it("names the answering teammate once across replies to single From lines, and again after a group, another teammate or the person", async () => {
     feed = new OtherChatsFeed().from("Bob", "a", 0).reply("A", 0).from("Alice", "b", 1).reply("B", 1).from("Bob", "c", 2).from("Alice", "d", 2).reply("D", 2)
       .from("Bob", "e", 3).reply("E", 3, "Dana").from("Bob", "f", 4).reply("F", 4, "Dana").own("g", 5).reply("G", 5, "Dana")
