@@ -2301,6 +2301,11 @@ describe("HistoryComponent", () => {
       for (const line of reply().querySelectorAll(".nol-teamrun-note-line"))
         AppearanceFixture.expectPixels(line.getBoundingClientRect().left, Required.of(texts[0]).getBoundingClientRect().left);
       expect([feed.element().querySelectorAll("nol-teamrun-waiting-line").length, rows.usageLines().length]).toEqual([1, 2]);
+
+      context.emit(EventName.MessageUpdated, replied("r5", 5, "Checked it twice.").toJson());
+      await Wait.until(() => expect(rows.replyOf("Checked it twice.")).toEqual(expect.anything()));
+      await feed.settleAsync();
+      expect([...reply().querySelectorAll(".nol-teamrun-note-line-text")].every((t, index) => t === lines[index])).toBe(true);
     });
 
     it("draws a note line under a reply that ends on a folded To line, above its footer, and the next message below that", async () => {
