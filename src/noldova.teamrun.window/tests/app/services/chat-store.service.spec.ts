@@ -721,6 +721,54 @@ describe("ChatStoreService", () => {
     await Wait.until(() => expect(messages().at(-1)?.details.every(t => t.isPartial)).toBe(true), { timeout: Resources.stepTextDelayMilliseconds * 3 });
   });
 
+  it("cuts the steps of the chat that came into view earlier first, also while another chat still loads", async () => {
+    const output = "o".repeat(Resources.stepTextBytes * 0.6);
+    const reply = (id: string, chatId: string, sequence: number, count: number): Message => new Message(id, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
+      Array.from({ length: count }, (_, index) => new MessageDetail(index, DetailKind.Command, `$ run\n${output}`, { status: "completed", exitCode: 0 }, SampleData.timestamp)),
+      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp);
+    const cut = (conversationId: string): readonly boolean[] => heldOf(conversationId).map(t => t.details.some(u => u.isPartial));
+    const loading = new DeferredResponse();
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c2" ? loading.promise
+      : new MessagePage([reply("r1", "c1", 0, 2)], false, false, 1).toJson());
+    await store.initialize();
+    store.showConversation("c1");
+    await store.conversationInView("c1");
+    const opening = store.conversationInView("c2");
+    await Wait.until(() => expect(cut("c1")).toEqual([true]), { timeout: Resources.stepTextDelayMilliseconds * 3 });
+
+    loading.resolve(new MessagePage([reply("r2", "c2", 0, 1)], false, false, 1).toJson());
+    await opening;
+    context.emit(EventName.MessageCreated, reply("r3", "c1", 1, 1).toJson());
+    await Wait.until(() => expect([cut("c1"), cut("c2")]).toEqual([[true, true], [false]]), { timeout: Resources.stepTextDelayMilliseconds * 3 });
+  });
+
+  it("leaves a reply's steps cut when the reply is gone or its chat has closed by the time they are read", async () => {
+    const output = "o".repeat(Resources.stepTextBytes);
+    const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Command, `$ run\n${output}`, { status: "completed", exitCode: 0 }, SampleData.timestamp)]);
+    const closing = new DeferredResponse();
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, whole], false, false).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(messages().at(-1)?.details[0]?.isPartial).toBe(true), { timeout: Resources.stepTextDelayMilliseconds * 3 });
+    const history = store.history();
+
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    const read = context.count(MethodName.MessagePage);
+    store.showSteps(context, messages());
+    context.answer(MethodName.MessagePage, () => closing.promise);
+    await Wait.until(() => {
+      store.showSteps(context, messages());
+      expect(context.count(MethodName.MessagePage)).toBe(read + 2);
+    });
+    store.dispose();
+    closing.resolve(SampleData.page([SampleData.userMessage, whole], false, false).toJson());
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(history?.held.at(-1)?.details[0]?.isPartial).toBe(true);
+  });
+
   it("shows a page with a cut reply's latest steps before its earlier ones arrive, on opening and on reading earlier rows, then the whole reply", async () => {
     const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const asked = new Message("m1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "hello")], null,

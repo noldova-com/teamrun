@@ -3434,10 +3434,11 @@ export class ChatStoreService {
   private limitSteps(): void {
     const inView = this.conversationsInViewSignal();
     const windows = [...this.windowsSignal().values()].toSorted((a, b) => inView.indexOf(b.conversationId) - inView.indexOf(a.conversationId));
-    const changed = this.heldSteps.overLimit(windows.map(t => t.history()?.held ?? []),
+    const histories = windows.flatMap(t => t.history() ?? []);
+    const changed = this.heldSteps.overLimit(histories.map(t => t.held),
       t => this.messageIndexes.get(t.chatId)?.find(t.id)?.controls?.expansion.activity() ?? new Set());
-    for (const window of windows)
-      window.history()?.replace(changed.filter(t => t.chatId === window.conversationId));
+    for (const history of histories)
+      history.replace(changed);
   }
 
   private async restoreStepsAsync(message: Message): Promise<void> {
@@ -3447,11 +3448,12 @@ export class ChatStoreService {
     try {
       const page = await this.readPage(new MessagePageParams(message.chatId, message.sequence + 1, null, 1));
       const newest = page.messages.find(t => t.id === message.id);
-      const read = Object.isUndefined(newest) ? null : await this.readRestAsync(newest);
+      if (Object.isUndefined(newest))
+        return;
+      const read = await this.readRestAsync(newest);
       const history = this.windowOf(message.chatId)?.history() ?? null;
-      const held = history?.find(message.id) ?? null;
-      if (!Object.isNull(read) && !Object.isNull(held))
-        history?.replace([this.heldSteps.restored(held, read)]);
+      if (!Object.isNull(history))
+        history.replace(history.held.filter(t => t.id === read.id).map(t => this.heldSteps.restored(t, read)));
     }
     catch (error) {
       ChatStoreService.rethrowUnlessRead(error);

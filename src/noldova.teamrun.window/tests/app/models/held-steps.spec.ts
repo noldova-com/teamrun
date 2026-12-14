@@ -97,6 +97,14 @@ describe("HeldSteps", () => {
     expect(steps.overLimit([[reply("r1", 0, details)]], none)[0]?.details.flatMap(t => t.isPartial ? [t.sequence] : [])).toEqual([3, 5]);
   });
 
+  it("leaves a step whole whose text is one line and whose payload holds no output", () => {
+    const line = `$ ${output}`;
+    const details = [null, [output], { status: "completed", exitCode: 0, shellCommand: output, shellOutput: "ok" }]
+      .map((payload, index) => new MessageDetail(index, DetailKind.Command, line, payload, SampleData.timestamp));
+
+    expect(steps.overLimit([[reply("r1", 0, details)]], none)).toEqual([]);
+  });
+
   it("puts back the whole steps that were read, and asks no more for one the read doesn't hold", () => {
     const whole = reply("r1", 0, [command(0), command(1)]);
     const short = Required.of(steps.overLimit([[whole]], none)[0]);
