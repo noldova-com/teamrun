@@ -21,6 +21,7 @@ import type { AskedTasks } from "../../models/asked-tasks";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 
 @Component({
   selector: "nol-teamrun-background-tasks-view",
@@ -52,6 +53,7 @@ export class BackgroundTasksViewComponent {
   private readonly isAllShown: WritableSignal<boolean> = signal(false);
   private follower: ScrollEndFollower = new ScrollEndFollower(Resources.listFollowDistance);
   private seenRunning: Set<string> | null = null;
+  private readonly clock: ClockService = inject(ClockService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
 
   protected readonly resources: typeof Resources = Resources;
@@ -110,6 +112,10 @@ export class BackgroundTasksViewComponent {
         this.follower.follow(this.host);
     });
     afterRenderEffect(() => this.showStarted(this.conversationId(), this.running()));
+    effect(onCleanup => {
+      if (this.marked().size > 0)
+        onCleanup(this.clock.after(Resources.taskMarkMilliseconds, () => this.marked.set(new Set())));
+    });
     afterRenderEffect(() => {
       const asked = this.tasks.asked();
       if (!Object.isNull(asked) && asked.conversationId === this.conversationId() && this.isShown())
@@ -119,11 +125,6 @@ export class BackgroundTasksViewComponent {
 
   protected see(): void {
     this.follower.see(this.host);
-  }
-
-  protected unmark(event: AnimationEvent, taskId: string): void {
-    if (event.animationName.endsWith(Resources.taskMarkAnimation))
-      this.marked.update(t => new Set([...t].filter(u => u !== taskId)));
   }
 
   protected commandOf(task: BackgroundTask): string {

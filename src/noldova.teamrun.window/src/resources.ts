@@ -1231,7 +1231,7 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
-  public static readonly taskMarkAnimation: string = "task-mark";
+  public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";

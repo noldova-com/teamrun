@@ -31,10 +31,12 @@ import { BackgroundTasksViewComponent } from "../../../../src/app/components/bac
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -50,6 +52,7 @@ describe("BackgroundTasksViewComponent", () => {
     new BackgroundTasksClearedPayload(SampleData.conversation.id, at(seconds), count);
 
   let context: FakeWindowPartContext;
+  let clock: FakeClock;
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<BackgroundTasksViewComponent>;
   let tasks: BackgroundTask[];
@@ -88,7 +91,7 @@ describe("BackgroundTasksViewComponent", () => {
     list: (parameters: JsonValue) => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks)): Promise<void> => {
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, list).answer(MethodName.BackgroundTaskRead, read);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
-      { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }] });
+      { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }, { provide: ClockService, useValue: clock }] });
     fixture = TestBed.createComponent(BackgroundTasksViewComponent);
     const store = ChatStoreService.of(context);
     fixture.autoDetectChanges();
@@ -123,6 +126,7 @@ describe("BackgroundTasksViewComponent", () => {
 
   beforeEach(() => {
     shown = signal(true);
+    clock = new FakeClock(now);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     tasks = [
@@ -990,11 +994,12 @@ describe("BackgroundTasksViewComponent", () => {
       await settle();
       expect(mark().currentTime).toBe(0);
 
-      row("serve").dispatchEvent(new AnimationEvent("animationend", { animationName: "other" }));
+      clock.advance(Resources.taskMarkMilliseconds - 1);
       await settle();
       expect(markedTitles()).toEqual(["serve"]);
-      mark().finish();
-      await Wait.until(() => expect(markedTitles()).toEqual([]));
+      clock.advance(1);
+      await settle();
+      expect(markedTitles()).toEqual([]);
 
       const focused = element().ownerDocument.activeElement;
       shown.set(false);
@@ -1005,6 +1010,23 @@ describe("BackgroundTasksViewComponent", () => {
       await settle();
       expect(BackgroundTaskStoreService.of(context).asked()).toBeNull();
       expect(element().ownerDocument.activeElement === focused || element().ownerDocument.activeElement === document.body).toBe(true);
+    });
+
+    it("doesn't mark a task again whose row left while it was marked and came back after the mark's time", async () => {
+      tasks = [...tasks, other("o2", "lint", -8, -7)];
+      await create();
+      ask("r2");
+      await settle();
+      expect(markedTitles()).toEqual(["lint"]);
+
+      await userEvent.click(toggle());
+      await settle();
+      clock.advance(Resources.taskMarkMilliseconds);
+      await userEvent.click(toggle());
+      await settle();
+
+      expect(row("lint").isConnected).toBe(true);
+      expect(markedTitles()).toEqual([]);
     });
   });
 

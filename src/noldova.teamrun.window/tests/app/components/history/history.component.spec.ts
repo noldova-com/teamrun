@@ -2937,9 +2937,14 @@ describe("HistoryComponent", () => {
       const [size, plainSize] = [chip.getBoundingClientRect(), plain.getBoundingClientRect()];
       plain.remove();
       expect([size.width - plainSize.width, size.height - plainSize.height].map(t => Math.abs(t) < 0.1)).toEqual([true, true]);
-      Required.of(parts[1]).click();
+      Required.of(parts[0]).focus();
+      await userEvent.keyboard("{Tab}");
+      expect(chip.ownerDocument.activeElement).toBe(parts[1]);
+      await userEvent.keyboard("{Enter}");
       expect([context.shownViews, BackgroundTaskStoreService.of(context).asked()]).toEqual([[Resources.subAgentsViewName], null]);
-      Required.of(parts[0]).click();
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(chip.ownerDocument.activeElement).toBe(parts[0]);
+      await userEvent.keyboard(" ");
       expect(context.shownViews).toEqual([Resources.subAgentsViewName, Resources.backgroundTasksViewName]);
       expect(BackgroundTaskStoreService.of(context).asked()).toEqual(new AskedTasks("c3", ["b1"], "b1"));
 
