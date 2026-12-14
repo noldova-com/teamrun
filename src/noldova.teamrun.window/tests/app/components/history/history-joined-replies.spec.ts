@@ -220,14 +220,15 @@ describe("HistoryComponent with replies joined under one header", () => {
     new BackgroundCase("adds up the work of each", [91, 141], Resources.formatDuration(50_000)),
     new BackgroundCase("counts work that ran at the same time once", [181, 191], Resources.formatDuration(130_000)),
     new BackgroundCase("counts work that ended before the earlier reply's once", [181, 151], Resources.formatDuration(120_000)),
+    new BackgroundCase("counts the work of a reply that ended before the one above it", [170, 151], Resources.formatDuration(30_000), [120, 1]),
     new BackgroundCase("says nothing while some still runs", [null, 141], null),
     new BackgroundCase("says nothing of work that ended with its reply", [61, 121], null)
-  ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown }) => {
+  ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown, lasts }) => {
     const at = (seconds: number): string => new Date(Date.parse(feed.messageAt(0).createdAt) + seconds * 1_000).toISOString();
     const tasks = ends.map((end, index) => new BackgroundTask(`b${index}`, "c1", `m${index + 1}`, "codex", "npm test",
       Object.isNull(end) ? BackgroundTaskStatus.Running : BackgroundTaskStatus.Completed, Object.isNull(end) ? null : 0, at(60), Object.isNull(end) ? null : at(end), ""));
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
-    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await feed.replyFor(texts[0], 1, lasts[0]).replyFor(texts[1], 2, lasts[1]).openAsync();
     await openStatsAsync("m2");
     const row = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-row")].find(t => t.textContent.includes(Resources.timeInBackgroundLabel));
 

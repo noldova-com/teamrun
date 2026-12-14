@@ -118,6 +118,7 @@ import type { RunningWork } from "../../models/running-work";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
+import { TimeSpan } from "../../models/time-span";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
@@ -1219,17 +1220,16 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private backgroundWorkOf(messages: readonly Message[]): string | null {
-    let total = 0;
-    let reached = 0;
+    const spans: TimeSpan[] = [];
     for (const message of messages) {
       const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
       const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
       if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
         return null;
-      const start = Math.max(reached, ...[message.endedAt].filter(t => !Object.isNull(t)).map(t => Date.parse(t)));
-      reached = Math.max(start, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
-      total += reached - start;
+      const last = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
+      spans.push(...[message.endedAt].filter(t => !Object.isNull(t)).map(t => new TimeSpan(Date.parse(t), last)));
     }
+    const total = TimeSpan.coveredBy(spans);
     return total >= Resources.backgroundEndedMinimum ? Resources.formatDuration(total) : null;
   }
 
