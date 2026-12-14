@@ -37,6 +37,7 @@
     "set-version": "node scripts/set-version.ts",
     "start": "node scripts/app.ts start",
     "test": "node scripts/test.ts",
+    "trace:powershell": "node scripts/trace-powershell.mjs",
     "test:angular": "node scripts/test.ts angular",
     "test:docs": "npm run docs:test --workspace src/noldova.teamrun.docs",
     "test:e2e": "node scripts/end-to-end-test.ts"
