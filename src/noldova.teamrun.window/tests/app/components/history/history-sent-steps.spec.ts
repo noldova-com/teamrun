@@ -101,7 +101,7 @@ describe("HistoryComponent's steps that sent a message", () => {
     it("still opens the texts written before a send, when it was the only step", async () => {
       feed.put(1, "m0", [SampleData.detail(0, DetailKind.Text, "Sending it on."), ...sent, SampleData.detail(4, DetailKind.Text, "Sent.")], ended, 0);
       await feed.openAsync();
-      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toEqual(["Sent."]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toEqual(["Send it on.", "Sent."]), MarkdownWait.coldImport);
       await feed.clickAsync(".activity-toggle");
 
       await Wait.until(() => expect(feed.all("nol-teamrun-activity-block")[0]?.textContent).toContain("Sending it on."), MarkdownWait.coldImport);
