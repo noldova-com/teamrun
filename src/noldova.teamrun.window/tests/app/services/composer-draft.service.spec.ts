@@ -422,11 +422,14 @@ describe("ComposerDraftService", () => {
     await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
     context.refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
     await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    let failures = 0;
     context.answer(MethodName.DraftSave, () => {
-      drafts.join(draft("two"));
+      if (failures++ === 0)
+        drafts.join(draft("two"));
       throw new Error("disk full");
     });
     await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    await drafts.flush();
     const tries = saved().length;
     answerSaves();
     await drafts.save();
