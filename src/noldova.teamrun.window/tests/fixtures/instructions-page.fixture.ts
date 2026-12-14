@@ -15,6 +15,7 @@ import { type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams, MethodName } from "@noldova/teamrun.protocol";
+import { CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 
 import { InstructionsPageComponent } from "../../src/app/components/instructions-page/instructions-page.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -46,7 +47,7 @@ export class InstructionsPage {
 
   public async openAsync(): Promise<void> {
     await ChatStoreService.of(this.context).initialize();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, CodeHighlightingFixture.sharedShiki] });
     const host = TestBed.createComponent(InstructionsPageComponent);
     this.host = host;
     host.autoDetectChanges();

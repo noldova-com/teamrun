@@ -925,6 +925,7 @@ export class Resources {
   public static readonly styleAttribute: string = "style";
   public static readonly borderColorPattern: RegExp = /^#[0-9A-Fa-f]{6}$/;
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
+  public static readonly instructionCodeLanguages: readonly string[] = ["markdown"];
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
   public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
@@ -1105,6 +1106,7 @@ export class Resources {
   public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
     + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
   public static readonly instructionsSearchLabel: string = "Search instructions";
+  public static readonly instructionSaveKey: string = "Mod+Enter";
   public static readonly resetAllInstructionsLabel: string = "Reset all edits";
   public static readonly instructionColumn: string = "Instruction";
   public static readonly instructionWhenColumn: string = "When it's sent";
