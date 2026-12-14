@@ -2749,6 +2749,41 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async dropsTheWakeOfATaskWhoseEndIsStillBeingSavedWhenItsChatCloses(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const saving = new GateStep();
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-1340", "none", null, []),
+      SdkMessages.taskStarted("s-1340", "server", undefined, true, "npm start"),
+      SdkMessages.success("s-1340", "Started"),
+      SdkMessages.taskNotification("s-1340", "server", "completed", host.directory.resolve("missing.output")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.onTaskEndedAsync = () => saving.opened;
+    try {
+      await adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+      await Wait.until(() => listener.owedTasks.length === 1, "The task's end did not arrive.");
+
+      const stopping = adapter.shutdown();
+      await Wait.until(() => query.closeCount === 1, "The chat did not close.");
+      const before = listener.droppedTasks.length;
+      saving.open();
+      await stopping;
+      await Wait.until(() => listener.droppedTasks.length === 1, "The task's wake was not dropped.");
+
+      Assert.areEqual(JSON.stringify([["server"], 0, ["server"], 0, 0]),
+        JSON.stringify([listener.owedTasks, before, listener.droppedTasks, listener.wakes.length, host.idleTimer.pending]));
+    }
+    finally {
+      saving.open();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async asksWhatABackgroundSubAgentAsksAfterItsReplyEndedInThatReplyWhileItStillTakesApprovals(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
