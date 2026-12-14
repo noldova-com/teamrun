@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ChatEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
@@ -1017,6 +1017,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "kept-ask");
     host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
     host.adapter.detailTexts = ["The work so far."];
+    await new InstructionsService(host.context, host.events).editAsync(new InstructionEditParams(InstructionKey.RoleNone, "You have no role here."));
     await ReplySustainTests.ask(host, chat, bob, "limit-ask");
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
@@ -1030,6 +1031,7 @@ export class ReplySustainTests {
     const summary = Resources.formatHandoverSummary("The work so far.");
     const countAsync = async (): Promise<number> => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT COUNT(*) AS n FROM handoverSummaries", [])))[0]?.readInteger("n") ?? -1;
     Assert.areEqual(`1|${spare.id}|${work.id}`, `${asked.length}|${asked[0]?.provider?.id}|${back?.provider?.id}`);
+    Assert.areEqual("null|You have no role here.", `${asked[0]?.instructions}|${asked[0]?.instructionEdits.get(InstructionKey.RoleNone)}`);
     Assert.isTrue((asked[0]?.prompt ?? String.empty).startsWith(Resources.formatOwnSummaryPrompt(String.empty)));
     Assert.isTrue(["first-ask", "summarized-ask", "compacting-ask"].every(t => asked[0]?.prompt.includes(t)));
     Assert.isFalse((asked[0]?.prompt ?? String.empty).includes("kept-ask"));

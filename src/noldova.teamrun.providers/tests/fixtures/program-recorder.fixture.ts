@@ -10,6 +10,7 @@ import { type IProcessStarter, type ProcessCommand, Resources, type StartedProce
 
 import { ClosedProgram } from "./closed-program.fixture.js";
 import { CountWaiter } from "./count-waiter.fixture.js";
+import { OpenPrograms } from "./open-programs.fixture.js";
 import { RecordingProcessStarter } from "./recording-process-starter.fixture.js";
 import { StartedProgram } from "./started-program.fixture.js";
 
@@ -18,6 +19,7 @@ export class ProgramRecorder {
   private static readonly STDERR_TAIL: number = 800;
 
   private readonly ending: CountWaiter = new CountWaiter();
+  private readonly open: OpenPrograms = new OpenPrograms();
   private readonly closing: Map<number, PromiseWithResolvers<void>> = new Map();
 
   public readonly started: StartedProgram[] = [];
@@ -36,6 +38,10 @@ export class ProgramRecorder {
     return this.closingOf(processId).promise;
   }
 
+  public closedAsync(): Promise<void> {
+    return this.open.closedAsync();
+  }
+
   private closingOf(processId: number): PromiseWithResolvers<void> {
     const closing = this.closing.get(processId) ?? Promise.withResolvers<void>();
     this.closing.set(processId, closing);
@@ -43,6 +49,7 @@ export class ProgramRecorder {
   }
 
   private record(command: ProcessCommand, child: StartedProcess): void {
+    this.open.add(child);
     if (ProgramRecorder.PROCESS_LISTINGS.includes(command.executable))
       return;
     child.once("spawn", () => {

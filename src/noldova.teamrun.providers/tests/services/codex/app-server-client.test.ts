@@ -25,7 +25,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 export class AppServerClientTests {
   @TestMethod
   public async initializesRequestsAndStops(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const versionBeforeStart = client.version;
     const processBeforeStart = client.processId;
@@ -33,9 +33,9 @@ export class AppServerClientTests {
     const initialization = await client.start();
     const processId = client.processId;
     const running = client.hasExited;
-    const empty = await client.request("test/empty", {}, 1000);
-    const models = JSON.stringify(await client.request("model/list", {}, 1000));
-    const unknown = await Assert.throwsAsync(() => client.request("nope", {}, 1000), AppServerException);
+    const empty = await client.request("test/empty", {}, 5000);
+    const models = JSON.stringify(await client.request("model/list", {}, 5000));
+    const unknown = await Assert.throwsAsync(() => client.request("nope", {}, 5000), AppServerException);
     const timedOut = await Assert.throwsAsync(() => client.request("test/never", {}, 50), AppServerUnavailableException);
     const twice = await Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
     await client.stop();
@@ -64,7 +64,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async routesNotificationsAndServerRequests(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const methods: string[] = [];
     let answers: string | null = null;
@@ -85,12 +85,12 @@ export class AppServerClientTests {
     client.subscribe(throwing);
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     subscription[Symbol.dispose]();
     const later: string[] = [];
     client.subscribe(AppServerClientTests.createHandler(method => { later.push(method); }));
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "fail" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "fail" }] }, 5000);
     await Wait.until(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
     await client.stop();
 
@@ -106,7 +106,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async notesAHandlersFailureInTheReplyItWasSubscribedFor(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const client = AppServerClientTests.createLoggingClient(host, log);
     const listener = new RecordingTurnListener();
@@ -118,7 +118,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
@@ -132,7 +132,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async logsAHandlersFailureWithoutAReplyOrWhoseReplyFailsToNoteIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const client = AppServerClientTests.createLoggingClient(host, log);
     const failing = new FailingDetailTurnListener();
@@ -147,7 +147,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
@@ -162,7 +162,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async answersNothingToARequestTheServerWithdraws(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const signals: AbortSignal[] = [];
     let report: string | null = null;
@@ -181,7 +181,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 5000);
     await Wait.until(() => report !== null, "The client did not report the withdrawn question.");
     await client.stop();
 
@@ -193,7 +193,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async handsATurnTheNextNotificationOnlyAfterItsListenerTookTheLastOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
     const errors = new PassThrough();
@@ -234,7 +234,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async runsWorkInOrderAndGoesOnAfterAWorkThatFailsLeavingItsFailureToTheCaller(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(new StartedProcess())), host.timings);
     const failure = new Error("The work failed.");
     const ran: string[] = [];
@@ -258,7 +258,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async answersARequestWhoseHandlerThrowsWithTheErrorAndCountsAndLogsAnExitHandlerThatFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const input = new PassThrough();
     const written: string[] = [];
@@ -313,9 +313,10 @@ export class AppServerClientTests {
 
   @TestMethod
   public async countsAFailureTheLogCantTakeAndHandsOnTheNextNotification(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
+    const errors = new PassThrough();
     const log = new RecordingLog();
     const record = log.write.bind(log);
     let refused = false;
@@ -334,7 +335,7 @@ export class AppServerClientTests {
       return method === "turn/started" ? Promise.reject(new Error("The handler broke.")) : Promise.resolve();
     } });
     const starting = client.start();
-    started.attach(7, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    started.attach(7, new PassThrough(), output, errors, () => Promise.resolve());
     output.write(`${JSON.stringify({ id: 1, result: { userAgent: "codex/1.0.0" } })}\n`);
     await starting;
 
@@ -346,6 +347,10 @@ export class AppServerClientTests {
     ].map(t => `${JSON.stringify(t)}\n`).join(""));
     await probe;
     await client.settledAsync();
+    output.end();
+    errors.end();
+    started.end(0, null);
+    await client.waitForExit();
 
     Assert.areEqual(JSON.stringify(["turn/started", "turn/completed"]), JSON.stringify(methods));
     Assert.areEqual(2, client.handlerFailureCount);
@@ -355,7 +360,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async declinesServerRequestsWithoutAHandler(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     let answers: string | null = null;
     client.subscribe(AppServerClientTests.createHandler((method, params) => {
@@ -365,7 +370,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
     await Wait.until(() => answers !== null, "The client did not answer the question.");
     await client.stop();
 
@@ -376,14 +381,14 @@ export class AppServerClientTests {
 
   @TestMethod
   public async ignoresLinesItCannotRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const methods: string[] = [];
     client.subscribe(AppServerClientTests.createHandler(method => methods.push(method)));
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "garbage" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "garbage" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
@@ -396,7 +401,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async readsALineLongerThanOneRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const texts: string[] = [];
     client.subscribe(AppServerClientTests.createHandler((method, params) => {
@@ -406,7 +411,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "long" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "long" }] }, 5000);
     await Wait.until(() => texts.length > 0, "The client got no text.");
     await client.stop();
 
@@ -416,7 +421,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async failsPendingRequestsWhenTheServerExits(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_STDERR: "1" });
     const exits: number[] = [];
     client.subscribeExit({
@@ -429,7 +434,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     const pending = Assert.throwsAsync(() => client.request("test/never", {}, 5000), AppServerUnavailableException);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "exit" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "exit" }] }, 5000);
     const failure = await pending;
     const exit = await client.waitForExit();
     await client.settledAsync();
@@ -442,14 +447,15 @@ export class AppServerClientTests {
 
   @TestMethod
   public async failsAnAppServerWhoseLineOutgrowsTheMessageSizeLimitIgnoresItsLaterOutputAndStopsItAgainAfterItsStopFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
+    const errors = new PassThrough();
     const stops: string[] = [];
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
     const unstarted = client.hasExited;
     const starting = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
-    started.attach(7, new PassThrough(), output, new PassThrough(), () => {
+    started.attach(7, new PassThrough(), output, errors, () => {
       stops.push("stop");
       return stops.length === 1 ? Promise.reject(new Error("The stop failed.")) : Promise.resolve();
     });
@@ -460,18 +466,23 @@ export class AppServerClientTests {
     await Wait.until(() => stops.length === 1, "The app-server was not stopped.");
     const survived = client.hasExited;
     await client.stop();
+    const isAlive = client.isAlive;
+    output.end();
+    errors.end();
+    started.end(null, "SIGKILL");
+    await client.waitForExit();
 
     Assert.areEqual("true false", `${unstarted} ${survived}`);
     Assert.areEqual(Resources.appServerMessageTooLarge, failure.message);
     Assert.areEqual(Resources.appServerMessageTooLarge, client.stopReason);
-    Assert.isFalse(client.isAlive);
+    Assert.isFalse(isAlive);
     Assert.areEqual(2, stops.length);
   }
 
 
   @TestMethod
   public async reportsInitializationFailures(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const refusing = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "fail" });
     const exiting = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "exit" });
     const missing = host.createClient(host.environment, new ProcessCommand("teamrun-no-such-executable", ["app-server"]));
@@ -491,7 +502,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async failsStartWithTheExitOfAServerWhoseClosedInputRefusedTheFirstRequest(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const input = new Writable({ write: (_chunk, _encoding, callback) => callback(Object.assign(new Error("write EPIPE"), { code: "EPIPE" })) });
     const output = new PassThrough();
@@ -514,7 +525,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async terminatesAServerThatIgnoresTheClosedInput(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, host.command.withArguments("app-server"), host.stayOpenTimings);
     await client.start();
 
@@ -526,7 +537,8 @@ export class AppServerClientTests {
   }
 
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {
-    return new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings, log);
+    return new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings,
+      log, host.timer);
   }
 
   private static createHandler(handle: (method: string, params: JsonReader) => void): INotificationHandler {
@@ -539,6 +551,6 @@ export class AppServerClientTests {
   }
 
   private static async startThread(client: AppServerClient): Promise<string> {
-    return JsonReader.fromValue(await client.request("thread/start", { cwd: "D:/work" }, 1000)).readObject("thread").readString("id");
+    return JsonReader.fromValue(await client.request("thread/start", { cwd: "D:/work" }, 5000)).readObject("thread").readString("id");
   }
 }

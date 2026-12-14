@@ -12,7 +12,7 @@ import { delimiter, join } from "node:path";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, Provider, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { InstructionKey, AuthStatus, Provider, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { CommandSource, ExecutableNotFoundException, GeneralAcpAgent, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
@@ -26,7 +26,7 @@ const LAUNCH = join(tmpdir(), Resources.providerLaunchFolderName);
 export class GeneralAcpAgentTests {
   @TestMethod
   public tellsItsTeammatesTheirBackgroundSubAgentsEndWithTheirTurn(): void {
-    Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH).backgroundSubAgentsNote);
+    Assert.areEqual(InstructionKey.SubAgentsAcp, new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH).backgroundSubAgentsNote);
   }
 
   @TestMethod

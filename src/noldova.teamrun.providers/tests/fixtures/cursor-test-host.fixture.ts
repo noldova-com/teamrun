@@ -8,7 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { TurnRequest } from "@noldova/teamrun.core";
+import { type ITimer, TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, NodeProcessStarter, CursorAdapter, type IProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
@@ -26,16 +26,17 @@ export class CursorTestHost implements AsyncDisposable {
   public readonly programs = new ProgramRecorder();
   public readonly terminator = new ProcessTerminator(process.platform);
   public readonly timings = new ProviderTimings(2000, 2000, 10_000, 2000, 100, 100, 100, 4000, 100, 1, 10);
-  public readonly timer = new HeldDelayTimer(this.timings.killWait);
+  public readonly timer = new HeldDelayTimer(this.timings.killWait, this.timings.requestTimeout, this.timings.initializeTimeout);
   public readonly info = new AppServerClientInfo("teamrun-tests", "TeamRun tests", "test");
   public readonly provider = new Provider("c", "cursor", "Work", this.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "t");
   private readonly adapters: CursorAdapter[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
-    starter: IProcessStarter = new NodeProcessStarter(this.terminator), platform: string = process.platform, timings: ProviderTimings = this.timings): CursorAdapter {
+    starter: IProcessStarter = new NodeProcessStarter(this.terminator), platform: string = process.platform, timings: ProviderTimings = this.timings,
+    timer: ITimer = this.timer): CursorAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new CursorAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), timings, this.timer, undefined, undefined, null, platform);
+      this.programs.wrap(starter), timings, timer, undefined, undefined, null, platform);
     this.adapters.push(adapter);
     return adapter;
   }
@@ -47,6 +48,7 @@ export class CursorTestHost implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await Promise.all(this.adapters.map(t => t.shutdown()));
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

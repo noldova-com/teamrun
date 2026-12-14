@@ -16,7 +16,8 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
-import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
+import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
+  ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
   ApiKeyCreateParams,
@@ -611,7 +612,7 @@ export interface IProviderAdapter {
    * The line a teammate's instructions add on a provider whose own background sub-agents' results don't reach the chat after its turn, asking
    * it to wait for each one's result before its turn ends; absent or `null` when they run on and wake the chat, as Claude's do.
    */
-  readonly backgroundSubAgentsNote?: string | null;
+  readonly backgroundSubAgentsNote?: InstructionKey | null;
 
   /**
    * Whether the adapter gives its turns TeamRun's tools when the engine serves them. A turn's instructions name the tools only then, and name the command line otherwise;
@@ -2857,7 +2858,7 @@ export interface IChatEngine {
 
   /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
-   * sends "Go ahead with the plan." to the same responder in its usual mode, as the person.
+   * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
    * @returns The send's result.
    * @throws ServiceException named `ErrorCode.NotFound` when the message does not exist, `ErrorCode.Conflict` when its plan doesn't wait for
@@ -3772,10 +3773,13 @@ export declare class Resources {
    */
   public static readonly subAgentItemSeparator: string;
   /**
-   * The instructions a sub-agent gets after its teammate's role: that only its last message goes back, and that it addresses no
-   * teammate and starts no sub-agent.
+   * The instructions a sub-agent gets after its teammate's role: that only its last message goes back. The person can edit them.
    */
   public static readonly subAgentInstructions: string;
+  /**
+   * What a sub-agent may not do, sent right after its instructions: it addresses no teammate and starts no sub-agent. A locked instruction.
+   */
+  public static readonly subAgentLimits: string;
   /**
    * History cap, excluding the current user message.
    */
@@ -4053,12 +4057,93 @@ export declare class Resources {
   public static readonly chatIdVariable: string;
   /** A chat's opening message's variable: `opening`. */
   public static readonly openingVariable: string;
+  /** The teammate's role's variable in the role wrapper: `role`. */
+  public static readonly roleVariable: string;
+  /** The message's variable in the role wrapper: `message`. */
+  public static readonly messageVariable: string;
+  /** A Claude background task's variable: `task`. */
+  public static readonly taskVariable: string;
+  /** A Claude background task's status's variable: `status`. */
+  public static readonly statusVariable: string;
+  /** A Claude background task's output file's variable: `output file`. */
+  public static readonly outputFileVariable: string;
+  /** A chat's title and id's variable: `chat`. */
+  public static readonly chatVariable: string;
+  /** A sub-agent's or command's description's variable: `description`. */
+  public static readonly descriptionVariable: string;
+  /** A sub-agent's id's variable: `sub-agent`. */
+  public static readonly subAgentVariable: string;
+  /** A background command's id's variable: `command id`. */
+  public static readonly commandIdVariable: string;
+  /** How a sub-agent or command ended: `ending`. */
+  public static readonly endingVariable: string;
+  /** A summary's variable: `summary`. */
+  public static readonly summaryVariable: string;
+  /** The messages a handover leaves out: `messages`. */
+  public static readonly messagesVariable: string;
+  /** The bytes a handover cuts from a summary: `bytes`. */
+  public static readonly bytesVariable: string;
+  /** A teammate's place in an organization: `place`. */
+  public static readonly placeVariable: string;
+  /** A teammate's manager: `manager`. */
+  public static readonly managerVariable: string;
+  /** The sentence on a teammate's reports: `reports`. */
+  public static readonly reportsVariable: string;
+  /** A provider's question, quoted: `question`. */
+  public static readonly questionVariable: string;
+  /** The person's answer: `answer`. */
+  public static readonly answerVariable: string;
+  /** The images left out: `images`. */
+  public static readonly imagesVariable: string;
+  /** The stopped commands, one per line: `commands`. */
+  public static readonly commandsVariable: string;
+  /** A provider's kind: `provider`. */
+  public static readonly providerVariable: string;
+  /** An outside session's name for itself: `label`. */
+  public static readonly labelVariable: string;
+  /** An outside message's own id: `message id`. */
+  public static readonly messageIdVariable: string;
+  /** A refused tool: `tool`. */
+  public static readonly toolVariable: string;
+  /** A chat's mode: `mode`. */
+  public static readonly modeVariable: string;
+  /** A limit: `limit`. */
+  public static readonly limitVariable: string;
+  /** A refused sub-agent's name: `name`. */
+  public static readonly nameVariable: string;
+  /** The teammates whose hand-offs ended: `teammates`. */
+  public static readonly teammatesVariable: string;
+  /** How many: `count`. */
+  public static readonly countVariable: string;
+  /** The chats whose work was lost, one per line: `chats`. */
+  public static readonly chatsVariable: string;
+  /** The teammate who manages the way down to a report: `manager to ask`. */
+  public static readonly throughVariable: string;
+  /** The end of a text, spaces and closing punctuation, that a locked clause goes on from. */
+  public static readonly sentenceEndPattern: RegExp;
   /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
   /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
   public static readonly otherChatsCommandInstructions: readonly InstructionKey[];
   /** The instructions that can't be edited: those that tell a teammate who really sent a message, or what it may not do. */
   public static readonly lockedInstructions: ReadonlySet<InstructionKey>;
+  /** Claude's refusal of an MCP tool TeamRun doesn't let it use; a locked instruction. */
+  public static readonly claudeOtherMcpToolDenied: string;
+  /** The line telling a teammate its reply goes back to the outside session that sent the message; a locked instruction. */
+  public static readonly outsideAnswerNote: string;
+  /** The marker before a local model's summary of its session; an edit keeps it first, since a later compaction finds the earlier summary by it. */
+  public static readonly localSummaryHeading: string;
+  /** Pi's refusal of a changing tool in its read-only mode; a locked instruction. */
+  public static readonly piReadOnlyDenied: string;
+  /** Pi's answer to a tool the person refused; a locked instruction. */
+  public static readonly piToolRefused: string;
+  /** How a wake says a reply ended that didn't finish, by its status. */
+  public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string>;
+  /**
+   * The first words an edit must keep, by instruction: a lost wake's, which the window reads, and a sender's, such as the Organization view's or
+   * TeamRun's own.
+   */
+  public static readonly instructionLockedStarts: ReadonlyMap<InstructionKey, string>;
   /** Each instruction's name on Settings › Instructions. */
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>>;
   /** When each instruction is sent. */
@@ -4098,6 +4183,16 @@ export declare class Resources {
   public static readonly selectOwedIndex: string;
   /** Records the last rowid a step of `SearchIndexRebuild` did. */
   public static readonly advanceIndex: string;
+  /** Reads the generation of `mergeWork` whose merge has begun as `countColumn`; 0 when none has. */
+  public static readonly selectMergeBegun: string;
+  /** Records that the merge of the generation now owed has begun, in the position of `mergeWork`. */
+  public static readonly recordMergeBegun: string;
+  /** Records `mergeWork` as done, only when nothing was owed again since its merge began. */
+  public static readonly forgetMerge: string;
+  /** Has the next step of an owed `mergeWork` begin a new merge. */
+  public static readonly restartMerge: string;
+  /** Counts the rows of `mergeWork`: 1 when it is owed, else 0. */
+  public static readonly countOwedMerges: string;
   /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
   public static readonly oweReclaims: string;
   /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
@@ -4199,6 +4294,8 @@ export declare class Resources {
   public static formatInstructionVariablesMissing(variables: readonly string[]): string;
   /** Refusal of an instruction text that names variables TeamRun doesn't fill in, with the ones it does. */
   public static formatInstructionVariablesUnknown(unknown: readonly string[], variables: readonly string[]): string;
+  /** Refusal of an instruction text that drops its locked first words, which it names. */
+  public static formatInstructionStartLocked(start: string): string;
   /** Refusal of Keep mine for an instruction with no edit, by its name. */
   public static formatInstructionNotEdited(name: string): string;
   /**
@@ -4208,7 +4305,7 @@ export declare class Resources {
   public static instructionDefaultOf(key: InstructionKey): string;
   /**
    * An instruction's text: the person's edit in `edits`, or the default, with each `{name}` token of a value in `values` replaced by it in one pass,
-   * so a value holding braces is never read as a token; a token with no value stays.
+   * so a value holding braces is never read as a token; a token with no value stays. A locked instruction is always its default.
    */
   public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>, values?: ReadonlyMap<string, string>): string;
   /** A variable as its token in an instruction's text: `{name}`. */
@@ -5125,12 +5222,29 @@ export declare class Resources {
    */
   public static readonly integerColumnType: string;
   /**
-   * One bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it merges
-   * every segment into one in steps, dropping the entries of deleted messages.
+   * The first bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it
+   * puts every segment there is into one merge, which drops the entries of deleted messages. Running it again would begin the merge again with
+   * the segments added since, so the steps after it are `mergeMessageTextStep`.
+   */
+  public static readonly beginMessageTextMerge: string;
+  /**
+   * One bounded step that goes on with the merge `beginMessageTextMerge` began, also after a restart: the same command with a positive budget,
+   * which leaves newer segments out of that merge, so it ends however many messages are added meanwhile.
    */
   public static readonly mergeMessageTextStep: string;
-  /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
-  public static readonly selectTotalChanges: string;
+  /**
+   * Lets `mergeMessageTextStep` merge as few as two segments, FTS5's `usermerge`, which the index keeps. At its default of four, a few segments
+   * added beside a begun merge of fewer than four had FTS5 do nothing, so the merge stopped partway.
+   */
+  public static readonly allowMergeOfTwo: string;
+  /**
+   * Reads the structure record of the `messageText` index, as hex: its cookie, then, as variable-length integers, its levels, its segments and
+   * its write counter, and for each level how many of its segments a begun merge takes in and how many it has, then three numbers for each of
+   * them. The merge ended once no level has any a merge takes in.
+   */
+  public static readonly selectMessageTextStructure: string;
+  /** The column `selectMessageTextStructure` returns. */
+  public static readonly structureColumn: string;
   /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
   public static readonly mergeStepLimit: number;
   /**
@@ -5166,7 +5280,7 @@ export declare class Resources {
   public static readonly firstVacuumStepPages: number;
   /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
   public static readonly vacuumSpaceMargin: number;
-  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 8 seconds on the macOS test machine; a larger file is given back in steps. */
+  /** The most bytes in use a reclaim rewrites with one `VACUUM`, 0.7 seconds on a macOS arm64 test machine; a larger file is given back in steps. */
   public static readonly vacuumLiveBytesLimit: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
@@ -5175,7 +5289,7 @@ export declare class Resources {
   public static readonly vacuumStatement: string;
   /**
    * Reads, in one statement, what decides a reclaim's `VACUUM`: the pages as `pagesColumn`, the free pages as `freeColumn`, the page size
-   * in bytes as `pageSizeColumn` and the rowids below the largest one `messages` lacks as `gapsColumn`.
+   * in bytes as `pageSizeColumn`, the rowids below the largest one `messages` lacks as `gapsColumn` and whether a reply is open as `openRepliesColumn`.
    */
   public static readonly selectVacuumInputs: string;
   /** The column of `selectVacuumInputs` with the database's pages, free ones included. */
@@ -5186,6 +5300,8 @@ export declare class Resources {
   public static readonly pageSizeColumn: string;
   /** The column of `selectVacuumInputs` with the rowids below the largest one `messages` lacks. */
   public static readonly gapsColumn: string;
+  /** The column of `selectVacuumInputs` that is 1 while a reply is open, when no `VACUUM` may hold the runtime, or 0. */
+  public static readonly openRepliesColumn: string;
   /** Ends the connection's transaction inside its turn, so the `VACUUM` that can't run in a transaction runs in that same turn. */
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
@@ -5196,6 +5312,16 @@ export declare class Resources {
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
   public static readonly reclaimStepMilliseconds: number;
+  /**
+   * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
+   * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
+   */
+  public static readonly reclaimRestFactor: number;
+  /**
+   * The longest a reclaim rests after one step, in milliseconds: a computer that slept during a step counts the sleep as the step's time, and
+   * without a limit the reclaim would rest for several times as long as the sleep.
+   */
+  public static readonly reclaimRestLimit: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -6277,7 +6403,7 @@ export declare class Resources {
    * @param reports Who reports to the teammate, as `Organization.managerOf` decides it: each department one of them leads, with its leader,
    * each department with no leader with those of them in it, and each of the others by name; none says that no one does.
    */
-  public static formatOrganizationRole(place: string, manager: string, reports: readonly string[]): string;
+  public static formatOrganizationRole(place: string, manager: string, reports: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Names a department that reports to a teammate, with its leader.
@@ -6446,7 +6572,15 @@ export declare class Resources {
    * @param status The sub-agent's status as it ended.
    * @param summary The sub-agent's summary, or `null` when it ended without one.
    */
-  public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null): string;
+  public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null, edits?: ReadonlyMap<string, string>): string;
+  /** The first line of a wake after work sent to another chat ended, from the person's edit of it or the default. */
+  public static formatWakeHeader(title: string, chatId: string, edits?: ReadonlyMap<string, string>): string;
+  /** A wake for work sent to another chat that a restart lost, the `count` pieces of it when more than one; the edit applies to one. */
+  public static formatWakeLost(title: string, chatId: string, count?: number, edits?: ReadonlyMap<string, string>): string;
+  /** A wake for work sent to a chat that was deleted, the `count` pieces of it when more than one; the edit applies to one. */
+  public static formatWakeChatDeleted(chatId: string, count?: number, edits?: ReadonlyMap<string, string>): string;
+  /** A wake for a sub-agent that a restart lost. */
+  public static formatSubAgentWakeLost(subAgentId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The refusal of a background command for a chat that already runs the most commands.
@@ -6466,7 +6600,7 @@ export declare class Resources {
    * there, so it doesn't wait for their wakes.
    * @param lines One `formatStoppedCommand` line per command.
    */
-  public static formatStoppedCommands(lines: readonly string[]): string;
+  public static formatStoppedCommands(lines: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of the message that wakes a chat whose background command ended: the command, its error, signal or exit code, and its
@@ -6476,13 +6610,13 @@ export declare class Resources {
    * @param exit How it ended.
    * @param lastLines Its last lines, or an empty string when it wrote none.
    */
-  public static formatCommandWake(description: string, commandId: string, exit: CommandExit, lastLines: string): string;
+  public static formatCommandWake(description: string, commandId: string, exit: CommandExit, lastLines: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of the message that wakes a chat whose background command was still running when TeamRun stopped.
    * @param commandId The command's background task id.
    */
-  public static formatCommandWakeLost(commandId: string): string;
+  public static formatCommandWakeLost(commandId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has
@@ -6493,6 +6627,13 @@ export declare class Resources {
    */
   public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[],
     edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * Builds the note on showing a page: its text, or the person's edit of it, then the locked clause against local ports and the browser.
+   * @param edits The person's edits; none by default.
+   * @returns The note.
+   */
+  public static formatPagesNote(edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
@@ -6671,7 +6812,31 @@ export declare class Resources {
    * The note after a sub-agent's result that was cut, with how many characters were left out.
    * @param left How many characters were cut.
    */
-  public static formatSubAgentResultCut(left: number): string;
+  public static formatSubAgentResultCut(left: number, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * A wake's lines on one reply to the work it waited for: its text, shortened, under a line naming its teammate and message, or how it ended.
+   * @param name The teammate's name.
+   * @param messageId The reply's id.
+   * @param status How the reply ended.
+   * @param quote The reply's last text, or null for a reply without one.
+   * @param edits The person's edits of the instructions.
+   */
+  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * A wake's line on the hand-offs that ended in the chat it watched.
+   * @param names Each hand-off's teammate and message.
+   * @param edits The person's edits of the instructions.
+   */
+  public static formatWakeHandOffs(names: string, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * The note on work lost in several chats.
+   * @param lines One line for each chat.
+   * @param edits The person's edits of the instructions.
+   */
+  public static formatWakesLost(lines: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Formats a join or continuation for the selected participant: a join opens with who the teammate is, such as "You are @Cursor, a teammate in
@@ -6680,7 +6845,7 @@ export declare class Resources {
    * @param joining Whether the teammate starts a new session in the chat.
    * @param transcript The messages it hasn't seen.
    */
-  public static formatParticipantContext(name: string | null, joining: boolean, transcript: string): string;
+  public static formatParticipantContext(name: string | null, joining: boolean, transcript: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Missing teammate diagnostic.
@@ -7005,7 +7170,7 @@ export declare class Resources {
   /**
    * The line that ends a handover which left messages out, naming them and how the teammate reads them.
    */
-  public static formatHandoverLeftOut(ranges: readonly string[], chatId: string): string;
+  public static formatHandoverLeftOut(ranges: readonly string[], chatId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * What a handover carried: the chat's first message, by its author when it has one.
@@ -7040,17 +7205,17 @@ export declare class Resources {
   /**
    * The line in place of the middle of a tool result a handover cut.
    */
-  public static formatHandoverCut(left: number, sequence: number): string;
+  public static formatHandoverCut(left: number, sequence: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The compaction summary in a handover, under a line saying it is the session's own summary of the chat before the messages after it.
    */
-  public static formatHandoverSummary(summary: string): string;
+  public static formatHandoverSummary(summary: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The line in place of the middle of a compaction summary a handover cut to fit.
    */
-  public static formatHandoverSummaryCut(left: number): string;
+  public static formatHandoverSummaryCut(left: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The prompt of TeamRun's own summary request: what to summarize for the teammate, then the chat before the compaction.
@@ -7066,7 +7231,7 @@ export declare class Resources {
    * The log line when TeamRun's own summary couldn't be written, so the handover takes the chat from its beginning.
    */
   public static formatOwnSummaryFailed(providerId: string, reason: string): string;
-  public static formatOwnCompactionSummary(summary: string): string;
+  public static formatOwnCompactionSummary(summary: string, edits?: ReadonlyMap<string, string>): string;
   public static formatOwnCompaction(name: string | null): string;
   public static formatOwnCompactionFailed(name: string | null, reason: string): string;
   public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
@@ -7255,7 +7420,7 @@ export declare class Resources {
    * @param names JSON-encoded names of the images left out.
    * @returns The prompt and the line.
    */
-  public static formatImagesLeftOut(prompt: string, names: readonly string[]): string;
+  public static formatImagesLeftOut(prompt: string, names: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
@@ -7543,7 +7708,7 @@ export declare class Resources {
    * @param answer The answer.
    * @returns The message text.
    */
-  public static formatQuestionReply(question: string, answer: string): string;
+  public static formatQuestionReply(question: string, answer: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Composes the conflict message for a message that is not a running reply.
@@ -8053,7 +8218,7 @@ export declare class Resources {
    * Composes the prompt of the first message after a rewind: the kept transcript, then the message, said by the user or sent from another chat.
    * @param fromPerson Whether the person wrote the message, rather than a teammate of another chat.
    */
-  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean): string;
+  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Composes the text of the file-change detail read from the working tree.
@@ -8959,6 +9124,11 @@ export declare class TurnRequest {
    * sub-agent of its own: each adapter turns its provider's delegation off at launch, or refuses its sub-agent call where it has no such switch.
    */
   public readonly delegates: boolean;
+  /**
+   * The person's edits of the texts TeamRun adds, by `InstructionKey`, locked ones left out, as `Resources.formatInstruction` takes them;
+   * none by default. An adapter builds the texts it adds itself, such as a wake prompt or the role wrapper, with them.
+   */
+  public readonly instructionEdits: ReadonlyMap<string, string>;
 
   /**
    * Initializes the request.
@@ -8985,6 +9155,7 @@ export declare class TurnRequest {
    * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
+   * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -9010,7 +9181,8 @@ export declare class TurnRequest {
     scratchDirectory?: string | null,
     extraDirectories?: readonly string[],
     memory?: TurnMemory | null,
-    delegates?: boolean);
+    delegates?: boolean,
+    instructionEdits?: ReadonlyMap<string, string>);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -9198,6 +9370,10 @@ export declare class SessionCompaction {
    * How many tokens of the latest turns stay whole after the summary.
    */
   public readonly keptTokens: number;
+  /**
+   * The person's edits of the texts TeamRun adds, as `Resources.formatInstruction` takes them, for the marker a provider puts before the summary.
+   */
+  public readonly instructionEdits: ReadonlyMap<string, string>;
 
   /**
    * Creates a compaction request.
@@ -9206,10 +9382,12 @@ export declare class SessionCompaction {
    * @param workingDirectory The project folder the session works in.
    * @param summary The whole text put in for the earlier turns.
    * @param keptTokens How many tokens of the latest turns stay whole; a whole number, 0 or more.
+   * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
    * @throws ArgumentException When the session id, folder or summary is blank.
    * @throws ArgumentOutOfRangeException When `keptTokens` is negative or not a whole number.
    */
-  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number);
+  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number,
+    instructionEdits?: ReadonlyMap<string, string>);
 }
 
 /**
@@ -9313,8 +9491,9 @@ export declare class OutsideReply {
 export declare class SearchIndexRebuild {
   /**
    * @param connection The database's connection.
+   * @param pace Rests after each step; with Node's own timers by default.
    */
-  public constructor(connection: SqlConnection);
+  public constructor(connection: SqlConnection, pace?: StepPace);
 
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
@@ -9325,12 +9504,12 @@ export declare class SearchIndexRebuild {
   public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
 
   /**
-   * Takes steps until no row is left, each in its own transaction, yielding to the event loop after each, so other statements get their turn.
+   * Takes steps until no row is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread.
    * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
    * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
    * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
    * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
-   * @param signal Stops it before its next step.
+   * @param signal Stops it before its next step, and ends a rest at once.
    * @returns A promise of whether it's done, or false when the signal stopped it.
    * @throws DataException when a step fails; the work stays owed from that step's first row.
    */
@@ -9342,19 +9521,35 @@ export declare class SearchIndexRebuild {
  */
 export declare class StepPace {
   /**
+   * @param timer Waits out the rests; Node's own timers by default.
+   */
+  public constructor(timer?: ITimer);
+
+  /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
    * @param size The last step's size.
+   * @param smallest The least a step may be, so a disk whose commit alone takes longer than that doesn't shrink the steps to nothing.
    * @param largest The most a step may be.
    * @param milliseconds How long the last step took.
-   * @returns At least 1, at most twice the last size and at most the largest.
+   * @returns At least the smallest, at most twice the last size and at most the largest.
    */
-  public static next(size: number, largest: number, milliseconds: number): number;
+  public static next(size: number, smallest: number, largest: number, milliseconds: number): number;
 
   /**
    * Lets the event loop turn, so waiting requests run before the next step.
    * @returns A promise that resolves at its next turn.
    */
   public static yieldAsync(): Promise<void>;
+
+  /**
+   * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
+   * `Resources.reclaimRestLimit`.
+   * @param milliseconds How long the step took.
+   * @param signal Ends the rest at once.
+   * @returns A promise that resolves once the rest is over or the signal ended it.
+   * @throws Error when the timer fails while the signal isn't aborted.
+   */
+  public restAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }
 
 /**
@@ -9565,8 +9760,14 @@ export declare class TurnWake {
    * a session after a restart; such a turn doesn't go on the chain of the waiting reply's lead, so the lead is woken by the reply to its message.
    */
   public readonly precedesReply: boolean;
+  /**
+   * Whether the provider begins the turn only once its reply follows it (`WakeTurn.onFollowed`), as Codex does, so the reply waits for the
+   * chat's open replies to end. Any other turn is already running, so its reply starts at once beside them and shows each step as it happens.
+   */
+  public readonly waitsItsTurn: boolean;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
+    waitsItsTurn?: boolean);
 }
 
 /**
@@ -9595,7 +9796,7 @@ export declare class WakeReach {
 
 /**
  * Where a turn the provider began on its own reports. It keeps every report, approvals included, until its reply follows it, which happens
- * once the chat has no other reply open, and then passes them on in order.
+ * at once, or for a wake with `waitsItsTurn` once the chat has no other reply open, and then passes them on in order.
  */
 export declare class WakeTurn implements ITurnListener {
   /**
@@ -9621,9 +9822,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
    * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
+   * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
-    reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>);
+    reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -9639,6 +9842,12 @@ export declare class WakeTurn implements ITurnListener {
    * @returns Whether the member plans first now.
    */
   public plansFirstNowAsync(): Promise<boolean>;
+
+  /**
+   * Reads the person's edits of the texts TeamRun adds, as they are now, so a provider builds the turn's prompt with them right before it sends it.
+   * @returns The edits, as `Resources.formatInstruction` takes them.
+   */
+  public instructionEditsNowAsync(): Promise<ReadonlyMap<string, string>>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
@@ -10051,7 +10260,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
@@ -10059,22 +10268,25 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * `VACUUM` left owed stays owed: only a reclaim makes it again, so it never holds an opening.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
+    timer?: ITimer): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -10096,28 +10308,32 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public oweReclaimAsync(transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed.
-   * It reads each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes
-   * both, and `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the
-   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no
-   * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
-   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
-   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks.
+   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed. It reads
+   * each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes both, and
+   * `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the `messageText`
+   * search index in steps, the first `Resources.beginMessageTextMerge` and each next one `Resources.mergeMessageTextStep`, also in a later
+   * reclaim, resting after each with `StepPace.restAsync`, until `Resources.selectMessageTextStructure` shows no merge under way or
+   * `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries; a delete since the merge began has one
+   * more reclaim merge again. Then it gives the free pages back with
+   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`, since
+   * the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, no reply is open, and `VacuumRoom` finds room on
+   * the disks.
    * It makes those checks and the `VACUUM` in one turn of the connection, so no other write on it runs in between: in the connection's
-   * transaction it reads the pages, the free pages, the page size and the message rowid gaps with one `Resources.selectVacuumInputs`, and
+   * transaction it reads the pages, the free pages, the page size, the message rowid gaps and whether a reply is open with one
+   * `Resources.selectVacuumInputs`, and
    * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
    * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
    * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
    * the `VACUUM` renumbered the messages, so `Resources.indexWork` stays owed, which refuses each search, it logs
    * `Resources.messagesRenumbered`, and one more reclaim runs after this one. A reclaim that finds `Resources.indexWork` owed first makes the
-   * index again with `SearchIndexRebuild`, in steps that yield to the event loop, and logs `Resources.messageTextRemade`; nothing else makes
+   * index again with `SearchIndexRebuild`, in steps with a rest after each, and logs `Resources.messageTextRemade`; nothing else makes
    * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
    * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
    * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
-   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, yielding between them too and
-   * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
-   * starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
+   * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
+   * step or the `VACUUM` starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
    * writes `Resources.restartLog`, which restarts and truncates the write-ahead log when the checkpoint copied it all and no reader holds
    * it, checkpoints again, writes it once more and checkpoints a third time: a checkpoint counts only when `Resources.checkpointBusyColumn`
    * is 0 and its log and copied frames are equal and not negative, and the log restarted only when the last two count the same frames.
@@ -11630,7 +11846,8 @@ export declare class Handover {
    * @param summary The session's compaction summary, or null for none.
    * @returns The history and the turns it keeps, the summarized turns not among them, or null when even the left-out line doesn't fit.
    */
-  public static choose(chatId: string, turns: readonly HandoverTurn[], budget: number, summary?: HandoverSummary | null): HandoverHistory | null;
+  public static choose(chatId: string, turns: readonly HandoverTurn[], budget: number, summary?: HandoverSummary | null,
+    edits?: ReadonlyMap<string, string>): HandoverHistory | null;
 
   /**
    * What a history carried, one line each: the messages whole when it kept them all; else the first message when kept, the summary by its author
@@ -11649,7 +11866,7 @@ export declare class Handover {
    * @param result The result.
    * @param sequence The sequence number of the message that holds it whole.
    */
-  public static cut(result: string, sequence: number): string;
+  public static cut(result: string, sequence: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text's size in UTF-8 bytes, which a handover counts as its tokens.
@@ -12823,6 +13040,7 @@ export declare class ChatTitles {
    * @param events Told when a chat's title changes.
    * @param folder The empty folder title sessions run in, made on the first ask.
    * @param readChoice Reads the Title model setting's value.
+   * @param readEditsAsync Reads the person's edits of the texts TeamRun adds, for each ask.
    * @param log Takes a failure's provider kind, never its text; none by default.
    * @param timeout How long one model may take, in milliseconds; `Resources.titleAskTimeout` by default.
    */
@@ -12833,6 +13051,7 @@ export declare class ChatTitles {
     events: IEventSink,
     folder: string,
     readChoice: () => string,
+    readEditsAsync: () => Promise<ReadonlyMap<string, string>>,
     log?: ILog | null,
     timeout?: number);
 
@@ -12887,8 +13106,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    *   default.
    * @param tasks Where the reply's background tasks are kept; nowhere by default.
    * @param planUsage Where the plan use the reply's provider reports is kept; nowhere by default.
-   * @param wakes Starts the reply for a turn the provider began on its own after this one, told whether this reply still runs, so the provider
-   *   runs that turn ahead of it; none by default, so no such turn shows.
+   * @param wakes Starts the reply for a turn the provider began on its own after this one, at once or, for a wake with `waitsItsTurn`,
+   *   once the chat has no other reply open; none by default, so no such turn shows.
    * @param checkpoints Where the reply takes a checkpoint of its work folder before its turn, and reads the files its turn changed as
    *   its evidence; none by default, so the reply has neither.
    * @param folder The folder the reply works in, its project's or its chat's own; none by default.
@@ -12913,7 +13132,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
-    wakes?: ((source: Message, wake: TurnWake, ahead: boolean) => Promise<WakeTurn | null>) | null,
+    wakes?: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null,
     checkpoints?: ReplyCheckpoints | null,
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
@@ -15600,7 +15819,7 @@ export declare class InstructionEditStore {
   /** The edits by key; a row whose key TeamRun no longer names is skipped. */
   public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredInstructionEdit[]>;
   /** The edited texts by key, locked ones left out, as `Resources.formatInstruction` takes them. */
-  public readTextsAsync(): Promise<ReadonlyMap<string, string>>;
+  public readTextsAsync(transaction?: SqlTransaction): Promise<ReadonlyMap<string, string>>;
 }
 
 /** Settings › Instructions: every text TeamRun adds for teammates, its default and the person's edit. */
