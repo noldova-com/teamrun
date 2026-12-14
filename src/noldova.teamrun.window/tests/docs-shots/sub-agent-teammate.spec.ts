@@ -124,7 +124,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
       MarkdownWait.coldImport);
     await Wait.until(() => expect(shownCard()?.textContent).toContain("rm -rf build"), MarkdownWait.coldImport);
     const framed = Required.of(shownCard());
-    framed.scrollIntoView({ block: "end" });
+    await DocsShot.scrollToAsync(framed);
     await DocsShot.takeAsync("sub-agent-capped-card", framed);
   });
 
@@ -139,7 +139,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     await Wait.until(() => expect(texts(".nol-tool-call-title").join(" ")).toContain("Plan first was turned on for this reply"),
       MarkdownWait.coldImport);
     const framed = Required.of(reply());
-    framed.scrollIntoView({ block: "end" });
+    await DocsShot.scrollToAsync(framed);
     await DocsShot.takeAsync("sub-agent-plan-first-stopped", DocsShot.rowOf(framed));
   });
 });

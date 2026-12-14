@@ -118,7 +118,7 @@ describe("the approving page's send card docs shot", () => {
     const framed = shownCard();
     expect(framed).not.toBeNull();
     if (!Object.isNull(framed)) {
-      framed.scrollIntoView({ block: "end" });
+      await DocsShot.scrollToAsync(framed);
       await DocsShot.takeAsync("approving-send-card", framed);
     }
   });

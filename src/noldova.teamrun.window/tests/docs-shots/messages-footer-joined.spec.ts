@@ -102,7 +102,7 @@ describe("the messages page's docs shot of a reply's next reply joined below its
       expect(shownReply("r2")?.querySelector("nol-message.nol-message-continuation")).not.toBeNull();
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();
-    framed.scrollIntoView({ block: "end" });
+    await DocsShot.scrollToAsync(framed);
     const rows = DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows");
     expect(rows, "the list rows the docs shot frames").not.toBeNull();
     await DocsShot.takeAsync("messages-footer-joined", rows ?? framed);

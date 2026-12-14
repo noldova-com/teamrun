@@ -10,12 +10,14 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { commands, page } from "vitest/browser";
 
+import { AccessibilityFixture } from "./accessibility.fixture";
 import { DocsLook } from "./docs-look.fixture.js";
 import { Resources } from "../../src/resources";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     teamrunDocsShots: () => Promise<string | null>;
+    teamrunPointerAway: () => Promise<void>;
   }
 }
 
@@ -26,6 +28,7 @@ export class DocsShot {
   private static readonly LOOKS: readonly DocsLook[] = [new DocsLook(ThemeMode.Light, "light", String.empty),
     new DocsLook(ThemeMode.Dark, "dark", DocsShot.DARK_SUFFIX)];
   private static readonly ROW: string = ".nol-virtual-list-row";
+  private static readonly JUMP_SHOWN: string = ".nol-virtual-list-jump-shown";
 
   public static showColumn(): void {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
@@ -41,6 +44,22 @@ export class DocsShot {
     return row ?? element;
   }
 
+  public static async scrollToAsync(element: HTMLElement): Promise<void> {
+    await AccessibilityFixture.framesAsync(2);
+    await expect.poll(() => {
+      element.scrollIntoView({ block: "end" });
+      return document.querySelector(DocsShot.JUMP_SHOWN);
+    }, { message: "the list's button to its latest message" }).toBeNull();
+  }
+
+  public static async stillAsync(): Promise<void> {
+    await commands.teamrunPointerAway();
+    await expect.poll(() => document.querySelector(":hover"), { message: "what the pointer is over" }).toBeNull();
+    await Promise.all(document.getAnimations().filter(t => !DocsShot.isEndless(t)).map(t => t.finished.catch(() => t)));
+    document.getAnimations().filter(t => DocsShot.isEndless(t)).forEach(t => t.cancel());
+    await AccessibilityFixture.framesAsync(2);
+  }
+
   public static async takeAsync(name: string, element: HTMLElement): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     const folder = await commands.teamrunDocsShots();
@@ -54,9 +73,13 @@ export class DocsShot {
     }
   }
 
+  private static isEndless(animation: Animation): boolean {
+    return animation.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY;
+  }
+
   private static async drawnAsync(look: DocsLook): Promise<void> {
     await expect.poll(() => getComputedStyle(document.documentElement).colorScheme, { message: `the page drawn in ${look.mode}` }).toBe(look.scheme);
     await document.fonts.ready;
-    await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
+    await DocsShot.stillAsync();
   }
 }

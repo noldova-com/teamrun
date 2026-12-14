@@ -97,11 +97,12 @@ describe("the approving page's docs shot", () => {
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
     await Wait.until(() => expect(shownIn(".step-move, .step-move-live")?.textContent?.trim()).toBe("Move to background"), MarkdownWait.coldImport);
-    reply()?.scrollIntoView({ block: "end" });
     expect(reply()?.textContent ?? "").toContain("npm run dev");
     const framed = reply();
     expect(framed).toBeDefined();
-    if (!Object.isUndefined(framed))
+    if (!Object.isUndefined(framed)) {
+      await DocsShot.scrollToAsync(framed);
       await DocsShot.takeAsync("approving-move", DocsShot.rowOf(framed));
+    }
   });
 });

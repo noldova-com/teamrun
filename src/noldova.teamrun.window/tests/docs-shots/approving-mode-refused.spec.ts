@@ -101,9 +101,9 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
     await Wait.until(() => expect(shownIn(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
   };
 
-  const framed = (): HTMLElement => {
+  const framedAsync = async (): Promise<HTMLElement> => {
     const shown = Required.of(reply());
-    shown.scrollIntoView({ block: "end" });
+    await DocsShot.scrollToAsync(shown);
     return DocsShot.rowOf(shown);
   };
 
@@ -117,13 +117,13 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
   it("shows a stopped reply with its step open, saying TeamRun stopped it because Claude Code couldn't switch to Accept edits, in light and dark", async () => {
     await showAsync(stopped);
     await Wait.until(() => expect(reply()?.textContent ?? "").toContain("so it could still be in a mode that allows more"), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("approving-wake-mode-stopped", framed());
+    await DocsShot.takeAsync("approving-wake-mode-stopped", await framedAsync());
   });
 
   it("shows a reply whose open step says TeamRun ended Claude Code and its background tasks, then restarted it, in light and dark", async () => {
     await showAsync(restarted);
     await Wait.until(() => expect(reply()?.textContent ?? "").toContain("resumed the conversation for this reply"), MarkdownWait.coldImport);
     await Wait.until(() => expect(reply()?.textContent ?? "").toContain("started it again on port 4200"), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("approving-mode-restart-tasks-ended", framed());
+    await DocsShot.takeAsync("approving-mode-restart-tasks-ended", await framedAsync());
   });
 });
