@@ -354,14 +354,20 @@ export class WakeTurnsTests {
     const own = Listed.at(running.replies, 0);
     await host.adapter.requested(1);
 
-    const wake = await WakeTurnsTests.wakeAsync(WakeTurnsTests.listenerOf(host.adapter), new TurnWake("item-1", "npm run dev", false, null, false, true));
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true));
     const followed = Promise.withResolvers<void>();
     let isFollowed = false;
     wake.onFollowed(() => {
       isFollowed = true;
       followed.resolve();
     });
-    const held = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0);
+    const heldId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
+    const ahead = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-2", "npm test"));
+    ahead.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    const aheadId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 1).id;
+    await host.until("the wake that ran ahead", async () => (await host.messages.findAsync(aheadId))?.status === MessageStatus.Completed);
+    const held = await WakeTurnsTests.messageAsync(host, heldId);
     const during = [held.status, held.startedAt, isFollowed];
     await host.engine.cancelAsync(new MessageIdParams(own.id));
     await followed.promise;
@@ -369,7 +375,7 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([MessageStatus.Pending, null, false]), JSON.stringify(during));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(held.id))?.status);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(heldId))?.status);
   }
 
   @TestMethod
