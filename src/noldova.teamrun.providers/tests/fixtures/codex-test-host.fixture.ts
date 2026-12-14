@@ -20,7 +20,7 @@ import { IsolatedPath } from "./isolated-path.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
-export class CodexTestHost implements Disposable, AsyncDisposable {
+export class CodexTestHost implements AsyncDisposable {
   public static readonly FAKE_SERVER_PATH: string = fileURLToPath(new URL("./fake-codex-app-server.fixture.js", import.meta.url));
 
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
@@ -60,10 +60,6 @@ export class CodexTestHost implements Disposable, AsyncDisposable {
   public createRequest(prompt: string, provider: Provider | null = null, resume: string | null = null, model: string | null = null, effort: string | null = null,
     speed: string | null = null, mode: string | null = null, contextWindow: number | null = null): TurnRequest {
     return new TurnRequest(provider, this.directory.path, prompt, new RequestedSettings("codex", model, effort, speed, mode, false, contextWindow), resume);
-  }
-
-  public [Symbol.dispose](): void {
-    this.directory[Symbol.dispose]();
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

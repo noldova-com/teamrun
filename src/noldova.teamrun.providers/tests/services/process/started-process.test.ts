@@ -76,13 +76,12 @@ export class StartedProcessTests {
     const stopping = Promise.withResolvers<void>();
     started.attach(42, new PassThrough(), new PassThrough(), new PassThrough(), () => stopping.promise);
     let isClosed = false;
-    started.once("close", () => isClosed = true);
+    const closed = once(started, "close").then(() => { isClosed = true; });
 
     started.kill();
     started.end(1, null);
     await new Promise(resolve => setImmediate(resolve));
     const wasClosedEarly = isClosed;
-    const closed = once(started, "close");
     if (fails)
       stopping.reject(new Error("taskkill failed"));
     else
@@ -90,6 +89,28 @@ export class StartedProcessTests {
     await closed;
 
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([wasClosedEarly, isClosed]));
+  }
+
+  @TestMethod
+  public async closesOnlyOnceEachOfTwoStopsAskedForBeforeTheEndHasFinished(): Promise<void> {
+    const started = new StartedProcess();
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const stops = [first, second];
+    started.attach(42, new PassThrough(), new PassThrough(), new PassThrough(), () => stops.shift()?.promise ?? Promise.resolve());
+    let isClosed = false;
+    const closed = once(started, "close").then(() => { isClosed = true; });
+
+    started.kill();
+    started.kill();
+    started.end(1, null);
+    second.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    const wasClosedEarly = isClosed;
+    first.resolve();
+    await closed;
+
+    Assert.areEqual(JSON.stringify([0, false, true]), JSON.stringify([stops.length, wasClosedEarly, isClosed]));
   }
 
   @TestMethod

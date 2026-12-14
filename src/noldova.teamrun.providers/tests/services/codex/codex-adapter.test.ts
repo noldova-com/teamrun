@@ -78,7 +78,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async readsAThreadsCompactionSummaryFromTheProvidersProfileOrTheDefaultOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const provider = host.createProvider();
     const native = host.directory.resolve("native");
     const write = (folder: string, text: string): void => {
@@ -97,7 +97,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsAnAppServerInAProvidersNewProfileFolderAndEndsTheOldOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
@@ -118,7 +118,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsAnAppServerInAProvidersNewProfileFolderAfterItsOldOneEnded(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
@@ -139,7 +139,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async dropsTheAppServerOfAProvidersOldFolderWhoseStartFailsAfterTheMove(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release", TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
@@ -169,7 +169,7 @@ export class CodexAdapterTests {
   @TestData(false)
   @TestData(true)
   public async keepsAProvidersOldAppServerWhileItsTurnOrKeptThreadHoldsItAfterTheFolderMovesAndEndsItOnceReleased(running: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
@@ -201,7 +201,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAProvidersNewAppServerWhenACallFromBeforeTheMoveStillNamesTheOldFolder(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
@@ -225,7 +225,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async carriesAThreadsRolloutFileIntoTheOtherAccountsProfileReplacingAnEarlierCopy(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const from = host.createProvider("acc-1", "work");
     const to = host.createProvider("acc-2", "team");
     const day = join("sessions", "2026", "11", "12");
@@ -246,7 +246,7 @@ export class CodexAdapterTests {
   @TestData(true)
   @TestData(false)
   public async carriesNoThreadWhoseRolloutFileIsMissingAndLogsAProfileItCantRead(hasSessions: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const from = host.createProvider("acc-1", "work");
     const to = host.createProvider("acc-2", "team");
     if (hasSessions)
@@ -263,7 +263,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async waitsForTheReloadOfAThreadKeptAfterTwoTurnsBeforeCarryingItSoAMoveBackReadsTheCopy(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNSUBSCRIBE: "slow" });
     const from = host.createProvider("acc-1", "work");
     const to = host.createProvider("acc-2", "team");
@@ -288,7 +288,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async carriesNoThreadWhileItsBackgroundTaskStillRuns(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const to = host.createProvider("acc-2", "team");
@@ -307,7 +307,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async turnsOffThePersonsOwnServersAndAppsInATitleThreadEvenWhenTheProviderUsesThem(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const servers = { docs: { command: "docs" }, notes: { url: "https://example.com/mcp", enabled: true } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers) });
     const provider = host.createProvider().withOwnMcpServers(true);
@@ -324,7 +324,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsTheThreadOfATurnThatDelegatesNothingWithCodexsOwnSubAgentsOffAndLeavesThemOnOtherwise(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const asked = host.createRequest("echo");
     const listener = new RecordingTurnListener();
@@ -342,7 +342,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async asksForATitleInAThreadWithNoToolsThatCodexKeepsNowhere(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const asked = host.createRequest("echo");
     const answer = await TitleTurn.ask(adapter, new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null,
@@ -371,7 +371,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async appliesCurrentRoleInstructionsAndUsesFullContextAfterResumeFailure(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     try {
       for (const resume of [null, "resumable", "missing"]) {
@@ -396,7 +396,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async setsTheTeammatesChatAndTeammateInTheThreadsShellOnStartAndResume(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     try {
       for (const resume of [null, "resumable"]) {
@@ -413,7 +413,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async setsTheThreadsPathAsPathInCapitalsWhateverItsSpelling(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     try {
       const listener = new RecordingTurnListener();
@@ -429,7 +429,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async unsubscribesAfterEveryTurnAndReloadsOnlyAFailedThreadSoTheNextResumeCarriesItsOwnToken(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const seen: (string | null)[] = [];
     const archived: number[] = [];
@@ -473,7 +473,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsTheMainThreadsTasksAtShutdownBeforeItSweepsTheSubAgents(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const listener = new RecordingTurnListener();
     const seen: boolean[] = [];
     const sweep: IOrphanSweep = { endOrphaned: async (_processId, _isRunning, _threadIds, stop) => {
@@ -492,7 +492,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async boundsTheStopOfASubAgentOfAStoppedReplyByTheInterruptTime(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
     let sweeps = 0;
@@ -517,7 +517,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async waitsAtShutdownForASweepAStoppedSubAgentStartedBeforeItStopsTheAppServer(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const listener = new RecordingTurnListener();
     const held = Promise.withResolvers<readonly number[]>();
     let sweeps = 0;
@@ -544,7 +544,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsARetiredClientOnlyOnceTheSweepAStoppedSubAgentStartedHasSettled(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const listener = new RecordingTurnListener();
@@ -582,7 +582,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reloadsAThreadAStopLeftRunningPastTheGraceSoTheNextTeammateTurnCarriesItsOwnToken(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "fail" }, host.command, host.refusedInterruptTimings);
     const controller = new AbortController();
     const held = new RecordingTurnListener();
@@ -606,7 +606,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async resumesAThreadWhoseUnarchiveFailedAfterAFailedTurnWithTheNextTeammateTurnsOwnToken(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "failOnce" });
     const listener = new RecordingTurnListener();
     try {
@@ -624,7 +624,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async compactsAResumedThreadInsteadOfSendingThePromptAndSaysThereIsNothingToCompactWithoutOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "role-payload context", new RequestedSettings("codex", null, null),
       resume, [], null, "role-payload fresh", {}, true);
@@ -654,7 +654,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsATurnWhoseContextIsFullAsSuchWhetherTheErrorOrTheTurnSaysSo(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const run = (prompt: string): Promise<TurnResult> => adapter.runTurn(new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null), null, [],
       null, null, {}), new RecordingTurnListener(), new AbortController().signal);
@@ -673,7 +673,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async marksAFailedTurnAsAUsageLimitOnlyWhenAnUnretriedErrorOrTheTurnSaysSo(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const run = (prompt: string): Promise<TurnResult> => adapter.runTurn(new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null), null, [],
       null, null, {}), new RecordingTurnListener(), new AbortController().signal);
@@ -689,7 +689,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAFailedTeammateTurnsResultWhenTheReloadFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ARCHIVE: "fail" });
     try {
       const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "fail", new RequestedSettings("codex", null, null), null, [], null, null,
@@ -708,7 +708,7 @@ export class CodexAdapterTests {
   @TestData("0.163.0", "Close the Codex app, then retry.")
   @TestData("1.0.0", "Close the Codex app, then retry.")
   public async stopsATurnAtItsFirstCommandCodexsWindowsSandboxCouldNotSetUpAndSaysWhatToDo(version: string, advice: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: version });
     const listener = new RecordingTurnListener();
     const counted = new RecordingTurnListener();
@@ -728,7 +728,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async completesATurnWhoseCommandsOnlyMentionTheSandboxFailure(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     try {
@@ -744,7 +744,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsATeammateTurnsResultWhenTheUnsubscribeFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNSUBSCRIBE: "fail" });
     const listener = new RecordingTurnListener();
     try {
@@ -759,7 +759,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async deliversImagesAsLocalImageInputsAlongsideText(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const request = new TurnRequest(null, host.directory.path, "attachments", new RequestedSettings("codex", null, null), null,
@@ -778,7 +778,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsAPersistentTurnWithNoTimerArmedShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
     const listener = new RecordingTurnListener();
     const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
@@ -806,7 +806,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async asksForPersistentOnTurnStartWhenAThreadThatRanAnotherEffortTakesIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
     const listener = new RecordingTurnListener();
     try {
@@ -825,7 +825,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsAPersistentTurnThroughTurnInterrupt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
@@ -844,7 +844,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async steersTheRunningTurnByItsIdAndRefusesASteerOnceTheTurnEnded(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
@@ -872,7 +872,7 @@ export class CodexAdapterTests {
   }
   @TestMethod
   public async startsItsAppServerForTheProviderItServes(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
 
@@ -885,7 +885,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async checksAFoundFolderThroughLoginStatusAndNeverStartsItsAppServer(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const adapterOf = (account: string, command: ProcessCommand | null = host.command): CodexAdapter => new CodexAdapter(command,
       { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
@@ -901,7 +901,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsEachAppServerWithTheEnvironmentReadAtItsStartAndLeavesARunningOneWithTheEnvironmentItStartedWith(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     starter.current = { TEAMRUN_TEST_SET_SINCE: "before" };
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
@@ -919,7 +919,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async signsOutThroughTheProfilesAppServerSoItsNextCheckReadsSignedOut(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const failing = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LOGOUT: "fail" });
     const missing = host.createAdapter(host.environment, null);
@@ -938,7 +938,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsAKeyedProviderOnAnAppServerPerKeyThatGetsTheKeyOnlyInItsLoginRequestAndKeepsItInMemoryAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -968,7 +968,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsAKeyedCheckAndTurnWhoseKeyCantBeReadAndStopsAnAppServerThatRefusesTheKeyAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     keys.unreadable.add("gone");
     const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
@@ -992,7 +992,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesAKeyedProviderWithoutAKeyStoreOrWithAnEmptyKeyBeforeCodexStartsAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const storeless = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
       undefined, undefined, null, null, undefined, undefined, host.idleTimer, null, null);
@@ -1012,7 +1012,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesTheKeyBeforeItsLoginWhenManagedRequirementsOrSettingsSendItElsewhereLeaveItUnpinnedOrCannotBeReadAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const keyed = host.createProvider().withApiKey("k1");
     const cases: [NodeJS.ProcessEnv, string][] = [
@@ -1060,7 +1060,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async saysOnlyAFixedMessageWhenCodexRefusesTheKeyLoginOrStopsWithItInItsErrorOutputAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const keyed = host.createProvider().withApiKey("k1");
     const log = new RecordingLog();
@@ -1085,7 +1085,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAKeyedAppServerWhoseStopFailedOnItsShutdownListUntilItExitsAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "refuse", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
@@ -1106,7 +1106,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsAKeyedProvidersAppServersWhenItIsReleasedAndStartsANewOneForItsNextUseAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
     try {
@@ -1129,7 +1129,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsAKeyedProvidersAppServerWhileItRunsATurnWhenItIsReleasedAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
     const listener = new RecordingTurnListener();
@@ -1150,7 +1150,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async checksTheKeyRouteForTheWorkingFolderBeforeAKeyedForkAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment,
       TEAMRUN_FAKE_CODEX_PROJECT_ROUTE: JSON.stringify({ openai_base_url: "http://127.0.0.1:9/v1" }) }, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -1173,7 +1173,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAKeyedForkStoppedWhileItsAppServerStartsAsStoppedWithoutSigningInOrForkingAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(),
       { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1", TEAMRUN_FAKE_CODEX_FORK: "hold" }, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -1196,7 +1196,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAKeyedForkStoppedWhileItWaitsForTheAppServerAnotherForkStartedAsStoppedBeforeThatServerIsReadyAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
       host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -1222,7 +1222,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAForkStoppedWhileItReadsTheFoldersConfigurationAsStoppedWithoutForkingAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1", TEAMRUN_FAKE_CODEX_FORK: "hold" });
     const provider = host.createProvider();
     const stop = new AbortController();
@@ -1243,7 +1243,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAForkStoppedWhileItsThreadIsUnarchivedAsStoppedWithoutForkingItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" });
     const provider = host.createProvider();
     const stop = new AbortController();
@@ -1263,7 +1263,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAForkStoppedWhileItWaitsToRetryABusyThreadAsStoppedWithoutTryingAgainAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const provider = host.createProvider();
     const stop = new AbortController();
@@ -1283,7 +1283,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsARenameStoppedWhileItsThreadIsUnarchivedAsStoppedWithoutNamingItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" });
     const provider = host.createProvider();
     const stop = new AbortController();
@@ -1312,7 +1312,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAThreadCommandStoppedWhileQueuedBehindAnotherAsStoppedWithoutSendingItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FORK: "hold" }, undefined, undefined, undefined, log);
     const provider = host.createProvider();
@@ -1339,7 +1339,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsCodexsOwnTextOutOfAKeyedAccountReadTurnStartAndResumeFailureAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const marker = "placeholder-marker-1019";
     const keyed = host.createProvider().withApiKey("k1");
     const shown: (string | null)[] = [];
@@ -1372,7 +1372,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAReleasedKeyedAppServerWhoseStopsFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
@@ -1397,7 +1397,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsOrReusesNoAppServerForATurnedOffKeyedProviderOnAnyPathAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
     const off = keyed.withEnabled(false);
@@ -1430,7 +1430,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsCodexsOwnTextOutOfAKeyedModelListingServerListingAndSignInAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const marker = "placeholder-marker-1019";
     const keyed = host.createProvider().withApiKey("k1");
     const shown: string[] = [];
@@ -1465,7 +1465,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsNoKeyFromAStartWhoseProviderIsReleasedWhileItsRouteIsReadAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
       host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -1489,7 +1489,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsNoKeyWhoseRowChangedWhileTheRouteIsReadEvenBeforeTheReleaseAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const adapter = CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
       host.programs.wrap(host.starter));
@@ -1513,7 +1513,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAKeyedTurnStoppedWhileItsAppServerStartsAsStoppedWithoutSigningInAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" },
       host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -1536,7 +1536,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoAppServerForATurnWhoseKeyedProviderIsReleasedRightAfterItIsAskedAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
     try {
@@ -1554,7 +1554,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAKeyedAppServerWhoseIdleStopFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
@@ -1581,7 +1581,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesAKeyedTurnCodexStartsOnAnotherProviderWithoutNamingItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const marker = "placeholder-marker-1019";
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: marker },
       host.programs.wrap(host.starter));
@@ -1598,7 +1598,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAKeyedAppServerThatOutgrewTheMessageLimitDuringItsLoginUntilShutdownStopsItAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "flood", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
@@ -1616,7 +1616,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoAppServerForWorkThatWaitedForAVersionReadWhileItsKeyedProviderWasReleasedAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const release = host.directory.resolve("version-release");
@@ -1648,7 +1648,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async namesNoKeyInTheRefusalOfAKeyedTurnWhoseKeyHasNoLabelAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     keys.nameless.add("k1");
     const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
@@ -1665,7 +1665,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsAKeyedTurnWhoseKeyLabelCannotBeReadBeforeItTakesAThreadAndRunsTheNextTurnAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
@@ -1687,7 +1687,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsAKeyedTurnAtTheFirstRefusalOfItsKeyNamingItsLabelAndInterruptsCodexsRetriesAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
     const keyed = host.createProvider().withApiKey("k1");
     const counted = new RecordingTurnListener();
@@ -1705,7 +1705,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesTheKeyOutOfAProviderThatRunsOnAModelServerAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const keys = new NamedApiKeys();
     const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
@@ -1726,7 +1726,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async signsAKeyedProviderOutOfItsOwnSignInThroughCodexLogoutAndSaysWhyALogoutFailedAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const provider = host.createProvider().withApiKey("k1");
     const shortCheck = new ProviderTimings(5000, 200, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20);
@@ -1753,7 +1753,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async readsAKeyedProvidersKeyOnlyThroughTheDeliveryStepOnEveryPathThatStartsCodexAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const keyed = host.createProvider().withApiKey("k1");
     const signal = new AbortController().signal;
@@ -1801,7 +1801,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoAppServerForAKeyedProviderReleasedWhileItsKeyOrEnvironmentIsReadAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keyed = host.createProvider().withApiKey("k1");
     const keys = new NamedApiKeys();
     const keyRead = Promise.withResolvers<void>();
@@ -1838,7 +1838,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoAppServerForAKeyedProviderWhoseStoredSettingsChangedBeforeItWasAskedAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const keyed = host.createProvider().withApiKey("k1");
     keys.changed.add(keyed.id);
@@ -1859,7 +1859,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoAppServerForAKeyReadThatEndsAfterShutdownBeganAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const keys = new NamedApiKeys();
     const keyRead = Promise.withResolvers<void>();
     keys.beforeRead = (): Promise<void> => keyRead.promise;
@@ -1879,7 +1879,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsNoKeyForASignInCancelledWhileItsRouteIsReadUnlessAnotherCallerStillWaitsAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG_HOLD: "1" };
     const alone = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
     const shared = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
@@ -1919,7 +1919,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesAKeyedSignInWhoseAccountIsMissingWithoutOpeningAChatGptSignInAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const marker = "placeholder-marker-1019";
     const keyed = host.createProvider().withApiKey("k1");
     const links: string[] = [];
@@ -1942,7 +1942,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async releasesAProviderWithoutWaitingForAnotherProvidersStopAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 0);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
@@ -1969,7 +1969,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async waitsAtShutdownForAnIdleStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
     const held = Promise.withResolvers<void>();
@@ -1993,7 +1993,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async waitsAtShutdownForAReleasesStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
@@ -2033,7 +2033,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async describesItselfAndChecksSignIn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const loggedOut = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
     const apiKey = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "apikey" });
@@ -2078,7 +2078,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async signsInWithChatGptThroughThePageItAsksToOpen(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
     const early = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "early" });
     const signedIn = host.createAdapter();
@@ -2104,7 +2104,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reportsASignInCodexFailsRefusesOrLeavesUnfinished(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const create = (login: string): CodexAdapter => host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: login });
     const failing = create("fail");
     const unfinishing = create("failNoError");
@@ -2131,7 +2131,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesASignInPageOffCodexsHostOverHttpsAndCancelsItsLogin(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const pages = ["http://auth.openai.com/oauth/authorize?state=fake", "https://auth.example.com/oauth/authorize?state=fake", "file:///etc/passwd",
       "teamrun-test://sign-in", "https://someone:secret@auth.openai.com/oauth/authorize", "https://auth.openai.com.example.com/oauth/authorize",
       "https://auth.openai.com:8443/oauth/authorize", "not a page"];
@@ -2165,7 +2165,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsASignInAtOnceWhenItIsAbortedBeforeCodexStartsTheLoginAndCancelsTheLoginOnceItStarts(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "holdStart" });
     const provider = host.createProvider();
     const links: string[] = [];
@@ -2190,7 +2190,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAnAppServerWhoseSignInWasCancelledWhileItStartedAfterItsIdleLimit(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release" }, host.command,
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 500, 500, 200, 1, 20));
     const controller = new AbortController();
@@ -2215,7 +2215,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesNoIdleLimitForAThreadWhoseTurnEndsWhileShutdownStopsATask(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: "release" });
     const work = host.createProvider("acc-1", "work");
     const team = host.createProvider("acc-2", "team");
@@ -2240,7 +2240,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesNoIdleLimitForAnAppServerThatStartsWhileShutdownStopsATask(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release", TEAMRUN_FAKE_CODEX_TERMINATE: "release" });
     const work = host.createProvider("acc-1", "work");
     const team = host.createProvider("acc-2", "team");
@@ -2266,7 +2266,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsASignInWhoseEndCodexReportsUnreadablyAndCancelsItsLogin(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "unreadable" });
     const provider = host.createProvider();
     const cancelledFile = host.directory.resolve("profile", "login-cancelled");
@@ -2284,7 +2284,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async cancelsTheLoginWhenItsSignInIsAborted(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "hold" });
     const links: string[] = [];
     const opened = Promise.withResolvers<void>();
@@ -2307,7 +2307,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoLoginForASignInAbortedBeforeItsLoginStarts(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "hold" });
     const listener = { openLink: (): void => undefined };
     const aborted = new AbortController();
@@ -2332,7 +2332,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAnAbortedSignInEvenWhenCodexRefusesItsCancel(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "holdRefusingCancel" });
     const provider = host.createProvider();
     let opened = false;
@@ -2355,7 +2355,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsAnAbortedSignInAfterTheAbortGraceWhenCodexNeverAnswersItsCancel(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const timings = new ProviderTimings(5000, 5000, 5000, 60_000, 1000, 300, 500, 500, 200, 1, 20);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "holdIgnoringCancel" }, host.command, timings);
     const opened = Promise.withResolvers<void>();
@@ -2380,7 +2380,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsASignInAbortedWhileItsAppServerStartsOrReadsTheAccountAtOnce(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const timings = new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 500, 500, 200, 1, 20);
     const starting = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "hang" }, host.command, timings);
     const reading = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang" }, host.command, timings);
@@ -2413,7 +2413,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsAnAppServerStillInInitializeAtShutdown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "hang" }, host.command,
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 500, 500, 200, 1, 20));
     const listing = adapter.listModels(host.createProvider()).then(() => null, (error: unknown) => error);
@@ -2434,7 +2434,7 @@ export class CodexAdapterTests {
   @TestData("hang", 300, AppServerUnavailableException)
   public async stopsAnAppServerWhoseInitializeFails(initialize: string, initializeTimeout: number,
     expected: typeof AppServerException | typeof AppServerUnavailableException): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: initialize }, host.command,
       new ProviderTimings(5000, 5000, initializeTimeout, 60_000, 1000, 300, 500, 500, 200, 1, 20));
     try {
@@ -2450,7 +2450,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reportsAFailedInitializeAndLogsWhenItsAppServerThenDoesNotStop(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_INIT: "fail", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
@@ -2467,7 +2467,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsEveryAppServerWhenOneStopFailsAndThenReportsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_INIT: "hang", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader);
@@ -2486,7 +2486,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsAVersionReadStillRunningAtShutdownAndWaitsForIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile,
@@ -2510,7 +2510,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsModelsThroughOneProcessPerProfile(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const missing = host.createAdapter(host.environment, null);
 
@@ -2531,7 +2531,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsModelsWithWhetherItsAccountAnswerSaysItIsSignedIn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const loggedOut = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
     const apiKey = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "apikey" });
     const noAuth = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "noauth" });
@@ -2561,7 +2561,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async streamsAgentMessageDeltasUnderTheItemId(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -2578,7 +2578,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async notesInTheReplyOnceEachMethodAndFailureItsHandlersFailOn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
     const listener = new RecordingTurnListener();
@@ -2596,7 +2596,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async logsAFailureOnItsBackgroundTasksNotificationAfterTheTurnReturned(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINAL_DELTA: "broken" }, host.command, host.timings, undefined, log);
     const listener = new RecordingTurnListener();
@@ -2615,7 +2615,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async streamsACompleteTurn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -2646,7 +2646,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsItsPresetsAtDefaultAndStartsAThreadInTheChosenOneButNoUnlistedOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const run = async (mode: string | null): Promise<string> => {
       const listener = new RecordingTurnListener();
@@ -2675,7 +2675,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async goesBackToDefaultOnceAfterAPlanningTurnEvenWhenTheResumeDoesntReportItsMode(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_PLAN: "unreported" });
     const run = async (requested: RequestedSettings, resume: string | null): Promise<[string | null, string | null]> => {
       const listener = new RecordingTurnListener();
@@ -2694,7 +2694,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async plansInCodexsPlanCollaborationModeOnTheThreadsModelThenGoesBackToDefaultOnceAndOnlyOnce(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const run = async (requested: RequestedSettings, resume: string | null): Promise<[string | null, string]> => {
       const listener = new RecordingTurnListener();
@@ -2722,7 +2722,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsAPlanTurnVisiblyWhenCodexRefusesItsPlanCollaborationModeAndStillRunsOtherTurns(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_PLAN: "refuse" });
     const run = (requested: RequestedSettings): Promise<TurnResult> =>
       adapter.runTurn(new TurnRequest(null, host.directory.path, "collaboration", requested, null), new RecordingTurnListener(), new AbortController().signal);
@@ -2737,7 +2737,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async letsAWorkspaceWriteThreadWriteInTheChatsScratchAndExtraFoldersAndGivesAReadOnlyOrFullAccessThreadNoWritableRoot(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const scratch = join(host.directory.path, "scratch", "c1");
     const api = join(host.directory.path, "api");
@@ -2759,7 +2759,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsThreadsWithTheIsolatedConfigurationAndProfile(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, OPENAI_API_KEY: "secret" });
     const provider = host.createProvider("acc-2", "work-profile");
     const listener = new RecordingTurnListener();
@@ -2785,7 +2785,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesThePersonsAgentsMdAndMemoriesToCodexInTheirOwnHomeInAChatTurnAndTurnsMemoriesOffOnlyInATitleThread(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const own = host.directory.resolve(".codex");
     mkdirSync(join(own, "memories"), { recursive: true });
     writeFileSync(join(own, "AGENTS.md"), "Answer in haiku.");
@@ -2818,7 +2818,7 @@ export class CodexAdapterTests {
   @TestData(400_000)
   @TestData(900_000)
   public async startsAThreadWithAChosenContextWindowAsItsModelContextWindowLeavingAnyLimitToCodex(window: number): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -2832,7 +2832,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsATurnWhoseWindowCodexRefusesWithCodexsOwnError(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const refusal = "model_context_window 9000000 is above the model's 872000";
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: "thread/start", TEAMRUN_FAKE_CODEX_FAIL_TEXT: refusal });
 
@@ -2846,7 +2846,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async setsNoBoundsSinceModelListNamesNoWindowAndOffersTheModelsOwnWindowOnceAThreadWithoutAChosenOneReportsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WINDOW: "258400" });
     const windowsOf = async (): Promise<string> =>
       JSON.stringify((await adapter.listModels(null)).models.find(t => t.id === "gpt-5.6-sol")?.contextWindows?.toJson() ?? null);
@@ -2870,7 +2870,7 @@ export class CodexAdapterTests {
   @TestData(475_000, "[128000,256000,500000]")
   @TestData(60_000, "[128000,256000,500000]")
   public async readsTheModelsOwnWindowAsTheReportedOneOver95PercentAsTheCaptureOnIssue1390Showed(reported: number, expected: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WINDOW: String(reported) });
 
     await adapter.runTurn(host.createRequest("window"), new RecordingTurnListener(), new AbortController().signal);
@@ -2883,7 +2883,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async readsNoModelWindowFromAResumedThreadWhichMayKeepASizeChosenEarlier(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WINDOW: "121600" });
 
     const resumed = await adapter.runTurn(host.createRequest("window", null, "resumable"), new RecordingTurnListener(), new AbortController().signal);
@@ -2896,7 +2896,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsANewThreadForATurnThatResumesNothingAfterAResetWhileTheOldThreadIsIdleOrStillRunning(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const held = new RecordingTurnListener();
     const controller = new AbortController();
@@ -2925,7 +2925,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsANewThreadForATurnThatResumesNothingAfterAResetWhileAnotherTurnsThreadIsStillStarting(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_START: "hold" });
     const provider = host.createProvider();
     const startingListener = new RecordingTurnListener();
@@ -2953,7 +2953,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async resumesAThreadWithANewlyChosenContextWindowAsItsModelContextWindow(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -2970,7 +2970,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsAChosenServiceTierOnlyForAListedModelThatListsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const models = { data: [{ model: "gpt-tiered", hidden: false, displayName: "Tiered", description: "Fixture", isDefault: true,
       serviceTiers: [{ id: "priority", name: "Fast", description: "" }] }, { model: "gpt-plain", hidden: false, displayName: "Plain", description: "Fixture", isDefault: false }],
     nextCursor: null };
@@ -3001,7 +3001,7 @@ export class CodexAdapterTests {
   @TestData({ model: 5 }, "gpt-5.6-sol:true:low:null:high,low|gpt-astra:false:medium:null:medium,xhigh:Extra high")
   @TestData({}, "gpt-5.6-sol:true:low:null:high,low|gpt-astra:false:medium:null:medium,xhigh:Extra high")
   public async listsTheModelCodexsConfigNamesAsTheDefaultAndItsEffortAsConfiguredBesideEachModelsOwnLevelsAndDefault(config: object, expected: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify(config), TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
 
     const list = await adapter.listModels(null);
@@ -3012,7 +3012,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAListedModelsOtherDetailsAndNamesAnUnlistedOneByItsIdWhenCodexsConfigMakesItTheDefault(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels };
     const listed = host.createAdapter({ ...environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra" }) });
     const unlisted = host.createAdapter({ ...environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-custom" }) });
@@ -3029,7 +3029,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsTheListedDefaultWhenCodexsConfigCantBeRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: "fail", TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
 
     const list = await adapter.listModels(null);
@@ -3042,7 +3042,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async marksAListFullWhenCodexsConfigIsRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
 
     const list = await adapter.listModels(null);
@@ -3053,7 +3053,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const label = host.createProvider().label;
     try {
@@ -3082,7 +3082,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsWhatAFoldersOwnCodexConfigNamesForThatFolderAndThePersonsOwnForNoFolder(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-5.6-sol" }),
       TEAMRUN_FAKE_CODEX_PROJECT_CONFIG: JSON.stringify({ model: "gpt-astra" }), TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
 
@@ -3098,7 +3098,7 @@ export class CodexAdapterTests {
   @TestData(null)
   @TestData("gpt-astra")
   public async runsTheLevelCodexsConfigSetsWhenItIsSentThoughTheModelDoesNotListIt(model: string | null): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra", model_reasoning_effort: "high" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
 
@@ -3112,7 +3112,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsAndNamesCodexsConfiguredEffortForANamedModelWithNoEffort(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-5.6-sol", model_reasoning_effort: "xhigh" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
 
@@ -3126,7 +3126,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesAResumedThreadWithNothingChosenOnWhatCodexStoredWithItAndNamesThat(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra", model_reasoning_effort: "xhigh" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const first = await adapter.runTurn(host.createRequest("complete", null, null, "gpt-5.6-sol", "high"), new RecordingTurnListener(), new AbortController().signal);
@@ -3144,7 +3144,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsAResumedThreadOnCodexsConfiguredModelWhenOnlyAnEffortIsChosenAndNamesThat(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra" }), TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const first = await adapter.runTurn(host.createRequest("complete", null, null, "gpt-5.6-sol", "high"), new RecordingTurnListener(), new AbortController().signal);
     const listener = new RecordingTurnListener();
@@ -3159,7 +3159,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async letsAnEffortThroughForAModelOnlyCodexsConfigNamesThoughItsOwnLevelIsAnother(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-custom", model_reasoning_effort: "low" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
 
@@ -3171,7 +3171,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesATurnWithNoModelToCodexsConfigAndNamesWhatCodexReports(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra", model_reasoning_effort: "xhigh" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const listener = new RecordingTurnListener();
@@ -3189,7 +3189,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsANamedModelAndEffortOverCodexsConfigAndNamesThem(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra", model_reasoning_effort: "xhigh" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const listener = new RecordingTurnListener();
@@ -3206,7 +3206,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async checksATurnsEffortAndTierAgainstTheModelCodexsConfigNames(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra" }), TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const listener = new RecordingTurnListener();
 
@@ -3223,7 +3223,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsATurnOnAModelCodexDoesntListWhenCodexsConfigNamesIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-custom" }), TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const listener = new RecordingTurnListener();
 
@@ -3239,7 +3239,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsAThreadWithNoTierChosenAtTheModelsDefaultTierAsTheWindowShowsItAndAtStandardWhenThatIsChosen(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const models = { data: [{ model: "gpt-fast", hidden: false, displayName: "Fast first", description: "Fixture", isDefault: true, defaultServiceTier: "priority",
       serviceTiers: [{ id: "priority", name: "Fast", description: "" }] }, { model: "gpt-tiered", hidden: false, displayName: "Tiered", description: "Fixture", isDefault: false,
       serviceTiers: [{ id: "priority", name: "Fast", description: "" }] }], nextCursor: null };
@@ -3265,7 +3265,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsAThreadAtTheChosenServiceTierOrExplicitlyAtTheStandardOneAndReportsTheTierItServesAndWhenItIsAnother(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const models = JSON.stringify({ data: [{ model: "gpt-x", hidden: false, displayName: "X", description: "Fixture", isDefault: true,
       serviceTiers: [{ id: "priority", name: "Fast", description: "" }] }], nextCursor: null });
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: models });
@@ -3297,7 +3297,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async servesTeamRunsEndpointInEveryThreadInPlaceOfAServerOfItsNameAndRunsItsApprovedToolsWithoutCodexAsking(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const servers = { node_repl: { command: "node_repl" }, teamrun: { command: "someone-elses" } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers) });
     const endpoint = new RecordingMcpEndpoint();
@@ -3329,7 +3329,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsATurnWithTeamRunsToolsBeforeCodexStartsWhileTheEndpointIsntServingAndRunsOneWithoutThem(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const unserved = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
     const results: TurnResult[] = [];
@@ -3349,7 +3349,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reachesTeamRunsToolsAtTheEndpointWithEachTurnsOwnTokenAndRevokesItOnceTheTurnReleasesTheThread(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const endpoint = new RecordingMcpEndpoint();
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) },
@@ -3381,7 +3381,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reloadsAKeptThreadBeforeATurnWhenTheServedToolsChangedSoCodexListsThemAgain(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const endpoint = new RecordingMcpEndpoint();
     const served = ["browser_navigate", "terminal_run"];
@@ -3408,7 +3408,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsATurnOnAThreadWhoseBackgroundTaskStillRunsWithoutReloadingItWhenTheServedToolsChanged(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const served = ["terminal_run"];
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve(served.map(t => ({ name: t }))), callToolAsync: () => Promise.resolve({}) },
@@ -3432,7 +3432,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async releasesADeletedChatsKeptThreadNowAndItsRunningThreadOnceItsTurnEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const endpoint = new RecordingMcpEndpoint();
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) },
@@ -3465,7 +3465,7 @@ export class CodexAdapterTests {
   @TestData("explode", false)
   @TestData(null, true)
   public async revokesTheTurnsTokenWhenNoThreadOpens(model: string | null, compacts: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const endpoint = new RecordingMcpEndpoint();
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) },
@@ -3486,7 +3486,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reachesALaterTurnOnAHeldThreadWithTheThreadsTokenAndRefusesItOnceTheThreadIsReleased(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const tokens = new SessionTokens();
     const first = new RecordingMcpEndpoint(tokens, "turn-1");
@@ -3522,7 +3522,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async setsTheTurnsModelAndEffortOnTurnStartOnlyWhenTheyChangeOnAKeptThreadAndSendsTheDefaultsOnAReturnToThem(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
     const settings: string[] = [];
     let threadId: string | null = null;
@@ -3545,7 +3545,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reloadsAKeptThreadWhoseFolderInstructionsOrContextWindowChangedSinceItsLastTurnAndKeepsOneWhoseSettingsAreTheSame(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const own = join(host.directory.path, "own");
     const attached = join(host.directory.path, "attached");
@@ -3570,7 +3570,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async movesAThreadItsBackgroundWorkKeepsLoadedToTheTurnsFolderOnTurnStart(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const attached = join(host.directory.path, "attached");
     mkdirSync(attached);
@@ -3600,7 +3600,7 @@ export class CodexAdapterTests {
   @TestData(false, true)
   public async setsTheTurnsSandboxAndApprovalOnTurnStartOnlyWhenAHeldThreadRunsInAnotherModeKeepingTheChatsScratchAndExtraFoldersWritable(withScratch: boolean,
     withExtras: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const background = new RecordingTurnListener();
     const policies: string[] = [];
@@ -3636,7 +3636,7 @@ export class CodexAdapterTests {
   @TestData(null, true)
   @TestData("t1", false)
   public async routesTheSenderTokenAHeldThreadsShellKeepsToALaterTurnOnItAndSaysSoWhenTheTokenIsRefused(first: string | null, routes: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
 
     const [shell, adopted, later] = await CodexAdapterTests.heldSenderOf(host, Object.isNull(first) ? {} : SenderEnvironment.of(first), routes, log);
@@ -3649,7 +3649,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsTheHeldThreadsTokenLiveThroughAResumeDuringWhichItsLastBackgroundTaskEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "endsTasks" });
     const tokens = new SessionTokens();
     const first = new RecordingMcpEndpoint(tokens, "turn-1");
@@ -3679,7 +3679,7 @@ export class CodexAdapterTests {
   @TestData(true)
   @TestData(false)
   public async releasesTheHeldThreadOnceItsTaskEndsAfterAResumeOfItFails(compacts: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "fails" });
     const tokens = new SessionTokens();
     const first = new RecordingMcpEndpoint(tokens, "turn-1");
@@ -3705,7 +3705,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsTheThreadThatReplacesAHeldThreadWhoseResumeFailsWithATokenOfItsOwn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "fails" });
     const tokens = new SessionTokens();
     const first = new RecordingMcpEndpoint(tokens, "turn-1");
@@ -3737,7 +3737,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async saysTeamRunsToolsWaitForTheBackgroundTasksWhenTheHeldThreadsTokenIsRefused(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
     let now = 0;
@@ -3766,7 +3766,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async neverReachesAnotherThreadOfTheSameMemberWithAThreadsToken(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const tokens = new SessionTokens();
     const firstOfA = new RecordingMcpEndpoint(tokens, "a-1");
@@ -3798,7 +3798,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async namesEachSharedServersVariablesInPlaceOfThePersonsServerOfItsNameAndReportsThoseItsThreadFailedToStartWithoutCodexsErrorText(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify({ search: { command: "theirs" } }),
       TEAMRUN_FAKE_CODEX_MCP_STARTUP: JSON.stringify([
         { name: "docs", status: "failed", error: "DOCS_TOKEN is empty: token-value", failureReason: null },
@@ -3841,7 +3841,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async takesASharedServerUnlessItNamesCodexsOwnCredentialVariable(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const server = (variable: string): SharedMcpServerDefinition => new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [variable], null,
       [], null);
@@ -3854,7 +3854,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async takesNoSharedServerWithASavedSecretSinceItReadsValuesFromItsOwnEnvironment(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
 
     Assert.areEqual(JSON.stringify({ reason: "Codex reads a shared server's values only from its own environment, where TeamRun puts no saved secret.",
@@ -3863,7 +3863,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async takesNoSharedServerThatNamesTheSenderToken(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const stdio = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], ["TEAMRUN_SENDER_TOKEN"], null, [], null);
     const http = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp",
@@ -3874,8 +3874,8 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public answersAnAsyncQuestionAsCodexsOwnClientDoes(): void {
-    using host = new CodexTestHost();
+  public async answersAnAsyncQuestionAsCodexsOwnClientDoes(): Promise<void> {
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
 
     const reply = adapter.formatQuestionReply("msg-1", "Which platform?\nPick one", "Desktop app, \"web\" too");
@@ -3886,7 +3886,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsTheServersItsConfigurationNamesWithoutTeamRunsOwnEnabledOrDisabledForAProfileAndForTheDefaultProfile(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const servers = { node_repl: { command: "node_repl" }, docs: { url: "https://example.com/mcp", enabled: false }, notes: { command: "notes", enabled: true },
       teamrun: { command: "old" } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers) });
@@ -3900,7 +3900,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsNoServersWhenItsConfigurationNamesNone(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
 
     const listed = await adapter.listOwnMcpServers(host.createProvider());
@@ -3911,7 +3911,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsItsAppServerAndEachThreadWithItsAppsFeatureOffWhileTheSwitchIsOff(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const first = new RecordingTurnListener();
     const second = new RecordingTurnListener();
@@ -3929,7 +3929,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsThePersonsMcpServersAndAppsInEveryThreadWhileTheSwitchIsOn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const servers = { node_repl: { command: "node_repl" } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers), TEAMRUN_FAKE_CODEX_STARTS_OWN_SERVERS: "true" });
     const provider = host.createProvider().withOwnMcpServers(true);
@@ -3950,7 +3950,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsModelsOnAnAppServerWithItsAppsFeatureOffWhileTheSwitchIsOffAndOnWhileItIsOn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const off = host.createProvider();
     try {
@@ -3966,7 +3966,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async letsATurnEndOnItsAppServerWhenTheSwitchChangesAndRunsTheNextOnOneThatFollowsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const off = host.createProvider();
     const on = off.withOwnMcpServers(true);
@@ -4011,7 +4011,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsBothTurnsWhenTheSwitchChangesWhileAnAppServerFailsToStart(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "exit" });
     const off = host.createProvider();
 
@@ -4024,7 +4024,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsThePersonsMcpServersAndAppsInAForkWhileTheSwitchIsOnAndTurnsThemOffOtherwise(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const servers = { node_repl: { command: "node_repl" } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers), TEAMRUN_FAKE_CODEX_STARTS_OWN_SERVERS: "true" });
     const configOfFork = async (provider: Provider): Promise<Record<string, unknown>> => {
@@ -4044,7 +4044,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async turnsOffThePersonsMcpServersInEveryThread(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const servers = { node_repl: { command: "node_repl" }, docs: { url: "https://example.com/mcp", enabled: true } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers) });
     const started = new RecordingTurnListener();
@@ -4066,7 +4066,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async turnsCodexsPlanToolOnInEveryThreadItStartsResumesOrForks(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const started = new RecordingTurnListener();
     const resumed = new RecordingTurnListener();
@@ -4085,7 +4085,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsTheTurnAndTheForkWhenTheConfigurationCannotBeRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: "fail" });
 
     const result = await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
@@ -4099,7 +4099,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async forksThreadsThroughATurn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
     const fork = async (threadId: string): Promise<string> => {
       const forked = await adapter.forkSession(new ForkRequest(null, host.directory.path, threadId, "turn-7", new RequestedSettings("codex", null, "low")));
@@ -4116,7 +4116,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async resumesOrRestartsNativeSessions(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
     const resumed = new RecordingTurnListener();
     const restarted = new RecordingTurnListener();
@@ -4163,7 +4163,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async routesApprovalsToTheListenerIncludingATeamRunProviderChecksMcpApproval(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     listener.decisions.push("accept", "decline", "acceptForSession");
@@ -4200,7 +4200,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async marksOnlyTheItemThePersonDeclinedNotOneCodexDeclinesBecauseTheReplyStoppedWhileItsApprovalWaited(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const ask = listener.onApprovalRequested.bind(listener);
@@ -4218,7 +4218,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reportsListenerRefusalsAsDeclinedRequests(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     listener.decisionFailure = new Error("cancelled by the user");
@@ -4233,7 +4233,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async interruptsACompactionStoppedBeforeItsTurnStarted(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_COMPACT: "1" });
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -4260,7 +4260,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async interruptsOnAbort(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_TURN_START: "1" });
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -4283,7 +4283,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsNoTurnForATurnStoppedWhileItWaitsForTheTurnRunningOnItsThread(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
     const holding = new AbortController();
@@ -4315,7 +4315,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsATurnAfterOneStoppedWhileItWaitedOnlyOnceTheTurnRunningOnTheThreadEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
     const holding = new AbortController();
@@ -4347,7 +4347,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsATurnThatWaitedOnTheThreadWithItsNewModelAndEffortOnlyOnceTheTurnRunningThereWithItsOwnEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels }, host.command, host.timings, undefined,
       log);
@@ -4375,7 +4375,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsNoTurnForATurnStoppedWhileItOpensItsThread(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "fails" });
     const listener = new ResumeNoteStoppingListener();
     const counted = new RecordingTurnListener();
@@ -4395,7 +4395,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async interruptsOnlyATitleTurnStoppedWhileAReplyRunsOnTheSameAppServer(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const replying = new AbortController();
@@ -4429,7 +4429,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async givesUpAfterTheInterruptGrace(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "fail" }, host.command, host.refusedInterruptTimings);
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -4445,7 +4445,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsTheTurnWithTheSizeLimitWhenTheAppServerOutgrowsItWithNoRequestWaiting(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
     const listener = new RecordingTurnListener();
 
@@ -4461,7 +4461,7 @@ export class CodexAdapterTests {
   @TestMethod
   public async startsTheAppServerAgainForTheNextTurnAfterItOutgrewTheSizeLimitWhetherOrNotItsExitWasSeen(): Promise<void> {
     for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
-      using host = new CodexTestHost();
+      await using host = new CodexTestHost();
       const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
       const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
         new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader);
@@ -4481,7 +4481,7 @@ export class CodexAdapterTests {
   @TestMethod
   public async logsAKeyedProvidersNextAppServerInWithTheKeyAfterItsAppServerStoppedWhetherOrNotItsExitWasSeenAsync(): Promise<void> {
     for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
-      using host = new CodexTestHost();
+      await using host = new CodexTestHost();
       const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
       const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, starter, host.command,
         new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
@@ -4505,7 +4505,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async showsTheLastStreamedTextBeforeTheResultWhenTheAppServerExitsDuringTheTurn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
     const listener = new RecordingTurnListener();
 
@@ -4520,7 +4520,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async showsTheLastStreamedTextBeforeTheResultWhenStopsGraceRunsOut(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "fail" }, host.command,
       new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
     const controller = new AbortController();
@@ -4539,7 +4539,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async showsNothingThatCodexStreamsWhileTheLastTextIsShown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "fail" }, host.command,
       new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
     const controller = new AbortController();
@@ -4563,7 +4563,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsWhenTheServerDiesOrRefuses(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "error" });
     const listener = new RecordingTurnListener();
 
@@ -4587,7 +4587,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsATurnWhoseCodexWasUpdatedWhileInUseAndKeepsOtherStartFailures(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const updated = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_START: "mismatch" });
     const exiting = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "exit" });
     const reinstall = "Codex CLI was updated while in use, so it can't start. Quit TeamRun and every other app using Codex, reinstall Codex CLI, then retry.";
@@ -4609,7 +4609,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsTheInstalledCodexsAppServerWithTheSourceThatKeepsItsThreadsOutOfTheCodexAppOnceItsHelpNamesTheOption(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_SESSION_SOURCE: "true" };
     const runner = new CommandRunner(host.starter);
     const adapter = host.createAdapter(environment, undefined, undefined, undefined, null, undefined, undefined,
@@ -4628,7 +4628,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsTheChosenDownloadWithTheSettingsATurnNeeds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const program = new ChosenAppServerProgram(new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]),
       "/downloads/codex-app-server");
     const adapter = host.createAdapter(host.environment, undefined, undefined, undefined, null, undefined, undefined, program);
@@ -4648,7 +4648,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsADownloadThatFailsToStartRefusesItWithCodexsErrorAndRunsTheTurnOnCodexAppServer(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const exiting = host.directory.resolve("exiting-app-server.cjs");
     writeFileSync(exiting, "process.stderr.write(\"error: unknown configuration key\", () => process.exit(3));");
     const program = new ChosenAppServerProgram(new ProcessCommand(process.execPath, [exiting]), "/downloads/codex-app-server");
@@ -4670,7 +4670,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsTheDownloadForTheNextStartWhenAKeyedStartIsStoppedBeforeItLaunchesAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
     const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
     const held = Promise.withResolvers<void>();
@@ -4697,7 +4697,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNothingElseAndStopsTheAppServerDownloadsWhenTheAdapterShutsDownWhileADownloadStarts(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const silent = host.directory.resolve("silent-app-server.cjs");
     writeFileSync(silent, "process.stdin.resume();");
     const program = new ChosenAppServerProgram(new ProcessCommand(process.execPath, [silent]), "/downloads/codex-app-server");
@@ -4716,7 +4716,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsATurnWhoseInstalledCodexAppServerFailsToStartWithTheSourceWithoutStartingAnother(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_SESSION_SOURCE: "true", TEAMRUN_FAKE_CODEX_INIT: "exit" };
     const adapter = host.createAdapter(environment, undefined, undefined, undefined, null, undefined, undefined,
       new CodexAppServerProgram(new CommandRunner(host.starter), host.versionReader, new HeldAppServerDownload(), 5000));
@@ -4734,7 +4734,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsANewAppServerForATurnOnceTheCodexCliVersionChanges(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile });
@@ -4774,7 +4774,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async letsATurnEndOnTheOldAppServerAfterTheCodexCliVersionChangesAndThenStopsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile });
@@ -4807,7 +4807,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async stopsAnOldAppServerStillRunningATurnAtShutdown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile });
@@ -4830,7 +4830,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAnOldAppServerUntilAListingOnItEndsAndChecksASignInOnTheCurrentOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_MODEL_LIST: "hold" });
@@ -4863,7 +4863,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async readsTheVersionAgainOnceTheVersionTimeoutPassesAfterAReadFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const timer = new ManualTimer();
@@ -4891,7 +4891,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAnOldAppServerUntilASignInOnItEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_ACCOUNT: "none",
@@ -4921,7 +4921,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsAnOldAppServerUntilAForkOnItEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_FORK: "hold" });
@@ -4949,7 +4949,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsASignInAbortedWhileItWaitsForTheVersionReadAtOnceAndStartsNoAppServerAfterTheRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const release = host.directory.resolve("version-release");
@@ -4981,7 +4981,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsNoAppServerWhenAVersionReadEndsAfterShutdown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const release = host.directory.resolve("version-release");
@@ -5013,7 +5013,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async endsATurnStoppedWhileItWaitsForTheVersionReadAtOnce(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const release = host.directory.resolve("version-release");
@@ -5041,7 +5041,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async keepsTheNewAppServerWhenAnEarlierVersionCheckEndsAfterIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const release = host.directory.resolve("version-release");
@@ -5074,7 +5074,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async startsOneNewAppServerForTwoTurnsAtOnceAfterTheCodexCliVersionChanges(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile });
@@ -5096,7 +5096,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async rejectsUnavailableExecutablesAndUnsupportedModelEffortAndRunsATurnAskingNeitherEffortNorSpeedWhenTheModelsCantBeRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const missing = host.createAdapter(host.environment, null);
     const unspawnable = host.createAdapter(host.environment, new ProcessCommand("teamrun-no-such-executable", []));
@@ -5128,7 +5128,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async showsTheAppServerAmongTheRunningProgramsDuringAndAfterATurnUntilShutdown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const starter = new RunningProgramsStarter();
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
     const controller = new AbortController();
@@ -5156,7 +5156,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async reportsEachTurnsTokensAndContextAndTheProvidersRateLimits(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const restarted = host.createAdapter();
     const first = new RecordingTurnListener();
@@ -5178,7 +5178,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async readsThePlanUseFromTheRateLimitsAndNothingWhenCodexCannotSayOrNamesNone(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const refusing = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RATE_LIMITS: "fail" });
     const silent = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RATE_LIMITS: "none" });
@@ -5197,7 +5197,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async sendsASlashWordItDoesntKnowAsAPrompt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const asked = host.createRequest("/tmp is full, clean it up", host.createProvider());
@@ -5216,7 +5216,7 @@ export class CodexAdapterTests {
   @TestData("/diff src", "/diff")
   @TestData("/prompts:fix the bug", "/prompts:fix")
   public async answersASlashCommandWithWhyItCantRunItBeforeStartingCodex(command: string, shown: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const asked = host.createRequest(command, host.createProvider(), "thread-1");
@@ -5237,7 +5237,7 @@ export class CodexAdapterTests {
   @TestData("/review", null, "Codex reviews current changes.")
   @TestData("/review  the parser's error paths ", "the parser's error paths", "Codex reviews the parser's error paths.")
   public async runsReviewAsTheTurnOnTheUncommittedChangesOrWithTheTextAsItsInstructions(command: string, instructions: string | null, note: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -5254,7 +5254,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsReviewOnTheChatsThreadAndFailsWithCodexsRefusal(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const refusing = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_REVIEW: "refuse" });
     const run = (target: CodexAdapter, command: string, resume: string | null): Promise<TurnResult> =>
@@ -5277,7 +5277,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async forksTheChatsThreadWithoutStartingATurnAndTheChatGoesOnInTheFork(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -5295,7 +5295,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async renamesAndArchivesTheChatsThreadAndTheNextMessageTakesItOutOfTheArchive(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const notes: string[] = [];
     const run = async (prompt: string, resume: string | null, command: string | null = null): Promise<TurnResult & { readonly echo: string | null }> => {
@@ -5325,7 +5325,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async renamesAnArchivedThreadByUnarchivingItAndFailsWithCodexsAnswerForOneItDoesntHave(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const notes: string[] = [];
     const run = async (resume: string, command: string | null): Promise<TurnResult & { readonly echo: string | null }> => {
@@ -5356,7 +5356,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsARenameCodexRefusesAfterUnarchivingAndTheNextMessageResumesTheThread(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_NAME: "refuseAfterUnarchive" });
 
     try {
@@ -5380,7 +5380,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async failsARenameCodexRefusesForAnotherReasonWithoutUnarchiving(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_NAME: "refuse" });
 
     try {
@@ -5404,7 +5404,7 @@ export class CodexAdapterTests {
   @TestData("/rename Parser fixes", null, "Codex can't run /rename yet: this chat has no Codex session until its first reply.")
   @TestData("/rename ", "thread-1", "Codex can't run /rename without a name: write it after the command, such as /rename Parser fixes.")
   public async answersAThreadCommandWithoutASessionOrARenameWithoutANameBeforeStartingCodex(command: string, resume: string | null, note: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
@@ -5420,7 +5420,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const provider = host.createProvider();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: CodexModelListRecording.rows, nextCursor: null }) });
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => new TurnRequest(provider, host.directory.path, CodexAdapterTests.scenarioOf(prompt),
@@ -5459,7 +5459,7 @@ export class CodexAdapterTests {
   }
 
   private static async releaseRetiredAndReplacementWithOneStopHeldAsync(heldStop: number): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
     const held = Promise.withResolvers<void>();
@@ -5542,7 +5542,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsOnItsModelServerOnAnAppServerOfItsOwnAndAsksNoSignInOrPlanAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const adapter = host.createAdapter();
     const provider = host.createProvider().withServerAddress(server.address);
@@ -5574,7 +5574,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async listsTheContextItsModelServerRunsKeepsAChosenModelAndSaysWhenTheServerIsDownAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const gone = await LocalChatServer.start();
     const address = gone.address;
@@ -5614,7 +5614,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async refusesAModelServerTurnCodexWouldRouteElsewhereOrWithTheProfilesOwnProviderSettingsAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
     const own = JSON.stringify({ ...CodexAdapterTests.unsetProviderFields, env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" },
@@ -5646,7 +5646,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async runsAModelServerTurnWhenCodexListsTheServerProvidersUnsetFieldsAsNullOrFalseAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_OWN_PROVIDER: JSON.stringify(CodexAdapterTests.unsetProviderFields) });
@@ -5727,7 +5727,7 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async checksItsProgramBeforeItsModelServerRunsChatCommandsWithoutTheServerAndStopsALookupTheTurnCancelsAsync(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const gone = await LocalChatServer.start();
     const address = gone.address;
     await gone[Symbol.asyncDispose]();

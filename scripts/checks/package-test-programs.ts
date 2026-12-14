@@ -16,7 +16,6 @@ export class PackageTestPrograms {
 
   private readonly describeMoment: () => string;
   private readonly moments: Map<ChildProcess, string> = new Map<ChildProcess, string>();
-  private readonly released: WeakSet<ChildProcess> = new WeakSet<ChildProcess>();
   private readonly onStarted: (message: unknown) => void;
 
   public constructor(describeMoment: () => string) {
@@ -33,6 +32,18 @@ export class PackageTestPrograms {
     return program.stdio.some(t => !Object.isNull(t) && !Object.isUndefined(t) && !t.destroyed);
   }
 
+  private static keepsProcess(program: ChildProcess): boolean {
+    return PackageTestPrograms.isRunning(program) && PackageTestPrograms.hasReferencedHandle(program)
+      || program.stdio.some(t => !Object.isNull(t) && !Object.isUndefined(t) && "readable" in t && t.readable && PackageTestPrograms.hasReferencedHandle(t));
+  }
+
+  private static hasReferencedHandle(resource: object): boolean {
+    if (!("_handle" in resource) || !Object.isObject(resource._handle) || !("hasRef" in resource._handle))
+      return false;
+    const handle = resource._handle;
+    return Object.isFunction(handle.hasRef) && handle.hasRef() === true;
+  }
+
   private static isRunning(program: ChildProcess): boolean {
     return Object.isNull(program.exitCode) && Object.isNull(program.signalCode);
   }
@@ -47,7 +58,7 @@ export class PackageTestPrograms {
 
   public listOpen(): string[] {
     this.forgetClosed();
-    return [...this.moments].filter(([t]) => !this.released.has(t)).map(([program, moment]) => {
+    return [...this.moments].filter(([t]) => PackageTestPrograms.keepsProcess(t)).map(([program, moment]) => {
       const state = PackageTestPrograms.isRunning(program) ? "still running" : "ended, but a pipe to it is open";
       return `${program.spawnfile} (process ${program.pid}, ${state}), started ${moment}`;
     });
@@ -58,20 +69,6 @@ export class PackageTestPrograms {
       return;
     this.forgetClosed();
     this.moments.set(message.process, this.describeMoment());
-    this.watchRelease(message.process);
-  }
-
-  private watchRelease(program: ChildProcess): void {
-    const ref = program.ref.bind(program);
-    const unref = program.unref.bind(program);
-    program.ref = (): void => {
-      this.released.delete(program);
-      ref();
-    };
-    program.unref = (): void => {
-      this.released.add(program);
-      unref();
-    };
   }
 
   private forgetClosed(): void {

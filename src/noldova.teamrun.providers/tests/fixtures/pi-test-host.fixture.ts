@@ -19,7 +19,7 @@ import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
-export class PiTestHost implements Disposable, AsyncDisposable {
+export class PiTestHost implements AsyncDisposable {
   public static readonly FAKE_PI_PATH: string = fileURLToPath(new URL("./fake-pi.fixture.js", import.meta.url));
 
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
@@ -71,10 +71,6 @@ export class PiTestHost implements Disposable, AsyncDisposable {
     mode: string | null = null, attachments: readonly MessageAttachment[] = [], compacts: boolean = false, instructions: string | null = null): TurnRequest {
     return new TurnRequest(provider, this.directory.path, prompt, new RequestedSettings("pi", model, effort, null, mode), resume, attachments, instructions, null,
       { TEAMRUN_FAKE_PI_EXTRA: "from the request" }, compacts);
-  }
-
-  public [Symbol.dispose](): void {
-    this.directory[Symbol.dispose]();
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

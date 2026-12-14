@@ -25,7 +25,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 export class AppServerClientTests {
   @TestMethod
   public async initializesRequestsAndStops(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const versionBeforeStart = client.version;
     const processBeforeStart = client.processId;
@@ -64,7 +64,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async routesNotificationsAndServerRequests(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const methods: string[] = [];
     let answers: string | null = null;
@@ -106,7 +106,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async notesAHandlersFailureInTheReplyItWasSubscribedFor(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const client = AppServerClientTests.createLoggingClient(host, log);
     const listener = new RecordingTurnListener();
@@ -132,7 +132,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async logsAHandlersFailureWithoutAReplyOrWhoseReplyFailsToNoteIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const log = new RecordingLog();
     const client = AppServerClientTests.createLoggingClient(host, log);
     const failing = new FailingDetailTurnListener();
@@ -162,7 +162,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async answersNothingToARequestTheServerWithdraws(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const signals: AbortSignal[] = [];
     let report: string | null = null;
@@ -193,7 +193,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async handsATurnTheNextNotificationOnlyAfterItsListenerTookTheLastOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
     const errors = new PassThrough();
@@ -234,7 +234,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async runsWorkInOrderAndGoesOnAfterAWorkThatFailsLeavingItsFailureToTheCaller(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(new StartedProcess())), host.timings);
     const failure = new Error("The work failed.");
     const ran: string[] = [];
@@ -258,7 +258,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async answersARequestWhoseHandlerThrowsWithTheErrorAndCountsAndLogsAnExitHandlerThatFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const input = new PassThrough();
     const written: string[] = [];
@@ -313,7 +313,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async countsAFailureTheLogCantTakeAndHandsOnTheNextNotification(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
     const log = new RecordingLog();
@@ -355,7 +355,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async declinesServerRequestsWithoutAHandler(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     let answers: string | null = null;
     client.subscribe(AppServerClientTests.createHandler((method, params) => {
@@ -376,7 +376,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async ignoresLinesItCannotRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const methods: string[] = [];
     client.subscribe(AppServerClientTests.createHandler(method => methods.push(method)));
@@ -396,7 +396,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async readsALineLongerThanOneRead(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient();
     const texts: string[] = [];
     client.subscribe(AppServerClientTests.createHandler((method, params) => {
@@ -416,7 +416,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async failsPendingRequestsWhenTheServerExits(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_STDERR: "1" });
     const exits: number[] = [];
     client.subscribeExit({
@@ -442,7 +442,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async failsAnAppServerWhoseLineOutgrowsTheMessageSizeLimitIgnoresItsLaterOutputAndStopsItAgainAfterItsStopFails(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
     const stops: string[] = [];
@@ -471,7 +471,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async reportsInitializationFailures(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const refusing = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "fail" });
     const exiting = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "exit" });
     const missing = host.createClient(host.environment, new ProcessCommand("teamrun-no-such-executable", ["app-server"]));
@@ -491,7 +491,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async failsStartWithTheExitOfAServerWhoseClosedInputRefusedTheFirstRequest(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const started = new StartedProcess();
     const input = new Writable({ write: (_chunk, _encoding, callback) => callback(Object.assign(new Error("write EPIPE"), { code: "EPIPE" })) });
     const output = new PassThrough();
@@ -514,7 +514,7 @@ export class AppServerClientTests {
 
   @TestMethod
   public async terminatesAServerThatIgnoresTheClosedInput(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, host.command.withArguments("app-server"), host.stayOpenTimings);
     await client.start();
 

@@ -11,6 +11,7 @@ import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -44,7 +45,7 @@ describe("PackageTestPrograms", () => {
   it("leaves out a program that no longer keeps the process running, and names it again once it does", async () => {
     const programs = new PackageTestPrograms(() => "during IdleTests.starts");
     programs.start();
-    const child = spawn(process.execPath, ["-e", WAITING]);
+    const child = spawn(process.execPath, ["-e", WAITING], { stdio: "ignore" });
     programs.stop();
     const closed = once(child, "close");
     child.unref();
@@ -56,6 +57,25 @@ describe("PackageTestPrograms", () => {
 
     assert.deepEqual(idle, []);
     assert.deepEqual(held, [`${process.execPath} (process ${child.pid}, still running), started during IdleTests.starts`]);
+  });
+
+  it("names a program that is let go while its output pipe still keeps the process running, until that is let go too", async () => {
+    const programs = new PackageTestPrograms(() => "during PipedTests.starts");
+    programs.start();
+    const child = spawn(process.execPath, ["-e", WAITING], { stdio: ["ignore", "pipe", "ignore"] });
+    programs.stop();
+    const closed = once(child, "close");
+    child.unref();
+    const piped = programs.listOpen();
+    assert.ok(child.stdout instanceof Socket);
+    child.stdout.unref();
+    const idle = programs.listOpen();
+    child.ref();
+    child.kill();
+    await closed;
+
+    assert.deepEqual(piped, [`${process.execPath} (process ${child.pid}, still running), started during PipedTests.starts`]);
+    assert.deepEqual(idle, []);
   });
 
   it("names a program that ended while another program holds its pipe", async () => {
