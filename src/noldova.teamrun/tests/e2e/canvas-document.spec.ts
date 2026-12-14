@@ -207,13 +207,9 @@ class CanvasFrames {
     globalThis.stagePanned = false;
   })()`;
 
-  public static readonly SCROLLED_BACK: string = `new Promise(resolve => {
-    const look = () => scrollX === 0 && scrollY === 0 ? resolve(true) : requestAnimationFrame(look);
-    look();
-  })`;
-
-  private static async scrollBackAsync(app: TeamRunApp): Promise<void> {
-    await app.electronApp.evaluate(async ({ webContents }, [stage, scrolledBack]) => {
+  private static async scrollBackAsync(app: TeamRunApp, drag: string): Promise<void> {
+    const from = await CanvasFrames.scrolledToAsync(app);
+    await app.electronApp.evaluate(async ({ webContents }, stage) => {
       for (const view of webContents.getAllWebContents().filter(t => new RegExp(stage, "u").test(t.getURL()) && !t.isLoading())) {
         const [x, y]: [number, number] = await view.executeJavaScript("[scrollX, scrollY]");
         if (x === 0 && y === 0)
@@ -221,16 +217,26 @@ class CanvasFrames {
         if (!view.debugger.isAttached())
           view.debugger.attach("1.3");
         await view.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x: 10, y: 10, deltaX: -2 * x, deltaY: -2 * y });
-        await view.executeJavaScript(scrolledBack);
       }
-    }, [CanvasFrames.STAGE, CanvasFrames.SCROLLED_BACK] as const);
+    }, CanvasFrames.STAGE);
+    await expect.poll(() => CanvasFrames.scrolledToAsync(app), { message: `${drag}: the wheel scrolls the stage back from ${from.join(" and ")}`,
+      ...TeamRunApp.pollOf(5_000) }).toEqual(from.map(() => "0,0"));
+  }
+
+  private static scrolledToAsync(app: TeamRunApp): Promise<readonly string[]> {
+    return app.electronApp.evaluate(async ({ webContents }, stage) => {
+      const places: string[] = [];
+      for (const view of webContents.getAllWebContents().filter(t => new RegExp(stage, "u").test(t.getURL()) && !t.isLoading()))
+        places.push(await view.executeJavaScript("scrollX + ',' + scrollY"));
+      return places;
+    }, CanvasFrames.STAGE);
   }
 
   public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
+    await CanvasFrames.scrollBackAsync(app, plan.name);
     if (plan.target === "iframe")
       await expect.poll(() => CanvasFrames.artboardReachAsync(app), { message: `${plan.name}: a move at the press point reaches the artboard, not the stage`,
         ...TeamRunApp.pollOf(5_000) }).toBe(CanvasFrames.REACHED);
-    await CanvasFrames.scrollBackAsync(app);
     const results = await app.electronApp.evaluate(async ({ webContents },
       [stage, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction, prepare, measure]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
@@ -310,7 +316,6 @@ class CanvasFrames {
   }
 
   public static async artboardReachAsync(app: TeamRunApp): Promise<string> {
-    await CanvasFrames.scrollBackAsync(app);
     return app.electronApp.evaluate(async ({ webContents }, [stage, prepare, measure, reached]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
       const missed: string[] = [];
