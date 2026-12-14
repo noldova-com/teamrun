@@ -10,6 +10,12 @@
   display: block;
 }
 
+:host(.blank) {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .hand-off-note,
 .wake-note,
 .resume-note,
@@ -264,6 +270,22 @@
   margin: var(--nol-space-3) 0;
 }
 
+.image-outside {
+  position: relative;
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.image-outside-alt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+}
+
 .reply-error-glyph {
   flex: none;
 }
@@ -342,6 +364,11 @@ span.sender-place {
 
 .background-ended-note {
   text-box: trim-both text;
+}
+
+.reply-note-line.nol-teamrun-column {
+  max-width: none;
+  margin-inline: 0;
 }
 
 .step-live-end {

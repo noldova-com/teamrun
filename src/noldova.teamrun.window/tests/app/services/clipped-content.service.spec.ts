@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ApplicationRef, type ComponentRef, EnvironmentInjector, Injector, createComponent, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -25,11 +26,15 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
+import { HistoryMessageComponent } from "../../../src/app/components/history-message/history-message.component";
+import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../fixtures/part-reads.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -43,8 +48,67 @@ describe("ClippedContentService", () => {
 
   beforeEach(() => {
     context = new FakeWindowPartContext();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
-    service = TestBed.inject(ClippedContentService);
+    service = ClippedContentService.of(context);
+  });
+
+  it("reads through the context of the part its row is in, as Noldova Desktop builds a part, says a failed read and why, and loads it again", async () => {
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const start = new MessageDetail(0, DetailKind.Text, "Start", null, SampleData.timestamp, null, [clip]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [start]);
+    const environmentInjector = TestBed.inject(EnvironmentInjector);
+    const application = TestBed.inject(ApplicationRef);
+    const open = (part: FakeWindowPartContext): ComponentRef<HistoryMessageComponent> => {
+      const elementInjector = Injector.create({
+        providers: [
+          { provide: WindowPartTokens.context, useValue: part },
+          { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+          ChatStoreService.provider
+        ],
+        parent: environmentInjector
+      });
+      const row = createComponent(HistoryMessageComponent, { environmentInjector, elementInjector });
+      row.setInput("message", reply);
+      row.setInput("labelId", "label-1");
+      document.body.append(PartReads.elementOf(row.location.nativeElement));
+      application.attachView(row.hostView);
+      return row;
+    };
+    const parts = [SampleData.createContext(), SampleData.createContext()].map(t =>
+      t.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, reply.id))));
+    const rows = parts.map(open);
+    const roots = rows.map(t => PartReads.elementOf(t.location.nativeElement));
+    const line = Resources.formatClippedContentUnread(MethodName.MessageContentRead, clip.path, ErrorCode.NotFound, "Gone.");
+
+    await Wait.until(() => expect(roots.map(t => PartReads.text(t, ".clipped-retry"))).toEqual([Resources.retryLabel, Resources.retryLabel]));
+    const lines = parts.map(t => t.lines);
+    parts[0]?.answer(MethodName.MessageContentRead, () => new ContentRange("Start and the rest.", 19, true).toJson());
+    PartReads.one(Required.of(roots[0]), ".clipped-retry").click();
+    const texts = (): (string | undefined)[] => parts.map(t => ClippedContentService.of(t).withLoaded(reply).details[0]?.text);
+    await Wait.until(() => expect(texts()).toEqual(["Start and the rest.", "Start"]));
+
+    expect(lines).toEqual([[line], [line]]);
+    expect(parts.map(t => t.count(MethodName.MessageContentRead))).toEqual([2, 1]);
+    for (const row of rows)
+      row.destroy();
+    for (const part of parts)
+      ChatStoreService.release(part);
+  });
+
+  it("says a failed read and lets it load again when writing its log line fails too", async () => {
+    context.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1")));
+    const log = vi.spyOn(context, "log").mockImplementation(() => {
+      throw new Error("The log is closed.");
+    });
+
+    await expect(service.loadAsync(message, [1])).rejects.toThrow("The log is closed.");
+    const failed = service.stateOf("m1", [1]);
+    log.mockRestore();
+    context.answer(MethodName.MessageContentRead, () => new ContentRange(output, output.length, true).toJson());
+    await service.loadAsync(message, [1]);
+
+    expect(failed).toBe(ToolCallOutputState.Failed);
+    expect(service.stateOf("m1", [1])).toBe(ToolCallOutputState.Idle);
+    expect(service.withLoaded(message).details[1]?.payload).toEqual({ output });
   });
 
   it("reads a clipped value in ranges until its end and shows the message with the full value, the same message each time", async () => {

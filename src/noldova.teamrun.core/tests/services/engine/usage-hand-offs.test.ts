@@ -401,7 +401,7 @@ export class UsageHandOffsTests {
   }
 
   private static async linesAsync(host: CoreHost, chat: Chat, handedOff: boolean): Promise<readonly string[]> {
-    const payload = JSON.stringify({ source: Resources.usageHandOffSource, [Resources.handedOffField]: handedOff });
+    const payload = JSON.stringify({ source: "usageHandOff", handedOff });
     return (await host.messages.listAsync(new MessageListParams(chat.id, null))).flatMap(t => t.details.filter(d => JSON.stringify(d.payload) === payload).map(d => d.text));
   }
 }

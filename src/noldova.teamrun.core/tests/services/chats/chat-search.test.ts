@@ -30,6 +30,8 @@ export class ChatSearchTests {
     const pair = await host.createChatAsync(project, "Pair");
     const split = await host.createChatAsync(project, "Split");
     const titled = await host.createChatAsync(project, "Release notes and AI");
+    const inside = await host.createChatAsync(project, "Inside");
+    const apart = await host.createChatAsync(project, "Apart");
     await host.messages.insertAsync(ChatSearchTests.ended("old", old.id, 0, ["Ask the AI"], "2026-01-01"));
     await host.messages.insertAsync(ChatSearchTests.ended("first", pair.id, 0, ["The tunnel from the north"], "2026-01-02"));
     await host.messages.insertAsync(ChatSearchTests.ended("second", pair.id, 1, ["The tunnel from the south"], "2026-01-03"));
@@ -37,16 +39,21 @@ export class ChatSearchTests {
     await host.messages.insertAsync(ChatSearchTests.ended("apart", split.id, 1, ["The release", "notes follow"], "2026-01-05"));
     await host.messages.insertAsync(ChatSearchTests.ended("onlyApart", busy.id, 0, ["The release", "notes follow"], "2026-01-06"));
     await host.messages.insertAsync(ChatSearchTests.ended("title", titled.id, 0, ["Release notes, by the AI"], "2026-01-07"));
+    await host.messages.insertAsync(ChatSearchTests.ended("inside", inside.id, 0, ["The main gate"], "2026-01-07"));
+    await host.messages.insertAsync(ChatSearchTests.ended("word", apart.id, 0, [`The main gate ${"stays shut ".repeat(12)}until the AI opens it`], "2026-01-07"));
     await host.messages.insertAsync(ChatSearchTests.reply("running", old.id, 1, MessageStatus.Running, "Migrating the tables"));
     await host.messages.insertAsync(ChatSearchTests.reply("paused", waiting.id, 0, MessageStatus.AwaitingApproval, "May I drop the tables, 100% sure?"));
     await host.context.database.connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "onlyApart"]));
     await ChatSearchTests.finishAsync(host, "first", "2026-02-01");
     const whole = new WholeReadSearch(host.context.database.connection);
 
-    for (const query of ["AI", "ai", "a", "%", "release notes", "RELEASE", "notes", "tunnel", "tables", "ta", "drop the", "100%", "migrating", "done", "nothing", "zq"])
+    for (const query of ["AI", "ai", "a", "%", "release notes", "RELEASE", "notes", "tunnel", "tables", "ta", "drop the", "100%", "migrating", "done", "nothing", "zq",
+      " AI ", " ai", "AI ", "  AI", " tunnel ", "tunnel  ", " main "])
       Assert.areEqual((await whole.findAsync(query)).join("\n"), (await ChatSearchTests.findAsync(host, query)).join("\n"), query);
 
     Assert.areEqual(`${old.id} old: Ask the AI`, (await ChatSearchTests.findAsync(host, "AI")).find(t => t.startsWith(old.id)));
+    const spaced = (await ChatSearchTests.findAsync(host, " AI ")).join("\n");
+    Assert.isTrue(spaced.startsWith(`${apart.id} word: `) && spaced.endsWith("until the AI opens it"), spaced);
     Assert.areEqual(`${pair.id} first: The tunnel from the north`, (await ChatSearchTests.findAsync(host, "tunnel")).join());
     Assert.areEqual([`${split.id} whole`, `${titled.id} null`].toSorted().join(),
       (await ChatSearchTests.findAsync(host, "release notes")).map(t => t.slice(0, t.indexOf(":"))).join());

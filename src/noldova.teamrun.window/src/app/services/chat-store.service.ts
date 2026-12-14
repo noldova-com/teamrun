@@ -268,6 +268,7 @@ export class ChatStoreService {
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
   private readonly missingAttachedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
@@ -333,6 +334,7 @@ export class ChatStoreService {
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
+  private dataFolderRead: Promise<void> | null = null;
   private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
   private readonly membersTickets: Map<string, number> = new Map();
   private membersGeneration: number = 0;
@@ -642,6 +644,25 @@ export class ChatStoreService {
 
   public async readDataFolder(): Promise<DataFolder> {
     return DataFolder.fromJson(await this.request(MethodName.DataFolderRead, null));
+  }
+
+  public learnDataFolder(): Promise<void> {
+    if (!Object.isNull(this.dataFolderPathSignal()))
+      return Promise.resolve();
+    this.dataFolderRead ??= this.readDataFolder().then(t => this.dataFolderPathSignal.set(t.path), () => undefined)
+      .finally(() => this.dataFolderRead = null);
+    return this.dataFolderRead;
+  }
+
+  public scratchFolderOf(conversationId: string): string | null {
+    const dataFolder = this.dataFolderPathSignal();
+    return Object.isNull(dataFolder) ? null : Resources.formatScratchFolder(dataFolder, conversationId);
+  }
+
+  public otherFoldersOf(conversationId: string): readonly string[] {
+    const extras = this.conversation(conversationId)?.extraFolders ?? [];
+    const scratch = this.scratchFolderOf(conversationId);
+    return Object.isNull(scratch) ? extras : [...extras, scratch];
   }
 
   public async readDraft(conversationId: string): Promise<Draft | null> {

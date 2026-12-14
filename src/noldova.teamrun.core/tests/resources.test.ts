@@ -313,7 +313,9 @@ export class ResourcesTests {
     const ends = `${Resources.planToolInstructions}\n${named}`;
 
     Assert.areEqual("Your scratch folder is /data/modules/teamrun/scratch/c1: keep the scripts, notes, probes and outputs you make for yourself there, "
-      + "never in the working folder, and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.", named);
+      + "never in the working folder, and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder. "
+      + "A picture in your reply, such as `![chart](chart.png)`, shows only when its file is in the working folder, your scratch folder "
+      + "or one of this chat's extra folders; outside the working folder, give its full path.", named);
     Assert.areEqual(ends, Resources.formatTeammateInstructions(null, null, false, null, scratch));
     Assert.areEqual(`Review carefully\n\n${ends}\nWait.`, Resources.formatTeammateInstructions("Review carefully", null, false, "Wait.", scratch));
     Assert.isTrue(Resources.formatTeammateInstructions(null, "acme teamrun", true, null, scratch).startsWith(`${ends}\nTo hand this chat`));

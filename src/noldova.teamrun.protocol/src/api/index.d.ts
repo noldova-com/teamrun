@@ -725,8 +725,9 @@ export declare enum MethodName {
    */
   AttachmentExists = "AttachmentExists",
   /**
-   * Reads the bytes of an image file a reply wrote in its chat's project; WrittenImageReadParams in, AttachmentContent out.
-   * Refuses with NotFound a path WrittenImageReader doesn't find in that reply, one whose real path is outside the project folder,
+   * Reads the bytes of an image file a reply wrote in its chat's project, or that its Markdown draws from one of the chat's extra folders
+   * or its scratch folder; WrittenImageReadParams in, AttachmentContent out.
+   * Refuses with NotFound a path WrittenImageReader doesn't find in that reply, one whose real path is outside the folder it is in,
    * a file that isn't a PNG, JPEG, GIF or WebP image by its content, or one that is gone or changed, and with TooLarge a file over
    * maximumAttachmentReadBytes.
    */
@@ -1754,6 +1755,10 @@ export declare class Resources {
    */
   public static readonly profilesDirectoryName: string;
   /**
+   * The folder in TeamRun's data folder that holds each chat's scratch folder, named by the chat's id.
+   */
+  public static readonly scratchDirectoryName: string;
+  /**
    * The most characters a new profile folder's name keeps from its label: 60, so at most 240 bytes
    * in UTF-8, under the 255 that file systems allow.
    */
@@ -2038,6 +2043,10 @@ export declare class Resources {
    */
   public static readonly usageHandOffSource: string;
   /**
+   * The handedOffField protocol value: the payload field of that note which says whether another teammate took the turn.
+   */
+  public static readonly handedOffField: string;
+  /**
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
@@ -2057,6 +2066,12 @@ export declare class Resources {
    * by `byTeammateId` and `byName`, both `null` for the person.
    */
   public static readonly sessionResetSource: string;
+  /**
+   * The wentAheadSource protocol value: the `source` of the note that tells a reply waits on the person while later replies in its chat go ahead.
+   * In a manager's chat it's TeamRun's own message, whose payload names the waiting reply by `messageId`, its chat by `chatId` and its teammate by
+   * `teammateName`; a note written before 0.0.28 names the chat alone.
+   */
+  public static readonly wentAheadSource: string;
   /**
    * The sessionCompactedSource protocol value: the `source` of the note TeamRun writes when it compacts a teammate's session itself, as the chat's
    * divider after a turn or as the answer of the reply to `/compact`, whose payload names the teammate by `teammateId`, `null` for the chat's default
@@ -5666,6 +5681,15 @@ export declare class Message {
    * @returns The copy.
    */
   public withDetail(detail: MessageDetail): Message;
+
+  /**
+   * Returns a copy completed without a turn because its teammate was out of usage, with the note that says so appended.
+   * @param text The note's text.
+   * @param isHandedOff Whether another teammate took the turn.
+   * @param endedAt When the reply ended.
+   * @returns The copy.
+   */
+  public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message;
 
   /**
    * A copy with these details in place of the message's own.
@@ -13100,6 +13124,34 @@ export declare class WrittenImageReader {
    * scheme, such as `http:`, `data:` or `javascript:`, a network path, a control character, or a `..` that leaves the folder.
    */
   public markdownImagePathOf(source: string, rootPath: string): string | null;
+  /**
+   * Lists the image files a reply's Markdown draws from any of the chat's folders, as `markdownImagePathsOf` lists those of one folder.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
+   * @returns The paths `markdownImagePathIn` gives, in their first-seen order, each once.
+   */
+  public markdownImagePathsIn(message: Message, rootPath: string, otherFolders: readonly string[]): readonly string[];
+  /**
+   * Finds the image file a Markdown image's address names in any of the chat's folders, without reading it.
+   * @param source The address as the Markdown wrote it, or percent-encoded, which is decoded once.
+   * @param rootPath The chat's project folder, the only one a relative address is joined to.
+   * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
+   * @returns The absolute path, as `markdownImagePathOf` gives it for the first of these folders that holds it, or with its `..` segments
+   * followed when they lead into one of them; otherwise `null`.
+   */
+  public markdownImagePathIn(source: string, rootPath: string, otherFolders: readonly string[]): string | null;
+  /**
+   * Finds the local image file a Markdown image's address names outside every one of the chat's folders, without reading it, so a
+   * reader can say why it doesn't show.
+   * @param source The address as the Markdown wrote it, or percent-encoded, which is decoded once.
+   * @param rootPath The chat's project folder, which a relative address is joined to.
+   * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
+   * @returns The path, the address itself when it is absolute, or else joined to the project folder, when it ends in a PNG, JPEG, GIF,
+   * WebP or SVG extension and leads outside the folders once its `..` segments are followed; `null` for one inside them, any address with
+   * a scheme, such as `http:`, and one with a control character.
+   */
+  public outsideMarkdownImagePathOf(source: string, rootPath: string, otherFolders: readonly string[]): string | null;
   /**
    * Lists the image files a reply's Markdown links to, such as `[chart](out/chart.png)`: each link and each reference definition in its
    * details' texts outside code spans, fenced code blocks and indented code blocks, with its backslash escapes removed and decoded once, whose target

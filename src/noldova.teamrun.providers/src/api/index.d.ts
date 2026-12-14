@@ -12937,8 +12937,9 @@ export declare class CommandRunner {
    * @param starter Starts the commands, and stops those that exceed their timeout.
    * @param maximumOutputLength The characters it keeps of each of a command's stdout and stderr, which `BoundedOutput` cuts beyond;
    * `Resources.maximumOutputLength`, 512K, by default.
+   * @param timer Measures the commands' timeouts; a `NodeTimer` by default.
    */
-  public constructor(starter: IProcessStarter, maximumOutputLength?: number);
+  public constructor(starter: IProcessStarter, maximumOutputLength?: number, timer?: ITimer);
 
   /**
    * Reads the environment a command started now builds its own from, as `IProcessStarter.readEnvironmentAsync` says.
@@ -14137,8 +14138,9 @@ export declare class PiAdapter implements IProviderAdapter {
   public readSignInCommand(provider: Provider): Promise<ProviderSignInCommand | null>;
 
   /**
-   * An error without `pi` or with a Pi older than the minimum, naming both versions; signed out with "choose a model in Pi" when the profile's
-   * `settings.json` names no `defaultProvider`; otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
+   * An error without `pi` or with a Pi older than the minimum, naming both versions. When the profile's `settings.json` names no `defaultProvider`, the
+   * provider of the model Pi reports in its state counts: signed out with "choose a model in Pi" when it reports none, and an error with the reason when
+   * it doesn't answer in time or fails. Otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
    * 1 signed out, anything else an error.
    */
   public checkSignIn(provider: Provider): Promise<SignInCheck>;

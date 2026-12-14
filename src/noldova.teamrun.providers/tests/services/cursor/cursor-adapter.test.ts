@@ -21,6 +21,7 @@ import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-pr
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { CursorTestHost } from "../../fixtures/cursor-test-host.fixture.js";
 import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
+import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
@@ -507,7 +508,9 @@ export class CursorAdapterTests {
     await using host = new CursorTestHost();
 
     const failed = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "fail" }).signOut(host.provider), SignOutException);
-    const hung = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "hang" }).signOut(host.provider), Error);
+    const elapsed = new ElapsedTurnsDelayTimer(host.timings.signInCheckTimeout, [], 1);
+    const hung = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "hang" }, host.command,
+      new NodeProcessStarter(host.terminator), process.platform, host.timings, elapsed).signOut(host.provider), Error);
     const quiet = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "quiet" }).signOut(host.provider), SignOutException);
 
     Assert.areEqual(Resources.formatCursorSignOutFailed("Logout refused"), failed.message);

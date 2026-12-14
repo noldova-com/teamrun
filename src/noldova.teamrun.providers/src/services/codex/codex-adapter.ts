@@ -266,8 +266,8 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       return new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound);
     const environment = CodexEnvironment.build(await this.starter.readEnvironmentAsync(this.baseEnvironment), provider.profileDir);
-    const result = await new CommandRunner(this.starter).run(command.withArguments(...Resources.codexLoginStatusArguments).withOrigin(this.originOf(provider)),
-      environment, this.timings.signInCheckTimeout);
+    const result = await new CommandRunner(this.starter, undefined, this.timer).run(
+      command.withArguments(...Resources.codexLoginStatusArguments).withOrigin(this.originOf(provider)), environment, this.timings.signInCheckTimeout);
     if (result.exitCode === 0)
       return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
     return new SignInCheck(result.exitCode === 1 && !result.timedOut ? AuthStatus.LoggedOut : AuthStatus.Error, null, null, null);
@@ -321,8 +321,8 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.codexNotFound);
     const environment = CodexEnvironment.build(await this.starter.readEnvironmentAsync(this.baseEnvironment), provider.profileDir);
-    const result = await new CommandRunner(this.starter).run(command.withArguments(Resources.codexLogoutArgument).withOrigin(this.originOf(provider)),
-      environment, this.timings.signInCheckTimeout);
+    const result = await new CommandRunner(this.starter, undefined, this.timer).run(
+      command.withArguments(Resources.codexLogoutArgument).withOrigin(this.originOf(provider)), environment, this.timings.signInCheckTimeout);
     if (result.timedOut)
       throw new TimeoutException(Resources.formatCodexSignOutTimedOut(this.timings.signInCheckTimeout));
     if (!result.succeeded)
