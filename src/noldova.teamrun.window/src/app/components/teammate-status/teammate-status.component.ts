@@ -55,6 +55,9 @@ export class TeammateStatusComponent {
   protected readonly explains: Signal<boolean> = computed(() => !Object.isNull(this.note()) || (!this.labelled() && this.shown() === TeammateStatus.UsageLimit));
   protected readonly works: Signal<boolean> = computed(() => this.shown() === TeammateStatus.ForYou
     && (Object.isNull(this.chatId()) ? this.statuses.isWorking(this.teammateId()) : this.chats.isWorking(this.chatId() ?? String.empty)));
+  protected readonly spoken: Signal<string> = computed(() => this.shown() === TeammateStatus.ForYou
+    ? Resources.formatFlagStatus(this.label(), this.works(), this.note()) : this.label());
+  protected readonly image: string = Resources.imageRole;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly row: string = ".nol-teamrun-row";

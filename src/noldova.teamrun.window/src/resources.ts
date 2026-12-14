@@ -1686,6 +1686,9 @@ export class Resources {
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
   public static readonly answerFlagLabel: string = "Answer";
+  public static readonly showFlagLabel: string = "Show what's for you";
+  public static readonly showFlagIcon: IconName = "chat";
+  public static readonly imageRole: string = "img";
   public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
   public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
@@ -2255,6 +2258,10 @@ export class Resources {
 
   public static formatMoreFlags(count: number): string {
     return `${count} more`;
+  }
+
+  public static formatFlagStatus(label: string, works: boolean, lines: string | null): string {
+    return `${label}${works ? ", still working" : String.empty}${Object.isNull(lines) ? String.empty : `: ${lines}`}`;
   }
 
   public static formatUsageLimitUntil(time: string): string {

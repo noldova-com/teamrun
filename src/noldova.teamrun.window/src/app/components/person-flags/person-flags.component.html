@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #row let-flag let-more="more">
   <div class="row">
-    <nol-teamrun-teammate-status [status]="forYou" [chatId]="chatId()" [labelled]="false" />
+    <nol-teamrun-teammate-status aria-hidden="true" [status]="forYou" [chatId]="chatId()" [labelled]="false" />
     <button type="button" class="line" data-truncates (click)="show(flag)" [nolTooltip]="flag.line" [nolTooltipTruncated]="true">{{ flag.line }}</button>
     @if (more > 0) {
       <button type="button" nol-button class="more" [variant]="text" [attr.aria-expanded]="isOpen()" (click)="isOpen.set(!isOpen())">{{

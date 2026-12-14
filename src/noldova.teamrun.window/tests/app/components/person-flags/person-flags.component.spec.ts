@@ -79,8 +79,8 @@ describe("PersonFlagsComponent", () => {
     await render(branch, elsewhere);
 
     expect([lines(), [...element().querySelectorAll("button")].map(t => t.textContent?.trim()), element().querySelector("section")?.getAttribute("aria-label"),
-      element().querySelector(".dot")?.getAttribute("aria-label")])
-      .toEqual([[branch.line], [branch.line, "Answer", "Done"], "For you, no rush", "For you, no rush"]);
+      element().querySelector(".dot")?.closest("[aria-hidden='true']")?.localName])
+      .toEqual([[branch.line], [branch.line, "Answer", "Done"], "For you, no rush", "nol-teamrun-teammate-status"]);
   });
 
   it("shows the newest alone with how many more there are, opens the rest above it, and closes them again", async () => {

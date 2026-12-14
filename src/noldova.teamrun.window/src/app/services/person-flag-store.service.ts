@@ -22,6 +22,7 @@ export class PersonFlagStoreService {
   private readonly context: IWindowPartContext;
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
   private readonly releases: readonly (() => void)[];
+  private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
   private version: number = 0;
   private reading: boolean = false;
 
@@ -63,10 +64,29 @@ export class PersonFlagStoreService {
     return this.flags().filter(t => t.chatId === chatId);
   }
 
+  public answer(flag: PersonFlag, text: string): boolean {
+    const kept = this.answeredIn(flag.chatId, text);
+    const isNew = !kept.some(t => t.id === flag.id);
+    this.answered.set(flag.chatId, isNew ? [...kept, flag] : kept);
+    return isNew;
+  }
+
+  public takeAnswered(chatId: string, text: string): readonly PersonFlag[] {
+    const answered = this.answeredIn(chatId, text);
+    this.answered.delete(chatId);
+    return answered;
+  }
+
   public async endAsync(flag: PersonFlag): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
     this.version++;
     this.flagsSignal.update(t => t.filter(u => u.id !== flag.id));
+  }
+
+  private answeredIn(chatId: string, text: string): readonly PersonFlag[] {
+    const lines = text.split(Resources.lineSeparator);
+    const answered = this.answered.get(chatId) ?? [];
+    return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
   }
 
   private onChanged(payload: PersonFlagsPayload): void {

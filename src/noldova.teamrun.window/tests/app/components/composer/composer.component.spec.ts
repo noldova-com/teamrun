@@ -1863,6 +1863,34 @@ describe("ComposerComponent", () => {
         [`> ${branch.line}\n\n@Alice From main.`], ["f1"]]);
     });
 
+    it("ends only the flag it answers when another teammate raised the same line, and both once both are answered", async () => {
+      const same = SampleFlags.of("f4", branch.line, "bob");
+      SampleFlags.listIn(context, same, branch);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await send();
+      await Wait.until(() => expect(done()).toEqual(["f1"]));
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(done()).toEqual(["f1", "f4"]));
+      expect(sent().map(t => t.text)).toEqual([`> ${branch.line}\n\n@Alice`, `> ${branch.line}\n\n@Bob`]);
+    });
+
+    it("keeps a flag whose line the person quoted without Answer", async () => {
+      await prepare();
+      await render();
+
+      await type(`> ${branch.line}\n\nAnother matter`);
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
+      await fixture.whenStable();
+
+      expect([line(), done()]).toEqual([branch.line, []]);
+    });
+
     it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {
       await prepare();
       await render();

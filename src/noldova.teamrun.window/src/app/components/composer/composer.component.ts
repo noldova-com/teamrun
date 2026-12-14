@@ -800,14 +800,14 @@ export class ComposerComponent {
   protected answerFlag(flag: PersonFlag): void {
     const quote = Resources.formatFlagQuote(flag);
     const name = flag.teammateId === this.activeResponderId() ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
-    if (!this.text().split(Resources.lineSeparator).includes(quote))
+    if (this.flags.answer(flag, this.text()))
       this.value.set(Resources.formatFlagAnswer(quote, name, this.text()));
     this.box().nativeElement.focus();
   }
 
   private async endAnsweredAsync(text: string, conversationId: string): Promise<void> {
-    const lines = text.split(Resources.lineSeparator);
-    for (const flag of this.flags.ofChat(conversationId).filter(t => lines.includes(Resources.formatFlagQuote(t))))
+    const open = this.flags.ofChat(conversationId).map(t => t.id);
+    for (const flag of this.flags.takeAnswered(conversationId, text).filter(t => open.includes(t.id)))
       await this.flags.endAsync(flag).catch(() => this.store.reportFailure(ChatAction.EndFlag, flag.id, Resources.flagNotEnded, conversationId));
   }
 

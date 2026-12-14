@@ -42,6 +42,10 @@ describe("TeammateStatusComponent", () => {
     return found;
   };
   const mark = (): HTMLElement => Required.of(element().querySelector<HTMLElement>(".mark"));
+  const spoken = (): (string | null)[] => {
+    const words = Required.of(element().querySelector(".label"));
+    return [words.getAttribute("role"), words.getAttribute("aria-label")];
+  };
   const label = (): string => element().querySelector(".label")?.textContent?.trim() ?? "";
   const colour = (token: string): string => {
     const probe = document.createElement("span");
@@ -141,7 +145,7 @@ describe("TeammateStatusComponent", () => {
     fixture.componentRef.setInput("status", TeammateStatus.UsageLimit);
     await fixture.whenStable();
 
-    expect(label()).toBe("Usage limit");
+    expect([label(), ...spoken()]).toEqual(["Usage limit", null, null]);
   });
 
   it("is blue while a teammate has something for you, names its flags on hover, and fades while it works", async () => {
@@ -149,12 +153,15 @@ describe("TeammateStatusComponent", () => {
     SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Two tests are slow."));
     await fixture.whenStable();
     const still = [...shown(), getComputedStyle(dot()).animationName];
+    const heard = spoken();
     const told = await HoverTooltip.readAsync(mark());
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
 
     expect([still, told]).toEqual([["For you, no rush", colour("--nol-accent"), "none"], "For you, no rushWhich branch? · Two tests are slow."]);
     expect([label(), getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", true]);
+    expect([heard, spoken()]).toEqual([["img", "For you, no rush: Which branch? · Two tests are slow."],
+      ["img", "For you, no rush, still working: Which branch? · Two tests are slow."]]);
   });
 
   it("names a chat's flags alone when it stands for the chat, fading while a reply of that chat runs", async () => {
@@ -169,10 +176,12 @@ describe("TeammateStatusComponent", () => {
     await fixture.whenStable();
     const told = await HoverTooltip.readAsync(mark());
     const still = getComputedStyle(dot()).animationName;
+    const heard = dot().getAttribute("aria-label");
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
 
     expect([bare, told, still, getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
+    expect([heard, dot().getAttribute("aria-label")]).toEqual(["For you, no rush: Which branch?", "For you, no rush, still working: Which branch?"]);
   });
 
   describe.each([

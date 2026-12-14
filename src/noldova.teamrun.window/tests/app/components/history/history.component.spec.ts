@@ -238,6 +238,16 @@ describe("HistoryComponent", () => {
     expect(feed.store().history()?.length()).toBe(5_000);
   });
 
+  it("opens at a flag's message rather than at the place the person left the chat", { timeout: 2 * HistoryView.revealLimit }, async () => {
+    feed.store().rememberPosition("c1", new ReadingPosition("m4900", 4_900, 0));
+    feed.store().focusMessage(new MessageFocus("c1", "m4000", 4_000));
+    await feed.openAsync("c1");
+
+    await Wait.until(() => feed.expectAtTop(4_000), { timeout: HistoryView.revealLimit });
+    await feed.settleAsync();
+    feed.expectAtTop(4_000);
+  });
+
   describe("Jump to latest", () => {
     const jump = new JumpToLatest(feed);
 
