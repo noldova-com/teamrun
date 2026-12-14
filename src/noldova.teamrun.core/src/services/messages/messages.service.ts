@@ -372,7 +372,7 @@ export class MessagesService implements IMessagesService {
       return;
     }
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.updateAsync(message, t));
+      return this.table.runInTransactionAsync(t => this.updateAsync(message, t));
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     await this.table.updateAsync(message, json, transaction);
@@ -382,7 +382,7 @@ export class MessagesService implements IMessagesService {
 
   public async updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.updateFoundAsync(message, t));
+      return this.table.runInTransactionAsync(t => this.updateFoundAsync(message, t));
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     const found = await this.table.updateAsync(message, json, transaction);

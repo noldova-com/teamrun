@@ -25,6 +25,7 @@ export class MessageTable {
   private readonly context: DatabaseContext;
   private readonly saved: Map<string, SavedReply> = new Map();
   private readonly stepped: Map<string, SteppedReply> = new Map();
+  private readonly written: WeakMap<SqlTransaction, MessageReach[]> = new WeakMap();
   private isRecovered: boolean = false;
 
   public constructor(context: DatabaseContext, log: ILog | null = null) {
@@ -32,29 +33,40 @@ export class MessageTable {
     this.reader = new StoredMessageReader(log);
   }
 
+  public async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
+    const saved = [...this.stepped.values()];
+    const written: MessageReach[] = [];
+    const result = await this.context.database.connection.runInTransactionAsync(t => {
+      this.written.set(t, written);
+      return action(t);
+    });
+    for (const reply of saved)
+      if (this.stepped.get(reply.messageId) === reply && written.some(t => t.includes(reply)))
+        this.stepped.delete(reply.messageId);
+    return result;
+  }
+
   public async queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]> {
     if (!Object.isUndefined(transaction)) {
-      await MessageTable.joinAsync(query.reach, transaction);
+      await this.joinAsync(query.reach, transaction);
       return transaction.queryAsync(query.query);
     }
-    if (!this.isRecovered && !Object.isNull(query.reach.unjoined))
-      await this.recoverAsync();
     const connection = this.context.database.connection;
-    const reached = [...this.stepped.values()].filter(t => query.reach.includes(t));
-    if (reached.length === 0)
+    if (Object.isNull(query.reach.unjoined))
       return connection.queryAsync(query.query);
-    const records = await connection.runInTransactionAsync(t => this.queryAsync(query, t));
-    for (const reply of reached.filter(t => this.stepped.get(t.messageId) === t))
-      this.stepped.delete(reply.messageId);
-    return records;
+    if (!this.isRecovered)
+      await this.recoverAsync();
+    if (![...this.stepped.values()].some(t => query.reach.includes(t)))
+      return connection.queryAsync(query.query);
+    return this.runInTransactionAsync(t => this.queryAsync(query, t));
   }
 
   public async executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number> {
     if (Object.isUndefined(transaction) && Object.isNull(query.reach.unjoined))
       return this.context.database.connection.executeAsync(query.query);
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.executeAsync(query, t));
-    await MessageTable.joinAsync(query.reach, transaction);
+      return this.runInTransactionAsync(t => this.executeAsync(query, t));
+    await this.joinAsync(query.reach, transaction);
     return transaction.executeAsync(query.query);
   }
 
@@ -65,13 +77,13 @@ export class MessageTable {
 
   public async updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
     this.saved.delete(message.id);
-    return MessageTable.writeWholeAsync(message, json, transaction);
+    return this.writeWholeAsync(message, json, transaction);
   }
 
   public async updateOpenAsync(message: Message): Promise<void> {
     const reply = new SavedReply(message);
     this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
-    const isFound = await this.context.database.connection.runInTransactionAsync(t => this.writeOpenAsync(reply, t));
+    const isFound = await this.runInTransactionAsync(t => this.writeOpenAsync(reply, t));
     if (isFound)
       reply.markStored();
     else
@@ -81,6 +93,7 @@ export class MessageTable {
   public async deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsByChat, [chatId]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesByChat, [chatId]));
+    this.written.get(transaction)?.push(MessageReach.ofChat(chatId));
   }
 
   public async deleteFromSequenceAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void> {
@@ -91,7 +104,7 @@ export class MessageTable {
   private async recoverAsync(): Promise<void> {
     const connection = this.context.database.connection;
     if ((await connection.queryAsync(new SqlQuery(Resources.selectUnjoinedReplies))).length > 0)
-      await connection.runInTransactionAsync(t => MessageTable.joinAsync(MessageReach.all, t));
+      await this.runInTransactionAsync(t => this.joinAsync(MessageReach.all, t));
     this.isRecovered = true;
   }
 
@@ -101,17 +114,18 @@ export class MessageTable {
     this.saved.set(message.id, reply);
     const step = previous?.stepTo(reply, new Date().toISOString()) ?? null;
     if (Object.isNull(step))
-      return MessageTable.writeWholeAsync(message, JSON.stringify(message.toJson()), transaction);
+      return this.writeWholeAsync(message, JSON.stringify(message.toJson()), transaction);
     return await transaction.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [step.position, step.json, step.updatedAt, step.messageId])) > 0;
   }
 
-  private static async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
+  private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id])) > 0;
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
+    this.written.get(transaction)?.push(MessageReach.ofMessage(message.id));
     return isFound;
   }
 
-  private static async joinAsync(reach: MessageReach, transaction: SqlTransaction): Promise<void> {
+  private async joinAsync(reach: MessageReach, transaction: SqlTransaction): Promise<void> {
     if (Object.isNull(reach.unjoined))
       return;
     for (const record of await transaction.queryAsync(reach.unjoined)) {
@@ -119,5 +133,6 @@ export class MessageTable {
       if (await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId])) > 0)
         await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [messageId]));
     }
+    this.written.get(transaction)?.push(reach);
   }
 }

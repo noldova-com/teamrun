@@ -15785,6 +15785,12 @@ export declare class MessageTable {
    */
   public constructor(context: DatabaseContext, log?: ILog | null);
   /**
+   * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
+   * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened
+   * elsewhere works too: its replies are forgotten by the next read that can meet them.
+   */
+  public runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+  /**
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
