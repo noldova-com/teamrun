@@ -21,17 +21,15 @@ LICENSE file in the root directory of this source tree.
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)">
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (usageHandOffOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" />
+        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (sessionResetOf(item); as reset) {
-        <nol-teamrun-session-reset-line [note]="reset" [labelId]="labelId" />
+        <nol-teamrun-session-reset-line [note]="reset" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (memberSettingsOf(item); as settings) {
-        <nol-teamrun-member-settings-line [note]="settings" [labelId]="labelId" />
+        <nol-teamrun-member-settings-line [note]="settings" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (sessionCompactedOf(item); as compacted) {
-        <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" />
+        <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (waitingOf(item); as waiting) {
-        <nol-teamrun-waiting-line [note]="waiting" [labelId]="labelId" />
-      } @else if (otherNoteOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" />
+        <nol-teamrun-waiting-line [note]="waiting" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else if (chatReplyOf(item); as received) {
@@ -51,6 +49,8 @@ LICENSE file in the root directory of this source tree.
               (flashReady)="startFlash()" />
           }
         }
+      } @else if (otherNoteOf(item); as note) {
+        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd" />
       } @else {
         @let emptyWake = rows.emptyWakeOf(item);
         @if (emptyWake !== null) {

@@ -1574,4 +1574,15 @@ describe("FormatterService", () => {
         .toEqual([["Read the tests", ToolCallStatus.Succeeded, [["Used Read", ToolCallStatus.Cancelled]]]]);
     });
   });
+
+  it("finds the note of a TeamRun message without text, and none in one with text, with no note, or by another author", () => {
+    const at = SampleData.timestamp;
+    const note = new MessageDetail(0, DetailKind.Note, "The lake detour is marked.", { source: "laterVersion" }, at);
+    const text = new MessageDetail(1, DetailKind.Text, "Marked.", null, at);
+    const message = (author: MessageAuthor, details: readonly MessageDetail[]): Message =>
+      new Message("n1", "c1", 0, author, null, MessageStatus.Completed, details, null, at, null, at);
+
+    expect([message(MessageAuthor.TeamRun, [note]), message(MessageAuthor.TeamRun, [note, text]), message(MessageAuthor.TeamRun, []), message(MessageAuthor.User, [note])]
+      .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
+  });
 });

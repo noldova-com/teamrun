@@ -1334,6 +1334,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The waiting reply then shows "Later replies went ahead while this one waited for your answer.", and when a report's reply waits on the person anywhere but its manager's own Organization chat, the manager's Organization chat gets a note from TeamRun naming the chat that waits.
   The history draws that note as `nol-teamrun-waiting-line`, a muted line in the look of `note-line.css` that says who waits for the person's answer and opens the chat: its payload names the reply, and the line says "is waiting" while that reply has a pending approval in the store and "waited" from then on; a note from before 0.0.27 names no reply and always reads "waited".
   A TeamRun message with no text whose note has a source the window doesn't know is drawn as a note line with the note's own text.
+  A message after any note line starts a message end, `--nol-teamrun-message-end`, below it, the space between two replies.
   A teammate whose reply went ahead sees the waiting reply as it ended in its next prompt, since a resumed session's transcript also carries the earlier replies that ended after that teammate's previous reply started.
   Work that joins the chat while only waiting replies remain, such as a teammate's send or a wake reply, starts at once.
   A teammate whose reply has ended or was cancelled, or whose queued reply is a wake reply, which follows the provider's own turn rather than a prompt, gets a new reply to the handing one, queued after the others.

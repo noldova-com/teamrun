@@ -2165,6 +2165,40 @@ describe("HistoryComponent", () => {
         expect(end).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
       });
 
+    it("puts the space two replies have between them, a message end, between every note line and the reply after it, and none between two note lines", async () => {
+      const at = SampleData.timestamp;
+      const note = (sequence: number, payload: JsonObject): Message => new Message(`n${sequence}`, "c3", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Note, "The lake detour is marked.", payload, at)], null, at, null, at);
+      const replied = (sequence: number): Message => new Message(`r${sequence}`, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Completed,
+        [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at);
+      const payloads: readonly JsonObject[] = [{ source: "usageHandOff" }, { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null },
+        { source: "memberSettings", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null, settings: { model: "opus", effort: "high", speed: null } },
+        { source: "sessionCompacted", teammateName: "Bob" }, { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, { source: "laterVersion" }];
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
+        ...payloads.flatMap((t, index) => [note(2 * index + 1, t), replied(2 * index + 2)]), note(13, { source: "laterVersion" }), note(14, { source: "laterVersion" })];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 15).toJson() : listed.pageOf(t));
+      feed.element().style.height = "2000px";
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      const lines = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(["usage-hand-off", "session-reset", "member-settings", "session-compacted", "waiting"]
+        .map(t => `nol-teamrun-${t}-line`).join())];
+      await Wait.until(() => expect([lines().length, feed.element().querySelectorAll("nol-teamrun-history-message").length]).toEqual([8, 7]), MarkdownWait.coldImport);
+      await feed.settleAsync();
+      const probe = feed.element().appendChild(document.createElement("div"));
+      probe.style.paddingBlockStart = "var(--nol-teamrun-message-end)";
+      const end = Number.parseFloat(getComputedStyle(probe).paddingBlockStart);
+      probe.remove();
+      const [last, after] = lines().slice(-2);
+
+      for (const [index, line] of lines().slice(0, 6).entries()) {
+        const reply = Required.of(feed.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="r${2 * index + 2}"]`));
+        AppearanceFixture.expectPixels(ReplyRows.bounds(reply).top - line.getBoundingClientRect().bottom, end);
+      }
+      AppearanceFixture.expectPixels(Required.of(after).getBoundingClientRect().top - Required.of(last).getBoundingClientRect().bottom, 0);
+      expect(end).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+    });
+
     it("draws a From line on a reply's To line's left edge, font, colour and height, with no avatar, at a width where the avatar hangs", async () => {
       const at = SampleData.timestamp;
       const messages = [
