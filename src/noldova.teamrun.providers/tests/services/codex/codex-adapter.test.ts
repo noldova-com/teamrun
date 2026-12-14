@@ -481,7 +481,8 @@ export class CodexAdapterTests {
       await stop();
       return [];
     } };
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: "late" }, host.command, host.timings, new NodeTimer(), null, "linux", sweep);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: "late" }, host.command, host.timings, host.timer,
+      null, "linux", sweep);
 
     await adapter.runTurn(host.createRequest("backgroundWithSubAgent"), listener, new AbortController().signal);
     await Wait.until(() => listener.taskStarts.length === 2, "The listener did not see 2 task starts.");
@@ -502,7 +503,7 @@ export class CodexAdapterTests {
       return [];
     } };
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "hang" }, host.command,
-      new ProviderTimings(5000, 5000, 5000, 60_000, 50, 300, 500, 500, 200, 1, 20), new NodeTimer(), null, "linux", sweep);
+      new ProviderTimings(5000, 5000, 5000, 60_000, 50, 300, 500, 500, 200, 1, 20), host.timer, null, "linux", sweep);
     try {
       const running = adapter.runTurn(host.createRequest("subAgentWakesLate"), listener, controller.signal);
       await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
@@ -526,7 +527,7 @@ export class CodexAdapterTests {
       await stop();
       return held.promise;
     } };
-    const adapter = host.createAdapter(host.environment, host.command, host.timings, new NodeTimer(), null, "linux", sweep);
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, null, "linux", sweep);
 
     await adapter.runTurn(host.createRequest("subAgent"), listener, new AbortController().signal);
     await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
@@ -556,7 +557,7 @@ export class CodexAdapterTests {
       await stop();
       return held.promise;
     } };
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile }, host.command, host.timings, new NodeTimer(), null,
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile }, host.command, host.timings, host.timer, null,
       "linux", sweep);
     try {
       await adapter.runTurn(host.createRequest("subAgent", provider), listener, new AbortController().signal);
@@ -874,7 +875,8 @@ export class CodexAdapterTests {
   public async startsItsAppServerForTheProviderItServes(): Promise<void> {
     using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
+      host.timer);
 
     await adapter.checkSignIn(host.createProvider());
     await adapter.listModels(null);
@@ -888,7 +890,7 @@ export class CodexAdapterTests {
     using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const adapterOf = (account: string, command: ProcessCommand | null = host.command): CodexAdapter => new CodexAdapter(command,
-      { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
+      { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader, host.timer);
 
     const checks = [await adapterOf("chatgpt").checkFoundSignIn(host.createProvider()), await adapterOf("none").checkFoundSignIn(host.createProvider()),
       await adapterOf("error").checkFoundSignIn(host.createProvider()), await adapterOf("chatgpt", null).checkFoundSignIn(host.createProvider())];
@@ -904,7 +906,8 @@ export class CodexAdapterTests {
     using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     starter.current = { TEAMRUN_TEST_SET_SINCE: "before" };
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
+      host.timer);
     const provider = host.createProvider();
 
     await adapter.checkSignIn(provider);
@@ -995,7 +998,7 @@ export class CodexAdapterTests {
     using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     const storeless = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
-      undefined, undefined, null, null, undefined, undefined, host.idleTimer, null, null);
+      host.timer, undefined, null, null, undefined, undefined, host.idleTimer, null, null);
     const keys = new NamedApiKeys();
     keys.blank.add("k1");
     const empty = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(starter));
@@ -1067,7 +1070,7 @@ export class CodexAdapterTests {
     const errors: (string | null)[] = [];
     for (const mode of ["echo", "exit"]) {
       const adapter = new CodexAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: mode }, host.clientInfo,
-        host.programs.wrap(host.starter), host.timings, host.versionReader, undefined, undefined, null, log, undefined, undefined, host.idleTimer, null, keys);
+        host.programs.wrap(host.starter), host.timings, host.versionReader, host.timer, undefined, null, log, undefined, undefined, host.idleTimer, null, keys);
       try {
         errors.push((await adapter.checkSignIn(keyed)).error);
         const turn = await adapter.runTurn(host.createRequest("echo", keyed), new RecordingTurnListener(), new AbortController().signal);
@@ -4464,7 +4467,7 @@ export class CodexAdapterTests {
       using host = new CodexTestHost();
       const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
       const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
-        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader);
+        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader, host.timer);
 
       const flooded = await adapter.runTurn(host.createRequest(prompt), new RecordingTurnListener(), new AbortController().signal);
       const next = new RecordingTurnListener();
@@ -4676,7 +4679,7 @@ export class CodexAdapterTests {
     const held = Promise.withResolvers<void>();
     program.holding = held.promise;
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings, host.versionReader,
-      undefined, undefined, null, null, undefined, undefined, host.idleTimer, program, new NamedApiKeys());
+      host.timer, undefined, null, null, undefined, undefined, host.idleTimer, program, new NamedApiKeys());
     const keyed = host.createProvider().withApiKey("k1");
     const stop = new AbortController();
     try {
@@ -5130,7 +5133,8 @@ export class CodexAdapterTests {
   public async showsTheAppServerAmongTheRunningProgramsDuringAndAfterATurnUntilShutdown(): Promise<void> {
     using host = new CodexTestHost();
     const starter = new RunningProgramsStarter();
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader);
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
+      host.timer);
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
 
@@ -5531,8 +5535,8 @@ export class CodexAdapterTests {
 
   private static keyedAdapter(host: CodexTestHost, keys: IProviderApiKeys, environment: NodeJS.ProcessEnv, starter: IProcessStarter,
     command: ProcessCommand | null = host.command, timings: ProviderTimings = host.timings): CodexAdapter {
-    return new CodexAdapter(command, environment, host.clientInfo, starter, timings, host.versionReader, undefined, undefined, null, null, undefined, undefined,
-      host.idleTimer, null, keys);
+    return new CodexAdapter(command, environment, host.clientInfo, starter, timings, host.versionReader, host.timer, undefined, null, null, undefined,
+      undefined, host.idleTimer, null, keys);
   }
 
   private static senderToken(listener: RecordingTurnListener): string | null {
@@ -5714,7 +5718,7 @@ export class CodexAdapterTests {
       await adapter.shutdown();
     }
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
-    const woke = model.conversations.filter(t => t.includes("subagent_notification") && !t.includes("Again")).length;
+    const woke = model.conversations.filter(t => t.includes(Resources.codexWakePrompt) && t.includes("> Helper done.") && !t.includes("Again")).length;
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
       JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));

@@ -8,7 +8,6 @@
 
 import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   AuthStatus,
   ContentClip,
@@ -538,7 +537,6 @@ describe("FormatterService", () => {
     const context = new FakeWindowPartContext();
     const pending = new DeferredResponse();
     context.answer(MethodName.MessageContentRead, () => pending.promise);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     const clip = new ContentClip("$.\"text\"", 300_000);
     const message = reply([
       detail(0, DetailKind.Note, "Read: D:\\repo\\a.txt", { tool: "Read", toolUseId: "t1" }),
@@ -547,7 +545,7 @@ describe("FormatterService", () => {
         [new ContentClip("$.\"payload\".\"cells\"", 5)]),
       detail(3, DetailKind.Note, "done", { toolUseId: "t2" })
     ]);
-    const clipped = TestBed.inject(ClippedContentService);
+    const clipped = ClippedContentService.of(context);
     const activity = formatter().activity(message);
 
     const idle = formatter().callsOf(message, activity, "D:\\repo", false, false, null, undefined, [], clipped);
@@ -1537,10 +1535,9 @@ describe("FormatterService", () => {
       const context = new FakeWindowPartContext();
       const pending = new DeferredResponse();
       context.answer(MethodName.MessageContentRead, () => pending.promise);
-      TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
       const shown = reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed)),
         new MessageDetail(1, DetailKind.Note, "Found", { toolUseId: "ta" }, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 300_000)])], MessageStatus.Completed);
-      const clipped = TestBed.inject(ClippedContentService);
+      const clipped = ClippedContentService.of(context);
 
       const idle = formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined, [], clipped)[0];
       const loading = clipped.loadCallAsync(shown, "0");

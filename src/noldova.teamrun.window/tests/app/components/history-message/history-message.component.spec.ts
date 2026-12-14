@@ -681,8 +681,8 @@ describe("HistoryMessageComponent", () => {
     const startGap = box(".clipped-note").left - box(".nol-markdown-view").left;
     const topGap = box(".clipped-note").top - box(".nol-markdown-view").bottom;
     await click(retry);
-    await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.text).toBe("Start and the rest."));
-    await show(TestBed.inject(ClippedContentService).withLoaded(reply));
+    await Wait.until(() => expect(ClippedContentService.of(context).withLoaded(reply).details[0]?.text).toBe("Start and the rest."));
+    await show(ClippedContentService.of(context).withLoaded(reply));
 
     expect(loading).toBeNull();
     expect(look).toEqual([Resources.retryLabel, true, "status"]);
@@ -737,8 +737,8 @@ describe("HistoryMessageComponent", () => {
     expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, ContentClip.pathOf(["payload", "changes", 0, "diff"]),
       ErrorCode.NotFound, "Gone.")]);
     await click(one(".clipped-retry"));
-    await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.clips).toEqual([]));
-    await show(TestBed.inject(ClippedContentService).withLoaded(reply));
+    await Wait.until(() => expect(ClippedContentService.of(context).withLoaded(reply).details[0]?.clips).toEqual([]));
+    await show(ClippedContentService.of(context).withLoaded(reply));
 
     expect(element().querySelector(".clipped-note")).toBeNull();
     expect(textOf("nol-teamrun-edited-files .header .added")).toBe("+1");

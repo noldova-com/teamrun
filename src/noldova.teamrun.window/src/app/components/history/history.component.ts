@@ -59,7 +59,8 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
     WaitingLineComponent, WakeLineComponent],
-  providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
+  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService,
+    { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
   styleUrls: ["../column.css", "./history.component.css"]
 })

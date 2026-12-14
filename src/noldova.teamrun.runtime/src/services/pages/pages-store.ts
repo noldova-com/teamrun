@@ -205,7 +205,9 @@ export class PagesStore {
 
   public static nextOf(current: string, html: string | null, edits: readonly PageTextEdit[]): string {
     const pictures = new KeptPictures(current);
-    return pictures.expand(html ?? PagesStore.withEdits(pictures.text, edits));
+    const next = html ?? PagesStore.withEdits(pictures.text, edits);
+    KeptPictures.requireAsRead(next);
+    return pictures.expand(next);
   }
 
   public static requireTitle(title: string): void {
@@ -245,6 +247,7 @@ export class PagesStore {
   }
 
   private static withPictures(file: PageFile, folders: PageFolders, current: string): string {
+    KeptPictures.requireAsRead(file.html);
     const html = new KeptPictures(current).expand(PageImages.embed(file, folders));
     KeptPictures.requireSize(html);
     return html;

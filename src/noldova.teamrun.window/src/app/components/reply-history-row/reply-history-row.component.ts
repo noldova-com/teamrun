@@ -52,7 +52,7 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 @Component({
   selector: "nol-teamrun-reply-history-row",
   imports: [ActivityBlockComponent, ButtonComponent, CheckpointNoteComponent, EditedFilesComponent, FileMenuComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
-  providers: [ImageViewerService.provider, ReplyLinksService],
+  providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   host: { "[class.nol-teamrun-reply-plan-row]": "panel() === planPanel" },
   templateUrl: "./reply-history-row.component.html",
   styleUrls: ["../note-line.css", "./reply-history-row.component.css"]

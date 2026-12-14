@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  type ITimer, Resources as CoreResources, McpEndpoint, NodeTimer, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
+  type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
   TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
 } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, MessageAttachment, Provider, ProviderMode, ReplyAction, RequestedSettings, SenderEnvironment, SharedMcpHeader,
@@ -22,10 +22,10 @@ import {
   type AcpAdapter, AcpMcpTool, AcpModelMember, AcpPermissionSwitch, CommandRunner, CursorPlanReader, GrokUsageReader, NodeProcessStarter, ProcessTree, ProviderTimings,
   Resources, SettingUnavailableException, SharedMcpLaunch, SignInException
 } from "@noldova/teamrun.providers";
-import { ElapsedDelayTimer } from "../../fixtures/elapsed-delay-timer.fixture.js";
+import type { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { FailureKeepingAcpAdapter } from "../../fixtures/failure-keeping-acp-adapter.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
-import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
+import type { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { MemoryAcpModelStore } from "../../fixtures/memory-acp-model-store.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
@@ -64,10 +64,10 @@ export class AcpAdapterTests {
     const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Task: /review", host.request("unused").requested, resume, [], null,
       null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, "/review");
     const listener = new RecordingTurnListener();
-    const held = new HeldDelayTimer(Resources.acpCommandsWait);
+    const held = host.holding(Resources.acpCommandsWait);
     const stopped = new AbortController();
 
-    const unlisted = await host.createAcpAdapter(agent, undefined, undefined, null, new ElapsedDelayTimer(Resources.acpCommandsWait)).runTurn(request(null), listener,
+    const unlisted = await host.createAcpAdapter(agent, undefined, undefined, null, host.elapsing(Resources.acpCommandsWait)).runTurn(request(null), listener,
       new AbortController().signal);
     const stopping = host.createAcpAdapter(agent, undefined, undefined, null, held).runTurn(request("earlier"), new RecordingTurnListener(), stopped.signal);
     await Wait.until(() => held.requested.includes(Resources.acpCommandsWait), "The adapter did not wait for the agent's commands.");
@@ -87,7 +87,7 @@ export class AcpAdapterTests {
     const tree = new ProcessTree(process.platform, new CommandRunner(new NodeProcessStarter(host.terminator)), process.env, Resources.processListTimeout, host.timer,
       host.timings.stopGrace);
     const adapter = host.createAdapter(environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator), tree,
-      new ElapsedDelayTimer(Resources.acpCommandsWait));
+      host.elapsing(Resources.acpCommandsWait));
     const listener = new RecordingTurnListener();
     const background = await adapter.runTurn(host.request("background"), new RecordingTurnListener(), new AbortController().signal);
     const asked = host.request("unused");
@@ -107,7 +107,7 @@ export class AcpAdapterTests {
       host.directory.path);
     const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Task: /review", host.request("unused").requested, resume, [], null,
       null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, "/review");
-    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, new ElapsedDelayTimer(Resources.acpCommandsWait));
+    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, host.elapsing(Resources.acpCommandsWait));
     const listener = new RecordingTurnListener();
 
     const opened = await adapter.runTurn(request(null), listener, new AbortController().signal);
@@ -122,7 +122,7 @@ export class AcpAdapterTests {
   public async asksForATitleWithNoServersOutsideAChatTurnAndKeepsTheAnswersText(): Promise<void> {
     await using host = new GrokTestHost();
     const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);
-    const answer = await TitleAsks.askAsync(host.createAcpAdapter(agent, undefined, undefined, null, new NodeTimer()), AcpAdapterTests.isolated(host, "titled"));
+    const answer = await TitleAsks.askAsync(host.createAcpAdapter(agent), AcpAdapterTests.isolated(host, "titled"));
     Assert.areEqual("The answered title", answer);
     Assert.areEqual("[]", readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8").trimEnd());
     Assert.areEqual("[false]", JSON.stringify(agent.launchChatTurns));
@@ -1113,7 +1113,7 @@ export class AcpAdapterTests {
     const empty = await signOut({ agentCapabilities: { ...resumable.agentCapabilities, auth: {} } });
     const cleared = await signOut({ agentCapabilities: { ...resumable.agentCapabilities, auth: { logout: null } } });
     const refused = await signOut(offered, { TEAMRUN_FAKE_ACP_LOGOUT: "fail" }, host.hangingSignInTimings,
-      new HeldDelayTimer(host.timings.killWait, host.hangingSignInTimings.signInCheckTimeout));
+      host.holding(host.timings.killWait, host.hangingSignInTimings.signInCheckTimeout));
     const hung = await signOut(offered, { TEAMRUN_FAKE_ACP_LOGOUT: "hang" });
     const unstarted = await signOut(offered, { TEAMRUN_FAKE_ACP_INIT: "hang" }, new ProviderTimings(2000, 500, 250, 2000, 100, 100, 100, 5000, 100, 1, 10));
 
@@ -1342,7 +1342,7 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], { agentCapabilities: { mcpCapabilities: { http: true } } }),
       host.directory.path);
     agent.sharedServerTransports = [SharedMcpTransport.Stdio, SharedMcpTransport.Http];
-    const adapter = host.createAcpAdapter(agent, starter, undefined, log, host.answerTimer);
+    const adapter = host.createAcpAdapter(agent, starter, undefined, log);
     const listener = new RecordingTurnListener();
     const tools = AcpAdapterTests.toolsOf();
 
@@ -1513,8 +1513,8 @@ export class AcpAdapterTests {
   @TestMethod
   public async namesTheCommandLineInAPromptWhoseToolsTheEndpointDidntListInTime(): Promise<void> {
     await using host = new GrokTestHost();
-    const elapsed = new ElapsedDelayTimer(Resources.teamRunToolsWait);
-    const held = new HeldDelayTimer(Resources.teamRunToolsWait);
+    const elapsed = host.elapsing(Resources.teamRunToolsWait);
+    const held = host.holding(Resources.teamRunToolsWait);
     const roleOf = async (tools: TurnTools, awaits: boolean, timer: ITimer, fallback: string | null): Promise<string> => {
       const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], AcpAdapterTests.http), host.directory.path);
       agent.awaitsTeamRunTools = awaits;
@@ -1541,7 +1541,7 @@ export class AcpAdapterTests {
   public async notesWhyTeamRunsToolsAreMissingAtTheSessionsAnswerForAnAgentThatListsThemFirstOrWhenTheWaitEndsByTime(): Promise<void> {
     await using host = new GrokTestHost();
     const folders: (string | null)[] = [];
-    const run = async (tools: TurnTools, timer: HeldDelayTimer | ElapsedDelayTimer, before: boolean, untrusted: string | null, reading: boolean = true,
+    const run = async (tools: TurnTools, timer: HeldDelayTimer | ElapsedTurnsDelayTimer, before: boolean, untrusted: string | null, reading: boolean = true,
       provider: Provider | null = null): Promise<readonly string[]> => {
       const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], AcpAdapterTests.http), host.directory.path);
       agent.awaitsTeamRunTools = true;
@@ -1567,18 +1567,18 @@ export class AcpAdapterTests {
     };
     const note = (kind: SharedMcpFailureKind, reason: string, id: string = "fake-acp", label: string = "Fake ACP"): string =>
       JSON.stringify([JSON.stringify([id, label, "teamrun", kind, reason])]);
-    const untrustedTimer = new HeldDelayTimer(Resources.teamRunToolsWait);
-    const unlistedTimer = new HeldDelayTimer(Resources.teamRunToolsWait);
-    const listedTimer = new HeldDelayTimer(Resources.teamRunToolsWait);
-    const waited = new HeldDelayTimer(Resources.teamRunToolsWait);
+    const untrustedTimer = host.holding(Resources.teamRunToolsWait);
+    const unlistedTimer = host.holding(Resources.teamRunToolsWait);
+    const listedTimer = host.holding(Resources.teamRunToolsWait);
+    const waited = host.holding(Resources.teamRunToolsWait);
 
     const untrusted = await run(AcpAdapterTests.toolsOf(), untrustedTimer, true, "not trusted");
     const unlisted = await run(AcpAdapterTests.toolsOf(), unlistedTimer, true, null);
     const listedFirst = await run(listed(), listedTimer, true, "not trusted");
-    const timedOut = await run(AcpAdapterTests.toolsOf(), new ElapsedDelayTimer(Resources.teamRunToolsWait), false, "not trusted");
+    const timedOut = await run(AcpAdapterTests.toolsOf(), host.elapsing(Resources.teamRunToolsWait), false, "not trusted");
     const inTime = await run(listed(), waited, false, null);
-    const unread = await run(AcpAdapterTests.toolsOf(), new ElapsedDelayTimer(Resources.teamRunToolsWait), false, null, false);
-    const work = await run(AcpAdapterTests.toolsOf(), new ElapsedDelayTimer(Resources.teamRunToolsWait), false, null, true, new Provider("a1", "fake-acp", "Work",
+    const unread = await run(AcpAdapterTests.toolsOf(), host.elapsing(Resources.teamRunToolsWait), false, null, false);
+    const work = await run(AcpAdapterTests.toolsOf(), host.elapsing(Resources.teamRunToolsWait), false, null, true, new Provider("a1", "fake-acp", "Work",
       host.directory.resolve("profile"), AuthStatus.LoggedIn, null, null, null, null, "2026-09-09T00:00:00.000Z"));
 
     Assert.areEqual(note(SharedMcpFailureKind.Untrusted, "not trusted"), JSON.stringify(untrusted));
@@ -1596,7 +1596,7 @@ export class AcpAdapterTests {
   @TestMethod
   public async notesTeamRunsToolsMissingWithoutWaitingOnAKeptSessionWhoseOpeningAnswerListedNoneOfThem(): Promise<void> {
     await using host = new GrokTestHost();
-    const run = async (before: boolean, listed: boolean, timer: HeldDelayTimer | ElapsedDelayTimer): Promise<readonly (readonly unknown[])[]> => {
+    const run = async (before: boolean, listed: boolean, timer: HeldDelayTimer | ElapsedTurnsDelayTimer): Promise<readonly (readonly unknown[])[]> => {
       const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], { agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }),
         host.directory.path);
       agent.awaitsTeamRunTools = true;
@@ -1623,9 +1623,9 @@ export class AcpAdapterTests {
       return [first.row, second.row, [host.programs.started.length - started, second.session === first.session]];
     };
 
-    const unlisted = await run(true, false, new ElapsedDelayTimer(Resources.teamRunToolsWait));
-    const listed = await run(true, true, new HeldDelayTimer(Resources.teamRunToolsWait));
-    const waiting = await run(false, false, new ElapsedDelayTimer(Resources.teamRunToolsWait));
+    const unlisted = await run(true, false, host.elapsing(Resources.teamRunToolsWait));
+    const listed = await run(true, true, host.holding(Resources.teamRunToolsWait));
+    const waiting = await run(false, false, host.elapsing(Resources.teamRunToolsWait));
 
     const once = [TurnOutcome.Completed, [SharedMcpFailureKind.Unlisted], 0];
     Assert.areEqual(JSON.stringify([once, once, [0, true]]), JSON.stringify(unlisted));
@@ -1645,7 +1645,7 @@ export class AcpAdapterTests {
       agent.awaitsTeamRunTools = awaits;
       return host.createAcpAdapter(agent, host.starter, host.timings, log, timer);
     };
-    const held = new HeldDelayTimer(Resources.teamRunToolsWait);
+    const held = host.holding(Resources.teamRunToolsWait);
 
     const listener = new RecordingTurnListener();
     const listed = tools();
@@ -1660,9 +1660,9 @@ export class AcpAdapterTests {
 
     const elapsed = new RecordingTurnListener();
     const timedOutLog = new RecordingLog();
-    const afterWait = await adapter(true, new ElapsedDelayTimer(Resources.teamRunToolsWait), timedOutLog).runTurn(request(tools()), elapsed,
+    const afterWait = await adapter(true, host.elapsing(Resources.teamRunToolsWait), timedOutLog).runTurn(request(tools()), elapsed,
       new AbortController().signal);
-    const unlogged = await adapter(true, new ElapsedDelayTimer(Resources.teamRunToolsWait)).runTurn(request(tools()), new RecordingTurnListener(),
+    const unlogged = await adapter(true, host.elapsing(Resources.teamRunToolsWait)).runTurn(request(tools()), new RecordingTurnListener(),
       new AbortController().signal);
     const stopped = new RecordingTurnListener();
     const stopping = new AbortController();
@@ -1697,7 +1697,7 @@ export class AcpAdapterTests {
     const run = async (extra: NodeJS.ProcessEnv, fails: boolean): Promise<readonly unknown[]> => {
       const agent = new TestAcpAgent(host.command, { ...AcpAdapterTests.environment(host, [], AcpAdapterTests.http), ...extra }, host.directory.path);
       agent.awaitsTeamRunTools = true;
-      const timer = new HeldDelayTimer(Resources.teamRunToolsWait);
+      const timer = host.holding(Resources.teamRunToolsWait);
       const log = new RecordingLog();
       const listener = new RecordingTurnListener();
       const tools = AcpAdapterTests.toolsOf();
