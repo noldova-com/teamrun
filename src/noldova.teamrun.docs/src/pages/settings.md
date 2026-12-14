@@ -51,7 +51,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them.
   Off, each message has its own line.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
-  A finished reply whose last text is one of them shows without that text.
+  A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
+  A reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.

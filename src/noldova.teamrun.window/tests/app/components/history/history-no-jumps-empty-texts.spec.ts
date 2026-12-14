@@ -55,23 +55,24 @@ describe("HistoryComponent with texts and checks that change while a person read
       });
   });
 
-  it.each([["every step folded", false], ["only the last text", true]])("%s: a finished task's reply that thinks and answers with a period moves nothing with the live step off", async (_, isLastTextOnly) => {
-    await feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLiveStepSetting, false).set(Resources.showLastTextOnlySetting, isLastTextOnly)
-      .own("Build it.", 9).replyWithStep("The build is done.", 9).openAsync();
-    await feed.scrollToEndAsync();
-    const details = [woke, new MessageDetail(1, DetailKind.Reasoning, "Nothing to answer here.", null, SampleData.timestamp),
-      SampleData.detail(2, DetailKind.Text, ".")];
-    const parts = [new WatchedPart("line", () => feed.all(".activity-line").at(-1)),
-      new WatchedPart("text", () => feed.all("[data-message-id=m17] .nol-message-header")[0])];
-    const moments = [
-      await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details.slice(0, 2), MessageStatus.Running, 9)),
-      await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Running, 9)),
-      await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Completed, 9))
-    ];
+  it.each([["every step folded", false, false], ["only the last text", false, true], ["every step folded", true, false], ["only the last text", true, true]])(
+    "%s: a finished task's reply that thinks and answers with a period moves nothing, with the live step %s", async (_, hasLiveStep, isLastTextOnly) => {
+      await feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLiveStepSetting, hasLiveStep)
+        .set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).replyWithStep("The build is done.", 9).openAsync();
+      await feed.scrollToEndAsync();
+      const details = [woke, new MessageDetail(1, DetailKind.Reasoning, "Nothing to answer here.", null, SampleData.timestamp),
+        SampleData.detail(2, DetailKind.Text, ".")];
+      const parts = [new WatchedPart("line", () => feed.all(".activity-line").at(-1)),
+        new WatchedPart("text", () => feed.all("[data-message-id=m17] .nol-message-header")[0])];
+      const moments = [
+        await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details.slice(0, 2), MessageStatus.Running, 9)),
+        await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Running, 9)),
+        await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Completed, 9))
+      ];
 
-    expect(moments).toEqual([1, 2, 3].map(() => ["line 0 px", "text 0 px"]));
-    expect(feed.messageIds().at(-1)).toBe("m17");
-  });
+      expect(moments).toEqual([1, 2, 3].map(() => ["line 0 px", "text 0 px"]));
+      expect(feed.messageIds().at(-1)).toBe("m17");
+    });
 
   it("moves nothing as a person points at the check on the last line, opens it and closes it", async () => {
     await feed.from("Bob", "Any news?", 9).reply("", 9).openAsync();

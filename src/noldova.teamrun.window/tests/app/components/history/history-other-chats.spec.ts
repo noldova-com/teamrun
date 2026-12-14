@@ -94,6 +94,60 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(Required.of(rows[2]).textContent).not.toContain("Nothing to answer here.");
   });
 
+  it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, with only the last text shown %s", async isLastTextOnly => {
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["Done.", "."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
+      .own("Is it done?", 0).thought("Done.", 0).own("And now?", 1).thought(".", 1, [step]).own("Sure?", 2);
+    await feed.openAsync();
+    await feed.putAsync(5, "m4", [SampleData.detail(0, DetailKind.Text, "Done.")], MessageStatus.Running, 2);
+    await Wait.until(() => expect(feed.outline().at(-1)).toBe(isLastTextOnly ? "Lead | 12:02 PM" : "Lead | 12:02 PM | Done."), MarkdownWait.coldImport);
+    await feed.putAsync(5, "m4", [SampleData.detail(0, DetailKind.Text, "Done.")], MessageStatus.Completed, 2);
+
+    await Wait.until(() => expect(feed.outline().filter(t => t.startsWith("Lead")))
+      .toEqual(["Lead | 12:00 PM | Done.", "Lead | 12:01 PM | .", "Lead | 12:02 PM | Done."]), MarkdownWait.coldImport);
+  });
+
+  it("keeps the answer to the person's own message in sight beside a listed last text, with only the last text shown", async () => {
+    const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .own("How is it?", 0).thought(".", 0, [SampleData.detail(0, DetailKind.Text, "Two tests fail."), step]);
+    await feed.openAsync();
+
+    await Wait.until(() => {
+      const texts = feed.all("[data-message-id=m1] .nol-markdown-view").map(t => t.textContent.trim());
+      expect(texts).toEqual(["Two tests fail.", "."]);
+    }, MarkdownWait.coldImport);
+  });
+
+  it.each([["a period", ".", false], ["no text", "", false], ["a period", ".", true], ["no text", "", true]])(
+    "shows the answer a reply wrote before its last step and %s (\"%s\") as its result, with only the last text shown %s", async (_, text, isLastTextOnly) => {
+      const first = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+      const step = new MessageDetail(2, DetailKind.Command, "> npm run note", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp);
+      feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
+        .from("Bob", "How is it?", 0).thought(text, 0, [first, SampleData.detail(1, DetailKind.Text, "Two tests fail."), step])
+        .own("Go.", 1).reply("Started.", 1)
+        .claudeWake(text, 2, [SampleData.detail(1, DetailKind.Text, "The build fails."), step]);
+      await feed.openAsync();
+
+      await Wait.until(() => expect(feed.outline()).toEqual(["From Bob | 12:00 PM", "Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.",
+        "Lead | 12:01 PM | Started.", "no name | no time | The build fails."]), MarkdownWait.coldImport);
+      expect(Required.of(feed.all("[data-message-id=m4] .nol-markdown-view")[0]).getBoundingClientRect().height).toBeGreaterThan(0);
+    });
+
+  it("shows a finished task's reply that ends on a step the same with a period and with no text, with only the last text shown", async () => {
+    const steps = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true).own("Go.", 0).reply("Started.", 0);
+    await feed.openAsync();
+    await feed.putAsync(2, "m1", steps, MessageStatus.Completed, 1);
+    await feed.putAsync(3, "m1", [...steps, SampleData.detail(2, DetailKind.Text, ".")], MessageStatus.Completed, 1);
+    const rows = ["m2", "m3"].map(t => Required.of(feed.all(`[data-message-id=${t}]`)[0]));
+
+    expect(Required.of(rows[0]).textContent.trim()).not.toBe("");
+    expect(Required.of(rows[1]).textContent).toBe(Required.of(rows[0]).textContent);
+    AppearanceFixture.expectPixels(Required.of(rows[1]).getBoundingClientRect().height, Required.of(rows[0]).getBoundingClientRect().height);
+  });
+
   it.each([["no text", ""], ["a period", "."]])("shows no row for a finished task's reply that only thought and has %s, only the steps of one that ran some, and both with why it woke", async (_, text) => {
     const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("Started.", 0).claudeWake(text, 1).claudeWake(text, 2, [step]);
@@ -540,7 +594,7 @@ describe("HistoryComponent with messages from other chats", () => {
       feed.own("After.", 4);
     feed.view.element().style.height = "6000px";
     await feed.openAsync();
-    await Wait.until(() => expect(feed.outline().slice(0, 2)).toEqual(["Lead | 12:02 PM", "From Bob | 12:03 PM"]), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.outline().slice(0, 2)).toEqual(["Lead | 12:02 PM | .", "From Bob | 12:03 PM"]), MarkdownWait.coldImport);
     await feed.readEarlierAsync();
 
     await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["3 messages from Bob, Alice · 12:01 PM–12:03 PM"]));

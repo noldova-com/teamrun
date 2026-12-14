@@ -151,8 +151,9 @@ The line of a finished sub-agent or background command gets the same check when 
 Point at the check to see who answered, when and how long it took, and select it to show the reply.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
-A reply that ran steps, changed files or sent messages always shows, but without a last text that counts as empty.
-A reply that failed, was stopped, waits for your approval or has a note shows its text too.
+A reply to another chat's message or to a background task that ran steps, changed files or sent messages always shows, but without a last text that counts as empty.
+Its result is then the last text before that one.
+A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
 ![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
 

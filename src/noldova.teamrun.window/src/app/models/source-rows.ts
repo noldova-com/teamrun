@@ -166,6 +166,12 @@ export class SourceRows {
     return !Object.isNull(this.arrangement().answeredBy(message.id));
   }
 
+  public leavesTextOut(message: Message): boolean {
+    const asked = Object.isNull(message.inReplyTo) ? null : this.source.find(message.inReplyTo);
+    return this.isSessionWake(message) || !Object.isNull(FormatterService.wakeReceivedOf(message))
+      || !Object.isNull(asked) && !Object.isNull(this.memberOf(asked));
+  }
+
   public isEmptyWake(message: Message): boolean {
     return this.arrangement().answeredBy(message.id)?.id === message.id;
   }
