@@ -48,7 +48,7 @@ export class GrokSteeringTests {
   }
 
   @TestMethod
-  public async leavesASteerTheAgentExitedWithoutAnsweringUnknown(): Promise<void> {
+  public async refusesASteerTheAgentRefusesAndLeavesOneItExitedWithoutAnsweringUnknown(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
@@ -60,10 +60,11 @@ export class GrokSteeringTests {
       await Wait.until(() => offers.length === 1, "The listener did not get a steering offer.");
       const offered = offers[0];
       const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
+      const refused = await offered?.(new TurnSteer("Refuse this", []));
       await Assert.throwsAsync(() => offered?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), AcpConnectionException);
       const result = await running;
 
-      Assert.areEqual(false, unread);
+      Assert.areEqual("false|false", [unread, refused].join("|"));
       Assert.areEqual(TurnOutcome.Failed, result.outcome);
     }
     finally {

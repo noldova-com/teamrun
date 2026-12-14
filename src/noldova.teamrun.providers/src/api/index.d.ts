@@ -895,7 +895,7 @@ export declare class PiRpcException extends ProvidersException {
 }
 
 /**
- * Pi refused a command.
+ * Pi didn't take a command: it refused it, or it wasn't running, so the command was never sent.
  */
 export declare class PiRefusedException extends PiRpcException {
   /**
@@ -14262,8 +14262,8 @@ export declare class PiRpcClient {
 
   /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
-   * @throws {PiRefusedException} When Pi refuses the command.
-   * @throws {PiRpcException} When Pi isn't running, exits first or doesn't answer within the timeout.
+   * @throws {PiRefusedException} When Pi refuses the command, or isn't running, so the command isn't sent.
+   * @throws {PiRpcException} When Pi exits first or doesn't answer within the timeout, so it may have taken the command.
    */
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader>;
 

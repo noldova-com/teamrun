@@ -97,7 +97,7 @@ export class PiRpcClient {
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader> {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeoutMilliseconds, Resources.timeoutParameterName);
     if (!this.isAlive)
-      return Promise.reject(new PiRpcException(Resources.formatPiNotRunning(type)));
+      return Promise.reject(new PiRefusedException(Resources.formatPiNotRunning(type)));
 
     const id = `${Resources.piRequestIdPrefix}${String(this.nextId++)}`;
     const answer = Promise.withResolvers<JsonReader>();
