@@ -23,7 +23,8 @@ export class WakeChat {
   }
 
   public static woken(details: readonly MessageDetail[]): Message {
-    return new Message("w2", WakeChat.CHAT_ID, 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [...details], SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null);
+    return new Message("w2", WakeChat.CHAT_ID, 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [...details],
+      SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null);
   }
 
   public static asked(id: string, sequence: number, text: string, seconds: number): Message {

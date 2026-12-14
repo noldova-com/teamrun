@@ -1106,7 +1106,8 @@ export class HistoryMessageComponent implements OnInit {
     const live = this.hasLiveLine() && (this.opensFoldedRun() ? this.isActive() : this.carriesLine()) ? [new MessageSlot(Resources.liveStepSlot)] : [];
     const activity = this.hasWorkLine() && !this.isWorkInFooter() ? [new MessageSlot(Resources.activitySlot)] : [];
     const working = [...live, ...activity];
-    const steps = this.listsLiveStep() || this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen() ? [new MessageSlot(Resources.stepsSlot)] : [];
+    const opensSteps = this.listsLiveStep() || this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen();
+    const steps = opensSteps ? [new MessageSlot(Resources.stepsSlot)] : [];
     const runningFolded = this.fold().isLastTextOnly && this.isGroupActive();
     if (this.fold().isLastTextOnly && !runningFolded)
       blocks.push(...working, ...steps);
