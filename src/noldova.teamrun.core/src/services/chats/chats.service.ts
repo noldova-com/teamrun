@@ -60,7 +60,6 @@ import type { ILog } from "../../interfaces/i-log.js";
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
-import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { ChatFolders } from "./chat-folders.js";
 
 export class ChatsService implements IChatsService {
@@ -407,7 +406,6 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
-    await this.context.oweReclaimAsync(transaction);
   }
 
   private async requireFilesAsync(chatId: string, expectedFiles: number | null): Promise<void> {
@@ -443,7 +441,6 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chat.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionFromSequence, [chat.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummariesFromSequence, [chat.id, fromSequence]));
-    await this.context.oweReclaimAsync(transaction);
     return removed;
   }
 
@@ -671,10 +668,6 @@ export class ChatsService implements IChatsService {
 
   public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
-      if (await SearchIndexRebuild.isOwedAsync(transaction)) {
-        this.context.reclaimOwedSpace();
-        throw new ServiceException(ErrorCode.Unavailable, Resources.searchNotReady, []);
-      }
       const query = params.query.trim();
       const short = [...query].length < Resources.trigramLength;
       const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);

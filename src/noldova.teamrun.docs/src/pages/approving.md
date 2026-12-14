@@ -201,10 +201,10 @@ TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Backg
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
-Before each one starts, a high-risk card asks you, in every mode, unrestricted ones included, and names the command, the folder it runs in and what it's for.
-In an unrestricted mode, the card also says why it still asks: a command that keeps running after the turn always needs you.
-
-![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
+Before each one starts, a high-risk card asks you and names the command, the folder it runs in and what it's for.
+In an unrestricted mode, which asks for nothing, the command starts without a card.
+When you change that mode to one that asks before the command has started, the command doesn't start.
+A read-only mode, and Plan first before you approve the plan, start none.
 
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
 A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
@@ -297,7 +297,8 @@ A `teamrun send` with no teammate's sender token counts as read-only here: see [
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
-A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.
+A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
+Starting a background command and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
 Computer use's access to the screen or an app also always comes from you.
 
 Only you answer a request, in the window.

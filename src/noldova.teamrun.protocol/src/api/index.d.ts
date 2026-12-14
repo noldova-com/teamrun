@@ -2396,6 +2396,11 @@ export declare class Resources {
    */
   public static readonly shellOutputLanguageField: string;
   /**
+   * The shortest command output, in characters, that a detail read from JSON holds once, in its text: 256. A shorter one costs less
+   * as its own copy.
+   */
+  public static readonly sharedOutputMinimumLength: number;
+  /**
    * The readOutputLanguageField protocol value: the payload field of a file-read tool's step, naming the read file's extension, such as `ts`, for coloring its output.
    */
   public static readonly readOutputLanguageField: string;
@@ -5704,7 +5709,8 @@ export declare class Message {
  * file changes, a note, or an error. Details are ordered by `sequence` within their message.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
- * path; `toJson` renders the canonical wire and storage shape.
+ * path; `toJson` renders the canonical wire and storage shape. When the text contains the payload's `shellOutput`, and it isn't
+ * short, `fromJson` holds that output once: the payload reads it from the text.
  */
 export declare class MessageDetail {
   /**

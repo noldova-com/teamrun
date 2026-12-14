@@ -5,6 +5,26 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.27
+
+*December 13, 2026*
+
+Background commands without a card in the modes that ask for nothing, and a shorter chat when many teammates write to each other.
+
+- **Background commands follow the teammate's mode.**
+  In a mode that asks for nothing, a teammate starts a background command without a card.
+  In every other mode the card still names the command, its folder and what it's for.
+- **A shorter chat between teammates.**
+  Two or more messages from other chats in a row fold into one line that opens to all of them, and a reply to them that says nothing becomes a check on the message's line.
+  A teammate that answers several in a row shows its name once.
+  Choose more texts that count as empty, such as a single period, in **Settings › TeamRun › Treat as an empty reply**.
+- **Quieter steps.**
+  The rows of a reply's open steps have the size of the chat's other muted lines, and the step running now keeps its place when it ends.
+- **Pictures in a page.**
+  A page shows the pictures it names by a path from its file.
+- **Faster scrolling back.**
+  Each step back through a large chat reads only about as much of it as it shows.
+
 ## 0.0.26
 
 *December 13, 2026*

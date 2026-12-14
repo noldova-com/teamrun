@@ -1330,8 +1330,6 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
-  public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
-  public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),

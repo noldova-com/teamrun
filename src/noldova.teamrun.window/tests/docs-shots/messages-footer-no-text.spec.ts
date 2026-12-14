@@ -99,7 +99,6 @@ describe("the messages page's docs shot of a reply that failed before it wrote a
     }, MarkdownWait.coldImport);
     const framed = shownReply() ?? element();
     expect(framed.querySelector(".nol-message-copy")).toBeNull();
-    framed.scrollIntoView({ block: "end" });
-    await DocsShot.takeAsync("messages-footer-no-text", DocsShot.rowOf(framed));
+    await DocsShot.takeAsync("messages-footer-no-text", DocsShot.rowOf(framed), true);
   });
 });
