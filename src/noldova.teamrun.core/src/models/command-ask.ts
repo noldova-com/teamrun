@@ -11,11 +11,13 @@ export class CommandAsk {
   public readonly command: string;
   public readonly folder: string;
   public readonly description: string;
+  public readonly needsAnswer: boolean;
 
-  public constructor(chatId: string, command: string, folder: string, description: string) {
+  public constructor(chatId: string, command: string, folder: string, description: string, needsAnswer: boolean) {
     this.chatId = chatId;
     this.command = command;
     this.folder = folder;
     this.description = description;
+    this.needsAnswer = needsAnswer;
   }
 }

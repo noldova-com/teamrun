@@ -11,6 +11,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { mock } from "node:test";
 
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   AttachmentInput, ChatIdParams, ChatRewindParams, DraftSaveParams, type MessageSendResult, MessageSendParams, ProjectIdParams, RequestedSettings
@@ -65,6 +66,20 @@ export class SentFilesTests {
     await host.drafts.sweepAsync();
 
     Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([sent, draft.attachments[0]?.path ?? "", stray].map(t => existsSync(t))));
+  }
+
+  @TestMethod
+  public async sweepsNoSentFileWhileAMessagesJsonIsNotValidSinceItMayNameOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const result = await SentFilesTests.sendAsync(host, chat.id, "a.txt");
+    const sent = SentFilesTests.pathOf(result);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET json = 'not json' WHERE id = ?", [result.sent.id]));
+
+    await host.drafts.sweepAsync();
+
+    Assert.isTrue(existsSync(sent));
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The sent files no message names were not removed: ")).length);
   }
 
   @TestMethod

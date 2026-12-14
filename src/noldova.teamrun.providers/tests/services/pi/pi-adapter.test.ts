@@ -1185,6 +1185,24 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async startsNoIdleLimitForAPiThatShutdownClosesWhileItsCompletedTurnEnds(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const closings: Promise<void>[] = [];
+    listener.onSteerable = t => {
+      if (Object.isNull(t))
+        closings.push(adapter.shutdown());
+    };
+
+    const result = await adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
+    await Promise.all(closings);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 1, 0]),
+      JSON.stringify([result.outcome, closings.length, host.programs.ended.length, host.idleTimer.pending]));
+  }
+
+  @TestMethod
   public async keepsEachSessionsPiApartIncludingACompactedOneAndClosesThemAllOnShutdown(): Promise<void> {
     await using host = new PiTestHost();
     const adapter = host.createAdapter();

@@ -120,6 +120,25 @@ export class CanvasStoreTests {
   }
 
   @TestMethod
+  public async keepsAnArtboardsPictureWhereAnEditLeavesItsShortText(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.png", Buffer.from([1]));
+    pages.file("a.html", "<p>one</p><img src=\"a.png\">");
+    const id = await CanvasStoreTests.canvasAsync(pages);
+    const added = await pages.callAsync(CanvasStoreTests.add, { canvas_id: id, base_version: 1, path: "a.html", title: "A" });
+    const page = added.readObject("page").readNonBlankString("id");
+    const artboard = (await pages.callAsync(CanvasStoreTests.read, { canvas_id: id })).readObject("manifest").readObjectArray("artboards")[0]
+      ?.readString("id") ?? String.empty;
+    const image = (await pages.callAsync(PagesHarness.read, { page_id: page })).readString("html").slice("<p>one</p>".length);
+
+    await pages.callAsync(CanvasStoreTests.revise, {
+      canvas_id: id, base_version: 2, artboard_id: artboard, edits: [{ find: `one</p>${image}`, replace: `two</p>${image}` }]
+    });
+
+    Assert.areEqual("<p>two</p><img src=\"data:image/png;name=a.png;base64,AQ==\">", readFileSync(pages.copyOf("c1", page), "utf8"));
+  }
+
+  @TestMethod
   public async keepsTheLast50VersionsOfACanvas(): Promise<void> {
     using pages = new PagesHarness();
     const id = await CanvasStoreTests.canvasAsync(pages);

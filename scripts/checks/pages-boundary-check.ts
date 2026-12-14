@@ -32,6 +32,8 @@ export class PagesBoundaryCheck implements ICheck {
   private static readonly RUNTIME: string = "@noldova/desktop.runtime";
   private static readonly DESKTOP_PROTOCOL: string = "@noldova/desktop.protocol";
   private static readonly PROTOCOL: string = "@noldova/teamrun.protocol";
+  private static readonly RUNTIME_FILE: string = "src/noldova.teamrun.runtime/";
+  private static readonly RUNTIME_PACKAGES: readonly string[] = ["parse5", "@csstools/css-tokenizer"];
   private static readonly WINDOW_FILE: string = "src/noldova.teamrun.window/";
   private static readonly WINDOW_PACKAGES: readonly string[] = ["@angular/", "@noldova/ui.components.angular", "@noldova/desktop.window"];
   private static readonly PROTOCOL_NAMES: ReadonlySet<string> = new Set(["Page", "PageAuthor", "PageVersion", "PageView", "PageRequest", "PageListRequest",
@@ -71,7 +73,7 @@ export class PagesBoundaryCheck implements ICheck {
     ["app/components/pages/pages-view/pages-view.component", "PagesViewComponent"]
   ]);
   private static readonly COMPUTED: string = "a module named at run time";
-  private static readonly RULE: string = "documents/ARCHITECTURE.md, the page tools, keeps Pages behind its module boundary: its folders take only Node, the context packages, Noldova Desktop's runtime and protocol, Pages' own protocol names, its package's base exception, and in the Window package Angular, the kit and Noldova Desktop's window, and TeamRun reaches it only through its entries.";
+  private static readonly RULE: string = "documents/ARCHITECTURE.md, the page tools, keeps Pages behind its module boundary: its folders take only Node, the context packages, Noldova Desktop's runtime and protocol, Pages' own protocol names, its package's base exception, in the Runtime package parse5 and @csstools/css-tokenizer, and in the Window package Angular, the kit and Noldova Desktop's window, and TeamRun reaches it only through its entries.";
 
   private readonly listFilesAsync: () => Promise<readonly string[]>;
   private readonly syntax: SyntaxTreeReader;
@@ -120,6 +122,8 @@ export class PagesBoundaryCheck implements ICheck {
       || specifier === PagesBoundaryCheck.DESKTOP_PROTOCOL)
       return null;
     if (file.startsWith(PagesBoundaryCheck.WINDOW_FILE) && PagesBoundaryCheck.WINDOW_PACKAGES.some(t => specifier.startsWith(t)))
+      return null;
+    if (file.startsWith(PagesBoundaryCheck.RUNTIME_FILE) && PagesBoundaryCheck.RUNTIME_PACKAGES.includes(specifier))
       return null;
     if (specifier !== PagesBoundaryCheck.PROTOCOL)
       return `takes ${specifier}, which Pages may not use`;

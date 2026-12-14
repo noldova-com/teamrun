@@ -20,6 +20,7 @@ import { CanvasArrangement } from "../../models/pages/canvas-arrangement.js";
 import { CanvasContent } from "../../models/pages/canvas-content.js";
 import type { CanvasArtboardChange } from "../../models/pages/canvas-artboard-change.js";
 import { CanvasRevision } from "../../models/pages/canvas-revision.js";
+import type { PageFolders } from "../../models/pages/page-folders.js";
 import type { PageTextEdit } from "../../models/pages/page-text-edit.js";
 import type { PageTransaction } from "../../models/pages/page-transaction.js";
 import { PageWrite } from "../../models/pages/page-write.js";
@@ -52,7 +53,7 @@ export class CanvasStore {
     return new CanvasContent(content.page, content.version, CanvasManifest.fromJson(JsonReader.parse(content.html).toJson()));
   }
 
-  public async addArtboardAsync(chatId: string, folder: string, author: PageAuthor, id: string, baseVersion: number, path: string, title: string,
+  public async addArtboardAsync(chatId: string, folders: PageFolders, author: PageAuthor, id: string, baseVersion: number, path: string, title: string,
     canvasPage: string | null, place: ArtboardPlace, writing: () => void): Promise<CanvasRevision> {
     return this.pages.inTransactionAsync(async scope => {
       const transaction = scope.transaction;
@@ -65,7 +66,7 @@ export class CanvasStore {
         throw new PageException(ToolFailureCode.Refused, PagesResources.canvasPageUnknown);
       const pageId = onPage.id;
       const right = Math.max(-PagesResources.artboardGap, ...manifest.artboards.filter(t => t.canvasPage === pageId).map(t => t.x + t.width));
-      const write = await this.pages.shownAsync(chatId, folder, author, path, title, null, null, transaction);
+      const write = await this.pages.shownAsync(chatId, folders, author, path, title, null, null, transaction);
       await this.requireRoomAsync(chatId, manifest.artboards, write.page.bytes, transaction);
       const page = write.page;
       const artboard = new CanvasArtboard(randomUUID(), page.id, page.version, pageId, place.x ?? right + PagesResources.artboardGap, place.y ?? 0,
@@ -75,8 +76,8 @@ export class CanvasStore {
     });
   }
 
-  public async reviseArtboardAsync(chatId: string, folder: string, author: PageAuthor, id: string, baseVersion: number, artboardId: string, path: string | null,
-    html: string | null, edits: readonly PageTextEdit[], title: string | null, writing: () => void): Promise<CanvasRevision> {
+  public async reviseArtboardAsync(chatId: string, folders: PageFolders, author: PageAuthor, id: string, baseVersion: number, artboardId: string,
+    path: string | null, html: string | null, edits: readonly PageTextEdit[], title: string | null, writing: () => void): Promise<CanvasRevision> {
     if ([path, html].filter(t => !Object.isNull(t)).length + (edits.length === 0 ? 0 : 1) !== 1)
       throw new PageException(ToolFailureCode.Refused, PagesResources.reviseMissing);
     return this.pages.inTransactionAsync(async scope => {
@@ -89,12 +90,12 @@ export class CanvasStore {
       const before = await this.pages.readAsync(chatId, artboard.pageId, null, PageKind.Page, transaction);
       let write: PageWrite;
       if (Object.isNull(path)) {
-        const next = html ?? PagesStore.withEdits(before.html, edits);
+        const next = PagesStore.nextOf(before.html, html, edits);
         await this.requireRoomAsync(chatId, others, PagesStore.bytesOf(next), transaction);
         write = await this.pages.editedAsync(chatId, author, before.page.id, before.page.version, next, [], title, transaction);
       }
       else {
-        write = await this.pages.shownAsync(chatId, folder, author, path, title ?? before.page.title, before.page.id, before.page.version, transaction);
+        write = await this.pages.shownAsync(chatId, folders, author, path, title ?? before.page.title, before.page.id, before.page.version, transaction);
         await this.requireRoomAsync(chatId, others, write.page.bytes, transaction);
       }
       const revised = CanvasStore.withPage(artboard, write.page, title ?? artboard.title);

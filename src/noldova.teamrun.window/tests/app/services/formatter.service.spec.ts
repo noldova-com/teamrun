@@ -178,6 +178,23 @@ describe("FormatterService", () => {
     expect(formatter().segments(message).map(t => `${t.kind}:${t.key}`)).toEqual(shown);
   });
 
+  it("sorts a reply's steps into runs once for each version of the reply, giving a call in an earlier run its answer", () => {
+    const service = formatter();
+    const call = detail(0, DetailKind.Note, "Read", { tool: "Read", toolUseId: "tu-1" });
+    const text = detail(1, DetailKind.Text, "Reading");
+    const other = detail(2, DetailKind.Note, "Grep", { tool: "Grep", toolUseId: "tu-2" });
+    const answer = detail(3, DetailKind.Note, "done", { toolUseId: "tu-1", isError: false });
+    const before = reply([call, text, other], MessageStatus.Running);
+    const after = before.withDetails([call, text, other, answer]);
+
+    const segments = service.segments(before);
+
+    expect(service.segments(before)).toBe(segments);
+    expect(service.segments(after)).not.toBe(segments);
+    expect(service.segments(after).map(t => t.entries.map(u => u.result?.sequence ?? null))).toEqual([[3], [], [null]]);
+    expect(segments.map(t => t.entries.map(u => u.result?.sequence ?? null))).toEqual([[null], [], [null]]);
+  });
+
   it("names authors and providers", () => {
     const kinds = [SampleData.codex, SampleData.claude];
     const providers = [SampleData.provider];

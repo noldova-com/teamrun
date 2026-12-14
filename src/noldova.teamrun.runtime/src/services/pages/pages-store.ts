@@ -7,8 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
-import { extname, resolve, sep } from "node:path";
+import { extname, resolve } from "node:path";
 
 import { type IModuleLog, ToolFailureCode } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
@@ -19,11 +18,16 @@ import { CanvasManifest, Page, PageAuthor, PageKind, PageVersion } from "@noldov
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
 import { PageContent } from "../../models/pages/page-content.js";
+import { PageFile } from "../../models/pages/page-file.js";
+import type { PageFolders } from "../../models/pages/page-folders.js";
 import { PageTransaction } from "../../models/pages/page-transaction.js";
 import { PageWrite } from "../../models/pages/page-write.js";
 import type { PageTextEdit } from "../../models/pages/page-text-edit.js";
+import { FolderFiles } from "./folder-files.js";
+import { KeptPictures } from "./kept-pictures.js";
 import { PagesResources } from "./pages-resources.js";
 import type { PageFiles } from "./page-files.js";
+import { PageImages } from "./page-images.js";
 
 export class PagesStore {
   private readonly connection: SqlConnection;
@@ -36,31 +40,32 @@ export class PagesStore {
     this.log = log;
   }
 
-  public async showAsync(chatId: string, folder: string, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
+  public async showAsync(chatId: string, folders: PageFolders, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
     writing: () => void): Promise<Page> {
     return this.inTransactionAsync(async scope => {
       if (!Object.isNull(id))
         await this.requireNotArtboardAsync(chatId, id, scope.transaction);
-      return this.saveAsync(await this.shownAsync(chatId, folder, author, path, title, id, baseVersion, scope.transaction), writing, scope);
+      return this.saveAsync(await this.shownAsync(chatId, folders, author, path, title, id, baseVersion, scope.transaction), writing, scope);
     });
   }
 
-  public async shownAsync(chatId: string, folder: string, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
+  public async shownAsync(chatId: string, folders: PageFolders, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
     transaction?: SqlTransaction): Promise<PageWrite> {
     PagesStore.requireTitle(title);
-    const file = PagesStore.fileIn(folder, path);
-    const content = readFileSync(file);
-    PagesStore.requireSize(content.length);
-    const html = content.toString("utf8");
-    PagesStore.requireSize(PagesStore.bytesOf(html));
+    const file = PagesStore.fileIn(folders.main, path);
     const now = new Date().toISOString();
-    if (Object.isNull(id))
-      return new PageWrite(new Page(randomUUID(), chatId, title, 1, author, author, file, PagesStore.bytesOf(html), now, now), html, true);
+    if (Object.isNull(id)) {
+      const html = PagesStore.withPictures(file, folders, String.empty);
+      return new PageWrite(new Page(randomUUID(), chatId, title, 1, author, author, file.path, PagesStore.bytesOf(html), now, now), html, true);
+    }
     if (Object.isNull(baseVersion))
       throw new PageException(ToolFailureCode.Refused, PagesResources.baseVersionMissing);
-    const page = await this.requireAsync(chatId, id, PageKind.Page, transaction);
+    const current = await this.readAsync(chatId, id, null, PageKind.Page, transaction);
+    const page = current.page;
     PagesStore.requireCurrent(page, baseVersion);
-    return new PageWrite(new Page(page.id, chatId, title, page.version + 1, page.madeBy, author, file, PagesStore.bytesOf(html), page.createdAt, now), html, false);
+    const html = PagesStore.withPictures(file, folders, current.html);
+    return new PageWrite(new Page(page.id, chatId, title, page.version + 1, page.madeBy, author, file.path,
+      PagesStore.bytesOf(html), page.createdAt, now), html, false);
   }
 
   public async listAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly Page[]> {
@@ -118,8 +123,8 @@ export class PagesStore {
     const current = await this.readAsync(chatId, id, null, PageKind.Page, transaction);
     const page = current.page;
     PagesStore.requireCurrent(page, baseVersion);
-    const next = html ?? PagesStore.withEdits(current.html, edits);
-    PagesStore.requireSize(PagesStore.bytesOf(next));
+    const next = PagesStore.nextOf(current.html, html, edits);
+    KeptPictures.requireSize(next);
     return new PageWrite(new Page(page.id, chatId, title ?? page.title, page.version + 1, page.madeBy, author, page.path, PagesStore.bytesOf(next),
       page.createdAt, new Date().toISOString()), next, false);
   }
@@ -198,17 +203,9 @@ export class PagesStore {
     return result;
   }
 
-  public static withEdits(html: string, edits: readonly PageTextEdit[]): string {
-    let text = html;
-    for (const [index, edit] of edits.entries()) {
-      const at = text.indexOf(edit.find);
-      if (at < 0)
-        throw new PageException(ToolFailureCode.Refused, PagesResources.formatEditRefused(PagesResources.findMissing, index));
-      if (text.indexOf(edit.find, at + 1) >= 0)
-        throw new PageException(ToolFailureCode.Refused, PagesResources.formatEditRefused(PagesResources.findRepeated, index));
-      text = `${text.slice(0, at)}${edit.replace}${text.slice(at + edit.find.length)}`;
-    }
-    return text;
+  public static nextOf(current: string, html: string | null, edits: readonly PageTextEdit[]): string {
+    const pictures = new KeptPictures(current);
+    return pictures.expand(html ?? PagesStore.withEdits(pictures.text, edits));
   }
 
   public static requireTitle(title: string): void {
@@ -247,6 +244,25 @@ export class PagesStore {
       throw new PageException(ToolFailureCode.Refused, PagesResources.artboardPage);
   }
 
+  private static withPictures(file: PageFile, folders: PageFolders, current: string): string {
+    const html = new KeptPictures(current).expand(PageImages.embed(file, folders));
+    KeptPictures.requireSize(html);
+    return html;
+  }
+
+  private static withEdits(html: string, edits: readonly PageTextEdit[]): string {
+    let text = html;
+    for (const [index, edit] of edits.entries()) {
+      const at = text.indexOf(edit.find);
+      if (at < 0)
+        throw new PageException(ToolFailureCode.Refused, PagesResources.formatEditRefused(PagesResources.findMissing, index));
+      if (text.indexOf(edit.find, at + 1) >= 0)
+        throw new PageException(ToolFailureCode.Refused, PagesResources.formatEditRefused(PagesResources.findRepeated, index));
+      text = `${text.slice(0, at)}${edit.replace}${text.slice(at + edit.find.length)}`;
+    }
+    return text;
+  }
+
   private static async writeRowsAsync(writes: readonly PageWrite[], transaction: SqlTransaction): Promise<void> {
     for (const write of writes) {
       const page = write.page;
@@ -276,22 +292,20 @@ export class PagesStore {
     return JsonReader.parse(record.readString(PagesResources.jsonColumn)).toJson();
   }
 
-  private static fileIn(folder: string, path: string): string {
-    const resolved = resolve(folder, path);
-    const stat = statSync(resolved, { throwIfNoEntry: false });
-    if (Object.isUndefined(stat) || !stat.isFile())
-      throw new PageException(ToolFailureCode.Refused, PagesResources.fileMissing);
-    const file = realpathSync.native(resolved);
-    if (!file.startsWith(`${realpathSync.native(folder)}${sep}`))
+  private static fileIn(folder: string, path: string): PageFile {
+    const located = new FolderFiles([folder]).locate(resolve(folder, path));
+    if (located.isOutside)
       throw new PageException(ToolFailureCode.Refused, PagesResources.outsideFolder);
+    const file = located.path;
+    if (Object.isNull(file))
+      throw new PageException(ToolFailureCode.Refused, PagesResources.fileMissing);
     if (!PagesResources.extensions.includes(extname(file).toLowerCase()))
       throw new PageException(ToolFailureCode.Refused, PagesResources.notHtml);
-    PagesStore.requireSize(stat.size);
-    return file;
-  }
-
-  private static requireSize(bytes: number): void {
-    if (bytes > PagesResources.maximumBytes)
+    if (located.bytes > PagesResources.maximumBytes)
       throw new PageException(ToolFailureCode.TooLarge, PagesResources.tooLarge);
+    const content = FolderFiles.read(file, located);
+    if (Object.isNull(content))
+      throw new PageException(ToolFailureCode.Refused, PagesResources.fileChanged);
+    return new PageFile(file, content.toString("utf8"));
   }
 }

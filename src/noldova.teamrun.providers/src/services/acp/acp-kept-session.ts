@@ -97,7 +97,7 @@ export class AcpKeptSession {
 
   public end(): void {
     this.ended = true;
-    this.idle.stop();
-    this.silence.stop();
+    this.idle.end();
+    this.silence.end();
   }
 }

@@ -155,6 +155,17 @@ describe("PagesBoundaryCheck", () => {
     ]);
   });
 
+  it("lets a runtime pages file take the HTML and CSS parsers, and refuses them to a Window pages file", () => {
+    const card = "src/noldova.teamrun.window/src/app/components/pages/page-card/page-card.component.ts";
+    const references = [new ModuleReference("parse5", ["parse"], 1), new ModuleReference("@csstools/css-tokenizer", ["tokenize"], 2)];
+
+    assert.deepEqual(problemsOf(STORE, ...references, new ModuleReference("parse5/lib", null, 3)), [`${STORE}:3: takes parse5/lib, which Pages may not use`]);
+    assert.deepEqual(problemsOf(card, ...references), [
+      `${card}:1: takes parse5, which Pages may not use`,
+      `${card}:2: takes @csstools/css-tokenizer, which Pages may not use`
+    ]);
+  });
+
   it("lets the Window take its page document, card and side view by their own names or lazily, and nothing else of Pages lazily", () => {
     const part = "src/noldova.teamrun.window/src/app/teamrun-window-part.ts";
     const message = "src/noldova.teamrun.window/src/app/components/history-message/history-message.component.ts";

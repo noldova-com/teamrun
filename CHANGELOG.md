@@ -7,6 +7,37 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.27
+
+### Added
+
+- **Empty replies become a check:** a finished reply to a message from another chat that says nothing becomes a check on that message's line (#1282).
+  So does an empty reply to a finished sub-agent or background command, on that task's line.
+  Point at the check to see who answered, when and how long it took, and select it to read the reply.
+  A reply with no text always counts; add others, such as a single period, under Settings › TeamRun › Treat as an empty reply.
+- **Messages from other chats fold into one line:** two or more in a row show as one line with how many there are, who sent them and when, which opens to all of them (#1283).
+  Settings › TeamRun › Group messages from other chats in a row turns it off.
+
+### Changed
+
+- **No Worked for line on a reply without steps:** a finished reply that ran no steps no longer shows a Worked for line that opens to nothing (#1284).
+  Its time stays in the reply's stats in the footer.
+- **One header for a run of replies to other chats:** a teammate that answers several messages from other chats in a row shows its avatar and name once (#1288).
+  Each reply sits closer to the message it answers, and the times of all messages from other chats line up.
+- **A reply's steps stand back from its text:** the rows of a reply's open steps have the size of the chat's other muted lines, such as "Working for" (#1321).
+  The step running now sits like the next row of the list, and it keeps its place when it ends.
+- **Background commands start without a card in the modes that ask for nothing:** in an unrestricted mode, such as Claude's Bypass permissions or Codex's Full Access, a teammate's `teamrun_run_in_background` starts at once (#1335).
+  Every other mode still shows the high-risk card, and a read-only mode still refuses the command.
+  When the mode changes to one that asks before the command has started, the command doesn't start.
+
+### Fixed
+
+- **A page shows the pictures next to it:** an image a page names by a path from its file, in an `img` or a CSS `url()`, now shows (#1266).
+  TeamRun keeps it in the page from the chat's folders when the page is shown, and refuses one that is missing or outside them, naming it.
+  A teammate who reads the page gets a short text for each picture, and an edit that leaves that text keeps the picture.
+- **Scrolling back through a large chat is faster:** each step back reads only about as much of the chat as it shows (#1308).
+  Before, each step read up to 50 messages in full, however large, to show the one or two that fit.
+
 ## 0.0.26
 
 ### Added

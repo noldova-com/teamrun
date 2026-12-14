@@ -384,6 +384,33 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async startsNoIdleLimitWhenAKeptGroksTaskEndsOnlyOnceShutdownHasClosedIt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const ended = Promise.withResolvers<boolean>();
+    const processTree: IProcessTree = {
+      endTree: () => ended.promise,
+      endOwnTree: () => Promise.resolve(true),
+      endDescendants: () => {
+        ended.resolve(false);
+        return Promise.resolve();
+      },
+      endLeftovers: () => Promise.resolve()
+    };
+    const listener = new RecordingTurnListener();
+    const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator), processTree,
+      host.timer, null, host.idleTimer);
+    await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
+    await AcpTasksTests.tree(host);
+    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
+
+    await adapter.shutdown();
+    await Wait.until(() => listener.taskEnds.length === 1, "The task did not end.");
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify([host.programs.ended.length, host.idleTimer.pending]));
+  }
+
+  @TestMethod
   public async keepsNoIsolatedSessionAndClosesItsGrokOnceTheTaskItStartedEnds(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();

@@ -143,7 +143,7 @@ export class AcpAdapterTests {
     Object.assign(agent, { hasNoIsolatedAsk: () => true });
     const refused = await adapter.askIsolated?.(AcpAdapterTests.isolated(host, "methods"), new RecordingTurnListener(), new AbortController().signal);
 
-    Assert.areEqual(`${TurnOutcome.Completed}:mode=ask`, `${turn?.outcome}:${AcpAdapterTests.echo(listener).sets.join(",")}`);
+    Assert.areEqual(`${TurnOutcome.Completed}:mode=ask`, `${turn?.outcome}:${AcpAdapterTests.echo(listener, turn).sets.join(",")}`);
     Assert.isNull(refused);
   }
 
@@ -175,7 +175,9 @@ export class AcpAdapterTests {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
     const request = host.request("echoed");
-    await host.createAdapter().runTurn(new TurnRequest(null, request.workingDirectory, request.prompt, request.requested, null, [], "A role\nof two lines"), listener, new AbortController().signal);
+    const turn = await host.createAdapter().runTurn(new TurnRequest(null, request.workingDirectory, request.prompt, request.requested, null, [],
+      "A role\nof two lines"), listener, new AbortController().signal);
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
     Assert.areEqual(JSON.stringify(["The agent's title"]), JSON.stringify(listener.titles));
   }
 
@@ -183,7 +185,8 @@ export class AcpAdapterTests {
   public async reportsAnAgentsOwnTitleAndNoEmptyOne(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
-    await host.createAdapter().runTurn(host.request("titled"), listener, new AbortController().signal);
+    const turn = await host.createAdapter().runTurn(host.request("titled"), listener, new AbortController().signal);
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
     Assert.areEqual(JSON.stringify(["The agent's title"]), JSON.stringify(listener.titles));
   }
 
@@ -193,21 +196,21 @@ export class AcpAdapterTests {
     const adapter = AcpAdapterTests.adapter(host, [model, effort, plan, automatic], resumable);
     const listener = new RecordingTurnListener();
     const first = await adapter.runTurn(host.request("methods", null, "fake-b", "high"), listener, new AbortController().signal);
-    Assert.areEqual(TurnOutcome.Completed, first.outcome);
+    Assert.areEqual(TurnOutcome.Completed, first.outcome, first.error ?? "");
     Assert.areEqual("fake-b", first.observed.model);
     Assert.areEqual("high", first.observed.effort);
-    const sent = AcpAdapterTests.echo(listener);
+    const sent = AcpAdapterTests.echo(listener, first);
     Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/set_config_option,session/prompt", sent.methods.join(","));
     Assert.areEqual(JSON.stringify({ methodId: "cached_token" }), JSON.stringify(sent.authenticated));
     Assert.isFalse(JsonReader.parse(listener.texts.find(t => t.startsWith("{\"methods\"")) ?? "").readBoolean("metaSent"));
     const again = new RecordingTurnListener();
     const resumed = await adapter.runTurn(host.request("methods", "old-session"), again, new AbortController().signal);
-    Assert.areEqual(TurnOutcome.Completed, resumed.outcome);
+    Assert.areEqual(TurnOutcome.Completed, resumed.outcome, resumed.error ?? "");
     Assert.areEqual("old-session", resumed.nativeSessionId);
     Assert.isTrue(again.starts[0]?.resumedNativeSession ?? false);
     Assert.areEqual("fake-a", resumed.observed.model);
     Assert.areEqual("medium", resumed.observed.effort);
-    Assert.areEqual("initialize,authenticate,session/resume,session/prompt", AcpAdapterTests.echo(again).methods.join(","));
+    Assert.areEqual("initialize,authenticate,session/resume,session/prompt", AcpAdapterTests.echo(again, resumed).methods.join(","));
     Assert.isFalse(again.texts.some(t => t.includes("replayed history")));
     const unchanged = await adapter.runTurn(host.request("methods", null, "fake-a", "medium"), new RecordingTurnListener(), new AbortController().signal);
     Assert.areEqual("fake-a", unchanged.observed.model);
@@ -232,12 +235,12 @@ export class AcpAdapterTests {
 
     Assert.areEqual(1_800_000, host.timings.idleLimit);
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, first.nativeSessionId, TurnOutcome.Completed, first.nativeSessionId]),
-      JSON.stringify([second.outcome, second.nativeSessionId, third.outcome, third.nativeSessionId]));
+      JSON.stringify([second.outcome, second.nativeSessionId, third.outcome, third.nativeSessionId]), `${String(second.error)}, ${String(third.error)}`);
     Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify(before));
-    const methods = AcpAdapterTests.echo(kept).methods;
+    const methods = AcpAdapterTests.echo(kept, second).methods;
     Assert.areEqual(JSON.stringify([1, 2, 0]), JSON.stringify(["initialize", "session/prompt", "session/resume"].map(t => methods.filter(u => u === t).length)));
     Assert.isTrue(kept.starts[0]?.resumedNativeSession ?? false);
-    Assert.areEqual("initialize,authenticate,session/resume,session/prompt", AcpAdapterTests.echo(reopened).methods.join(","));
+    Assert.areEqual("initialize,authenticate,session/resume,session/prompt", AcpAdapterTests.echo(reopened, third).methods.join(","));
     Assert.areEqual(2, host.programs.started.length);
   }
 
@@ -314,7 +317,7 @@ export class AcpAdapterTests {
     served.push("computer_click");
     const changed = await AcpAdapterTests.run(adapter, request(first.nativeSessionId));
 
-    Assert.areEqual(TurnOutcome.Completed, changed.outcome);
+    Assert.areEqual(TurnOutcome.Completed, changed.outcome, changed.error ?? "");
     Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([kept, host.programs.started.length - opened]));
   }
 
@@ -367,12 +370,13 @@ export class AcpAdapterTests {
     const second = await adapter.runTurn(host.request("methods", first.nativeSessionId, "fake-b", "high"), changed, new AbortController().signal);
     await host.programs.endedAt(1);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId]), JSON.stringify([first.outcome, second.outcome, second.nativeSessionId]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId]),
+      JSON.stringify([first.outcome, second.outcome, second.nativeSessionId]), `${String(first.error)}, ${String(second.error)}`);
     Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
     Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt|effort=low",
-      `${AcpAdapterTests.echo(opened).methods.join(",")}|${AcpAdapterTests.echo(opened).sets.join(",")}`);
+      `${AcpAdapterTests.echo(opened, first).methods.join(",")}|${AcpAdapterTests.echo(opened, first).sets.join(",")}`);
     Assert.areEqual("initialize,authenticate,session/resume,session/set_config_option,session/set_config_option,session/prompt|model=fake-b,effort=high",
-      `${AcpAdapterTests.echo(changed).methods.join(",")}|${AcpAdapterTests.echo(changed).sets.join(",")}`);
+      `${AcpAdapterTests.echo(changed, second).methods.join(",")}|${AcpAdapterTests.echo(changed, second).sets.join(",")}`);
     Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
     Assert.areEqual("fake-b/high", `${String(second.observed.model)}/${String(second.observed.effort)}`);
   }
@@ -395,7 +399,7 @@ export class AcpAdapterTests {
     Assert.areEqual("flash:Flash:flash-low,flash-high:null:flash-high:true|bare-one:One:low,medium,high:medium:null:false|solo:Solo:low,medium,high:medium:null:false",
       listed.map(t => [t.id, t.displayName, t.effortLevels?.join(","), String(t.defaultEffort), String(t.configuredEffort), String(t.isDefault)].join(":")).join("|"));
     Assert.areEqual("flash/flash-low", `${String(turn.observed.model)}/${String(turn.observed.effort)}`);
-    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener).methods.join(","));
+    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener, turn).methods.join(","));
     const lines = log.lines.filter(t => t.includes("the session's model options"));
     Assert.areEqual(1, lines.length);
     Assert.isTrue(lines[0]!.includes('"group":"flash","groupName":"Flash"') && lines[0]!.includes('"group":"bare","groupName":null')
@@ -446,7 +450,7 @@ export class AcpAdapterTests {
     const current = await AcpAdapterTests.run(adapter, host.request("complete"));
 
     Assert.areEqual("flash/flash-low", `${String(low.observed.model)}/${String(low.observed.effort)}`);
-    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener).methods.join(","));
+    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener, low).methods.join(","));
     Assert.areEqual("flash/flash-high", `${String(current.observed.model)}/${String(current.observed.effort)}`);
   }
 
@@ -468,7 +472,7 @@ export class AcpAdapterTests {
 
     Assert.areEqual("flash-low|flash-high", `${String(low.observed.effort)}|${String(shown)}`);
     Assert.areEqual(TurnOutcome.Completed, next.outcome, next.error ?? "");
-    const echoed = AcpAdapterTests.echo(resumed);
+    const echoed = AcpAdapterTests.echo(resumed, next);
     Assert.areEqual("true|model=flash-high", `${echoed.methods.includes("session/resume")}|${echoed.sets.join(",")}`);
     Assert.areEqual("flash/flash-high", `${String(next.observed.model)}/${String(next.observed.effort)}`);
   }
@@ -502,8 +506,8 @@ export class AcpAdapterTests {
     const turn = await host.createAcpAdapter(agent).runTurn(host.request("methods"), listener, new AbortController().signal);
     const listed = await host.createAcpAdapter(signedOut).listModels(null);
 
-    Assert.areEqual(TurnOutcome.Completed, turn.outcome);
-    Assert.areEqual("mode=ask", AcpAdapterTests.echo(listener).sets.join(","));
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+    Assert.areEqual("mode=ask", AcpAdapterTests.echo(listener, turn).sets.join(","));
     Assert.areEqual(false, listed.signedIn);
     Assert.areEqual("ask,plan", listed.modes.map(t => t.id).join(","));
     Assert.areEqual("ask", listed.defaultMode);
@@ -513,7 +517,7 @@ export class AcpAdapterTests {
   @TestMethod
   public async runsAModeItsSessionDoesntListOnlyWhenTheAgentsSessionTakesUnlistedModes(): Promise<void> {
     await using host = new GrokTestHost();
-    const run = async (takesUnlistedModes: boolean): Promise<[RecordingTurnListener, string]> => {
+    const run = async (takesUnlistedModes: boolean): Promise<[RecordingTurnListener, TurnResult]> => {
       const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path);
       agent.modes = [new ProviderMode("ask", "Ask", null, false), new ProviderMode("plan", "Plan", null, false, true)];
       agent.defaultMode = "ask";
@@ -522,15 +526,15 @@ export class AcpAdapterTests {
       const asked = host.request("methods", null, null, null, null, "ask");
       const listener = new RecordingTurnListener();
       const turn = await host.createAcpAdapter(agent).runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-      return [listener, `${turn.outcome}:${String(turn.error)}`];
+      return [listener, turn];
     };
 
     const [taken, takenTurn] = await run(true);
     const [refused, refusedTurn] = await run(false);
 
-    Assert.areEqual(`${TurnOutcome.Completed}:null`, takenTurn);
-    Assert.areEqual("mode=plan", AcpAdapterTests.echo(taken).sets.join(","));
-    Assert.areEqual(`${TurnOutcome.Failed}:${Resources.formatModeUnavailable("Fake ACP", "Plan")}`, refusedTurn);
+    Assert.areEqual(`${TurnOutcome.Completed}:null`, `${takenTurn.outcome}:${String(takenTurn.error)}`);
+    Assert.areEqual("mode=plan", AcpAdapterTests.echo(taken, takenTurn).sets.join(","));
+    Assert.areEqual(`${TurnOutcome.Failed}:${Resources.formatModeUnavailable("Fake ACP", "Plan")}`, `${refusedTurn.outcome}:${String(refusedTurn.error)}`);
     Assert.isFalse(refused.texts.some(t => t.startsWith("{\"methods\"")));
   }
 
@@ -572,7 +576,7 @@ export class AcpAdapterTests {
       const listener = new RecordingTurnListener();
       agent.plans = Object.isNull(planMode) ? null : new CursorPlanReader();
       const turn = await adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-      return `${String(adapter.planMode)}:${String(adapter.planExitKind)}:${turn.outcome}:${AcpAdapterTests.echo(listener).sets.join(",")}`;
+      return `${String(adapter.planMode)}:${String(adapter.planExitKind)}:${turn.outcome}:${AcpAdapterTests.echo(listener, turn).sets.join(",")}`;
     };
 
     Assert.areEqual(JSON.stringify([`plan:${Resources.cursorCreatePlanTool}:${TurnOutcome.Completed}:mode=plan`, `null:null:${TurnOutcome.Completed}:`]),
@@ -659,7 +663,7 @@ export class AcpAdapterTests {
       agent.launchMode = "always";
       const listener = new RecordingTurnListener();
       const turn = await host.createAcpAdapter(agent).runTurn(host.request("methods", null, null, null, null, "always"), listener, new AbortController().signal);
-      results.push(`${turn.outcome}:${AcpAdapterTests.echo(listener).sets.join(",")}:${turn.error ?? ""}`);
+      results.push(`${turn.outcome}:${AcpAdapterTests.echo(listener, turn).sets.join(",")}:${turn.error ?? ""}`);
     }
 
     Assert.areEqual(`${TurnOutcome.Completed}:mode=ask:|${TurnOutcome.Completed}::`, results.join("|"));
@@ -687,7 +691,7 @@ export class AcpAdapterTests {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [model, effort], resumable, { TEAMRUN_FAKE_ACP_SET_ANSWER: "null" });
     const result = await AcpAdapterTests.run(adapter, host.request("complete", null, "fake-b", "low"));
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     Assert.areEqual("fake-b", result.observed.model);
     Assert.areEqual("low", result.observed.effort);
   }
@@ -697,10 +701,10 @@ export class AcpAdapterTests {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
     const fresh = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("methods", "missing"), listener, new AbortController().signal);
-    Assert.areEqual(TurnOutcome.Completed, fresh.outcome);
+    Assert.areEqual(TurnOutcome.Completed, fresh.outcome, fresh.error ?? "");
     Assert.areEqual("grok-session", fresh.nativeSessionId);
     Assert.isFalse(listener.starts[0]?.resumedNativeSession ?? true);
-    Assert.areEqual("initialize,authenticate,session/resume,session/new,session/prompt", AcpAdapterTests.echo(listener).methods.join(","));
+    Assert.areEqual("initialize,authenticate,session/resume,session/new,session/prompt", AcpAdapterTests.echo(listener, fresh).methods.join(","));
     Assert.isTrue(listener.texts.some(t => t.includes("could not be resumed") && t.includes("Session not found")));
     Assert.areEqual(JSON.stringify({ source: "resume" }), JSON.stringify(listener.details.find(t => t.text.includes("could not be resumed"))?.payload));
     const refused = AcpAdapterTests.adapter(host, [model], resumable, { TEAMRUN_FAKE_ACP_SET_ANSWER: "fail" });
@@ -764,7 +768,7 @@ export class AcpAdapterTests {
     AcpAdapterTests.failed(await AcpAdapterTests.run(effortOnly, host.request("complete", null, "fake-a")), "Fake ACP doesn't offer the model fake-a.");
     AcpAdapterTests.failed(await AcpAdapterTests.run(effortOnly, host.request("complete", null, null, "extreme")), "The effort \"extreme\" is not one Fake ACP accepts.");
     const plain = await AcpAdapterTests.run(effortOnly, host.request("complete"));
-    Assert.areEqual(TurnOutcome.Completed, plain.outcome);
+    Assert.areEqual(TurnOutcome.Completed, plain.outcome, plain.error ?? "");
     Assert.isNull(plain.observed.model);
     Assert.areEqual("medium", plain.observed.effort);
     const modelOnly = AcpAdapterTests.adapter(host, [model], resumable);
@@ -820,8 +824,9 @@ export class AcpAdapterTests {
       Assert.isTrue(omitted.details.some(t => t.text.includes(leftOut)), JSON.stringify(capabilities));
       Assert.isFalse(omitted.details.some(t => t.text.includes(Buffer.from("fixture-image").toString("base64"))), JSON.stringify(capabilities));
       const listener = new RecordingTurnListener();
-      await adapter.runTurn(host.request("methods", "old-session"), listener, new AbortController().signal);
-      Assert.areEqual("initialize,authenticate,session/load,session/prompt", AcpAdapterTests.echo(listener).methods.join(","), JSON.stringify(capabilities));
+      const loaded = await adapter.runTurn(host.request("methods", "old-session"), listener, new AbortController().signal);
+      Assert.areEqual("initialize,authenticate,session/load,session/prompt", AcpAdapterTests.echo(listener, loaded).methods.join(","),
+        JSON.stringify(capabilities));
     }
   }
 
@@ -833,7 +838,7 @@ export class AcpAdapterTests {
 
     const result = await adapter.runTurn(host.request("failed image"), listener, new AbortController().signal);
 
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     const failed = listener.details.filter(t => t.providerItemId?.endsWith("-tool-i2") ?? false).at(-1);
     Assert.areEqual("imagine: a square", failed?.text);
     Assert.areEqual("failed", (failed?.payload as Record<string, unknown>)["status"]);
@@ -898,8 +903,9 @@ export class AcpAdapterTests {
   public async sendsTheAgentsSignInMetaWithATurnAndListsNoModelsWithoutAuthenticateWhenInitializeNamesNone(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
-    await host.createAdapter().runTurn(host.request("methods"), listener, new AbortController().signal);
-    Assert.areEqual(JSON.stringify({ methodId: "cached_token", _meta: { headless: true } }), JSON.stringify(AcpAdapterTests.echo(listener).authenticated));
+    const turn = await host.createAdapter().runTurn(host.request("methods"), listener, new AbortController().signal);
+    Assert.areEqual(JSON.stringify({ methodId: "cached_token", _meta: { headless: true } }),
+      JSON.stringify(AcpAdapterTests.echo(listener, turn).authenticated));
     const listed = await AcpAdapterTests.adapter(host, [model], resumable, { TEAMRUN_FAKE_ACP_REQUIRE_AUTH: "1", TEAMRUN_FAKE_ACP_SIGNIN_HANG: "1" }).listModels(null);
     Assert.areEqual(0, listed.models.length);
     Assert.areEqual(true, listed.signedIn);
@@ -944,7 +950,7 @@ export class AcpAdapterTests {
 
     const result = await adapter.runTurn(host.request("usage"), listener, new AbortController().signal);
 
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     Assert.areEqual("30000/200000/null", listener.usages.map(t => `${t.context?.usedTokens}/${t.context?.windowTokens}/${t.context?.compactAtTokens}`).join(","));
     Assert.areEqual("null null null", listener.usages.map(t => `${t.inputTokens} ${t.outputTokens} ${t.costUsd}`).join(","));
     Assert.areEqual(0, (await adapter.readPlanUsage(null))?.windows.length);
@@ -1160,7 +1166,7 @@ export class AcpAdapterTests {
     Assert.areEqual(signingOutNow, listing.message);
     Assert.isNull(plan);
     Assert.areEqual(2, launched);
-    Assert.areEqual(TurnOutcome.Completed, after.outcome);
+    Assert.areEqual(TurnOutcome.Completed, after.outcome, after.error ?? "");
     Assert.areEqual(3, agent.launches);
   }
 
@@ -1245,7 +1251,7 @@ export class AcpAdapterTests {
     const result = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("background"), listener, new AbortController().signal);
     await host.programs.endedAt(1);
 
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     Assert.areEqual(0, listener.taskStarts.length);
   }
 
@@ -1384,7 +1390,7 @@ export class AcpAdapterTests {
 
     const sent = readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8").trimEnd();
     const launch = new SharedMcpLaunch();
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     Assert.isNull(adapter.savedSecretsUnavailable());
     Assert.areEqual(JSON.stringify([
       { name: "search", command: launch.program, args: [launch.script, "--variables", "TEAMRUN_TEST_SHARED_KEY,TEAMRUN_TEST_SHARED_UNSET", "--", "npx", "-y", "search-server"],
@@ -1420,8 +1426,8 @@ export class AcpAdapterTests {
     const [first, second] = sent.map(t => RecordedMcpServers.bearerOf(t));
     Assert.isDefined(first);
     Assert.isDefined(second);
-    Assert.areEqual(TurnOutcome.Completed, fresh.outcome);
-    Assert.areEqual(TurnOutcome.Completed, resumed.outcome);
+    Assert.areEqual(TurnOutcome.Completed, fresh.outcome, fresh.error ?? "");
+    Assert.areEqual(TurnOutcome.Completed, resumed.outcome, resumed.error ?? "");
     Assert.areEqual([[{ type: "http", name: "teamrun", url: "http://127.0.0.1:4711/mcp", headers: [{ name: "Authorization", value: `Bearer ${first}` }] }],
       [{ type: "http", name: "teamrun", url: "http://127.0.0.1:4711/mcp", headers: [{ name: "Authorization", value: `Bearer ${second}` }] }]].map(t => JSON.stringify(t)).join("\n"),
       sent.join("\n"));
@@ -1679,8 +1685,9 @@ export class AcpAdapterTests {
     Assert.areEqual("fake-acp: the prompt went without TeamRun's tools: Fake ACP didn't list them within 5 s of starting its session.", unlisted);
     Assert.areEqual(1, timedOutLog.lines.filter(t => t === unlisted).length);
     Assert.isFalse([log, stopLog].some(t => t.lines.includes(unlisted)));
-    for (const prompted of [listener, elapsed, unawaited, toolless])
-      Assert.areEqual("session/prompt", AcpAdapterTests.echo(prompted).methods.at(-1));
+    Assert.areEqual("session/prompt,session/prompt,session/prompt,session/prompt", [AcpAdapterTests.echo(listener, afterListing),
+      AcpAdapterTests.echo(elapsed, afterWait), AcpAdapterTests.echo(unawaited, notAwaited),
+      AcpAdapterTests.echo(toolless, withoutTools)].map(t => t.methods.at(-1)).join(","));
     Assert.isFalse(stopped.texts.some(t => t.startsWith("{\"methods\"")));
   }
 
@@ -1727,7 +1734,7 @@ export class AcpAdapterTests {
     agent.defaultMode = defaultMode;
     const listener = new RecordingTurnListener();
     const turn = await host.createAcpAdapter(agent).runTurn(host.request("methods", null, null, null, null, mode), listener, new AbortController().signal);
-    const echoed = listener.texts.some(t => t.startsWith("{\"methods\"")) ? AcpAdapterTests.echo(listener).sets.join(",") : "no prompt";
+    const echoed = listener.texts.some(t => t.startsWith("{\"methods\"")) ? AcpAdapterTests.echo(listener, turn).sets.join(",") : "no prompt";
     return `${turn.outcome}:${echoed}:${turn.error ?? ""}`;
   }
 
@@ -1780,8 +1787,11 @@ export class AcpAdapterTests {
     Assert.isTrue(result.error?.includes(error) ?? false, result.error ?? "no error");
   }
 
-  private static echo(listener: RecordingTurnListener): { readonly methods: readonly string[]; readonly authenticated: Record<string, unknown>; readonly sets: readonly string[] } {
-    return JSON.parse(listener.texts.find(t => t.startsWith("{\"methods\""))!) as { readonly methods: readonly string[]; readonly authenticated: Record<string, unknown>;
+  private static echo(listener: RecordingTurnListener, turn: TurnResult | null | undefined): { readonly methods: readonly string[];
+    readonly authenticated: Record<string, unknown>; readonly sets: readonly string[] } {
+    const text = listener.texts.find(t => t.startsWith("{\"methods\""));
+    Assert.isFalse(Object.isUndefined(text), `The agent answered no prompt. The turn's outcome: ${String(turn?.outcome)}; its error: ${String(turn?.error)}`);
+    return JSON.parse(text!) as { readonly methods: readonly string[]; readonly authenticated: Record<string, unknown>;
       readonly sets: readonly string[] };
   }
 }
