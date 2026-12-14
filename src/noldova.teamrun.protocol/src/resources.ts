@@ -251,6 +251,7 @@ export class Resources {
   public static readonly shellLanguageField: string = "shellLanguage";
   public static readonly shellOutputField: string = "shellOutput";
   public static readonly shellOutputLanguageField: string = "shellOutputLanguage";
+  public static readonly sharedOutputMinimumLength: number = 256;
   public static readonly readOutputLanguageField: string = "readOutputLanguage";
   public static readonly readOutputNumberedField: string = "readOutputNumbered";
   public static readonly patchField: string = "patch";
