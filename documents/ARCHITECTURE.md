@@ -1204,6 +1204,18 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The replies that report usage are indexed by chat, teammate and sequence, so each teammate's latest one in a chat is one lookup; the query compares with `+m.teammateId`, since SQLite skips an index on an expression when the other side has a column's type affinity.
   `chatWakes` is indexed by chat.
   The query-plan test, `daily-paths.test.ts`, runs the everyday paths and fails on a statement that reads a growing table whole, other than through these small indexes or within a fixed number of rows.
+- While a reply runs, a save writes only what changed, so a save costs the same however long the reply is.
+  `MessageTable` keeps the last saved state of each running reply; when one step was added or changed, or only what surrounds the steps did, such as the usage, it writes that as one row of `openReplySteps`, by message and place, where place -1 holds the reply without its steps.
+  Any other change, such as two steps at once, a step taken out or a new status, and the first save after a start or a failed save, writes the whole reply into `messages` and deletes its rows in the same transaction, so a finished reply never has rows.
+  Every statement on `messages` goes through `MessageTable` as a `MessageQuery`, which names the running replies the statement may meet, its `MessageReach`: one message's, one chat's, all, or none for a statement that reads only finished replies or no JSON.
+  Before the statement runs, `MessageTable` writes each such reply that has rows whole, with one SQL statement over its rows, and deletes the rows in the same transaction, so no read sees a reply without its newest steps.
+  `MessageTable` remembers which replies it saved since they were last read or written whole, so any other read stays one query; a statement inside a transaction asks the table itself.
+  `MessageTable.runInTransactionAsync` forgets a reply once the transaction that wrote it whole or deleted it is committed, unless it was saved again after that transaction was asked for, so a finished reply costs a later read nothing; one finished in a transaction opened elsewhere is forgotten by the next read that can meet it.
+  Migrations run before any read joins the rows, so one that changes the JSON in `messages` first joins them with `Resources.joinOpenReplySteps` and deletes them; otherwise the first read would put steps in the old form into the changed message.
+  The rows alone hold what a stopped TeamRun had saved: the first read that can meet a running reply joins them all, and a TeamRun stopped while joining joins them again at its next start.
+  Such a read writes, so on a full disk a read of a chat whose reply has rows fails, and the rows stay until a later one succeeds.
+  The Message reads check refuses a statement on `messages` outside a `MessageQuery`, other than the few in its own list, such as those of the migrations and the search index.
+  An earlier TeamRun refuses a database with this table, as any with a migration it doesn't know, and changes nothing in it.
 - `ChatFind` reads `chats` with a `LIKE` over each title, case-insensitively for ASCII, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
 - A new chat is named after its first message, whoever sent it: while the chat still has the default title and no one chose one, `ChatEngine` gives it the message's first characters, or its first file's name, in the send's own transaction.
   `ChatTitles` then asks a model for a better title in a background session and returns at once, so asking never holds or fails the chat's turn.

@@ -578,6 +578,28 @@ export class Resources {
     `CREATE INDEX IX_approvals_id_unsent ON approvals (id) WHERE ${Resources.isUnsentAnswer}`,
     "CREATE INDEX IX_chatWakes_chatId ON chatWakes (chatId)"
   ];
+  public static readonly openReplyStepsMigrationId: string = "20261214110000_OpenReplySteps";
+  public static readonly openReplyStepsTable: string = "openReplySteps";
+  public static readonly headerPosition: number = -1;
+  public static readonly stepsOfMessage: string = "FROM openReplySteps s WHERE s.messageId = messages.id";
+  public static readonly selectUnjoinedReplies: string =
+    `SELECT id FROM messages WHERE ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly selectUnjoinedRepliesByChat: string =
+    `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
+  public static readonly upsertOpenReplyStep: string =
+    "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
+    + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
+  public static readonly joinOpenReplySteps: string =
+    `UPDATE messages SET json = json_set(coalesce((SELECT s.json ${Resources.stepsOfMessage} AND s.position = ${Resources.headerPosition}), json), '$.details', `
+    + "json((SELECT json_group_array(json(value) ORDER BY position) FROM (SELECT d.key AS position, d.value FROM json_each(messages.json, '$.details') d "
+    + `WHERE NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage} AND s.position = d.key) `
+    + `UNION ALL SELECT s.position, s.json ${Resources.stepsOfMessage} AND s.position > ${Resources.headerPosition})))), `
+    + `updatedAt = (SELECT max(s.updatedAt) ${Resources.stepsOfMessage}) WHERE id = ? AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly deleteOpenReplySteps: string = "DELETE FROM openReplySteps WHERE messageId = ?";
+  public static readonly deleteOpenReplyStepsByChat: string = "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
+  public static readonly deleteOpenReplyStepsFromSequence: string =
+    "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly owedReclaimsMigrationId: string = "20261213100000_OwedReclaims";
   public static readonly owedReclaimsTable: string = "owedReclaims";
   public static readonly workColumn: string = "work";
