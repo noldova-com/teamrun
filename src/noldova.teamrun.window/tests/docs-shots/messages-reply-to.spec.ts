@@ -92,7 +92,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     AppearanceFixture.reset();
   });
 
-  it("shows To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message, in light and dark", async () => {
+  it("shows To Bob · Operations and Reply to Bob · Operations folded beneath the reply's text, in light and dark", async () => {
     const reply = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
       .find(t => t.getAttribute("data-message-id") === "r1");
     const texts = (selector: string): readonly string[] => {
