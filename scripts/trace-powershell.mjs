@@ -18,8 +18,11 @@ mkdirSync(out, { recursive: true });
 const log = text => console.log(`TRACE ${new Date().toISOString()} ${text}`);
 const run = (file, args, timeout = 60_000) => new Promise(resolve => {
   const from = Date.now();
-  execFile(file, args, { timeout, maxBuffer: 256 << 20, windowsHide: true }, (error, stdout, stderr) =>
-    resolve({ text: `${stdout}${stderr}`, failed: error === null ? null : String(error.message).slice(0, 300), took: Date.now() - from }));
+  const late = setTimeout(() => resolve({ text: "", failed: `${path.basename(file)} never ended`, took: Date.now() - from }), timeout + 15_000);
+  execFile(file, args, { timeout, maxBuffer: 256 << 20, windowsHide: true }, (error, stdout, stderr) => {
+    clearTimeout(late);
+    resolve({ text: `${stdout}${stderr}`, failed: error === null ? null : String(error.message).slice(0, 300), took: Date.now() - from });
+  });
 });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const system = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
@@ -168,47 +171,14 @@ let number = 0;
 while (running) {
   if (open < 5)
     void probe(++number).then(t => times.push(t));
-  await Promise.race([pause(3_000), ended]);
+  const minutes = os.uptime() / 60;
+  await Promise.race([pause(minutes > 10 && minutes < 14 ? 1_000 : 3_000), ended]);
 }
 log(`the tests ended with ${await ended}`);
 for (let waited = 0; open > 0 && waited < 60; waited++)
   await pause(1_000);
 
 watching = false;
-const during = async (name, act) => {
-  const started = Date.now();
-  const taken = [];
-  let acting = true;
-  const acted = act().then(result => { acting = false; return result; });
-  for (let more = 0; acting || more < 5; more += acting ? 0 : 1) {
-    if (open < 5)
-      void probe(++number).then(t => taken.push(t[2]));
-    await pause(400);
-    if (Date.now() - started > 240_000)
-      break;
-  }
-  const result = await Promise.race([acted, pause(1_000)]);
-  for (let waited = 0; open > 0 && waited < 120; waited++)
-    await pause(1_000);
-  const slowWrites = disk => Math.max(0, ...writes[disk].filter(t => t[0] >= started).map(t => t[1]));
-  taken.sort((a, b) => a - b);
-  log(`INDUCED ${name}: ${taken.length} PowerShells, median ${taken[taken.length >> 1]} ms, longest ${taken.at(-1)} ms; longest write C ${slowWrites("C")} ms, D ${slowWrites("D")} ms; it took ${result?.took} ms ${result?.failed ?? ""} ${(result?.text ?? "").slice(-300).replaceAll(/\s+/gu, " ")}`);
-};
-const mpCmdRun = "C:\\Program Files\\Windows Defender\\MpCmdRun.exe";
-const vssadmin = path.join(system, "vssadmin.exe");
-await during("nothing", () => pause(15_000).then(() => ({ took: 15_000, failed: null, text: "" })));
-await during("shadow copy of C:", () => run(vssadmin, ["create", "shadow", "/for=C:"], 200_000));
-const platform = () => run(shell, ["-NoProfile", "-NonInteractive", "-Command", "(Get-MpComputerStatus).AMProductVersion"], 120_000).then(t => t.text.trim());
-for (const turn of [1, 2, 3])
-  for (const way of ["-RevertPlatform", "-ResetPlatform"]) {
-    const before = `${await platform()}, process ${await engine()}`;
-    await during(`Defender platform ${way} ${turn}`, async () => {
-      const result = await run(mpCmdRun, [way], 200_000);
-      await pause(45_000);
-      return result;
-    });
-    log(`platform before ${before}; after ${await platform()}, process ${await engine()}`);
-  }
 writing = false;
 
 const ready = times.map(t => t[1] ?? t[2]).sort((a, b) => a - b);
