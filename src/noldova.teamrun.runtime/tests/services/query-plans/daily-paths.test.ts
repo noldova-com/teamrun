@@ -60,13 +60,18 @@ export class DailyPathsTests {
   private static readonly BOUNDED: readonly AllowedRead[] = [
     new AllowedRead("messageText", CoreResources.selectMessagesContaining, null),
     new AllowedRead("messageText", CoreResources.countMessagesContaining, null),
-    new AllowedRead("messageText", CoreResources.countLatestIndexed, null),
+    new AllowedRead("messageText", CoreResources.countLatestIndexed, null)
+  ];
+
+  private static readonly WHOLE: readonly AllowedRead[] = [
     new AllowedRead("messageText", CoreResources.selectChatsContaining, null)
   ];
 
   private static readonly SMALL: readonly AllowedRead[] = [
     new AllowedRead("messages", CoreResources.selectAttachmentPaths, "IX_messages_chatId_sequence_attachments"),
     new AllowedRead("messages", CoreResources.selectOpenReplies, "IX_messages_chatId_sequence_open"),
+    new AllowedRead("messages", CoreResources.selectChatsMatching, "IX_messages_chatId_sequence_open"),
+    new AllowedRead("messages", CoreResources.selectChatsContaining, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectRepliesWithRunningSubAgents, "IX_messages_chatId_sequence_runningSubAgents"),
     new AllowedRead("approvals", CoreResources.selectUnsentAnswers, "IX_approvals_id_unsent"),
     new AllowedRead("pages", "SELECT DISTINCT chatId FROM pages", "IX_pages_chatId")
@@ -125,7 +130,7 @@ export class DailyPathsTests {
 
     const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
 
-    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.BOUNDED, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
+    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.BOUNDED, ...DailyPathsTests.WHOLE, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
       scans.join("\n"));
     Assert.isTrue(DailyPathsTests.BOUNDED.every(t => t.statement.includes(DailyPathsTests.NEWEST)));
   }

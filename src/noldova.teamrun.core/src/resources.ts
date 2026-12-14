@@ -389,6 +389,7 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,
     `CREATE INDEX IX_messages_chatId_sequence_attachments ON messages (chatId, sequence) WHERE ${Resources.formatHasAttachments(null)}`,
     `CREATE INDEX IX_messages_chatId_sequence_runningSubAgents ON messages (chatId, sequence) WHERE ${Resources.formatMayRunSubAgent(null)}`,
+    "CREATE INDEX IX_messages_chatId_updatedAt ON messages (chatId, updatedAt)",
     `CREATE INDEX IX_messages_chatId_teammateId_usage ON messages (chatId, json_extract(json, '$.teammateId'), sequence) WHERE ${Resources.formatHasUsage(null)}`,
     `CREATE INDEX IX_approvals_status_pending ON approvals (status) WHERE status = '${ApprovalStatus.Pending}'`,
     `CREATE INDEX IX_approvals_id_unsent ON approvals (id) WHERE ${Resources.isUnsentAnswer}`,
@@ -1087,8 +1088,11 @@ export class Resources {
   public static readonly selectChatsByTitle: string =
     "SELECT json FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\' ORDER BY updatedAt DESC";
   public static readonly selectChatsMatching: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE messageText MATCH ?");
-  public static readonly selectChatsContaining: string =
-    Resources.formatChatsFound("SELECT rowid FROM (SELECT rowid, text FROM messageText ORDER BY rowid DESC LIMIT ?) WHERE text GLOB ?");
+  public static readonly selectChatsContaining: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE +text GLOB ?");
+  public static readonly foundRowsColumn: string = "foundRows";
+  public static readonly selectLatestHolding: string =
+    "SELECT m.json FROM messages m WHERE m.chatId = ? AND +m.rowid IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d "
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' AND json_extract(d.value, '$.text') GLOB ?) ORDER BY m.updatedAt DESC, m.rowid DESC LIMIT 1`;
   public static readonly likeEscapePattern: RegExp = /[\\%_]/g;
   public static readonly likeEscapePrefix: string = "\\";
   public static readonly likeWildcard: string = "%";
@@ -2198,8 +2202,8 @@ export class Resources {
   }
 
   public static formatChatsFound(rows: string): string {
-    return `SELECT m.json, c.json AS chat FROM (SELECT max(r.rowid) AS id FROM (${rows}) t CROSS JOIN messages r ON r.rowid = t.rowid GROUP BY r.chatId) h `
-      + "JOIN messages m ON m.rowid = h.id JOIN chats c ON c.id = m.chatId ORDER BY c.updatedAt DESC LIMIT ?";
+    return `SELECT h.chatId, h.foundRows FROM (SELECT r.chatId, json_group_array(r.rowid) AS foundRows FROM (${rows} UNION ALL SELECT rowid FROM messages `
+      + `INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) t CROSS JOIN messages r ON r.rowid = t.rowid GROUP BY r.chatId) h JOIN chats c ON c.id = h.chatId ORDER BY c.updatedAt DESC`;
   }
 
   public static formatHasPlanDetail(row: string | null): string {

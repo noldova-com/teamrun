@@ -4101,8 +4101,8 @@ export declare class Resources {
   public static readonly isUnsentAnswer: string;
   /**
    * Creates the indexes that keep a start, a profile, and a chat's delete from reading a whole table: the open replies, the messages with
-   * attachments, the replies that may have a sub-agent running, the replies that report usage by chat and teammate, the pending approvals,
-   * the unsent answers, and the wakes by chat.
+   * attachments, the replies that may have a sub-agent running, a chat's messages by update time, the replies that report usage by chat and
+   * teammate, the pending approvals, the unsent answers, and the wakes by chat.
    */
   public static readonly createHistoryIndexes: readonly string[];
   /** The coalesced changes migration's fixed id: `20261213110000_CoalescedChanges`. */
@@ -5226,15 +5226,23 @@ export declare class Resources {
    */
   public static readonly selectChatsByTitle: string;
   /**
-   * Selects the last saved message matching a quoted phrase in each chat, with the chat as `chatColumn`, the chats updated last first, through
-   * the `messageText` index: the phrase, and the number of chats.
+   * Selects each chat that may hold a quoted phrase as `chatIdColumn`, the chats updated last first, with the rowids of its messages that
+   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`.
    */
   public static readonly selectChatsMatching: string;
   /**
-   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, from the text of the last index rows: how many rows, the
-   * GLOB pattern, and the number of chats.
+   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text.
    */
   public static readonly selectChatsContaining: string;
+  /**
+   * The column of `selectChatsMatching` and `selectChatsContaining` that holds a chat's found rowids: `foundRows`.
+   */
+  public static readonly foundRowsColumn: string;
+  /**
+   * Selects the message updated last in a chat, among the found rowids, that has a `Text` detail matching a GLOB pattern on its own: the
+   * chat's id, the rowids as a JSON array, and the pattern.
+   */
+  public static readonly selectLatestHolding: string;
   /**
    * The characters a LIKE pattern escapes: the backslash, the percent sign, the underscore.
    */
@@ -7808,7 +7816,7 @@ export declare class Resources {
   public static formatHasUsage(row: string | null): string;
 
   /**
-   * Renders the statement that selects the last saved message of each chat among the rows a search of `messageText` finds, with its chat.
+   * Renders the statement that selects the chats of the rows a search of `messageText` finds and of the open replies, each with those rows.
    * @param rows The statement that selects the found rowids.
    * @returns The statement.
    */

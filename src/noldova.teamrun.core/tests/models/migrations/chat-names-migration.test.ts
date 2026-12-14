@@ -132,7 +132,7 @@ export class ChatNamesMigrationTests {
       "IX_chatTeammates_teammateId", "IX_chatWakes_chatId", "IX_chatWakes_state", "IX_chats_projectId", "IX_clearedPlans_chatId",
       "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_open", "IX_messages_chatId_sequence_plans",
       "IX_messages_chatId_sequence_runningSubAgents", "IX_messages_chatId_sequence_subAgents", "IX_messages_chatId_sequence_written", "IX_messages_chatId_status",
-      "IX_messages_chatId_teammateId_usage",
+      "IX_messages_chatId_teammateId_usage", "IX_messages_chatId_updatedAt",
       "IX_runOutputs_chatId",
       "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId"].join(","),
       await ChatNamesMigrationTests.namesAsync(connection,
