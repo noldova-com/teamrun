@@ -3079,7 +3079,7 @@ describe("HistoryMessageComponent", () => {
     expect(shown()).not.toContain("c-gone");
   });
 
-  it("leaves Copy out of a reply with no text, as one that failed before it wrote anything, its footer and work line in place, stats closed up on its gap",
+  it("leaves Copy out of a reply with no text, as one that failed before it wrote anything, its footer and work line in place, stats in its place",
     async () => {
       const command = detail(0, DetailKind.Command, "> npm test\nok", { tool: "Bash" });
       const replies = [
@@ -3110,7 +3110,7 @@ describe("HistoryMessageComponent", () => {
       expect(one(".nol-message-footer button").classList.contains("stats-button")).toBe(true);
       expect(footers[1]).toEqual(footers[0]);
       expect(works[1]).toEqual(works[0]);
-      expect(firsts[1]).toEqual([(firsts[0]?.[0] ?? 0) - (gaps[0] ?? 0), firsts[0]?.[1]]);
+      expect(firsts[1]).toEqual(firsts[0]);
       expect([footers[0]?.[0], gaps[0]].map(t => (t ?? 0) > 0)).toEqual([true, true]);
     });
 

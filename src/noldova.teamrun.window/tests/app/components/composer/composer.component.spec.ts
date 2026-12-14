@@ -6225,7 +6225,7 @@ describe("ComposerComponent", () => {
       const row = shownPlanFirstRow();
 
       await userEvent.hover(row);
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       expectAbove(row);
       await userEvent.unhover(row);
     });
