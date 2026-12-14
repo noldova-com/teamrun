@@ -5102,8 +5102,19 @@ export declare class Resources {
    * which leaves newer segments out of that merge, so it ends however many messages are added meanwhile.
    */
   public static readonly mergeMessageTextStep: string;
-  /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
-  public static readonly selectTotalChanges: string;
+  /**
+   * Lets `mergeMessageTextStep` merge as few as two segments, FTS5's `usermerge`, which the index keeps. At its default of four, a few segments
+   * added beside a begun merge of fewer than four had FTS5 do nothing, so the merge stopped partway.
+   */
+  public static readonly allowMergeOfTwo: string;
+  /**
+   * Reads the structure record of the `messageText` index, as hex: its cookie, then, as variable-length integers, its levels, its segments and
+   * its write counter, and for each level how many of its segments a begun merge takes in and how many it has, then three numbers for each of
+   * them. The merge ended once no level has any a merge takes in.
+   */
+  public static readonly selectMessageTextStructure: string;
+  /** The column `selectMessageTextStructure` returns. */
+  public static readonly structureColumn: string;
   /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
   public static readonly mergeStepLimit: number;
   /**
@@ -10098,8 +10109,9 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes both, and
    * `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the `messageText`
    * search index in steps, the first `Resources.beginMessageTextMerge` and each next one `Resources.mergeMessageTextStep`, also in a later
-   * reclaim, resting after each with `StepPace.restAsync`, until a step does no work or `Resources.mergeStepLimit` steps ran, so no index segment
-   * keeps a deleted message's entries; a delete since the merge began has one more reclaim merge again. Then it gives the free pages back with
+   * reclaim, resting after each with `StepPace.restAsync`, until `Resources.selectMessageTextStructure` shows no merge under way or
+   * `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries; a delete since the merge began has one
+   * more reclaim merge again. Then it gives the free pages back with
    * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`, since
    * the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, no reply is open, and `VacuumRoom` finds room on
    * the disks.

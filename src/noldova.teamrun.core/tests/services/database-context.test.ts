@@ -63,7 +63,7 @@ export class DatabaseContextTests {
 
   private static async indexAsync(connection: SqlConnection, first: number, count: number): Promise<void> {
     await connection.executeAsync(new SqlQuery(`WITH RECURSIVE n(i) AS (SELECT ${first} UNION ALL SELECT i + 1 FROM n WHERE i < ${first + count - 1}) `
-      + "INSERT INTO messageText (rowid, text) SELECT i, 'entry word' || i || ' and other' || i * 7 || ' then more' || i * 13 FROM n"));
+      + "INSERT INTO messageText (rowid, text) SELECT i, 'entry word' || i || ' and other' || (i * 7) || ' then more' || (i * 13) FROM n"));
   }
 
   private static async countIndexedAsync(connection: SqlConnection): Promise<number> {
@@ -631,11 +631,8 @@ export class DatabaseContextTests {
       await using context = await DatabaseContext.openAsync(directory.path, null, new RecordedRests());
       const connection = context.database.connection;
       await DatabaseContextTests.oweBothAsync(context);
-      let changes = 0;
-      using trap = new StatementTrap(connection, t => {
-        changes += 2;
-        return t.text === Resources.selectTotalChanges ? new SqlQuery(`SELECT ${changes} AS count`) : t;
-      });
+      using trap = new StatementTrap(connection, t => t.text === Resources.selectMessageTextStructure
+        ? new SqlQuery("SELECT '000000000102000202' AS structure") : t);
       context.reclaimSpace();
       await context.whenReclaimedAsync();
       steps = trap.count(Resources.beginMessageTextMerge) + trap.count(Resources.mergeMessageTextStep);
@@ -693,7 +690,7 @@ export class DatabaseContextTests {
     Assert.areEqual(1, begun);
     Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, partway);
     Assert.areEqual(0, trap.count(Resources.beginMessageTextMerge));
-    Assert.isTrue(steps > 3 && steps < Resources.mergeStepLimit / 4, String(steps));
+    Assert.isTrue(steps > 20 && steps < Resources.mergeStepLimit / 4, String(steps));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
   }
 
@@ -1026,7 +1023,7 @@ export class DatabaseContextTests {
     const log = new RecordingLog();
     await using context = await DatabaseContext.openAsync(directory.path, log, new RecordedRests());
     const connection = context.database.connection;
-    const empty = new StatementTrap(connection, t => t.text === Resources.selectTotalChanges ? new SqlQuery("SELECT 1 AS count WHERE 0") : t);
+    const empty = new StatementTrap(connection, t => t.text === Resources.selectMessageTextStructure ? new SqlQuery("SELECT 1 WHERE 0") : t);
 
     await DatabaseContextTests.oweBothAsync(context);
     context.reclaimSpace();

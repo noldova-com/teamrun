@@ -1029,7 +1029,9 @@ export class Resources {
   public static readonly integerColumnType: string = "INTEGER";
   public static readonly beginMessageTextMerge: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
   public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', 16)";
-  public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
+  public static readonly allowMergeOfTwo: string = "INSERT INTO messageText (messageText, rank) VALUES ('usermerge', 2)";
+  public static readonly selectMessageTextStructure: string = "SELECT hex(block) AS structure FROM messageText_data WHERE id = 10";
+  public static readonly structureColumn: string = "structure";
   public static readonly mergeStepLimit: number = 4096;
   public static readonly reclaimOwedFileName: string = "reclaim-owed";
   public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";

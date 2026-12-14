@@ -28,6 +28,7 @@ import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { NodeTimer } from "./node-timer.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
+import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
@@ -296,12 +297,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private static async mergeStepAsync(transaction: SqlTransaction): Promise<boolean> {
     const isBegun = await DatabaseContext.readCountAsync(transaction, Resources.selectMergeBegun) > 0;
-    const before = await DatabaseContext.readCountAsync(transaction, Resources.selectTotalChanges);
-    await transaction.executeAsync(new SqlQuery(isBegun ? Resources.mergeMessageTextStep : Resources.beginMessageTextMerge));
-    const after = await DatabaseContext.readCountAsync(transaction, Resources.selectTotalChanges);
-    if (!isBegun)
+    if (!isBegun) {
+      await transaction.executeAsync(new SqlQuery(Resources.allowMergeOfTwo));
       await transaction.executeAsync(new SqlQuery(Resources.recordMergeBegun));
-    return after - before > 1;
+    }
+    await transaction.executeAsync(new SqlQuery(isBegun ? Resources.mergeMessageTextStep : Resources.beginMessageTextMerge));
+    const [index] = await transaction.queryAsync(new SqlQuery(Resources.selectMessageTextStructure));
+    if (Object.isUndefined(index))
+      throw new DataException(Resources.formatCountUnread(Resources.selectMessageTextStructure));
+    return SearchIndexStructure.isMerging(index.readString(Resources.structureColumn));
   }
 
   private static async finishMergeAsync(transaction: SqlTransaction): Promise<boolean> {
