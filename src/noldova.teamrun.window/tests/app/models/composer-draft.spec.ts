@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AttachmentInput, Draft, MessageAttachment } from "@noldova/teamrun.protocol";
+import { AttachmentInput, Draft, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { AttachmentLimitException } from "../../../src/app/exceptions/attachment-limit.exception";
+import type { ComposerAttachment } from "../../../src/app/models/composer-attachment";
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { SavedAttachment } from "../../../src/app/models/saved-attachment";
 
@@ -49,6 +51,18 @@ describe("ComposerDraft", () => {
     attachments.pop();
 
     expect(draft.attachments).toEqual([saved]);
+  });
+
+  it("becomes no save parameters with more files than a message takes, and prepares none of them", async () => {
+    const files = Array.from({ length: ProtocolResources.maximumAttachments + 1 }, (_, i) =>
+      new SavedAttachment(new MessageAttachment(`${i}.txt`, "text/plain", 1, `D:/data/${i}.txt`)));
+    const input = vi.fn((attachment: ComposerAttachment) => Promise.resolve(new AttachmentInput(attachment.name, attachment.mediaType, null, "D:/data/a.txt")));
+
+    await expect(new ComposerDraft("c1", "hello", files).toParams(input, 0)).rejects.toBeInstanceOf(AttachmentLimitException);
+    const prepared = input.mock.calls.length;
+    const params = await new ComposerDraft("c1", "hello", files.slice(1)).toParams(input, 0);
+
+    expect([prepared, params.attachments.length]).toEqual([0, ProtocolResources.maximumAttachments]);
   });
 
   it("becomes the save parameters of its conversation, text, files and the revision it replaces, taking each file's input after the one before", async () => {

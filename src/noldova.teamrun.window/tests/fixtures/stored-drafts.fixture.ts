@@ -10,9 +10,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { type AttachmentInput, ChatIdParams, type Draft, DraftDiscardParams, DraftSaveParams, ErrorCode, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type AttachmentInput, ChatIdParams, type Draft, DraftDiscardParams, DraftSaveParams, ErrorCode, MethodName } from "@noldova/teamrun.protocol";
 
-import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { RefusedError } from "./refused-error.fixture";
@@ -77,8 +76,6 @@ export class StoredDrafts {
       throw new RuntimeRequestException(FailureCode.Internal, "disk full");
     if (params.revision !== (this.drafts.get(params.chatId)?.revision ?? 0))
       throw new RefusedError("The draft changed.", ErrorCode.Conflict, params.chatId);
-    if (params.attachments.length > ProtocolResources.maximumAttachments)
-      throw new RefusedError(Resources.attachmentLimitExceeded, ErrorCode.InvalidParams);
     const kept = this.keep(params).toJson();
     if (this.losesSaves)
       throw new RuntimeRequestException(FailureCode.Disconnected, "offline");

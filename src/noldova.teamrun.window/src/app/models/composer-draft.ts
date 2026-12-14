@@ -7,9 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { type AttachmentInput, type Draft, DraftSaveParams } from "@noldova/teamrun.protocol";
+import { type AttachmentInput, type Draft, DraftSaveParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { AttachmentLimitException } from "../exceptions/attachment-limit.exception";
 import type { ComposerAttachment } from "./composer-attachment";
 import { SavedAttachment } from "./saved-attachment";
 
@@ -85,6 +86,8 @@ export class ComposerDraft {
   }
 
   public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number): Promise<DraftSaveParams> {
+    if (this.attachments.length > ProtocolResources.maximumAttachments)
+      throw new AttachmentLimitException();
     const inputs: AttachmentInput[] = [];
     for (const attachment of this.attachments)
       inputs.push(await input(attachment));
