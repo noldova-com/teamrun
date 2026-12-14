@@ -61,10 +61,22 @@ export class PersonFlagToolTests {
   }
 
   private static sendersOf(token: string | null): ISenderTokens {
-    return { senderTokenOf: session => session === "s1" ? token : null };
+    return new SessionTokens(token);
   }
 
   private static callOf(input: JsonObject): ToolCall {
     return new ToolCall("s1", "c2/t1", {}, input, 30_000, new AbortController().signal);
+  }
+}
+
+class SessionTokens implements ISenderTokens {
+  private readonly token: string | null;
+
+  public constructor(token: string | null) {
+    this.token = token;
+  }
+
+  public senderTokenOf(session: string): string | null {
+    return session === "s1" ? this.token : null;
   }
 }
