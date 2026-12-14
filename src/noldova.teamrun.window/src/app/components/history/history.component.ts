@@ -279,8 +279,8 @@ export class HistoryComponent implements IRowReveal {
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
-    this.groups.set(new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || !Object.isNull(rows.emptyWakeOf(t)),
-      t => Object.isNull(Resources.messageStatusLabels[t.status])));
+    this.groups.set(new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isEmptyWake(t),
+      t => Object.isNull(Resources.messageStatusLabels[t.status]), t => rows.isQuietWake(t)));
     this.source.set(source);
   }
 

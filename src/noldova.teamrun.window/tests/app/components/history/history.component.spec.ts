@@ -2546,10 +2546,10 @@ describe("HistoryComponent", () => {
     });
 
     it.each([
-      { name: "default fold, an empty wake joined", isLastTextOnly: false, running: "r1", row: 2 },
-      { name: "last text only, an empty wake joined", isLastTextOnly: true, running: "r1", row: 1 },
-      { name: "default fold, the wake runs", isLastTextOnly: false, running: "w2", row: 2 },
-      { name: "last text only, the wake runs", isLastTextOnly: true, running: "w2", row: 1 }
+      { name: "default fold, a finished wake joined", isLastTextOnly: false, running: "r1", row: 2, endRow: 2 },
+      { name: "last text only, a finished wake joined", isLastTextOnly: true, running: "r1", row: 2, endRow: 1 },
+      { name: "default fold, the wake runs", isLastTextOnly: false, running: "w2", row: 2, endRow: 2 },
+      { name: "last text only, the wake runs", isLastTextOnly: true, running: "w2", row: 1, endRow: 1 }
     ])("$name: keeps the dot, Working for and Stop on one line of a running group, stops the reply that runs, and ends with one Worked for", async group => {
       context.changeSetting(Resources.showLastTextOnlySetting, group.isLastTextOnly);
       const isHeadRunning = group.running === "r1";
@@ -2558,7 +2558,8 @@ describe("HistoryComponent", () => {
       const testing = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, WakeChat.at(110));
       const head = WakeChat.reply("r1", 1, "q0", "Started the build.", 0, isHeadRunning ? null : 60, [building]);
       const wake = isHeadRunning
-        ? new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [woke], SampleData.provenance, WakeChat.at(1), WakeChat.at(1), WakeChat.at(1.2))
+        ? new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [woke, SampleData.detail(1, DetailKind.Text, "Nothing to do.")],
+          SampleData.provenance, WakeChat.at(1), WakeChat.at(1), WakeChat.at(1.2))
         : WakeChat.woken([woke, testing]);
       const running = isHeadRunning ? head : wake;
       const ended = new Message(running.id, "c3", running.sequence, MessageAuthor.Provider, running.inReplyTo, MessageStatus.Completed, running.details,
@@ -2586,7 +2587,7 @@ describe("HistoryComponent", () => {
       expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(group.running).toJson());
       stopping.resolve(ended.toJson());
 
-      await Wait.until(() => expect(rows.workLines()).toEqual(ReplyRows.workLineAt(group.row, 3, Resources.formatWorkedFor(worked), false)));
+      await Wait.until(() => expect(rows.workLines()).toEqual(ReplyRows.workLineAt(group.endRow, 3, Resources.formatWorkedFor(worked), false)));
     });
 
     it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(

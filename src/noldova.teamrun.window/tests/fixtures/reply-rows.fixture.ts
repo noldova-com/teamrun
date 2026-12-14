@@ -38,7 +38,8 @@ export class ReplyRows {
   }
 
   public static workLineAt(row: number, count: number, label: string, isRunning: boolean): readonly string[] {
-    return Array.from({ length: count }, (_, index) => index === row ? ReplyRows.describeLine([label], isRunning ? 1 : 0, isRunning ? 1 : 0) : ReplyRows.describeLine([], 0, 0));
+    return Array.from({ length: count }, (_, index) => index === row
+      ? ReplyRows.describeLine([label], isRunning ? 1 : 0, isRunning ? 1 : 0) : ReplyRows.describeLine([], 0, 0));
   }
 
   private static describeLine(labels: readonly string[], dots: number, stops: number): string {

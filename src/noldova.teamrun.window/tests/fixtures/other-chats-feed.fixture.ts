@@ -125,6 +125,33 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
+  public async scrollByAsync(distance: number): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop += distance;
+    await this.view.settleAsync();
+  }
+
+  public async scrollToEndAsync(): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    if (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop >= 1) {
+      viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+      viewport.scrollTop = viewport.scrollHeight;
+    }
+    await this.view.settleAsync();
+  }
+
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+    const at = OtherChatsFeed.at(minute);
+    const isNew = sequence === this.messages.length;
+    const endedAt = status === MessageStatus.Completed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+      status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
+    this.messages[sequence] = message;
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
+    await this.view.settleAsync();
+  }
+
   public async finishAsync(messageId: string, text: string): Promise<void> {
     const index = this.messages.findIndex(t => t.id === messageId);
     const { sequence, inReplyTo, createdAt } = this.messageAt(index);
