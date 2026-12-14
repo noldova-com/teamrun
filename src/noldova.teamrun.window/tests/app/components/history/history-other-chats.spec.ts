@@ -78,7 +78,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const sent = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
       SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], []).toJson()))];
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
-      .from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
+      .set(Resources.groupOtherChatMessagesSetting, false).from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
       .from("Bob", "Two.", 2).thought(".", 2, sent).from("Bob", "Three.", 3).thought("Done.", 3, sent);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Done."), MarkdownWait.coldImport);
@@ -588,8 +588,8 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("sets a From line and a group's line as far under a folded To line, and a group's first line under its own, open or closed, as steps under their From line", async () => {
-    const sent = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
-      SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], []).toJson()))];
+    const sent = [...SendSteps.sent(0, "Dan"), SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
+      new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, SampleData.timestamp)];
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "One.", 1).thought("", 1, sent).from("Bob", "Two.", 2).thought("", 2, sent)
       .from("Bob", "Three.", 3).reply(".", 3).from("Alice", "Four.", 4).reply("Yes.", 4);
     await feed.openAsync();

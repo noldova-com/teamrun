@@ -187,14 +187,13 @@ describe("HistoryComponent with messages sent to other chats", () => {
     for (let minute = 0; minute < 10; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
     feed.from("Bob", "First.", 11).from("Alice", "Second?", 12).replyWith(SendSteps.sent(0, "Dan"), 12, MessageStatus.Running);
-    for (let minute = 13; minute < 20; minute++)
-      feed.own("And this?", minute).reply("Another long answer. ".repeat(60), minute);
+    feed.own("And this?", 13).reply("Another long answer. ".repeat(120), 13).own("And that?", 14).reply("The last long answer. ".repeat(120), 14);
     await feed.openAsync();
-    await feed.scrollToAsync("m25", 20);
-    const before = feed.topOf("m25");
+    await feed.scrollToAsync("m24", 20);
+    const before = feed.topOf("m24");
     await feed.putAsync(22, "m21", SendSteps.sent(0, "Dan"), MessageStatus.Completed, 12);
 
-    expect(Math.abs(feed.topOf("m25") - before)).toBeLessThan(1);
+    expect(Math.abs(feed.topOf("m24") - before)).toBeLessThan(1);
     await feed.scrollToAsync("m19");
     await Wait.until(() => expect(feed.messageIds()).not.toContain("m22"));
   });
