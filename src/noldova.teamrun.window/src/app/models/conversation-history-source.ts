@@ -115,7 +115,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const messages = await this.reader(start, end);
     if (messages.length !== end - start || messages.some((t, index) => t.sequence !== start + index))
       throw new HistoryReadException(start, end);
-    return messages.map(t => {
+    const heldBefore = this.rows.size;
+    const read = messages.map(t => {
       const held = this.rows.get(t.sequence);
       if (!Object.isUndefined(held))
         return held;
@@ -123,6 +124,9 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
         this.rows.set(t.sequence, t);
       return t;
     });
+    if (this.rows.size > heldBefore)
+      this.revisionSignal.update(t => t + 1);
+    return read;
   }
 
   private forget(start: number, end: number): void {

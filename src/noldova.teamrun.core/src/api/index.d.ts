@@ -1906,6 +1906,15 @@ export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists a conversation's messages as `MessageList` answers: from the oldest one after the sequence until their stored size reaches
+   * `Resources.messageReadLength`, and always at least one, so a caller reads on after the last one until a list comes back empty. A list
+   * of chosen kinds holds every message.
+   * @param params The conversation id, the sequence to start after, or `null` for the first, and the kinds.
+   * @returns The messages with their details.
+   */
+  listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
+
+  /**
    * Lists a conversation's messages in sequence order, optionally after a sequence, without their details,
    * which SQLite leaves out before the JSON is read.
    * @param chatId The conversation's id.
@@ -1917,6 +1926,8 @@ export interface IMessagesService {
 
   /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
+   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its limit
+   * and says there are earlier or later ones.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
@@ -3291,15 +3302,22 @@ export declare class Resources {
    */
   public static readonly updateChatProject: string;
   /**
-   * Selects a conversation's newest messages, newest first, up to a limit.
+   * The bytes of stored messages one page is read from, each message counted as at most `messagePageLength`: four times what a page
+   * carries, since cutting long strings makes some messages shorter. A page reads on from the message that reaches it.
+   */
+  public static readonly messageReadLength: number;
+  /**
+   * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
   public static readonly selectNewestMessagesByChat: string;
   /**
-   * Selects a conversation's messages before a sequence number, newest first, up to a limit.
+   * Selects a conversation's messages before a sequence number, newest first, up to a limit and to `messageReadLength`, and always at
+   * least one.
    */
   public static readonly selectMessagesBeforeSequence: string;
   /**
-   * Selects a conversation's messages after a sequence number, oldest first, up to a limit.
+   * Selects a conversation's messages after a sequence number, oldest first, up to a limit and to `messageReadLength`, and always at
+   * least one.
    */
   public static readonly selectMessagesAfterSequenceLimited: string;
   /**
@@ -4038,6 +4056,60 @@ export declare class Resources {
   public static readonly fillApprovalChats: string;
   /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
   public static readonly createListedApprovalsIndex: string;
+  /** The owed reclaims migration's fixed id: `20261213100000_OwedReclaims`. */
+  public static readonly owedReclaimsMigrationId: string;
+  /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
+  public static readonly owedReclaimsTable: string;
+  /** The owed reclaims table's one column, the kind of work owed: `mergeWork`, `vacuumWork` or `indexWork`. */
+  public static readonly workColumn: string;
+  /** The work of merging the `messageText` search index, owed after a delete that may have left a deleted message's entries in its segments. */
+  public static readonly mergeWork: string;
+  /** The work of giving the free pages back and checkpointing the write-ahead log, owed after any delete. */
+  public static readonly vacuumWork: string;
+  /**
+   * The work of making the `messageText` search index again, owed right before a `VACUUM` that may renumber the messages and cleared once
+   * `SearchIndexRebuild` went through every row, or at once when the `VACUUM` renumbered nothing.
+   */
+  public static readonly indexWork: string;
+  /** The column of the generation a kind of owed work is at: 1 when first owed, one more each time it's owed again. */
+  public static readonly generationColumn: string;
+  /** The column of the last rowid `SearchIndexRebuild` has done, on the `indexWork` row; 0 before its first step, and on the other rows. */
+  public static readonly positionColumn: string;
+  /** Reads the kinds of reclaim work owed, each with its generation. */
+  public static readonly selectOwedReclaims: string;
+  /** Records a kind of reclaim work as owed, at generation 1, or raises its generation when it's owed already. */
+  public static readonly oweReclaim: string;
+  /** Records `indexWork` as owed, as `oweReclaim` does, from the first rowid again, and reads its generation back as `countColumn`. */
+  public static readonly oweIndex: string;
+  /** Reads the generation and the position of the owed `indexWork`; no row when it isn't owed. */
+  public static readonly selectOwedIndex: string;
+  /** Records the last rowid a step of `SearchIndexRebuild` did. */
+  public static readonly advanceIndex: string;
+  /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
+  public static readonly oweReclaims: string;
+  /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
+  public static readonly forgetReclaim: string;
+  /** Rewrites the owed `vacuumWork` row unchanged: a write that restarts the write-ahead log once a checkpoint copied it all. */
+  public static readonly restartLog: string;
+  /** Records `vacuumWork` as owed from a migration, at generation 1, in the migration's own transaction, when the statement before it changed rows. */
+  public static readonly oweVacuum: string;
+  /** The coalesced changes migration's fixed id: `20261213110000_CoalescedChanges`. */
+  public static readonly coalescedChangesMigrationId: string;
+  /**
+   * Has a delete zero only what it can without writing more pages: deleting gigabytes of superseded change rows with `secure_delete` on wrote
+   * every freed page again, as much write-ahead log as it deleted. The pages it frees can keep deleted content, so the migration owes
+   * `vacuumWork`, and the reclaim that pays it truncates every free page from the file.
+   */
+  public static readonly fastSecureDelete: string;
+  /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
+  public static readonly fullSecureDelete: string;
+  /** Deletes every `Update` row of the change feed but each entity's latest, which holds its current state. */
+  public static readonly deleteSupersededChangeUpdates: string;
+  /**
+   * Creates the `changeUpdatesCoalesce` trigger: an `Update` row appended to the change feed deletes the entity's earlier `Update` rows, so the feed
+   * keeps one, the entity's latest state, at a sequence after every change a reader has already read.
+   */
+  public static readonly createChangeUpdatesCoalesce: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -4324,12 +4396,48 @@ export declare class Resources {
    * replaces a `limit`.
    */
   public static readonly insertSustainAttempt: string;
+  /** Fills `messageText` from the settled messages saved, each under its message's rowid; the last of `createMessageText`. */
+  public static readonly indexMessageText: string;
   /**
    * The statements that create the `messageText` FTS5 table with the trigram tokenizer, one row per message keyed by the
    * message's rowid and holding its text details joined by spaces; the triggers that keep it in step when a message is
    * inserted, its JSON is updated or it is deleted; and the statement that fills it from the messages already saved.
    */
   public static readonly createMessageText: readonly string[];
+  /**
+   * The statements that replace the `messageTextInsert` trigger of `createMessageText` with one that first removes any entry the index holds
+   * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
+   */
+  public static readonly replaceMessageTextInsert: readonly string[];
+  /**
+   * Reads the next rowids after a position that `messages` or `messageText` holds, in order, each with the bytes a step reads for it, so a
+   * step also covers entries whose message is gone, after the last message too. It takes the position and the limit for each of the two,
+   * and the limit of them all.
+   */
+  public static readonly selectIndexStepRows: string;
+  /** Removes the entries of `messageText` after one rowid, up to another, before `indexMessageTextRange` makes them again. */
+  public static readonly clearMessageTextRange: string;
+  /** Fills `messageText` as `indexMessageText` does, from the messages after one rowid, up to another. */
+  public static readonly indexMessageTextRange: string;
+  /** The column of `selectIndexStepRows` with the bytes of a row's JSON and entry. */
+  public static readonly bytesColumn: string;
+  /** The most rows one step of `SearchIndexRebuild` does. */
+  public static readonly indexStepRows: number;
+  /** The most bytes one step of `SearchIndexRebuild` does, unless its one row holds more. */
+  public static readonly indexStepBytes: number;
+  /** The bytes the first step of a `SearchIndexRebuild` does, at most, before a step's time sizes the next. */
+  public static readonly firstIndexStepBytes: number;
+  /**
+   * Reads how many rowids below the largest one `messages` lacks; a `VACUUM` that renumbers rows packs them, so the count drops
+   * unless it kept them.
+   */
+  public static readonly selectMessageRowidGaps: string;
+  /** The message of a search refused while the search index is owed, which says it isn't ready yet and to try again in a few minutes. */
+  public static readonly searchNotReady: string;
+  /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim makes the search index again. */
+  public static readonly messagesRenumbered: string;
+  /** The log line for a reclaim that made the search index again. */
+  public static readonly messageTextRemade: string;
   /**
    * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
    */
@@ -4970,17 +5078,68 @@ export declare class Resources {
   /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
   public static readonly mergeStepLimit: number;
   /**
-   * The name of the empty file in the data directory that marks a reclaim as owed: a reclaim writes it as it starts and removes it once
-   * the index merge, the vacuum and the reclaim of free pages all finished, so a reclaim that failed, was stopped or reached the step limit
-   * stays owed.
+   * The name of the empty file in the data directory that marked a reclaim as owed before `owedReclaimsTable`: a reclaim that finds it owes
+   * both kinds of work, records them in the table and removes the file.
    */
   public static readonly reclaimOwedFileName: string;
   /** Reads the database's count of free pages, which a reclaim gives back to the disk in steps. */
   public static readonly selectFreePages: string;
+  /** Reads the database's `auto_vacuum` mode, which must be incremental for a reclaim's vacuum to give pages back. */
+  public static readonly selectAutoVacuum: string;
+  /** `auto_vacuum`'s incremental mode; a reclaim on a file in another mode keeps `vacuumWork` owed rather than step without effect. */
+  public static readonly incrementalAutoVacuum: number;
+  /**
+   * Checkpoints as much of the write-ahead log as no reader still needs, without waiting for one: a reader holding an old snapshot leaves
+   * frames uncheckpointed rather than blocking the runtime for the connection's busy timeout.
+   */
+  public static readonly passiveCheckpoint: string;
+  /** The column a checkpoint sets to 1 when another connection's lock kept it from running. */
+  public static readonly checkpointBusyColumn: string;
+  /** The column of a checkpoint's frames in the write-ahead log, -1 when it didn't run. */
+  public static readonly checkpointLogColumn: string;
+  /** The column of a checkpoint's frames it copied into the database; fewer than the log's means a reader kept some. */
+  public static readonly checkpointedColumn: string;
+  /**
+   * Truncates the write-ahead log whenever a write restarts it after a checkpoint emptied it, so no frame keeps a deleted row's bytes: a
+   * reclaim's passive checkpoint can't truncate it without waiting for readers, so the reclaim's next write does.
+   */
+  public static readonly limitJournalSize: string;
   /** The most free pages one step of a reclaim's vacuum gives back, as Noldova Desktop's own reclaim does. */
   public static readonly vacuumStepPages: number;
-  /** One bounded step of a reclaim's vacuum: SQLite's `incremental_vacuum` for `vacuumStepPages` pages. */
-  public static readonly vacuumStep: string;
+  /** The free pages a reclaim's first vacuum step gives back, few enough that it holds the runtime briefly however slow a step turns out. */
+  public static readonly firstVacuumStepPages: number;
+  /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
+  public static readonly vacuumSpaceMargin: number;
+  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 8 seconds on the macOS test machine; a larger file is given back in steps. */
+  public static readonly vacuumLiveBytesLimit: number;
+  /**
+   * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
+   * `CoalescedChangesMigration`, where it took 4.1 s, in one hold of the runtime, for the 1 GB left of a 9.2 GB file that the timed steps took 315 s to shrink.
+   */
+  public static readonly vacuumStatement: string;
+  /**
+   * Reads, in one statement, what decides a reclaim's `VACUUM`: the pages as `pagesColumn`, the free pages as `freeColumn`, the page size
+   * in bytes as `pageSizeColumn` and the rowids below the largest one `messages` lacks as `gapsColumn`.
+   */
+  public static readonly selectVacuumInputs: string;
+  /** The column of `selectVacuumInputs` with the database's pages, free ones included. */
+  public static readonly pagesColumn: string;
+  /** The column of `selectVacuumInputs` with the free pages. */
+  public static readonly freeColumn: string;
+  /** The column of `selectVacuumInputs` with the page size in bytes. */
+  public static readonly pageSizeColumn: string;
+  /** The column of `selectVacuumInputs` with the rowids below the largest one `messages` lacks. */
+  public static readonly gapsColumn: string;
+  /** Ends the connection's transaction inside its turn, so the `VACUUM` that can't run in a transaction runs in that same turn. */
+  public static readonly commitStatement: string;
+  /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
+  public static readonly beginStatement: string;
+  /**
+   * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
+   * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
+   * list took 3.5 s for 1,024 pages on a 9.2 GB file.
+   */
+  public static readonly reclaimStepMilliseconds: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -5155,6 +5314,18 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
+  /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
+  public static readonly selectAttachmentPaths: string;
+  /** Selects the approved questions whose answer hasn't reached its provider, by id. */
+  public static readonly selectUnsentAnswers: string;
+  /** Selects each teammate's latest reply that reports usage in each chat, while that reply is in the teammate's current session there. */
+  public static readonly selectTeammateUsage: string;
+  /** Inserts a wake: its id, chat, state, JSON and the time it changed. */
+  public static readonly insertChatWake: string;
+  /** Saves a background task over any earlier row: its id, chat, JSON without the output, and the output. */
+  public static readonly saveBackgroundTask: string;
+  /** Deletes a chat's wakes. Its one parameter is the chat's id. */
+  public static readonly deleteChatWakes: string;
   /**
    * Selects every reply still pending, running, or awaiting an approval, oldest first.
    */
@@ -5167,6 +5338,8 @@ export declare class Resources {
    * Its one parameter is `textBlanks`.
    */
   public static readonly selectTeammateLastReplies: string;
+  /** The same as `selectTeammateLastReplies` with each text from the reply's JSON, for while `messageText` is owed. */
+  public static readonly selectTeammateLastRepliesUnindexed: string;
   /**
    * The working folder of each chat a teammate answered in, one row for each of its completed replies, the latest ended first: it walks the
    * last-reply index for the teammate, so it reads no other message and sorts nothing. Its one parameter is the teammate's id.
@@ -7015,6 +7188,15 @@ export declare class Resources {
   public static formatImagesLeftOut(prompt: string, names: readonly string[]): string;
 
   /**
+   * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
+   * the messages, and reads only those before `messageReadLength` is reached.
+   * @param condition Which messages to page, with its values as parameters.
+   * @param direction `ASC` to start at the oldest message, or `DESC` at the newest.
+   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit.
+   */
+  public static formatMessagePageQuery(condition: string, direction: string): string;
+
+  /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
    * @param panel The panel whose replies to select.
    * @param ascending Whether to read toward newer replies from an after-sequence cursor.
@@ -7176,6 +7358,49 @@ export declare class Resources {
   public static formatCountUnread(statement: string): string;
 
   /**
+   * Composes the log line for a `VACUUM` skipped for want of room for its temporary copy, its write-ahead log or the search index made again.
+   * @param needed The bytes each of them needs.
+   * @param available The bytes there are for each.
+   * @returns The line.
+   */
+  public static formatVacuumSkipped(needed: number, available: number): string;
+
+  /**
+   * Composes the log line for a `VACUUM` skipped because a disk's free space couldn't be read, after which the reclaim gives the pages back in steps.
+   * @param reason Why the read failed.
+   * @returns The line.
+   */
+  public static formatVacuumSpaceUnread(reason: string): string;
+
+  /**
+   * Composes the log line for a reclaim that couldn't make the search index again, so it stays owed.
+   * @param reason Why it failed.
+   * @returns The line.
+   */
+  public static formatMessageTextNotRemade(reason: string): string;
+
+  /**
+   * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
+   * @param reason Why it failed.
+   * @returns The line.
+   */
+  public static formatVacuumFailed(reason: string): string;
+
+  /**
+   * Composes a byte count in whole megabytes.
+   * @param bytes The bytes.
+   * @returns The text, such as `512 MB`.
+   */
+  public static formatMegabytes(bytes: number): string;
+
+  /**
+   * Composes one step of a reclaim's vacuum: SQLite's `incremental_vacuum` for a number of free pages.
+   * @param pages The free pages the step gives back, at most.
+   * @returns The statement.
+   */
+  public static formatVacuumStep(pages: number): string;
+
+  /**
    * Composes the log line for a reclaim of the space deletes freed that failed; the delete stands, and the next delete or the runtime's next
    * start tries again.
    */
@@ -7197,6 +7422,13 @@ export declare class Resources {
    * Names a file removal's failure for a log line: the error's code when it has one, else its name, or the thrown value's type.
    */
   public static formatFailureReason(error: unknown): string;
+
+  /**
+   * Names a failed database write for a log line as `formatFailureReason` does, with SQLite's own fixed text for its result code when there
+   * is one, such as "database or disk is full". A `SuppressedError`, which a transaction throws when its rollback fails too, as after SQLite
+   * rolled it back itself on a full disk, is named by the failure it suppressed.
+   */
+  public static formatDatabaseFailure(error: unknown): string;
 
   /**
    * Names a provider for a log line by its id's last `loggedIdLength` characters, or `noLoggedProvider` without
@@ -8974,6 +9206,100 @@ export declare class OutsideReply {
 }
 
 /**
+ * Makes the `messageText` search index again after a `VACUUM` renumbered the messages it's keyed by, in bounded steps, so it never holds the
+ * runtime's thread for the whole of it. `DatabaseContext`'s reclaim is the only caller, and runs one at a time.
+ */
+export declare class SearchIndexRebuild {
+  /**
+   * @param connection The database's connection.
+   */
+  public constructor(connection: SqlConnection);
+
+  /**
+   * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
+   * reads the index asks in the same transaction, so no `VACUUM` comes in between.
+   * @param transaction The transaction that reads the index next.
+   * @returns A promise of whether it's owed.
+   */
+  public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Takes steps until no row is left, each in its own transaction, yielding to the event loop after each, so other statements get their turn.
+   * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
+   * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
+   * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
+   * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
+   * @param signal Stops it before its next step.
+   * @returns A promise of whether it's done, or false when the signal stopped it.
+   * @throws DataException when a step fails; the work stays owed from that step's first row.
+   */
+  public runAsync(signal: AbortSignal): Promise<boolean>;
+}
+
+/**
+ * The pace of background work done in steps on the runtime's thread.
+ */
+export declare class StepPace {
+  /**
+   * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
+   * @param size The last step's size.
+   * @param largest The most a step may be.
+   * @param milliseconds How long the last step took.
+   * @returns At least 1, at most twice the last size and at most the largest.
+   */
+  public static next(size: number, largest: number, milliseconds: number): number;
+
+  /**
+   * Lets the event loop turn, so waiting requests run before the next step.
+   * @returns A promise that resolves at its next turn.
+   */
+  public static yieldAsync(): Promise<void>;
+}
+
+/**
+ * Whether the disks hold what one `VACUUM` of the database needs, and whether the database is small enough for one.
+ */
+export declare class VacuumRoom {
+  /**
+   * The bytes of the database's pages in use, which a `VACUUM` copies.
+   */
+  public readonly liveBytes: number;
+
+  /**
+   * Creates the room check for a database.
+   * @param liveBytes The bytes of its pages in use.
+   */
+  public constructor(liveBytes: number);
+
+  /**
+   * The bytes a `VACUUM` needs for its temporary copy and for its write-ahead log, each: the bytes in use times `Resources.vacuumSpaceMargin`, rounded up.
+   */
+  public get needed(): number;
+
+  /**
+   * Whether the bytes in use are at most `Resources.vacuumLiveBytesLimit`, so one `VACUUM` holds the runtime only briefly.
+   */
+  public get isWithinLimit(): boolean;
+
+  /**
+   * The bytes there are for each of the copy, the log and the search index made again after it: a third of the data directory's disk,
+   * which holds the log, the index and, when it's also the temporary folder's, the copy, and the temporary folder's disk, whichever is less.
+   * @param dataFreeBytes The bytes free on the data directory's disk.
+   * @param temporaryFreeBytes The bytes free on the temporary folder's disk.
+   * @returns The bytes, which the `VACUUM` needs to be at least `needed`.
+   */
+  public available(dataFreeBytes: number, temporaryFreeBytes: number): number;
+
+  /**
+   * Says why a `VACUUM` mustn't run for want of room, or nothing when `available` is at least `needed`.
+   * @param dataFreeBytes The bytes free on the data directory's disk.
+   * @param temporaryFreeBytes The bytes free on the temporary folder's disk.
+   * @returns The log line, `Resources.formatVacuumSkipped` with what it needs and what there is, or null when it fits.
+   */
+  public refusalOf(dataFreeBytes: number, temporaryFreeBytes: number): string | null;
+}
+
+/**
  * The person's allowance of a send asked about before it was made, so the send doesn't ask again.
  */
 export declare class SendAllowance {
@@ -9619,7 +9945,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
-   * directory and file when absent, and applies pending migrations, each in its own transaction.
+   * directory and file when absent, and applies pending migrations, each in its own transaction. A search index a
+   * `VACUUM` left owed stays owed: only a reclaim makes it again, so it never holds an opening.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
@@ -9650,21 +9977,52 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Gives the space deletes freed back to the disk, in the background, off the caller's path: once the event loop turned, merges the
-   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does
-   * no work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back
-   * in steps of `Resources.vacuumStep`, yielding between them too, and ends with the connection's `SqlConnection.reclaimSpaceAsync`, whose
-   * vacuum then finds nothing left and whose checkpoint empties the write-ahead log. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
-   * ended and its files are removed. Until a reclaim finishes, the file `Resources.reclaimOwedFileName` in the data directory marks it as
-   * owed. A reclaim that fails, as when another connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and
-   * leaves the delete as it is; the next call finishes it, and so does `reclaimOwedSpace` at the runtime's next start.
+   * Records `Resources.mergeWork` and `Resources.vacuumWork` as owed in a delete's own transaction, with one statement,
+   * `Resources.oweReclaims`, raising the generation of a kind already owed, so the debt commits with the delete or not at all and a
+   * reclaim running meanwhile leaves it owed. Call `reclaimSpace` once the transaction ended.
+   * @param transaction The delete's transaction.
+   * @returns A promise that resolves once the work is recorded.
+   */
+  public oweReclaimAsync(transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed.
+   * It reads each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes
+   * both, and `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the
+   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no
+   * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
+   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
+   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks.
+   * It makes those checks and the `VACUUM` in one turn of the connection, so no other write on it runs in between: in the connection's
+   * transaction it reads the pages, the free pages, the page size and the message rowid gaps with one `Resources.selectVacuumInputs`, and
+   * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
+   * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
+   * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
+   * the `VACUUM` renumbered the messages, so `Resources.indexWork` stays owed, which refuses each search, it logs
+   * `Resources.messagesRenumbered`, and one more reclaim runs after this one. A reclaim that finds `Resources.indexWork` owed first makes the
+   * index again with `SearchIndexRebuild`, in steps that yield to the event loop, and logs `Resources.messageTextRemade`; nothing else makes
+   * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
+   * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
+   * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
+   * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, yielding between them too and
+   * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
+   * starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
+   * writes `Resources.restartLog`, which restarts and truncates the write-ahead log when the checkpoint copied it all and no reader holds
+   * it, checkpoints again, writes it once more and checkpoints a third time: a checkpoint counts only when `Resources.checkpointBusyColumn`
+   * is 0 and its log and copied frames are equal and not negative, and the log restarted only when the last two count the same frames.
+   * Each kind is cleared, with the generation it was read at, only once its work finished: the merge when it ran out of work, the vacuum
+   * when it gave every page back, the log restarted and no merge is still owed; so a delete during the reclaim keeps both owed.
+   * A call while a reclaim runs runs one more after it. A reclaim that fails, as when another connection keeps the database, is logged
+   * with `Resources.formatSpaceNotReclaimed` and leaves the work owed for the next call, and for `reclaimOwedSpace` at the runtime's next start.
    */
   public reclaimSpace(): void;
 
   /**
-   * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
-   * context, or reached `Resources.mergeStepLimit`. The runtime calls it once a start's first window has read its catalog, so a start
-   * after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads.
+   * Runs the reclaim work owed, as `reclaimSpace` does: work an earlier reclaim didn't finish, what a delete owed, or `Resources.vacuumWork`
+   * alone that a migration which deleted rows, such as `CoalescedChangesMigration`, recorded in its transaction, which gives the free pages
+   * back without merging the `messageText` index no delete touched. The runtime calls it once a start's first window has read its catalog,
+   * so an owed reclaim doesn't hold the first window's loads.
    */
   public reclaimOwedSpace(): void;
 
@@ -10055,6 +10413,8 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Forgets a project and deletes its conversations with their messages and approvals and logs the deletion with the project's last JSON; the folder is left
    * untouched, and the conversations' draft files go once its own transaction is committed, or once the work is done in the transaction given.
+   * It owes the reclaim work in that transaction, as a chat's deletion does, even for a project without conversations, so the space the
+   * project's rows and change-feed entries leave is given back, at once or after a restart.
    * @param params The project id.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The ids of the conversations it deleted.
@@ -10376,9 +10736,12 @@ export declare class ChatsService implements IChatsService {
    * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
-   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread.
+   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
+   * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
+   * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text, trimmed, and the most messages.
    * @returns The messages and their total.
+   * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
   public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
 }
@@ -10397,6 +10760,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
@@ -10501,7 +10869,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
-   * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON.
+   * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
+   * the index is owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction.
    */
   public listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
 
@@ -15125,6 +15494,39 @@ export declare class InstructionsService implements IInstructionsService {
   public editAsync(params: InstructionEditParams): Promise<Instruction>;
   public resetAsync(params: InstructionKeyParams): Promise<void>;
   public keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
+/**
+ * Creates `Resources.owedReclaimsTable`, so a reclaim's debt survives a restart and a migration can record the reclaim it owes in its own
+ * transaction, and runs `Resources.replaceMessageTextInsert`, so a message saves while the search index is owed.
+ */
+export declare class OwedReclaimsMigration extends SqlMigration {
+  /**
+   * Uses the fixed owed reclaims migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Keeps one `Update` row per entity in the change feed: it deletes every earlier one, each entity's latest kept, and adds the trigger that deletes an
+ * entity's earlier `Update` rows whenever another is appended. A reply's every later step used to append the whole message again.
+ */
+export declare class CoalescedChangesMigration extends SqlMigration {
+  /**
+   * Uses the fixed coalesced changes migration id.
+   */
+  public constructor();
+
+  /**
+   * Deletes the superseded rows with `secure_delete` at `FAST`, owes `Resources.vacuumWork` when it deleted any, turns `secure_delete` back
+   * on and creates the trigger, all in the migration's transaction.
+   */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */

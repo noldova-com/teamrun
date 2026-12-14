@@ -193,6 +193,7 @@ import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { RewoundDraft } from "../models/rewound-draft";
 import { SessionResetNote } from "../models/session-reset-note";
+import { SourceChoices } from "../models/source-choices";
 import { TeammateColor } from "../models/teammate-color";
 import { TeammateModelSettings } from "../models/teammate-model-settings";
 import { UnsentMessage } from "../models/unsent-message";
@@ -276,6 +277,7 @@ export class ChatStoreService {
   private readonly conversationsByProjectSignal: WritableSignal<ReadonlyMap<string | null, readonly Chat[]>> = signal(new Map());
   private readonly windowsSignal: WritableSignal<ReadonlyMap<string, ConversationWindow>> = signal(new Map());
   private readonly messageIndexes: Map<string, MessageIndex> = new Map();
+  private readonly sourceChoices: Map<string, SourceChoices> = new Map();
   private readonly positions: Map<string, ReadingPosition> = new Map();
   private readonly unsavedPositions: Set<string> = new Set();
   private readonly droppedPositions: Map<string, ReadingPosition> = new Map();
@@ -530,6 +532,7 @@ export class ChatStoreService {
     this.selectionGeneration += 1;
     this.snapshots.clear();
     this.messageIndexes.clear();
+    this.sourceChoices.clear();
     for (const window of this.windowsSignal().values())
       window.generation += 1;
     this.requestedWindow = null;
@@ -906,6 +909,15 @@ export class ChatStoreService {
     return this.messageIndexes.get(conversationId)?.find(messageId)?.controls ?? null;
   }
 
+  public sourceChoicesOf(conversationId: string): SourceChoices {
+    const known = this.sourceChoices.get(conversationId);
+    if (!Object.isUndefined(known))
+      return known;
+    const choices = new SourceChoices();
+    this.sourceChoices.set(conversationId, choices);
+    return choices;
+  }
+
   public rememberMessageControls(messageId: string, controls: MessageControlState, conversationId: string | null = this.selectedConversationId()): void {
     if (Object.isNull(conversationId))
       return;
@@ -939,6 +951,7 @@ export class ChatStoreService {
     this.positions.delete(conversationId);
     this.unsavedPositions.add(conversationId);
     this.messageIndexes.delete(conversationId);
+    this.sourceChoices.delete(conversationId);
   }
 
   public async savePositions(): Promise<void> {
@@ -2866,6 +2879,9 @@ export class ChatStoreService {
       for (const id of this.messageIndexes.keys())
         if (!this.hasConversation(id))
           this.messageIndexes.delete(id);
+      for (const id of this.sourceChoices.keys())
+        if (!this.hasConversation(id))
+          this.sourceChoices.delete(id);
       if (!Object.isNull(selected))
         await this.loadMembers(selected.id);
       const setAside = this.findConversation(this.setAsideConversationIdSignal());

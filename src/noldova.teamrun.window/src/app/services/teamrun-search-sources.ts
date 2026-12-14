@@ -7,8 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { type IWindowPartContext, SearchAnswer, SearchResult, SearchSourceContribution, TextRange } from "@noldova/desktop.window";
-import { type ChatFindHit, ChatSearchHit, type MessageSearchHit } from "@noldova/teamrun.protocol";
+import { type IWindowPartContext, RuntimeRequestException, SearchAnswer, SearchResult, SearchSourceContribution, TextRange } from "@noldova/desktop.window";
+import { type ChatFindHit, ChatSearchHit, ErrorCode, type MessageSearchHit } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ChatStoreService } from "./chat-store.service";
@@ -39,10 +39,17 @@ export class TeamRunSearchSources {
             return new SearchAnswer([], 0);
           const request = store().searchMessages(query);
           searching = request.then(() => undefined, () => undefined);
-          const found = await request;
-          const now = Date.now();
-          const total = found.capped ? Math.max(found.total, Resources.messageSearchCap) : found.total;
-          return new SearchAnswer(found.hits.map(t => TeamRunSearchSources.messageResult(context, store(), t, query, now)), total);
+          try {
+            const found = await request;
+            const now = Date.now();
+            const total = found.capped ? Math.max(found.total, Resources.messageSearchCap) : found.total;
+            return new SearchAnswer(found.hits.map(t => TeamRunSearchSources.messageResult(context, store(), t, query, now)), total);
+          }
+          catch (error) {
+            if (!(error instanceof RuntimeRequestException) || error.code !== ErrorCode.Unavailable)
+              throw error;
+            return new SearchAnswer([new SearchResult(Resources.messagesSearchUnavailable, Resources.messagesSearchUnavailableTitle, error.message, () => Promise.resolve())], 1);
+          }
         })
     ];
   }

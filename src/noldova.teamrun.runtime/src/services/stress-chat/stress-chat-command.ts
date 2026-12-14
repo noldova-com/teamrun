@@ -6,15 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
-import { DataDirectory } from "@noldova/desktop.runtime";
 
 import { RuntimePartException } from "../../exceptions/runtime-part.exception.js";
+import { DevelopmentDataFolder } from "../development-data-folder.js";
 import { StressChatResources } from "./stress-chat-resources.js";
 import { StressChatSeeder } from "./stress-chat-seeder.js";
 
@@ -40,7 +37,7 @@ export class StressChatCommand {
 
     try {
       const started = Date.now();
-      const project = await new StressChatSeeder(await this.locateAsync(), this.output).seedAsync(pairs);
+      const project = await new StressChatSeeder(await new DevelopmentDataFolder(this.appFolder, this.environment, this.homeFolder).locateAsync(), this.output).seedAsync(pairs);
       this.output.write(StressChatResources.formatSeeded(pairs, project.rootPath, Date.now() - started));
       return 0;
     }
@@ -52,21 +49,6 @@ export class StressChatCommand {
     }
   }
 
-  private async locateAsync(): Promise<DataDirectory> {
-    const product = JsonReader.parse(await readFile(join(this.appFolder, StressChatResources.manifestFileName), StressChatResources.utf8Encoding))
-      .readObject(StressChatResources.desktopField).readObject(StressChatResources.productField);
-    const variable = product.readNonBlankString(StressChatResources.dataDirectoryVariableField);
-    const installed = resolve(this.homeFolder, ...product.readNonBlankString(StressChatResources.dataFolderField).split(StressChatResources.dataFolderSeparator));
-    const named = this.environment[variable];
-    if (Object.isUndefined(named) || String.isNullOrWhitespace(named))
-      return new DataDirectory(join(this.appFolder, ...StressChatResources.developmentDataFolder));
-    if (!isAbsolute(named))
-      throw new RuntimePartException(StressChatResources.formatRelativeFolder(variable, named));
-    if (StressChatCommand.isSameFolder(resolve(named), installed))
-      throw new RuntimePartException(StressChatResources.formatInstalledFolder(installed, variable));
-    return new DataDirectory(named);
-  }
-
   private static readPairs(commandArguments: readonly string[]): number | null {
     if (commandArguments.length === 0)
       return StressChatResources.defaultPairs;
@@ -75,9 +57,5 @@ export class StressChatCommand {
       return null;
     const pairs = Number(count);
     return pairs <= StressChatResources.maximumPairs ? pairs : null;
-  }
-
-  private static isSameFolder(first: string, second: string): boolean {
-    return first.toLowerCase() === second.toLowerCase();
   }
 }

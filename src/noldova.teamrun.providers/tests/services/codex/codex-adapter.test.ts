@@ -5661,7 +5661,8 @@ export class CodexAdapterTests {
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
-    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]));
+    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
+      ProviderTimings.createDefault());
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
@@ -5676,6 +5677,7 @@ export class CodexAdapterTests {
     try {
       first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null, null, {}, false, null,
         [definition]), listener, AbortSignal.timeout(20_000));
+      Assert.areEqual(TurnOutcome.Completed, first.outcome, String(first.error));
       firstEnded.resolve();
       reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
       atWake = [...docs.methods];

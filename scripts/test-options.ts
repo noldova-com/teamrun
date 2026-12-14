@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { AngularPart } from "./angular/angular-part.ts";
+import { SpecPart } from "./parts/spec-part.ts";
 import { TestOptionsException } from "./test-options.exception.ts";
 
 export class TestOptions {
@@ -25,7 +25,7 @@ export class TestOptions {
   private static readonly COUNT: RegExp = /^[1-9]\d*$/;
   private static readonly DOCUMENTS_ALONE: string = "documents takes no other option.";
   private static readonly ANGULAR_ALONE: string = "angular takes no other option but --shard=<part>/<parts> or --merge <folder>.";
-  private static readonly SHARD_VALUE: string = `--shard takes a part and the parts, such as 2/3, with 2 to ${AngularPart.MOST_PARTS} parts.`;
+  private static readonly SHARD_VALUE: string = `--shard takes a part and the parts, such as 2/3, with 2 to ${SpecPart.MOST_PARTS} parts.`;
   private static readonly MERGE_VALUE: string = "--merge takes the folder that holds the parts' blob reports.";
   private static readonly FILTER_VALUE: string = "--filter takes a text that is not blank and does not start with --.";
   private static readonly REPEAT_VALUE: string = "--repeat takes a whole number from 1.";
@@ -39,11 +39,11 @@ export class TestOptions {
   public readonly isRerunningFailed: boolean;
   public readonly skipsTestDetails: boolean;
   public readonly skipsCoverageDetails: boolean;
-  public readonly angularPart: AngularPart | null;
+  public readonly angularPart: SpecPart | null;
   public readonly mergedParts: string | null;
 
   private constructor(isDocuments: boolean, isAngular: boolean, filters: readonly string[], repeat: number, isRerunningFailed: boolean, skipsTestDetails: boolean,
-    skipsCoverageDetails: boolean, angularPart: AngularPart | null = null, mergedParts: string | null = null) {
+    skipsCoverageDetails: boolean, angularPart: SpecPart | null = null, mergedParts: string | null = null) {
     this.isDocuments = isDocuments;
     this.isAngular = isAngular;
     this.filters = filters;
@@ -101,7 +101,7 @@ export class TestOptions {
     if (Object.isUndefined(option))
       return new TestOptions(false, true, [], 1, false, false, false);
     if (option.startsWith(TestOptions.SHARD) && args.length === 1) {
-      const part = AngularPart.parse(option.slice(TestOptions.SHARD.length));
+      const part = SpecPart.parse(option.slice(TestOptions.SHARD.length));
       if (Object.isNull(part))
         throw new TestOptionsException(TestOptions.SHARD_VALUE);
       return new TestOptions(false, true, [], 1, false, false, false, part);

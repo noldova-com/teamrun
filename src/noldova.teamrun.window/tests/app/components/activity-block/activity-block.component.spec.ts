@@ -634,7 +634,7 @@ describe("ActivityBlockComponent", () => {
     await fixture.whenStable();
     const rows = [...element.querySelectorAll<HTMLButtonElement>("button.step")];
     const title = rows[0]!.querySelector<HTMLElement>(".step-title")!;
-    const line = AppearanceFixture.measureLook("line-panel");
+    const line = AppearanceFixture.measureLook("line-label");
 
     expect(rows.map(t => [t.querySelector(".step-glyph")?.textContent, t.querySelector(".step-title")?.textContent])).toEqual([
       ["build", "Build the production window with source maps in the distribution folder"], ["info", "Resume failed: the session ended."],
@@ -826,7 +826,7 @@ describe("ActivityBlockComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("stacks the compact rows space-1 apart with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the panel type and commands in code type", async () => {
+    it("stacks the compact rows space-1 apart with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the label type and commands in code type", async () => {
       const fixture = render(new ReplyExpansion(), steps, true);
       await fixture.whenStable();
       const element = fixture.nativeElement as HTMLElement;
@@ -834,7 +834,7 @@ describe("ActivityBlockComponent", () => {
 
       for (const [index, row] of rows.entries()) {
         const [glyph, title] = [row.querySelector(".step-glyph")!, row.querySelector(".step-title")!];
-        const [line, icon] = [AppearanceFixture.measureLook("line-panel"), AppearanceFixture.measureLook("icon")];
+        const [line, icon] = [AppearanceFixture.measureLook("line-label"), AppearanceFixture.measureLook("icon")];
         AppearanceFixture.expectPixels(box(row).height, Math.max(line, icon));
         AppearanceFixture.expectPixels(box(title).height, line);
         AppearanceFixture.expectPixels(box(glyph).width, icon);
@@ -851,9 +851,9 @@ describe("ActivityBlockComponent", () => {
       const command = rows[1]!.querySelector(".step-title")!;
       const summary = element.querySelector(".summary")!;
       AppearanceFixture.expectPixels(parseFloat(getComputedStyle(command).fontSize), AppearanceFixture.measureLook("text-code"));
-      AppearanceFixture.expectPixels(box(summary).height, AppearanceFixture.measureLook("line-panel"));
+      AppearanceFixture.expectPixels(box(summary).height, AppearanceFixture.measureLook("line-label"));
       for (const prose of [summary, rows[0]!.querySelector(".step-title")!])
-        AppearanceFixture.expectPixels(parseFloat(getComputedStyle(prose).fontSize), AppearanceFixture.measureLook("text-panel"));
+        AppearanceFixture.expectPixels(parseFloat(getComputedStyle(prose).fontSize), AppearanceFixture.measureLook("text-label"));
 
       await click(fixture, rows[0]);
       await click(fixture, rows[1]);
@@ -978,8 +978,8 @@ describe("ActivityBlockComponent", () => {
       AppearanceFixture.expectPixels(box(status).left - box(title).right, space(2));
       AppearanceFixture.expectPixels(box(status).right, box(row).right);
       AppearanceFixture.expectPixels(box(status).top, box(title).top);
-      AppearanceFixture.expectPixels(box(status).height, AppearanceFixture.measureLook("line-panel"));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(status).fontSize), AppearanceFixture.measureLook("text-panel"));
+      AppearanceFixture.expectPixels(box(status).height, AppearanceFixture.measureLook("line-label"));
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(status).fontSize), AppearanceFixture.measureLook("text-label"));
       expect(getComputedStyle(status).color).toBe(getComputedStyle(summary).color);
       await userEvent.hover(row);
       expect(getComputedStyle(status).color).toBe(getComputedStyle(summary).color);

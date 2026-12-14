@@ -196,6 +196,14 @@ export class Resources {
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
+  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
+  public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
+  public static readonly minimumGroupedMessages: number = 2;
+  public static readonly emptyReplyGlyph: IconName = "check";
+  public static readonly digitPattern: RegExp = /\d/gu;
+  public static readonly widestDigit: string = "0";
+  public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
@@ -240,6 +248,13 @@ export class Resources {
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
+  public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
+  public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
+  public static readonly sentTextSelector: string = ".sent-text";
+  public static readonly lineField: string = "line";
+  public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
@@ -685,6 +700,8 @@ export class Resources {
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
@@ -1311,6 +1328,8 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
+  public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
+  public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
@@ -2494,6 +2513,22 @@ export class Resources {
 
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
+  }
+
+  public static formatGroupedMessages(count: number, names: readonly string[]): string {
+    return `${count} messages from ${names.join(", ")}`;
+  }
+
+  public static formatGroupedTimes(start: string, end: string): string {
+    return `· ${start === end ? start : `${start}–${end}`}`;
+  }
+
+  public static formatEmptyReply(name: string, time: string, duration: string): string {
+    return `${name} · ${time} · ${duration}`;
+  }
+
+  public static formatEmptyReplyLabel(name: string, time: string): string {
+    return `${name} reply at ${time}`;
   }
 
   public static formatSentChat(title: string): string {
