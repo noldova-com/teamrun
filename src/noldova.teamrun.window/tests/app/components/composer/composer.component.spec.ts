@@ -3673,6 +3673,23 @@ describe("ComposerComponent", () => {
       expect([edited(), added()]).toEqual([[], ["Steer:c1:first, changed"]]);
     });
 
+    it("keeps the text of an edit whose message no longer waits as the chat's unsent message, below one a save finds meanwhile", async () => {
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "old");
+      stored.refusesReads = true;
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type("first, changed");
+
+      stored.refusesReads = false;
+      await listed();
+      await Promise.all([...context.saves].map(t => t()));
+      await fixture.whenStable();
+
+      expect([editingNote(), box().value, stored.textOf("c1")]).toEqual([undefined, "old\n\nfirst, changed", "old\n\nfirst, changed"]);
+    });
+
     it("ends an edit when the composer shows another chat, so a message typed back in its chat goes as a new one and the waiting one keeps its text", async () => {
       await running();
       await listed(waiting("w1", "first"));
@@ -5712,11 +5729,13 @@ describe("ComposerComponent", () => {
 
       it("when a save finds it while an input method composes a word", async () => {
         stored.refusesReads = true;
+        const read = stored.holdRead();
         await opening();
-        await fixture.whenStable();
-        stored.refusesReads = false;
         box().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
         write("に");
+        read.resolve(null);
+        await fixture.whenStable();
+        stored.refusesReads = false;
         await closeWindow();
         const during = box().value;
 
@@ -5935,7 +5954,7 @@ describe("ComposerComponent", () => {
       expect(box().readOnly).toBe(false);
     });
 
-    it("shows the last opening's unsent message when an earlier opening of the same conversation answers after it", async () => {
+    it("shows the unsent message of a conversation that is left and opened again while it is read once, and not another's", async () => {
       const reads: DeferredResponse[] = [];
       context.answer(MethodName.DraftRead, () => {
         const read = new DeferredResponse();
@@ -5948,14 +5967,13 @@ describe("ComposerComponent", () => {
         fixture.componentRef.setInput("conversationId", id);
         fixture.detectChanges();
       }
-      await Wait.until(() => expect(reads).toHaveLength(3));
+      await Wait.until(() => expect(reads).toHaveLength(2));
 
-      Required.of(reads[2]).resolve(drafted("c1", "latest"));
-      Required.of(reads[0]).resolve(drafted("c1", "first"));
       Required.of(reads[1]).resolve(drafted("c2", "other"));
+      Required.of(reads[0]).resolve(drafted("c1", "first"));
       await fixture.whenStable();
 
-      expect(box().value).toBe("latest");
+      expect([box().value, reads.length]).toEqual(["first", 2]);
       expect(box().readOnly).toBe(false);
     });
 

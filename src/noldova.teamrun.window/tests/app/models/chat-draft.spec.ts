@@ -247,6 +247,7 @@ describe("ChatDraft", () => {
     const box = await open();
     box.type("hello");
     void box.draft.flush();
+    await Wait.until(() => expect(saved()).toHaveLength(1));
 
     box.type("");
     const discarding = box.draft.flush();

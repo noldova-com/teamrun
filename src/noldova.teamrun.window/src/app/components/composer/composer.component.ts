@@ -216,6 +216,7 @@ export class ComposerComponent {
   private lastKept: ChatResponder | null | undefined = undefined;
   private shownConversationId: string = String.empty;
   private draft: IComposerDraft = new ClosedDraft();
+  private sending: IComposerDraft | null = null;
   private isComposing: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
@@ -610,6 +611,15 @@ export class ComposerComponent {
       untracked(() => this.restore(id));
     });
     effect(() => {
+      if (!Object.isNull(this.editing()) || Object.isNull(this.editingSignal()))
+        return;
+      untracked(() => {
+        this.editingSignal.set(null);
+        this.changed();
+        this.showArrived();
+      });
+    });
+    effect(() => {
       const offer = store.rewoundDraft();
       if (!Object.isNull(offer) && !this.restoring() && !this.preparing() && offer.conversationId === this.conversationId())
         untracked(() => this.receive(offer));
@@ -922,6 +932,8 @@ export class ComposerComponent {
   }
 
   protected endComposing(): void {
+    if (!this.isComposing)
+      return;
     this.isComposing = false;
     this.showArrived();
   }
@@ -1225,7 +1237,7 @@ export class ComposerComponent {
   }
 
   private isBusy(): boolean {
-    return this.isComposing || this.preparing() || !Object.isNull(this.editing());
+    return this.isComposing || this.sending === this.draft || !Object.isNull(this.editing());
   }
 
   private showArrived(): void {
@@ -1358,6 +1370,7 @@ export class ComposerComponent {
     const draft = this.draft;
     let isSent = false;
     this.preparing.set(true);
+    this.sending = draft;
     draft.startSending();
     try {
       if (drafted.some(t => !t.isSaved))
@@ -1396,6 +1409,7 @@ export class ComposerComponent {
     }
     finally {
       this.preparing.set(false);
+      this.sending = null;
       draft.endSending(isSent);
       this.showArrived();
       for (const attachment of prepared)
