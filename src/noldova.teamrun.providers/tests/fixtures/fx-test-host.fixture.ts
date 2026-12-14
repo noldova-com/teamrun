@@ -8,7 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { TurnRequest } from "@noldova/teamrun.core";
+import { type ITimer, TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, NodeProcessStarter, FxAdapter, type IProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
@@ -26,18 +26,18 @@ export class FxTestHost implements AsyncDisposable {
   public readonly programs = new ProgramRecorder();
   public readonly terminator = new ProcessTerminator(process.platform);
   public readonly timings = new ProviderTimings(2000, 2000, 10_000, 2000, 100, 100, 100, 4000, 100, 1, 10);
-  public readonly timer = new HeldDelayTimer(this.timings.killWait);
+  public readonly timer = new HeldDelayTimer(this.timings.killWait, this.timings.requestTimeout, this.timings.initializeTimeout);
   public readonly info = new AppServerClientInfo("teamrun-tests", "TeamRun tests", "test");
   public readonly provider = new Provider("f", "fx", "Work", this.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "t");
   private readonly adapters: FxAdapter[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
     starter: IProcessStarter = new NodeProcessStarter(this.terminator), timings: ProviderTimings = this.timings,
-    launchDirectory: string = this.directory.resolve("launch")): FxAdapter {
+    launchDirectory: string = this.directory.resolve("launch"), timer: ITimer = this.timer): FxAdapter {
     mkdirSync(this.home, { recursive: true });
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new FxAdapter(command, { ...this.environment, ...environment }, this.info,
-      this.programs.wrap(starter), timings, this.timer, undefined, undefined, null, undefined, launchDirectory);
+      this.programs.wrap(starter), timings, timer, undefined, undefined, null, undefined, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
   }
