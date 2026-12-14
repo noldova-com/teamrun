@@ -1682,6 +1682,10 @@ export declare class McpRequestException extends ProtocolException {
  * texts. Code reads names only; enum values stay in their enums.
  */
 export declare class Resources {
+  /** The most characters a flag's line has. */
+  public static readonly maximumPersonFlagLength: number;
+  /** The most flags one teammate has open at a time. */
+  public static readonly maximumPersonFlags: number;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;

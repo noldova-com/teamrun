@@ -517,7 +517,7 @@ describe("OrganizationViewComponent", () => {
     const now = (name: string): string[] => [...texts(".now-icon", card(name)), ...[...card(name).querySelectorAll(".now-dot [role='img']")].map(t => t.getAttribute("aria-label") ?? ""),
       ...texts(".now-text", card(name)), ...texts(".now-for", card(name))];
     await create();
-    await Wait.until(() => expect([now("Alice"), now("Offline"), clock.running]).toEqual([["pause_circle", "Nothing running"], ["pause_circle", "Stopped"], 0]));
+    await Wait.until(() => expect([now("Alice"), now("Offline"), clock.running]).toEqual([["pause_circle", "Nothing running"], ["pause_circle", "Its provider was deleted"], 0]));
     context.emit(EventName.MessageCreated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Running).toJson());
     await Wait.until(() => expect(now("Alice")).toEqual(["Working", "Replying", "30 s"]));
     context.emit(EventName.MessageCreated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Running).toJson());
@@ -2782,7 +2782,8 @@ describe("OrganizationViewComponent", () => {
         expect([getComputedStyle(count).backgroundColor, getComputedStyle(count).color]).toEqual([colour("badge"), colour("badge-text")]);
         AppearanceFixture.expectPixels(count.getBoundingClientRect().height, 1.25 * rem);
         expect(all(".top .status-key nol-teamrun-teammate-status").map(t => [t.textContent?.trim(), getComputedStyle(t).color])).toEqual([
-          ["Working", colour("text")], ["Waiting for you", colour("warning")], ["Idle", colour("text")], ["Stopped", colour("status-failed")]]);
+          ["Working", colour("text")], ["Waiting for you", colour("warning")], ["For you, no rush", colour("accent")], ["Idle", colour("text")],
+          ["Can't work", colour("status-failed")], ["Usage limit", colour("status-failed")]]);
       });
     });
 

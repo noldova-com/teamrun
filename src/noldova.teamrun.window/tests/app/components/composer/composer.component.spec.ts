@@ -49,6 +49,7 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PersonFlagIdParams,
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
@@ -124,6 +125,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -1828,6 +1830,105 @@ describe("ComposerComponent", () => {
 
       await Wait.until(() => expect(failure()).toBe(Resources.logoutUnavailable));
       expect([confirmTitle(), sent(), box().value]).toEqual([undefined, [], "/logout"]);
+    });
+  });
+
+  describe("flags for the person", () => {
+    const branch = SampleFlags.of("f1", "Which branch should I release from?");
+    const price = SampleFlags.of("f2", "The price page needs your words.", "bob");
+    const line = (): string | undefined => root().querySelector("nol-teamrun-person-flags .line")?.textContent?.trim();
+    const button = (name: string): HTMLButtonElement => Required.of(root().querySelector<HTMLButtonElement>(`nol-teamrun-person-flags .${name}`));
+    const done = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.PersonFlagDone))
+      .map(t => PersonFlagIdParams.fromJson(t.parameters).flagId);
+
+    beforeEach(() => {
+      new TeammateFixture(context);
+      SampleFlags.listIn(context, price, branch);
+      context.answer(MethodName.MessageSend, answered);
+    });
+
+    it("answers a flag with its line quoted and the name of the teammate who raised it, and ends that flag alone once the message is sent", async () => {
+      await prepare();
+      await render();
+      await type("From main.");
+
+      await click(button("answer"));
+      const quoted = [box().value, document.activeElement === box()];
+      await click(button("answer"));
+      const again = box().value;
+      await send();
+
+      await Wait.until(() => expect(line()).toBe(price.line));
+      expect([quoted, again, sent().map(t => t.text), done()]).toEqual([[`> ${branch.line}\n\n@Alice From main.`, true], `> ${branch.line}\n\n@Alice From main.`,
+        [`> ${branch.line}\n\n@Alice From main.`], ["f1"]]);
+    });
+
+    it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {
+      await prepare();
+      await render();
+      await answerAs("Alice");
+
+      await click(button("answer"));
+
+      expect(box().value).toBe(`> ${branch.line}\n\n`);
+    });
+
+    it("keeps a flag whose quote was taken out before sending, or whose message wasn't sent", async () => {
+      await prepare();
+      await render();
+      await click(button("answer"));
+      await type("@Alice something else");
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
+      context.fail(MethodName.MessageSend, "Busy.");
+      await click(button("answer"));
+      await send();
+      await Wait.until(() => expect(context.count(MethodName.MessageSend)).toBe(2));
+      await fixture.whenStable();
+
+      expect([line(), done()]).toEqual([branch.line, []]);
+    });
+
+    it("says so when the answered flag couldn't be ended", async () => {
+      context.fail(MethodName.PersonFlagDone, "Busy.");
+      await prepare();
+      await render();
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.title, t.text]))
+        .toEqual([[Resources.chatActionTitles[ChatAction.EndFlag], Resources.flagNotEnded]]));
+      expect(line()).toBe(branch.line);
+    });
+
+    it("gives the box the focus when the person is done with a flag", async () => {
+      await prepare();
+      await render();
+
+      await click(button("done"));
+
+      await Wait.until(() => expect(line()).toBe(price.line));
+      expect([document.activeElement === box(), done()]).toEqual([true, ["f1"]]);
+    });
+
+    it("leaves the box, its text and the caret where they are when a flag comes or goes while the person types", async () => {
+      await prepare();
+      await render();
+      const host = root();
+      Object.assign(host.style, { position: "fixed", insetInline: "0", bottom: "0" });
+      await type("Half a sentence");
+      box().focus();
+      box().setSelectionRange(4, 4);
+      const before = box().getBoundingClientRect();
+
+      for (const flags of [[], [branch], [price, branch, SampleFlags.of("f3", "One more.")], []]) {
+        SampleFlags.emitIn(context, "c1", ...flags);
+        await fixture.whenStable();
+        expect(line()).toBe(flags.at(-1)?.line);
+        expectSameRect(box().getBoundingClientRect(), before);
+      }
+
+      expect([box().value, box().selectionStart, document.activeElement === box()]).toEqual(["Half a sentence", 4, true]);
     });
   });
 

@@ -94,6 +94,7 @@ import { RowEnd } from "../../../fixtures/row-end.fixture";
 import { RowPair } from "../../../fixtures/row-pair.fixture";
 import { RowTooltip } from "../../../fixtures/row-tooltip.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ProjectsViewComponent", () => {
@@ -661,6 +662,20 @@ describe("ProjectsViewComponent", () => {
     await settle();
     expect(row.querySelector(".nol-teamrun-waiting")).toBeNull();
     expect(row.querySelector(".nol-teamrun-working nol-teamrun-teammate-status")).not.toBeNull();
+  });
+
+  it("marks a conversation with a flag for you with the blue dot, working or not, unless it waits for an answer", async () => {
+    await create(t => t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]));
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?", null, SampleData.conversation.id));
+    await settle();
+    const row = conversationRow(SampleData.conversation.title);
+    const marks = (): (string | null | undefined)[] => [...row.querySelectorAll(".nol-teamrun-waiting, .nol-teamrun-working .dot")].map(t => t.getAttribute("aria-label"));
+    const flagged = marks();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval).toJson());
+    await settle();
+    const waiting = marks();
+
+    expect([flagged, waiting]).toEqual([[Resources.teammateStatusLabels[TeammateStatus.ForYou]], [Resources.awaitingApprovalLabel]]);
   });
 
   it("marks a conversation whose reply waits only for answers with a question mark, and with the raised hand once a permission waits too", async () => {

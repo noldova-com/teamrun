@@ -545,7 +545,7 @@ export class Resources {
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
-    + "status, the chat's row and tab, and above the message box, until the person is done with it or you remove it. Use it only for that, never for a report, "
+    + "status, the chat's row, and above the message box, until the person is done with it or you remove it. Use it only for that, never for a report, "
     + "and never for a question you can't go on without. You can have 5 open flags. It answers with the flag and its id.";
   public static readonly lineArgument: string = "line";
   public static readonly flagLineDescription: string = "What to decide or look at, in one line of at most 200 characters.";

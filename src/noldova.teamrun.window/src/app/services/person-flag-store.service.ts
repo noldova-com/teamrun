@@ -85,17 +85,24 @@ export class PersonFlagStoreService {
     try {
       for (let read = -1; read !== this.version;) {
         read = this.version;
-        const list = PersonFlagList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagList), null));
-        if (read === this.version)
-          this.flagsSignal.set(list.flags);
+        const flags = await this.listAsync();
+        if (read === this.version && !Object.isNull(flags))
+          this.flagsSignal.set(flags);
       }
-    }
-    catch (error) {
-      if (!(error instanceof RuntimeRequestException || error instanceof JsonException))
-        throw error;
     }
     finally {
       this.reading = false;
+    }
+  }
+
+  private async listAsync(): Promise<readonly PersonFlag[] | null> {
+    try {
+      return PersonFlagList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagList), null)).flags;
+    }
+    catch (error) {
+      if (error instanceof RuntimeRequestException || error instanceof JsonException)
+        return null;
+      throw error;
     }
   }
 }
