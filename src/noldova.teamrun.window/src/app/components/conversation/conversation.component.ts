@@ -20,6 +20,7 @@ import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
+import { OrganizationTabs } from "../../services/organization-tabs";
 import { ReplyAnnouncements } from "../../services/reply-announcements";
 import { ComposerComponent } from "../composer/composer.component";
 import { ConversationMembersComponent } from "../conversation-members/conversation-members.component";
@@ -88,7 +89,8 @@ export class ConversationComponent {
     });
     effect(() => {
       const id = this.instance();
-      const title = this.store.conversation(id)?.title ?? null;
+      const chat = this.store.conversation(id);
+      const title = Object.isNull(chat) ? null : OrganizationTabs.titleOf(this.context, this.store, chat);
       untracked(() => this.follow(id, title));
     });
     effect(() => {

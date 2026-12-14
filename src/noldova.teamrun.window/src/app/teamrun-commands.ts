@@ -83,8 +83,10 @@ export class TeamRunCommands {
     if (Object.isNull(conversationId) || store.isDeleted(conversationId))
       return;
     const conversation = store.conversation(conversationId);
-    context.openDocument(Resources.conversationDocumentName, conversationId, conversation?.title ?? Resources.untitledConversation,
-      { breadcrumb: Object.isNull(conversation) ? [] : ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
+    if (Object.isNull(conversation))
+      context.openDocument(Resources.conversationDocumentName, conversationId, Resources.untitledConversation, { breadcrumb: [] });
+    else
+      ConversationActions.openTab(context, store, conversation, {});
   }
 
   private static async enableProvider(store: ChatStoreService, providerId: string | null): Promise<void> {

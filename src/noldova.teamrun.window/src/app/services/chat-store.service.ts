@@ -761,6 +761,10 @@ export class ChatStoreService {
       .flatMap(t => t.filter((u): u is Chat & { readonly place: ChatPlace } => u.place?.organizationId === organizationId)));
   }
 
+  public everyOrganizationChat(): readonly Chat[] {
+    return [...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => !Object.isNull(u.organizationChat)));
+  }
+
   public organizationChats(organizationId: string): readonly Chat[] {
     return [...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => u.organizationChat?.organizationId === organizationId));
   }

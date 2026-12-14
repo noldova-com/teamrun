@@ -77,6 +77,10 @@ Once you've answered, or the request was withdrawn, the line says that the teamm
 
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
 Renaming the teammate renames the chat to match, unless you gave the chat a title of your own.
+Its tab has the Organization view's icon and only the teammate's name, such as `Builder`, or the title you gave the chat.
+Rest the pointer on the tab to see where the teammate sits: the organization, each unit from the top down, then the teammate, such as `Organization · Sample Studio · Development · Builder`.
+When two open tabs would have the same name because teammates of two organizations share it, each also shows its organization's name.
+Search and the lists of chats show the chat's whole title.
 Everything you send it from the Organization view goes there, as your own message.
 
 - **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.

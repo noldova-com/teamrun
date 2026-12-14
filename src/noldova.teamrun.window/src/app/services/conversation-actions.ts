@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import type { IDocumentOptions, IWindowPartContext } from "@noldova/desktop.window";
 import type { Chat, ChatSearchHit, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -16,17 +16,26 @@ import type { ChatStoreService } from "./chat-store.service";
 import type { ComposerChoicesService } from "./composer-choices.service";
 import { ComposerDefaultService } from "./composer-default.service";
 import { CommandTargetsService } from "./command-targets.service";
+import { OrganizationTabs } from "./organization-tabs";
 
 export class ConversationActions {
   public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, preview: boolean = true): void {
     store.conversationOpening(conversation.id);
-    context.openDocument(Resources.conversationDocumentName, conversation.id, conversation.title,
-      { preview, breadcrumb: ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
+    ConversationActions.openTab(context, store, conversation, { preview });
+  }
+
+  public static openTab(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): void {
+    context.openDocument(Resources.conversationDocumentName, chat.id, OrganizationTabs.titleOf(context, store, chat),
+      OrganizationTabs.optionsOf(context, store, chat, { ...options, breadcrumb: ConversationActions.breadcrumbOf(store, chat.projectId, chat.attachedFolder) }));
   }
 
   public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null): Promise<void> {
     store.conversationOpening(hit.chatId);
-    context.openDocument(Resources.conversationDocumentName, hit.chatId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
+    const chat = store.conversation(hit.chatId);
+    if (Object.isNull(chat))
+      context.openDocument(Resources.conversationDocumentName, hit.chatId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
+    else
+      ConversationActions.openTab(context, store, chat, {});
     await store.showMessage(hit, text);
   }
 
