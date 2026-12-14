@@ -398,7 +398,7 @@ export class Resources {
   public static readonly openReplyStepsMigrationId: string = "20261214110000_OpenReplySteps";
   public static readonly openReplyStepsTable: string = "openReplySteps";
   public static readonly headerPosition: number = -1;
-  private static readonly stepsOfMessage: string = "FROM openReplySteps s WHERE s.messageId = messages.id";
+  public static readonly stepsOfMessage: string = "FROM openReplySteps s WHERE s.messageId = messages.id";
   public static readonly selectUnjoinedReplies: string =
     `SELECT id FROM messages WHERE ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
   public static readonly selectUnjoinedRepliesByChat: string =

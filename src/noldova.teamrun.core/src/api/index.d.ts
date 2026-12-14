@@ -4112,6 +4112,8 @@ export declare class Resources {
   public static readonly openReplyStepsTable: string;
   /** The position of the row that holds a reply without its steps, before the first step's 0: -1. */
   public static readonly headerPosition: number;
+  /** The rows of `openReplySteps` of the `messages` row a statement is at, as `s`, for a statement to select from. */
+  public static readonly stepsOfMessage: string;
   /** Selects the ids of the open replies that have rows in `openReplySteps`. */
   public static readonly selectUnjoinedReplies: string;
   /** Selects the ids of one chat's open replies that have rows in `openReplySteps`, by chat id. */
