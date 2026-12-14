@@ -17,6 +17,11 @@ export class PagesResources {
     + "createdAt TEXT NOT NULL, PRIMARY KEY (pageId, version), FOREIGN KEY (pageId) REFERENCES pages (id)) STRICT",
     "CREATE INDEX IX_pageVersions_chatId ON pageVersions (chatId)"
   ];
+  public static readonly teammateIndexesMigrationId: string = "20261213130000-pageteammates";
+  public static readonly createTeammateIndexes: readonly string[] = [
+    "CREATE INDEX IX_pages_madeBy ON pages (json_extract(json, '$.madeBy.teammateId'))",
+    "CREATE INDEX IX_pages_editedBy ON pages (json_extract(json, '$.editedBy.teammateId'))"
+  ];
   public static readonly insertPage: string = "INSERT INTO pages (id, chatId, json, updatedAt) VALUES (?, ?, ?, ?)";
   public static readonly updatePage: string = "UPDATE pages SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectPage: string = "SELECT json FROM pages WHERE id = ? AND chatId = ?";
@@ -89,7 +94,12 @@ export class PagesResources {
   public static readonly byteOrderMark: RegExp = /^\uFEFF/u;
   public static readonly mergedElements: ReadonlySet<string> = new Set(["html", "body"]);
   public static readonly keptPicture: RegExp = /data:image\/[a-z+-]+;name=([\w%.!~-]*);base64,([A-Za-z0-9+/]*={0,2})/gu;
-  public static readonly pictureMark: RegExp = /kept-image:(?:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes|[\w%.!~/-]+)/gu;
+  public static readonly wholePicture: RegExp = /[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes/u;
+  public static readonly cutPicture: RegExp = /[^\s"'()<>\\,;#&]*/u;
+  public static readonly addressStart: RegExp = /(?:(?:src|href)\s*=|url\()(?:[\s"'`\\]|&(?:quot|apos|#\w+);)*/u;
+  public static readonly pictureMark: RegExp = new RegExp(`kept-image:(?:${PagesResources.wholePicture.source}`
+    + `|(?<=${PagesResources.addressStart.source}kept-image:)${PagesResources.cutPicture.source}`
+    + `|(?<![\\w-]kept-image:)[0-9a-f]{16}\\/${PagesResources.cutPicture.source})`, "giu");
   public static readonly pictureHashLength: number = 16;
   public static readonly pictureNameCharacters: RegExp = /['()*]/gu;
   public static readonly listedPictures: number = 5;

@@ -16,6 +16,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import {
   ApprovalAsk,
   ApprovalNotDeniableException,
+  type CommandAsk,
   InstructionsService,
   type ITurnListener,
   QuestionAsk,
@@ -3539,7 +3540,7 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async asksAHighCardBeforeEachStartInAModeThatAsksForNothingAndAnswersOnlyThatStart(): Promise<void> {
+  public async asksAHighCardBeforeEachStartInAModeThatAsksAndAnswersOnlyThatStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -3555,7 +3556,7 @@ export class ChildRunsTests {
     };
 
     const provider = await host.providerOfAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, "bypass"), provider.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
     const payloads = host.commandCards.map(t => PermissionPayload.fromJson(t.payload));
 
@@ -3567,6 +3568,73 @@ export class ChildRunsTests {
       [PermissionRisk.High, "npm test", realpathSync(project.rootPath), "Test"],
       [PermissionRisk.High, "npm run dev", realpathSync(project.rootPath), "Serve"]
     ]), JSON.stringify(payloads.map(t => [t.risk, ...t.details.map(u => u.value)])));
+  }
+
+  @TestMethod
+  public async startsACommandWithoutACardInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const started: BackgroundTask[] = [];
+    const asks: CommandAsk[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      started.push(await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test")));
+      const params = new CommandStartParams(token, "npm run dev", "Serve");
+      const dispatched = await host.dispatcher.dispatch(new Request("r1", MethodName.CommandStart, params.toJson()), new AbortController().signal);
+      started.push(BackgroundTask.fromJson(dispatched.payload));
+      started.push(await host.engine.startAskedCommandAsync(new CommandStartParams(token, "npm run lint", "Lint"), new AbortController().signal, ask => {
+        asks.push(ask);
+        return Promise.resolve();
+      }));
+    };
+
+    const requested = new RequestedSettings("fake", null, null, null, "bypass");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["npm test", "npm run dev", "npm run lint"]), JSON.stringify(host.commands.started.map(t => t.command)));
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Running, BackgroundTaskStatus.Running, BackgroundTaskStatus.Running]),
+      JSON.stringify(started.map(t => t.status)));
+    Assert.areEqual(JSON.stringify([["npm run lint", false]]), JSON.stringify(asks.map(t => [t.command, t.needsAnswer])));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
+  }
+
+  @TestMethod
+  public async startsNothingWhoseModeStopsAskingForNothingBeforeItStartsAndAsksTheNextTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    let lowers = true;
+    const startAsync = host.tasks.startAsync.bind(host.tasks);
+    host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
+      const started = await startAsync(chatId, messageId, kind, start, teammateId);
+      if (lowers) {
+        lowers = false;
+        await ChildRunsTests.respondInAsync(host, chat.id, "ask");
+      }
+      return started;
+    };
+    const refusals: string[] = [];
+    const before: number[] = [];
+    host.adapter.holdTurn = async request => {
+      const params = new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test");
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(params), ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+      before.push(host.commandCards.length, host.commands.started.length);
+      await host.engine.startCommandAsync(params);
+    };
+
+    const requested = new RequestedSettings("fake", null, null, null, "bypass");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Conflict} ${Resources.commandModeChanged}`]), JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(before));
+    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
+    Assert.isTrue((await host.tasks.listAsync(new ChatIdParams(chat.id))).some(t => t.status === BackgroundTaskStatus.Stopped));
   }
 
   @TestMethod

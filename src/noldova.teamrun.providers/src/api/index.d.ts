@@ -1917,6 +1917,11 @@ export declare class Deadline {
    * Ends the wait without calling back, even when its limit passed just before.
    */
   public stop(): void;
+
+  /**
+   * Stops the deadline for good, as when what it limits is closed: a later start does nothing.
+   */
+  public end(): void;
 }
 
 /**

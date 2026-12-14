@@ -2214,6 +2214,31 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async leavesNoIdleLimitForAThreadWhoseTurnEndsWhileShutdownStopsATask(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: "release" });
+    const work = host.createProvider("acc-1", "work");
+    const team = host.createProvider("acc-2", "team");
+    const background = new RecordingTurnListener();
+    const held = new RecordingTurnListener();
+    const controller = new AbortController();
+    await adapter.runTurn(host.createRequest("background", work), background, new AbortController().signal);
+    await Wait.until(() => background.taskStarts.length === 1, "The listener did not see a task start.");
+    const running = adapter.runTurn(host.createRequest("hold", team), held, controller.signal);
+    await Wait.untilOrSettled(() => held.starts.length === 1, running);
+
+    const stopping = adapter.shutdown();
+    await Wait.untilOrSettled(() => existsSync(join(work.profileDir, "terminate-held")), stopping);
+    controller.abort();
+    const result = await running;
+    writeFileSync(join(work.profileDir, "terminate-release"), String.empty);
+    await stopping;
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual(0, host.idleTimer.pending);
+  }
+
+  @TestMethod
   public async leavesNoIdleLimitForAnAppServerThatStartsWhileShutdownStopsATask(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release", TEAMRUN_FAKE_CODEX_TERMINATE: "release" });

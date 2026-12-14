@@ -45,9 +45,11 @@ export class RunningTests {
     const ended = await this.delays.delayAsync(RunningTests.REPORTED_AFTER, watch.signal).then(() => false, () => true);
     if (ended)
       return;
-    this.running.delete(name);
+    context.project.vitest.logger.log(`The test "${name}" has run for ${RunningTests.REPORTED_AFTER / 1000} s and not ended.`);
     const answer = await this.askAsync(context.page);
-    context.project.vitest.logger.log(`The test "${name}" has run for ${RunningTests.REPORTED_AFTER / 1000} s and not ended: ${answer}.`);
+    context.project.vitest.logger.log(watch.signal.aborted
+      ? `The test "${name}" ended while its page was asked, so it's slow, not stuck.`
+      : `The test "${name}" is still running: ${answer}.`);
   }
 
   private async askAsync(page: ITestPage): Promise<string> {

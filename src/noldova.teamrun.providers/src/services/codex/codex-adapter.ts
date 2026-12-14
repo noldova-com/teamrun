@@ -759,7 +759,7 @@ export class CodexAdapter implements IProviderAdapter {
   private async stopReleasedAsync(client: AppServerClient): Promise<void> {
     const idle = this.idle.get(client);
     if (!Object.isUndefined(idle))
-      idle.stop();
+      idle.end();
     this.idle.delete(client);
     await this.stopOwnedAsync(client);
   }
@@ -789,8 +789,8 @@ export class CodexAdapter implements IProviderAdapter {
     const delivering = this.delivery.stopAsync();
     this.stopping.abort();
     this.serverProgram?.stop();
-    for (const idle of [...this.idle.values(), ...this.kept.keys()])
-      idle.stop();
+    for (const deadline of [...this.idle.values(), ...this.kept.keys(), ...this.silences.keys()])
+      deadline.end();
     this.idle.clear();
     this.kept.clear();
     this.closing.clear();
@@ -981,14 +981,14 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private holdWhileActive(client: AppServerClient, threadId: string, tasks: CodexTasks, subAgents: CodexSubAgents, release: () => Promise<void>): void {
-    const silence = new Deadline(this.idleTimer, this.timings.silenceLimit, () => {
+    const silence = this.createDeadline(this.timings.silenceLimit, () => {
       void subAgents.stopAll(tasks.stopAll(), this.timings.interruptTimeout);
     });
     const activity = client.subscribe(new CodexActivity(threadId, t => subAgents.follows(t), silence));
     this.silences.set(silence, threadId);
     silence.start();
     void Promise.all([tasks.whenIdle(), subAgents.whenIdle()]).then(() => {
-      silence.stop();
+      silence.end();
       this.silences.delete(silence);
       activity[Symbol.dispose]();
       return release();
@@ -997,7 +997,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private keepIdle(threadId: string, held: ICodexHold): CodexIdleKeeping {
     const kept = Promise.withResolvers<void>();
-    const idle = new Deadline(this.idleTimer, this.timings.idleLimit, () => this.endKept(idle));
+    const idle = this.createDeadline(this.timings.idleLimit, () => this.endKept(idle));
     const release = new CodexThreadRelease(threadId);
     this.releases.add(release);
     this.kept.set(idle, new CodexKeptThread(threadId, held, () => kept.resolve()));
@@ -1005,8 +1005,15 @@ export class CodexAdapter implements IProviderAdapter {
     return new CodexIdleKeeping(kept.promise, release);
   }
 
+  private createDeadline(limit: number, elapsed: () => void): Deadline {
+    const deadline = new Deadline(this.idleTimer, limit, elapsed);
+    if (this.stopped)
+      deadline.end();
+    return deadline;
+  }
+
   private endKept(idle: Deadline): void {
-    idle.stop();
+    idle.end();
     this.kept.get(idle)?.resolve();
     this.kept.delete(idle);
   }

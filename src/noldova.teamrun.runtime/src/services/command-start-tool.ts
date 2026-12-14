@@ -57,6 +57,12 @@ export class CommandStartTool implements IToolHandler {
   }
 
   private async askAsync(call: ToolCall, ask: CommandAsk): Promise<void> {
+    if (ask.needsAnswer)
+      await this.requestAsync(call, ask);
+    call.markSending();
+  }
+
+  private async requestAsync(call: ToolCall, ask: CommandAsk): Promise<void> {
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, CommandTools.run.name),
       subject: ask.chatId,
@@ -71,6 +77,5 @@ export class CommandStartTool implements IToolHandler {
     });
     if (!outcome.isAllowed)
       throw new ToolFailureException(MethodFailures.ofDecision(outcome.decision));
-    call.markSending();
   }
 }

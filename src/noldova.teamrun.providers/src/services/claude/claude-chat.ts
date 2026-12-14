@@ -408,8 +408,10 @@ export class ClaudeChat {
     this.changeToolGate();
     this.dropEnded();
     this.clearGrace();
-    this.unstarted.stop();
+    this.unstarted.end();
     this.keepOpen();
+    this.silence.end();
+    this.idle.end();
     this.stoppedAgents = this.closeStepAsync(this.subAgents.stopAllAsync());
     this.input.end();
     this.onClosed(this);
@@ -498,10 +500,8 @@ export class ClaudeChat {
     this.rateLimit = null;
     if (!Object.isNull(turn) && !Object.isNull(rateLimit))
       await turn.handle(rateLimit, query);
-    if (!Object.isNull(turn) && message.type === Resources.streamEventType && message.event.type === Resources.messageStartEventType) {
+    if (!Object.isNull(turn) && message.type === Resources.streamEventType && message.event.type === Resources.messageStartEventType)
       this.dropEnded();
-      this.ended = [];
-    }
     await this.handOutAsync(turn, message, query);
     if (message.type !== Resources.resultMessageType)
       return;
@@ -656,7 +656,7 @@ export class ClaudeChat {
   }
 
   private dropEnded(): void {
-    for (const ended of this.ended)
+    for (const ended of this.ended.splice(0))
       this.listener?.onWakeDropped?.(ended.wake.taskId);
   }
 
@@ -937,6 +937,10 @@ export class ClaudeChat {
   }
 
   private closeWhenIdle(): void {
+    if (this.closed) {
+      this.dropEnded();
+      return;
+    }
     if (!Object.isNull(this.pending) || this.reserved || this.waking)
       return;
     if (this.isRunningTasks) {

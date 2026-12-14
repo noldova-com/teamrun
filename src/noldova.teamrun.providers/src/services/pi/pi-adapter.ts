@@ -305,7 +305,7 @@ export class PiAdapter implements IProviderAdapter {
       return null;
     const [client, held] = kept;
     this.kept.delete(client);
-    held.idle.stop();
+    held.idle.end();
     const sender = SenderEnvironment.read(request.environment);
     const token = this.tokens.get(client)?.token ?? null;
     if (held.key === key && client.isAlive && Object.isNull(sender) === Object.isNull(held.sender) && Object.isNull(request.tools) === Object.isNull(token)
@@ -466,7 +466,7 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   private async close(client: PiRpcClient): Promise<void> {
-    this.kept.get(client)?.idle.stop();
+    this.kept.get(client)?.idle.end();
     this.kept.delete(client);
     this.tokens.get(client)?.revoke();
     this.tokens.delete(client);
