@@ -115,6 +115,7 @@ import { LabelledStats } from "../../models/labelled-stats";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import type { RunningWork } from "../../models/running-work";
+import { SentGroup } from "../../models/sent-group";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
@@ -158,6 +159,7 @@ import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
+import { SentGroupLineComponent } from "../sent-group-line/sent-group-line.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
@@ -169,7 +171,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     ActivityBlockComponent, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
-    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
+    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentGroupLineComponent, SentMessageComponent,
     ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
     WakeLineComponent
   ],
@@ -284,6 +286,35 @@ export class HistoryMessageComponent implements OnInit {
     const returned = this.returned();
     return Object.isNull(returned) ? sent : [...sent, returned];
   });
+  private readonly ungroupedBlocks: Signal<readonly MessageBlock[]> = computed(() => this.replyBlocks());
+  protected readonly sentGroups: Signal<readonly SentGroup[]> = computed(() => {
+    if (!ChatDetails.groupsSent())
+      return [];
+    const sent = new Map(this.sentMessages().filter(t => !t.isReply).map(t => [Resources.formatSentSlot(t.sequence), t]));
+    const runs: SentMessage[][] = [];
+    let run: SentMessage[] = [];
+    for (const block of this.ungroupedBlocks()) {
+      const message = block instanceof MessageSlot ? sent.get(block.id) : undefined;
+      if (Object.isUndefined(message)) {
+        run = [];
+        continue;
+      }
+      if (run.length === 0)
+        runs.push(run);
+      run.push(message);
+    }
+    return runs.filter(t => t.length >= Resources.minimumGroupedMessages).map(t => new SentGroup(t));
+  });
+  private readonly openSentGroups: Signal<ReadonlySet<SentGroup>> = computed(() => {
+    const choices = this.state().sentGroupChoices();
+    const opened = this.state().sentChoices();
+    return new Set(this.sentGroups().filter(({ messages }) => {
+      const chosen = messages.map(t => choices.get(t.sequence));
+      return chosen.includes(true) || chosen.every(t => Object.isUndefined(t))
+        && (ChatDetails.otherChatsOpen() || messages.some(t => opened.get(t.sequence) === true));
+    }));
+  });
+  protected readonly groupedSent: Signal<ReadonlySet<number>> = computed(() => new Set(this.sentGroups().flatMap(t => t.messages.map(u => u.sequence))));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -713,12 +744,14 @@ export class HistoryMessageComponent implements OnInit {
   private readonly contentBlocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isPerson())
       return [...this.ownBlocks(), ...this.linkCardBlocks()];
-    return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
+    const blocks = this.groupedBlocks();
+    return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...blocks] : blocks;
   });
   private readonly lineOpens: Signal<ReadonlyMap<string, boolean>> = computed(() => {
     const choices = this.state().sentChoices();
     return new Map([...this.activitySegments().map((t): [string, boolean] => [this.runSlotOf(t.key), this.isRunOpen(t.key)]),
-      ...this.sentMessages().map((t): [string, boolean] => [Resources.formatSentSlot(t.sequence), choices.get(t.sequence) ?? ChatDetails.otherChatsOpen()])]);
+      ...this.sentMessages().map((t): [string, boolean] => [Resources.formatSentSlot(t.sequence), choices.get(t.sequence) ?? ChatDetails.otherChatsOpen()]),
+      ...this.sentGroups().map((t): [string, boolean] => [Resources.formatSentGroupSlot(t.sequence), this.isSentGroupOpen(t)])]);
   });
   protected readonly attachedSlots: Signal<ReadonlySet<string>> = computed(() => {
     const lines = this.lineOpens();
@@ -741,7 +774,8 @@ export class HistoryMessageComponent implements OnInit {
     const last = this.contentBlocks().at(-1);
     if (!(last instanceof MessageSlot))
       return false;
-    const sent = this.sentMessages().some(t => Resources.formatSentSlot(t.sequence) === last.id);
+    const sent = this.sentMessages().some(t => Resources.formatSentSlot(t.sequence) === last.id)
+      || this.sentGroups().some(t => Resources.formatSentGroupSlot(t.sequence) === last.id);
     return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
   protected readonly hasFooter: Signal<boolean> = computed(() => this.holdsFooter()
@@ -934,6 +968,14 @@ export class HistoryMessageComponent implements OnInit {
 
   protected areStepsGrowing(): boolean {
     return this.isActive() && this.segments().at(-1)?.kind === SegmentKind.Activity;
+  }
+
+  protected isSentGroupOpen(group: SentGroup): boolean {
+    return this.openSentGroups().has(group);
+  }
+
+  protected chooseSentGroup(group: SentGroup, isOpen: boolean): void {
+    this.state().sentGroupChoices.update(t => new Map([...t, ...group.messages.map((u): [number, boolean] => [u.sequence, isOpen])]));
   }
 
   protected gapOf(slot: string): string | null {
@@ -1333,6 +1375,17 @@ export class HistoryMessageComponent implements OnInit {
     if (!Object.isNull(this.outcome()))
       blocks.push(new MessageSlot(Resources.outcomeSlot));
     return blocks;
+  }
+
+  private groupedBlocks(): readonly MessageBlock[] {
+    const groups = new Map(this.sentGroups().flatMap(t => t.messages.map((u): [string, SentGroup] => [Resources.formatSentSlot(u.sequence), t])));
+    return this.ungroupedBlocks().flatMap(block => {
+      const group = block instanceof MessageSlot ? groups.get(block.id) : undefined;
+      if (!(block instanceof MessageSlot) || Object.isUndefined(group))
+        return [block];
+      const own = this.isSentGroupOpen(group) ? [block] : [];
+      return block.id === Resources.formatSentSlot(group.sequence) ? [new MessageSlot(Resources.formatSentGroupSlot(group.sequence)), ...own] : own;
+    });
   }
 
   private linkedText(key: number, text: string): string {

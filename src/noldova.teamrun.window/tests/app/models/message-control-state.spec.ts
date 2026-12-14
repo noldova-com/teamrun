@@ -42,6 +42,20 @@ describe("MessageControlState", () => {
     expect([woken.hasChanges, sent.hasChanges, summary.hasChanges, received.hasChanges]).toEqual([true, true, true, true]);
   });
 
+  it("is opened once its activity, a run, a sent line, a group of them or all its files are open by hand, and not when they are folded", () => {
+    const states = Array.from({ length: 8 }, () => new MessageControlState());
+    states[1]?.activityChoice.set(true);
+    states[2]?.openRuns.set(new Set([0]));
+    states[3]?.sentChoices.set(new Map([[3, true]]));
+    states[4]?.sentGroupChoices.set(new Map([[3, true]]));
+    states[5]?.expansion.allFiles.set(true);
+    states[6]?.activityChoice.set(false);
+    states[7]?.sentGroupChoices.set(new Map([[3, false]]));
+
+    expect(states.map(t => t.isOpened)).toEqual([false, true, true, true, true, true, false, false]);
+    expect(states.map(t => t.hasChanges)).toEqual([false, true, true, true, true, true, true, true]);
+  });
+
   it("keeps one question draft for each approval, which has changes once a question has a pick or typed text", () => {
     const picked = new MessageControlState();
     expect(picked.draftOf("q1")).toBeNull();
