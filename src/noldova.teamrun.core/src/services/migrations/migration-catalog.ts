@@ -51,8 +51,6 @@ import { RemovedApiKeyDigestsMigration } from "../../models/migrations/removed-a
 import { InstructionEditsMigration } from "../../models/migrations/instruction-edits-migration.js";
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
-import { OwedReclaimsMigration } from "../../models/migrations/owed-reclaims-migration.js";
-import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
@@ -71,6 +69,5 @@ export class MigrationCatalog {
     new OrganizationMessagesDropMigration(), new OrganizationsMigration(), new UniqueIndexNamesMigration(), new NodeTypesMigration(),
     new ClearedPlansMigration(), new PlacementNameOrderMigration(), new ApiKeysMigration(),
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
-    new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
-    new OwedReclaimsMigration(), new CoalescedChangesMigration()];
+    new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration()];
 }

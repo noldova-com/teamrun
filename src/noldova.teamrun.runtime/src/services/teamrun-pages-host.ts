@@ -31,6 +31,11 @@ export class TeamRunPagesHost implements IPagesHost {
     return JsonReader.fromValue(call.bindings).readNonBlankString(Resources.terminalFolderBinding);
   }
 
+  public async extraFoldersOfAsync(call: ToolCall): Promise<readonly string[]> {
+    const chat = await this.chats.findAsync(this.chatOf(call));
+    return Object.isNull(chat) ? [] : chat.extraFolders;
+  }
+
   public authorOf(call: ToolCall): PageAuthor {
     const scoped = call.scope.slice(call.scope.indexOf(CoreResources.toolScopeSeparator) + CoreResources.toolScopeSeparator.length);
     return new PageAuthor(scoped === CoreResources.defaultToolScope ? null : scoped,

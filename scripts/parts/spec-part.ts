@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import type { SizedSpec } from "./sized-spec.ts";
 
-export class AngularPart {
+export class SpecPart {
   public static readonly MOST_PARTS: number = 8;
 
   private static readonly SEPARATOR: string = "/";
@@ -26,20 +26,20 @@ export class AngularPart {
   }
 
   public get label(): string {
-    return `${this.part}${AngularPart.SEPARATOR}${this.parts}`;
+    return `${this.part}${SpecPart.SEPARATOR}${this.parts}`;
   }
 
   public get isFirst(): boolean {
     return this.part === 1;
   }
 
-  public static parse(text: string): AngularPart | null {
-    const numbers = text.split(AngularPart.SEPARATOR);
-    if (numbers.length !== 2 || numbers.some(t => !AngularPart.COUNT.test(t)))
+  public static parse(text: string): SpecPart | null {
+    const numbers = text.split(SpecPart.SEPARATOR);
+    if (numbers.length !== 2 || numbers.some(t => !SpecPart.COUNT.test(t)))
       return null;
     const part = Number(numbers[0]);
     const parts = Number(numbers[1]);
-    return parts >= AngularPart.FEWEST_PARTS && parts <= AngularPart.MOST_PARTS && part <= parts ? new AngularPart(part, parts) : null;
+    return parts >= SpecPart.FEWEST_PARTS && parts <= SpecPart.MOST_PARTS && part <= parts ? new SpecPart(part, parts) : null;
   }
 
   public select(specs: readonly SizedSpec[]): readonly string[] {
