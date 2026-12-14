@@ -876,7 +876,9 @@ describe("FormatterService", () => {
       return formatter().latestStepOf(message, steps, null, false)?.sequence ?? null;
     };
 
-    expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, detail(4, DetailKind.Command, "> pwd", { tool: "Bash" })], []].map(latest))
+    const later = detail(4, DetailKind.Command, "> pwd", { tool: "Bash" });
+
+    expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []].map(latest))
       .toEqual([2, null, null, 1, 4, null]);
   });
 
