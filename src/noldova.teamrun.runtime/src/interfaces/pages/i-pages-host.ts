@@ -14,6 +14,8 @@ export interface IPagesHost {
 
   folderOf(call: ToolCall): string;
 
+  extraFoldersOfAsync(call: ToolCall): Promise<readonly string[]>;
+
   authorOf(call: ToolCall): PageAuthor;
 
   hasChatAsync(chatId: string): Promise<boolean>;

@@ -36,6 +36,15 @@ export class TeamRunPagesHostTests {
   }
 
   @TestMethod
+  public async readsTheChatsExtraFoldersAndNoneForAChatTeamRunNoLongerHas(): Promise<void> {
+    const host = new TeamRunPagesHost(new ChangeServices().chatsService);
+
+    Assert.areEqual("/work/docs", (await host.extraFoldersOfAsync(TeamRunPagesHostTests.callOf("c2/t1", {}))).join());
+    Assert.areEqual(0, (await host.extraFoldersOfAsync(TeamRunPagesHostTests.callOf("c1/t1", {}))).length);
+    Assert.areEqual(0, (await host.extraFoldersOfAsync(TeamRunPagesHostTests.callOf("gone/t1", {}))).length);
+  }
+
+  @TestMethod
   public async hasAChatOnlyWhileTeamRunFindsIt(): Promise<void> {
     const host = new TeamRunPagesHost(new ChangeServices().chatsService);
 
