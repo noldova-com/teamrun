@@ -534,7 +534,8 @@ It leans on Vitest's internal `_browserSessions`, with its `createSession` and i
 
 A test page whose main thread freezes runs nothing more, so its test never reaches its own time limit and the run waits until the job's limit, which prints only the results of the files that ended (#605).
 So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest process, through two browser commands that `src/vitest.config.mts` gives `scripts/angular/running-tests.ts`, when each test starts and ends, and Node keeps the time, where the frozen page can't stop it.
-A test still running 60 s after it started is logged with its full name, file first, and what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
+A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
+One that ends while its page is asked is logged as slow, not stuck.
 It only reports: it ends no test and adds no time limit.
 
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
