@@ -9,6 +9,9 @@ LICENSE file in the root directory of this source tree.
 @if (stats().note; as note) {
   <p class="stats-note">{{ note }}</p>
 }
+@if (stats().unreadNote; as note) {
+  <p class="stats-note">{{ note }}</p>
+}
 @if (stats().rows.length > 0) {
   <dl class="stats-rows">
     @for (row of stats().rows; track row.label) {

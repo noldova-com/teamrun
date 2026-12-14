@@ -66,7 +66,8 @@ export class UsageFormatterService {
     return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedText, rows);
   }
 
-  public groupStatsOf(messages: readonly Message[], models: readonly (string | null)[], quietIds: ReadonlySet<string> = new Set()): ReplyStats | null {
+  public groupStatsOf(messages: readonly Message[], models: readonly (string | null)[], quietIds: ReadonlySet<string> = new Set(),
+    unreadNote: string | null = null): ReplyStats | null {
     if (messages.every(t => Object.isNull(t.provenance)))
       return null;
     const usages = messages.map(t => t.provenance?.usage ?? UsageFormatterService.noUsage);
@@ -80,7 +81,7 @@ export class UsageFormatterService {
     const isOneDay = new Set(messages.map(t => new Date(t.createdAt).toDateString())).size === 1;
     const replies = messages.map((t, index) => new ReplyStatRow(isOneDay ? this.times.time(t.createdAt) : this.times.shortDateTime(t.createdAt),
       [quietIds.has(t.id) ? Resources.quietReplyLabel : null, isOneModel ? null : models.at(index) ?? null, this.replyStats(t) ?? Resources.noTokensReportedLabel].filter(u => !Object.isNull(u)).join(Resources.titleSeparator)));
-    return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedByAnyText, rows, replies);
+    return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedByAnyText, rows, replies, unreadNote);
   }
 
   public planLines(usage: PlanUsage): readonly string[] {

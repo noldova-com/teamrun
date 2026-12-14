@@ -84,13 +84,13 @@ export class OtherChatsFeed {
     new MessageSender("c2", "t1", Required.of(names[0])));
   }
 
-  public taskWake(text: string, minute: number, origin: string = "m0"): this {
+  public taskWake(text: string, minute: number, origin: string = "m0", steps: readonly MessageDetail[] = []): this {
     const at = OtherChatsFeed.at(minute);
     const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
       { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
-      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at),
-        SampleData.detail(1, DetailKind.Text, text)], minute, "Lead", null);
+      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at), ...steps,
+        SampleData.detail(steps.length + 1, DetailKind.Text, text)], minute, "Lead", null);
   }
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
@@ -169,6 +169,17 @@ export class OtherChatsFeed {
   public holdEarlier(): this {
     this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
       : this.earlier.promise.then(() => this.pages.pageOf(t)));
+    return this;
+  }
+
+  public failEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
+      : Promise.reject(new Error("The chat can't be read.")));
+    return this;
+  }
+
+  public allowEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => this.pages.pageOf(t));
     return this;
   }
 
