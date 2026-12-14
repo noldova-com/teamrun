@@ -200,7 +200,7 @@ export class ComposerComponent {
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly ownChoice: Signal<ComposerSettings | null>;
   private readonly keptChoice: Signal<ChatResponder | null | undefined>;
-  private catalogGeneration: number = 0;
+  private readonly chosenRead: CatalogReads = new CatalogReads();
   private readonly resynced: WritableSignal<number> = signal(0);
   private readonly catalogReads: CatalogReads = new CatalogReads();
   private catalogsResynced: number = 0;
@@ -687,6 +687,9 @@ export class ComposerComponent {
       unwatchFound();
       unwatchReplies();
       unwatchResync();
+      this.catalogReads.release();
+      this.chosenRead.release();
+      this.finishProviderChange();
       this.drafts.close();
       for (const attachment of this.attachments())
         attachment.dispose();
@@ -1071,7 +1074,7 @@ export class ComposerComponent {
   }
 
   protected loadModels(refresh: boolean = false, quiet: boolean = false): void {
-    const generation = ++this.catalogGeneration;
+    this.chosenRead.release();
     const kind = this.chosenKind();
     const provider = this.chosenProvider();
     if (!refresh)
@@ -1082,26 +1085,30 @@ export class ComposerComponent {
     }
     if (!quiet)
       this.modelsLoading.set(true);
-    void this.store.modelCatalogs.load(kind, provider, refresh, this.catalogFolder()).then(t => {
-      if (generation !== this.catalogGeneration)
-        return;
+    this.chosenRead.follow(String.empty, this.store.modelCatalogs.load(kind, provider, refresh, this.catalogFolder()), t => {
       this.modelsLoading.set(false);
       if (quiet && t.failed && this.catalog().knowsModels)
         return;
       this.catalog.set(t);
       if (!t.failed)
         this.catalogs.update(u => new Map(u).set(ComposerComponent.catalogKey(kind, provider), t));
-      if (!t.failed && Object.isNull(this.responder()) && this.reconcileProvider === this.selectedProvider()?.key) {
-        const previous = this.model();
-        const model = t.resolveModel(previous);
-        this.model.set(model);
-        this.effort.set(model === previous ? t.resolveEffort(model, this.effort()) : null);
-        this.speed.set(model === previous ? t.resolveSpeed(model, this.speed()) : null);
-        this.mode.set(t.resolveMode(this.mode()));
-        this.reconcileProvider = null;
+      const settings = t.failed ? null : this.providerChange();
+      if (!Object.isNull(settings)) {
+        this.applySettings(settings.resolvedIn(t));
         this.keepChoice();
       }
     });
+  }
+
+  private providerChange(): ComposerSettings | null {
+    return Object.isNull(this.responder()) && this.reconcileProvider === this.selectedProvider()?.key ? this.currentSettings() : null;
+  }
+
+  private finishProviderChange(): void {
+    const settings = this.modelsLoading() ? this.providerChange() : null;
+    if (!Object.isNull(settings))
+      void ComposerComponent.resolveLater(this.store, this.conversationId(), settings,
+        this.store.modelCatalogs.load(settings.kind, settings.providerId, false, this.catalogFolder()));
   }
 
   private threadOf(kind: string | null, providerId: string | null, teammateId: string | null, model: string | null, effort: string | null): ChatThread | null {
@@ -1364,6 +1371,14 @@ export class ComposerComponent {
     const responder = settings.toResponder();
     if (!ComposerComponent.sameResponder(responder, conversation.responder))
       void this.store.setResponder(conversationId, responder, chosen, !chosen && Object.isNull(responder.teammateId) && Object.isNull(conversation.responder));
+  }
+
+  private static async resolveLater(store: ChatStoreService, conversationId: string, settings: ComposerSettings, read: Promise<ModelCatalog>): Promise<void> {
+    const catalog = await read;
+    const responder = settings.toResponder();
+    const resolved = settings.resolvedIn(catalog).toResponder();
+    if (!catalog.failed && ComposerComponent.sameResponder(responder, store.conversation(conversationId)?.responder) && !ComposerComponent.sameResponder(resolved, responder))
+      void store.setResponder(conversationId, resolved, false, false);
   }
 
   private static sameResponder(a: ChatResponder | null | undefined, b: ChatResponder | null | undefined): boolean {

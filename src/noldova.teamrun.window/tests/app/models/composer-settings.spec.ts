@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChatResponder, DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatResponder, DefaultTeammate, ProviderMode, ProviderModel, ProviderSpeed, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { ComposerSettings } from "../../../src/app/models/composer-settings";
+import { ModelCatalog } from "../../../src/app/models/model-catalog";
 
 describe("ComposerSettings", () => {
   it("names no responder by default and requests its provider, model and effort", () => {
@@ -32,6 +33,16 @@ describe("ComposerSettings", () => {
     expect(ComposerSettings.fromJson({ kind: "" })).toBeNull();
     expect(ComposerSettings.fromJson([])).toBeNull();
     expect(ComposerSettings.fromJson("codex")).toBeNull();
+  });
+
+  it("keeps the model, effort, speed and mode a catalog offers, and goes to the defaults for those it doesn't", () => {
+    const settings = new ComposerSettings("codex", "gpt-5", "high", "a3", "bob", "fast", "full-access");
+    const offered = new ModelCatalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true, null, {}, [new ProviderSpeed("fast", "Fast", "")])],
+      1, false, true, false, null, false, [new ProviderMode("full-access", "Full access", "", false, true)], null);
+    const other = new ModelCatalog([new ProviderModel("gpt-6", "GPT-6", "", ["high"], true, null, true)], 1, false);
+
+    expect(settings.resolvedIn(offered).toJson()).toEqual(settings.toJson());
+    expect(settings.resolvedIn(other).toJson()).toEqual(new ComposerSettings("codex", null, null, "a3", "bob").toJson());
   });
 
   it("starts with the default teammate's provider, model, effort and mode once one is chosen, and with the last sent choice in the default mode until then", () => {

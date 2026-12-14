@@ -125,6 +125,7 @@ export class ConversationMembersComponent {
   public constructor() {
     const resynced: WritableSignal<number> = signal(0);
     inject(DestroyRef).onDestroy(EngineResync.on(this.context, () => resynced.update(t => t + 1)));
+    inject(DestroyRef).onDestroy(() => this.catalogReads.release());
     effect(() => {
       resynced();
       const conversationId = this.conversationId();

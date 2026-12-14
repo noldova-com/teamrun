@@ -6,16 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { CatalogRead } from "./catalog-read";
 import type { ModelCatalog } from "./model-catalog";
 
 export class CatalogReads {
-  private readonly latest: Map<string, Promise<ModelCatalog>> = new Map();
+  private readonly latest: Map<string, CatalogRead> = new Map();
 
   public follow(key: string, read: Promise<ModelCatalog>, apply: (catalog: ModelCatalog) => void): void {
-    this.latest.set(key, read);
-    void read.then(t => {
-      if (this.latest.get(key) === read)
-        apply(t);
-    });
+    this.latest.get(key)?.release();
+    this.latest.set(key, new CatalogRead(read, apply));
+  }
+
+  public release(): void {
+    for (const read of this.latest.values())
+      read.release();
+    this.latest.clear();
   }
 }

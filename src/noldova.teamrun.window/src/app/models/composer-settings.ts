@@ -11,6 +11,7 @@ import type { JsonObject } from "@noldova/context.json";
 import { ChatResponder, type DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import type { ModelCatalog } from "./model-catalog";
 
 export class ComposerSettings {
   public readonly kind: string;
@@ -82,6 +83,13 @@ export class ComposerSettings {
 
   public following(responder: ChatResponder): ComposerSettings {
     return ComposerSettings.fromResponder(responder) ?? this.withResponder(responder.teammateId);
+  }
+
+  public resolvedIn(catalog: ModelCatalog): ComposerSettings {
+    const model = catalog.resolveModel(this.model);
+    const isKept = model === this.model;
+    return new ComposerSettings(this.kind, model, isKept ? catalog.resolveEffort(model, this.effort) : null, this.providerId, this.responderTeammateId,
+      isKept ? catalog.resolveSpeed(model, this.speed) : null, catalog.resolveMode(this.mode));
   }
 
   public withResponder(responderTeammateId: string | null): ComposerSettings {

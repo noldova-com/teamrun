@@ -80,6 +80,7 @@ export class TeammatesViewComponent {
     });
     const resynced: WritableSignal<number> = signal(0);
     inject(DestroyRef).onDestroy(EngineResync.on(this.context, () => resynced.update(u => u + 1)));
+    inject(DestroyRef).onDestroy(() => this.catalogReads.release());
     effect(() => {
       resynced();
       const providers = this.store.providers();
