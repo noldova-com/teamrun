@@ -48,7 +48,7 @@ describe("HistoryComponent's system lines", () => {
     });
 
   it("turns a chat's name in a line to the link's colour under the pointer and on keyboard focus only", async () => {
-    const name = Required.of(feed.all(".sent-chat")[0]);
+    const name = Required.of(feed.all("nol-teamrun-sent-message .sent-chat")[0]);
     const toggle = Required.of(feed.all("nol-teamrun-sent-message .sent-toggle")[0]);
     const link = TokenColor.read("--nol-link", feed.view.element());
     const rest = getComputedStyle(name).color;
