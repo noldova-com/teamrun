@@ -4997,11 +4997,17 @@ export declare class Resources {
   public static readonly listSeparator: string;
   public static readonly requestIdSeparator: string;
   public static readonly ellipsis: string;
+  /** What separates the blocks of a prompt: an empty line. */
+  public static readonly blockSeparator: string;
+  /** Matches one line break: of any system, or one of Unicode's, such as its line and paragraph separators. */
+  public static readonly lineBreakPattern: RegExp;
   public static readonly jsonObjectStart: string;
   public static readonly maximumOutputLength: number;
   public static readonly levelListOutputLength: number;
   public static readonly maximumStderrChunks: number;
   public static readonly maximumSummaryLength: number;
+  /** How much of a Codex sub-agent's result a wake's prompt quotes: 8,000 characters. */
+  public static readonly maximumCodexResultLength: number;
   public static readonly maximumReasoningLength: number;
   public static readonly maximumCommandOutputLength: number;
   public static readonly maximumToolResultLength: number;
@@ -5676,8 +5682,8 @@ export declare class Resources {
   /** Why Codex runs no Explorer sub-agent, which the refusal of one gives the person. */
   public static readonly codexExplorerUnavailable: string;
   /**
-   * The prompt of the turn TeamRun starts on a Codex thread when a background sub-agent of an ended turn ends, since Codex keeps the sub-agent's
-   * result for the thread's next turn and starts none itself.
+   * How the prompt of the turn TeamRun starts on a Codex thread begins when a background sub-agent of an ended turn ends, since Codex keeps the
+   * sub-agent's result for the thread's next turn and starts none itself. The quoted results follow it, as {@link formatCodexWakePrompt} writes them.
    */
   public static readonly codexWakePrompt: string;
   /**
@@ -8206,6 +8212,24 @@ export declare class Resources {
    */
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string;
   public static formatProcessEnvironmentPath(processId: number): string;
+
+  /**
+   * Formats the prompt of a Codex wake's turn: `codexWakePrompt`, then each ended sub-agent's result, since Codex may hand a result over only
+   * after the turn started.
+   * @param results The results, as {@link formatCodexSubAgentResult} writes them.
+   * @returns The prompt.
+   */
+  public static formatCodexWakePrompt(results: readonly string[]): string;
+
+  /**
+   * Formats an ended Codex sub-agent's result for a wake's prompt: its task, cut to `maximumInputValueLength`, how it ended and its result, each line
+   * quoted with `> `. A result longer than `maximumCodexResultLength` is cut there, and a last line says so.
+   * @param description The sub-agent's task.
+   * @param status How it ended.
+   * @param result Its last message or its error, or `null` when it left none.
+   * @returns The text.
+   */
+  public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
@@ -11800,7 +11824,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * @param itemReader Reads the children's items.
    * @param requestTimeout How long a stop request may take, in milliseconds.
    * @param woken Called when a child's turn ends, completed or failed, after the parent's turn has ended and unless TeamRun stopped it, with the
-   * wake naming the row and its description.
+   * wake naming the row and its description, and the child's result as `Resources.formatCodexSubAgentResult` writes it.
    * @param platform The platform, as `process.platform`; `process.platform` by default.
    * @param sweep On Linux, ends what a child's `thread/backgroundTerminals/clean` leaves running outside the app-server, since bubblewrap runs a
    * sandboxed command in a session of its own that Codex's kill misses ([openai/codex#57863](https://github.com/openai/codex/issues/57863)): when the
@@ -11809,7 +11833,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * @param log Where the processes the sweep ended are named; nowhere by default.
    */
   public constructor(client: AppServerClient, turn: CodexTurn, threads: Map<string, JsonObject>, listener: ITurnListener, itemReader: CodexItemReader,
-    requestTimeout: number, woken: (wake: TurnWake) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
+    requestTimeout: number, woken: (wake: TurnWake, result: string) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
 
   /**
    * Whether the turn ended and no sub-agent still runs, or the app-server exited.
@@ -12937,8 +12961,9 @@ export declare class CommandRunner {
    * @param starter Starts the commands, and stops those that exceed their timeout.
    * @param maximumOutputLength The characters it keeps of each of a command's stdout and stderr, which `BoundedOutput` cuts beyond;
    * `Resources.maximumOutputLength`, 512K, by default.
+   * @param timer Measures the commands' timeouts; a `NodeTimer` by default.
    */
-  public constructor(starter: IProcessStarter, maximumOutputLength?: number);
+  public constructor(starter: IProcessStarter, maximumOutputLength?: number, timer?: ITimer);
 
   /**
    * Reads the environment a command started now builds its own from, as `IProcessStarter.readEnvironmentAsync` says.
@@ -14137,8 +14162,9 @@ export declare class PiAdapter implements IProviderAdapter {
   public readSignInCommand(provider: Provider): Promise<ProviderSignInCommand | null>;
 
   /**
-   * An error without `pi` or with a Pi older than the minimum, naming both versions; signed out with "choose a model in Pi" when the profile's
-   * `settings.json` names no `defaultProvider`; otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
+   * An error without `pi` or with a Pi older than the minimum, naming both versions. When the profile's `settings.json` names no `defaultProvider`, the
+   * provider of the model Pi reports in its state counts: signed out with "choose a model in Pi" when it reports none, and an error with the reason when
+   * it doesn't answer in time or fails. Otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
    * 1 signed out, anything else an error.
    */
   public checkSignIn(provider: Provider): Promise<SignInCheck>;

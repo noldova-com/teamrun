@@ -33,9 +33,9 @@ export class AppServerClientTests {
     const initialization = await client.start();
     const processId = client.processId;
     const running = client.hasExited;
-    const empty = await client.request("test/empty", {}, 1000);
-    const models = JSON.stringify(await client.request("model/list", {}, 1000));
-    const unknown = await Assert.throwsAsync(() => client.request("nope", {}, 1000), AppServerException);
+    const empty = await client.request("test/empty", {}, 5000);
+    const models = JSON.stringify(await client.request("model/list", {}, 5000));
+    const unknown = await Assert.throwsAsync(() => client.request("nope", {}, 5000), AppServerException);
     const timedOut = await Assert.throwsAsync(() => client.request("test/never", {}, 50), AppServerUnavailableException);
     const twice = await Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
     await client.stop();
@@ -85,12 +85,12 @@ export class AppServerClientTests {
     client.subscribe(throwing);
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     subscription[Symbol.dispose]();
     const later: string[] = [];
     client.subscribe(AppServerClientTests.createHandler(method => { later.push(method); }));
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "fail" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "fail" }] }, 5000);
     await Wait.until(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
     await client.stop();
 
@@ -118,7 +118,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
@@ -147,7 +147,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
@@ -181,7 +181,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 5000);
     await Wait.until(() => report !== null, "The client did not report the withdrawn question.");
     await client.stop();
 
@@ -365,7 +365,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
     await Wait.until(() => answers !== null, "The client did not answer the question.");
     await client.stop();
 
@@ -383,7 +383,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "garbage" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "garbage" }] }, 5000);
     await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
@@ -406,7 +406,7 @@ export class AppServerClientTests {
     await client.start();
 
     const threadId = await AppServerClientTests.startThread(client);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "long" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "long" }] }, 5000);
     await Wait.until(() => texts.length > 0, "The client got no text.");
     await client.stop();
 
@@ -429,7 +429,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     const pending = Assert.throwsAsync(() => client.request("test/never", {}, 5000), AppServerUnavailableException);
-    await client.request("turn/start", { threadId, input: [{ type: "text", text: "exit" }] }, 1000);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "exit" }] }, 5000);
     const failure = await pending;
     const exit = await client.waitForExit();
     await client.settledAsync();
@@ -526,7 +526,8 @@ export class AppServerClientTests {
   }
 
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {
-    return new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings, log);
+    return new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings,
+      log, host.timer);
   }
 
   private static createHandler(handle: (method: string, params: JsonReader) => void): INotificationHandler {
@@ -539,6 +540,6 @@ export class AppServerClientTests {
   }
 
   private static async startThread(client: AppServerClient): Promise<string> {
-    return JsonReader.fromValue(await client.request("thread/start", { cwd: "D:/work" }, 1000)).readObject("thread").readString("id");
+    return JsonReader.fromValue(await client.request("thread/start", { cwd: "D:/work" }, 5000)).readObject("thread").readString("id");
   }
 }

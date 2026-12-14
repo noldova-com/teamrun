@@ -244,6 +244,7 @@ TeamRun finds `pi` on the PATH, and on Windows the script behind npm's `pi.cmd`,
 Pi 1.1.0 or later is needed, since TeamRun waits for Pi's `agent_settled`; an older Pi fails the sign-in check and the turn, naming both versions.
 A Pi provider's profile is a Pi folder, `~/.pi/agent` by default, named to Pi by `PI_CODING_AGENT_DIR`, so Pi in TeamRun shares its settings, sign-ins, sessions and extensions with the person's own Pi.
 The sign-in check runs `pi auth check --provider <provider> --json` for the provider that `defaultProvider` in the profile's `settings.json` names, or else the provider of the model Pi starts with, as `get_state` reports it, so a key in the environment counts; with neither, the provider shows signed out, saying to choose a model in Pi.
+When Pi fails or doesn't answer `get_state` within the check's 30 seconds, the check shows an error with the reason, never signed out.
 A model listing and that `get_state` run Pi with `--no-session --no-mcp --no-skills --no-context-files --no-prompt-templates --no-themes`, and a fork runs it with the same switches except `--no-session`.
 So Pi's own MCP connects none of the person's servers, and no skills, prompt templates, themes or `AGENTS.md` and `CLAUDE.md` files load.
 The person's extensions still load, since an extension can register the models the list shows, and an extension that connects servers itself can still do so.
@@ -569,6 +570,10 @@ A pull request runs only its own targets, so the expression names only those for
 Each part runs `npm run test:e2e -- --shard=<part>/<parts>`, which hands each spec file, longest first, to the part with the least time so far, by the seconds in `src/noldova.teamrun/tests/e2e/spec-times.json`.
 Those are each file's average on Linux, macOS (`darwin`) and Windows (`win32`), since Windows takes far longer on some specs than the others do; a file with none counts as an average one, and the part's log names it, so give a new spec file its seconds from a run's log on each, and measure the longest ones again when the parts' times drift apart.
 Each part's job also builds the packages and the app, about 2 minutes on Linux, 2 to 3 on Windows, 3 on macOS arm64 and 5 on macOS x64.
+A pull request's end-to-end job leaves out the docs-shots specs in `tests/e2e/docs-shots/`, which a push to `main` runs.
+A pull request that changes one of them, an end-to-end fixture, their configuration or a picture in `src/noldova.teamrun.docs/public/screenshots/` also starts the `docs-shots.yml` workflow, which runs them once on Linux x64, Windows x64 and macOS arm64 with `npm run test:e2e:docs-shots` and saves no pictures.
+It uses the shared Flake proof workflow, with `display` on Linux alone, so Windows and macOS keep the runner's own screen, as in the end-to-end job: some specs passed on a larger screen and failed there.
+GitHub doesn't start that workflow for any other pull request, so it can't be a required check; read its result beside the others before merging.
 `end-to-end-targets` takes the same list as `targets` through the YAML anchor `targets`, so a target added there is tested end to end too.
 It builds the packages as a target's job does, then runs `npm run install:app && npm run build:app`, which the `end-to-end-prepare` input names; `build:app` downloads Electron's binary.
 It then runs `npm run test:e2e`, on Linux under Xvfb with a session bus of its own, an unlocked keyring and a tray host, and on Windows and macOS in the runner's own desktop session, and stops the test three minutes before the job's 55 minutes run out, so its report is still kept.
@@ -651,7 +656,7 @@ gh workflow run flake-proof.yml --ref <branch> -f script=test:e2e -f "prepare=in
 | `filter` | The arguments the script takes, separated by spaces, such as `--filter <text>` for `npm test`; empty runs the whole suite. | Empty. |
 | `script` | The npm script each run runs, such as `test:e2e` for the end-to-end specs. | `test` |
 | `prepare` | npm scripts each job runs once, after `npm run build` and before the runs, separated by spaces, such as `install:app build:app`, which `test:e2e` needs. | Empty. |
-| `display` | On Linux, runs each run under `xvfb-run` on a 1920×1080 screen and `dbus-run-session`, with `gnome-keyring` unlocked on a new empty keyring, as the end-to-end job runs `test:e2e`, for a script that opens windows or keeps a secret. Windows and macOS runners have a display of their own. | `false` |
+| `display` | On Linux, runs each run under `xvfb-run` on a 1920×1080 screen and `dbus-run-session`, with `gnome-keyring` unlocked on a new empty keyring, as the end-to-end job runs `test:e2e`, for a script that opens windows or keeps a secret. On GitHub's Windows and macOS runners it sets the screen to 1920×1080, which the end-to-end job doesn't, so leave it off there for a spec that depends on the screen's size. | `false` |
 | `runs` | The runs per target, 1 to 200, shared among the jobs, each of which stops after 120 minutes. | 10 |
 | `jobs` | The parallel jobs per target, 1 to 4, so that CI keeps runners free. | 2 |
 | `targets` | The targets, separated by spaces, from `linux-x64`, `linux-arm64`, `windows-x64`, `windows-arm64`, `macos-x64` and `macos-arm64`. | `linux-x64 windows-x64` |

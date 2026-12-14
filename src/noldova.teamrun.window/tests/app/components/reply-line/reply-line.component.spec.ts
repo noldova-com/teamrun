@@ -14,7 +14,6 @@ import {
 } from "@noldova/teamrun.protocol";
 import { LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { WakeReceived } from "../../../../src/app/models/wake-received";
@@ -169,7 +168,7 @@ describe("ReplyLineComponent", () => {
     expect(part.texts(".sent-text .sent-markdown, .sent-text .clipped-note")).toEqual(["First", Resources.loadingRestLabel, "Middle", "Last", Resources.loadingRestLabel]);
 
     first.reject(new RefusedError("Gone.", ErrorCode.NotFound, message.id));
-    const content = TestBed.inject(ClippedContentService);
+    const content = ClippedContentService.of(part.context);
     await Wait.until(() => expect(part.text(".clipped-retry")).toBe(Resources.retryLabel));
     const preview = PartReads.one(part.root, ".sent-markdown").getBoundingClientRect();
     const note = PartReads.one(part.root, ".clipped-note").getBoundingClientRect();

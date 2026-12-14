@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, Injector, inject, signal, type WritableSignal } from "@angular/core";
+import { type FactoryProvider, inject, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
@@ -19,11 +19,16 @@ import { ContentReadStalledException } from "../exceptions/content-read-stalled.
 import { LoadedDetail } from "../models/loaded-detail";
 import { ShownMessage } from "../models/shown-message";
 
-@Injectable({ providedIn: "root" })
 export class ClippedContentService {
+  public static readonly provider: FactoryProvider = {
+    provide: ClippedContentService,
+    useFactory: (): ClippedContentService => ClippedContentService.of(inject(WindowPartTokens.context))
+  };
+
+  private static readonly services: WeakMap<IWindowPartContext, ClippedContentService> = new WeakMap();
   private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error, DetailKind.FileChange];
 
-  private readonly injector: Injector = inject(Injector);
+  private readonly context: IWindowPartContext;
   private readonly loadedSignal: WritableSignal<ReadonlyMap<string, LoadedDetail>> = signal(new Map());
   private readonly loadingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly failedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -31,6 +36,19 @@ export class ClippedContentService {
   private readonly calls: Map<string, readonly number[]> = new Map();
   private readonly holders: Map<object, string> = new Map();
   private readonly requested: Map<string, string> = new Map();
+
+  private constructor(context: IWindowPartContext) {
+    this.context = context;
+  }
+
+  public static of(context: IWindowPartContext): ClippedContentService {
+    const found = ClippedContentService.services.get(context);
+    if (!Object.isUndefined(found))
+      return found;
+    const service = new ClippedContentService(context);
+    ClippedContentService.services.set(context, service);
+    return service;
+  }
 
   public withLoaded(message: Message): Message {
     if (!message.details.some(t => t.isPartial))
@@ -75,8 +93,7 @@ export class ClippedContentService {
   }
 
   public loadShown(holder: object, message: Message): void {
-    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind)
-      || t.clips.every(u => ClippedContentService.isImage(u.segments()))));
+    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || ClippedContentService.showsImage(t)));
     this.holders.set(holder, message.id);
     for (const detail of shown)
       void this.loadDetailAsync(message.id, detail);
@@ -131,9 +148,9 @@ export class ClippedContentService {
       });
     }
     catch (error) {
-      this.log(method, path, error);
       if (this.requested.get(key) === clips)
         this.failedSignal.update(t => new Set([...t, key]));
+      this.log(method, path, error);
     }
     finally {
       if (this.requested.get(key) === clips)
@@ -176,13 +193,18 @@ export class ClippedContentService {
   }
 
   private requestRangeAsync(method: MethodName, params: MessageContentReadParams): Promise<JsonValue> {
-    return this.injector.get(WindowPartTokens.context).requestAsync(Resources.formatQualifiedName(method), params.toJson());
+    return this.context.requestAsync(Resources.formatQualifiedName(method), params.toJson());
   }
 
   private log(method: MethodName, path: string, error: unknown): void {
     const code = error instanceof RuntimeRequestException ? error.code : error instanceof Error ? error.name : Resources.failureWithoutError;
     const isOwnText = error instanceof ContentReadStalledException || (error instanceof RuntimeRequestException && code !== ErrorCode.Internal);
-    this.injector.get(WindowPartTokens.context).log(Resources.formatClippedContentUnread(method, path, code, isOwnText ? error.message : code));
+    try {
+      this.context.log(Resources.formatClippedContentUnread(method, path, code, isOwnText ? error.message : code));
+    }
+    catch {
+      return;
+    }
   }
 
   private kept(loaded: Map<string, LoadedDetail>, newest: string): ReadonlyMap<string, LoadedDetail> {
@@ -201,6 +223,11 @@ export class ClippedContentService {
 
   private static clipsOf(detail: MessageDetail): string {
     return JSON.stringify([...detail.clips, ...detail.cuts].map(t => t.toJson()));
+  }
+
+  private static showsImage(detail: MessageDetail): boolean {
+    const images = detail.clips.filter(t => ClippedContentService.isImage(t.segments()));
+    return detail.kind === DetailKind.Note ? images.length > 0 : images.length === detail.clips.length;
   }
 
   private static isImage(segments: readonly (string | number)[]): boolean {

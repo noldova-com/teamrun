@@ -115,6 +115,14 @@ export class BackgroundTaskStoreService {
     return this.tasksOf(conversationId).filter(t => Object.isNull(t.subAgentId));
   }
 
+  public runningOf(conversationId: string): readonly BackgroundTask[] {
+    return this.commandsOf(conversationId).filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  }
+
+  public finishedOf(conversationId: string): readonly BackgroundTask[] {
+    return this.commandsOf(conversationId).filter(t => !Object.isNull(t.endedAt)).sort((a, b) => String(a.endedAt).localeCompare(String(b.endedAt)));
+  }
+
   public subAgentTaskOf(conversationId: string, messageId: string, subAgentId: string | null): BackgroundTask | null {
     return this.tasksOf(conversationId).find(t => !Object.isNull(t.subAgentId) && t.subAgentId === subAgentId && t.isRunning && t.messageId === messageId) ?? null;
   }
@@ -124,11 +132,8 @@ export class BackgroundTaskStoreService {
   }
 
   public askFor(conversationId: string, messageIds: readonly string[]): void {
-    const tasks = this.commandsOf(conversationId).filter(t => messageIds.includes(t.messageId));
-    const running = tasks.filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-    const ended = tasks.filter((t): t is BackgroundTask & { readonly endedAt: string } => !Object.isNull(t.endedAt))
-      .sort((a, b) => a.endedAt.localeCompare(b.endedAt)).slice(-1);
-    const shown = running.length > 0 ? running : ended;
+    const running = this.runningOf(conversationId).filter(t => messageIds.includes(t.messageId));
+    const shown = running.length > 0 ? running : this.finishedOf(conversationId).filter(t => messageIds.includes(t.messageId)).slice(-1);
     const newest = shown.at(-1);
     this.askedSignal.set(Object.isUndefined(newest) ? null : new AskedTasks(conversationId, shown.map(t => t.id), newest.id));
   }
