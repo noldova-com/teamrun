@@ -388,10 +388,9 @@ describe("HistoryComponent with replies joined under one header", () => {
       ApprovalStatus.Pending, null, SampleData.timestamp, null);
     await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
     await openStatsAsync("m2");
-    for (const [moment, owner] of [[momentOf("running", [step], MessageStatus.Running), "m3"],
-      [momentOf("asking", [step], MessageStatus.AwaitingApproval, asked), "m2"],
-      [momentOf("answered", [step], MessageStatus.Running, asked.withDecision("yes", SampleData.timestamp)), "m3"],
-      [momentOf("failed", [step], MessageStatus.Failed), "m2"]] as const) {
+    for (const moment of [momentOf("running", [step], MessageStatus.Running), momentOf("asking", [step], MessageStatus.AwaitingApproval, asked),
+      momentOf("answered", [step], MessageStatus.Running, asked.withDecision("yes", SampleData.timestamp)), momentOf("failed", [step], MessageStatus.Failed)]) {
+      const owner = moment.status === MessageStatus.Running ? "m3" : "m2";
       await feed.playAsync(moment);
       await Wait.until(() => expect(`${moment.name}: ${panelState()}`).toBe(`${moment.name}: 2 replies, opened in ${owner}, 1 open, focus in the panel`));
     }
