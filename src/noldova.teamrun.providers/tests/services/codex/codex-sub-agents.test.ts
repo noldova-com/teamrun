@@ -10,7 +10,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
+import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
   SharedMcpServerDefinition, SharedMcpTransport, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, DeltaStream, type IOrphanSweep, Resources, UnsupportedServerRequestException }
   from "@noldova/teamrun.providers";
@@ -1158,6 +1158,30 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.areEqual(Resources.readOnlyPolicy, JsonReader.fromValue(policy["sandboxPolicy"] ?? null).toJson()["type"]);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async wakesWithThePersonsEditOfTheWakePrompt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "prompt" });
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const prompt = "A sub-agent you started is done; read its result.";
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null);
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    try {
+      const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate", new RequestedSettings("codex", null, null), null, [], null, null,
+        {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, new Map([[InstructionKey.CodexWake, prompt]])),
+        listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await running;
+      const ended = await wake;
+
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.areEqual(prompt, reply.texts.join());
     }
     finally { await adapter.shutdown(); }
   }

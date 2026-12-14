@@ -1113,7 +1113,7 @@ export class CodexAdapter implements IProviderAdapter {
       const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval),
         parent.keyLabel);
       target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(CoreResources.formatInstruction(InstructionKey.CodexWake,
-        this.instructionEdits.get(parent.threadId) ?? CoreResources.noInstructionEdits))],
+        this.instructionEdits.get(parent.threadId)!))],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
         target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots)
         .catch((error: unknown) => {
