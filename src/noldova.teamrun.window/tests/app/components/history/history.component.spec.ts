@@ -84,6 +84,7 @@ import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SteeredMessage } from "../../../fixtures/steered-message.fixture";
 import { StepLine } from "../../../fixtures/step-line.fixture";
 import { StepRows } from "../../../fixtures/step-rows.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { WakeChat } from "../../../fixtures/wake-chat.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -1966,7 +1967,7 @@ describe("HistoryComponent", () => {
       const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
       const probe = document.body.appendChild(document.createElement("div"));
       probe.style.color = "CanvasText";
-      const muted = forcedColors === "active" ? getComputedStyle(probe).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
+      const quiet = forcedColors === "active" ? getComputedStyle(probe).color : TokenColor.read("--nol-teamrun-quiet", feed.element());
       probe.remove();
 
       expect(rows.usageLines().map(t => [t.querySelector("[role='note'] > .nol-teamrun-usage-hand-off-glyph")?.textContent?.trim(),
@@ -1986,7 +1987,7 @@ describe("HistoryComponent", () => {
         AppearanceFixture.expectPixels(Number.parseFloat(style.fontSize), AppearanceFixture.measureLook("text-label"));
         AppearanceFixture.expectPixels(Number.parseFloat(style.lineHeight), AppearanceFixture.measureLook("line-label"));
         expect(text.right).toBeLessThanOrEqual(reply.right + 0.5);
-        expect([style.color, getComputedStyle(line.querySelector(".nol-teamrun-usage-hand-off-glyph") ?? line).color]).toEqual([muted, muted]);
+        expect([style.color, getComputedStyle(line.querySelector(".nol-teamrun-usage-hand-off-glyph") ?? line).color]).toEqual([quiet, quiet]);
       }
     });
 
@@ -2013,11 +2014,11 @@ describe("HistoryComponent", () => {
       const after = getComputedStyle(line, "::after");
       const probe = document.body.appendChild(document.createElement("div"));
       probe.style.color = "CanvasText";
-      const muted = forcedColors === "active" ? getComputedStyle(probe).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
+      const quiet = forcedColors === "active" ? getComputedStyle(probe).color : TokenColor.read("--nol-teamrun-quiet", feed.element());
       probe.remove();
 
       expect(text.textContent?.trim().startsWith("Bob's context reset by you · ")).toBe(true);
-      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, getComputedStyle(text).color]).toEqual([4, muted]);
+      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, getComputedStyle(text).color]).toEqual([4, quiet]);
       AppearanceFixture.expectPixels(bounds.left, reply.left);
       AppearanceFixture.expectPixels(bounds.right, reply.right);
       for (const rule of [before, after])
