@@ -52,7 +52,7 @@ export class CodexTestHost implements Disposable {
 
   public createClient(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand = this.command.withArguments("app-server"),
     timings: ProviderTimings = this.timings): AppServerClient {
-    return new AppServerClient(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings);
+    return new AppServerClient(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, null, this.timer);
   }
 
   public createProvider(id: string = "acc-1", directoryName: string = "profile"): Provider {

@@ -15,6 +15,7 @@ import { AcpAdapter, AppServerClientInfo, CommandRunner, GrokAdapter, type IAcpA
   ProcessTree, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
 import { ElapsedDelayTimer } from "./elapsed-delay-timer.fixture.js";
+import { ElapsedTurnsDelayTimer } from "./elapsed-turns-delay-timer.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
@@ -70,6 +71,14 @@ export class GrokTestHost implements AsyncDisposable {
   public realTree(starter: IProcessStarter = new NodeProcessStarter(this.terminator), timings: ProviderTimings = this.timings, timer: ITimer = this.timer): IProcessTree {
     return new ProcessTree(process.platform, new CommandRunner(this.programs.wrap(starter)), process.env, Resources.processListTimeout, timer, timings.stopGrace, undefined,
       PowershellSession.shared);
+  }
+
+  public holding(...waits: number[]): HeldDelayTimer {
+    return new HeldDelayTimer(this.timings.requestTimeout, this.timings.initializeTimeout, ...waits);
+  }
+
+  public elapsing(wait: number): ElapsedTurnsDelayTimer {
+    return new ElapsedTurnsDelayTimer(wait, [this.timings.requestTimeout, this.timings.initializeTimeout], 1, 2);
   }
 
   public request(prompt: string, resume: string | null = null, model: string | null = null, effort: string | null = null,

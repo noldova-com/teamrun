@@ -24,10 +24,8 @@ import { ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityT
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
-import { ElapsedDelayTimer } from "../../fixtures/elapsed-delay-timer.fixture.js";
 import { GrokModelStateRecording } from "../../fixtures/grok-model-state.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
-import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { IdleKeptTurn } from "../../fixtures/idle-kept-turn.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
@@ -1037,7 +1035,7 @@ export class GrokAdapterTests {
     await using host = new GrokTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(GrokAdapterTests.offeringHttp(host), host.command, host.terminator, host.timings, undefined, undefined,
-      new ElapsedDelayTimer(Resources.teamRunToolsWait), log);
+      host.elapsing(Resources.teamRunToolsWait), log);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], GrokAdapterTests.endpoint());
     const request = new TurnRequest(null, host.directory.path, "complete", new RequestedSettings("grok", null, null), null, [], null, null, {}, false, tools);
 
@@ -1051,7 +1049,7 @@ export class GrokAdapterTests {
   @TestMethod
   public async endsTheWaitForTeamRunsToolsWhenTheTurnFailsAfterTheWaitStarted(): Promise<void> {
     await using host = new GrokTestHost();
-    const timer = new HeldDelayTimer(host.timings.killWait, Resources.teamRunToolsWait);
+    const timer = host.holding(host.timings.killWait, Resources.teamRunToolsWait);
     const adapter = host.createAdapter({ ...GrokAdapterTests.offeringHttp(host), TEAMRUN_FAKE_ACP_SET_MODEL: "fail" }, host.command, host.terminator, host.timings,
       undefined, undefined, timer);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], GrokAdapterTests.endpoint());
@@ -1100,7 +1098,7 @@ export class GrokAdapterTests {
       JSON.stringify({ ts: "2999-01-01T00:00:00.000Z", msg: Resources.grokMcpBlockedMessage, ctx: { server: "teamrun", reason: "locked down by policy (requirements.toml)" } })
     ].join("\n"));
     const adapter = host.createAdapter(GrokAdapterTests.offeringHttp(host), host.command, host.terminator, host.timings, undefined, undefined,
-      new ElapsedDelayTimer(Resources.teamRunToolsWait), log);
+      host.elapsing(Resources.teamRunToolsWait), log);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], GrokAdapterTests.endpoint());
     const request = new TurnRequest(null, host.directory.path, "complete", new RequestedSettings("grok", null, null), null, [], null, null, {}, false, tools);
 
