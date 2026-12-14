@@ -10,6 +10,7 @@ import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
 
 export class ElapsedTurnsDelayTimer implements ITimer {
   public readonly requested: number[] = [];
+  public beforeElapse: (turn: number) => Promise<void> = () => Promise.resolve();
   private readonly milliseconds: number;
   private readonly held: readonly number[];
   private readonly elapsed: readonly number[];
@@ -29,7 +30,7 @@ export class ElapsedTurnsDelayTimer implements ITimer {
     this.requested.push(milliseconds);
     const turn = this.requested.filter(t => t === this.milliseconds).length;
     if (milliseconds === this.milliseconds && this.elapsed.includes(turn))
-      return Promise.resolve();
+      return this.beforeElapse(turn);
     if (milliseconds !== this.milliseconds && !this.held.includes(milliseconds))
       return this.timer.delayAsync(milliseconds, signal);
     const held = Promise.withResolvers<void>();

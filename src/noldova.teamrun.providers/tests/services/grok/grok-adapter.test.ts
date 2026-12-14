@@ -902,6 +902,9 @@ export class GrokAdapterTests {
       new AccountCheckCase("BILLING", "hangNamespaced", [2]), new AccountCheckCase("BILLING", "hang", [2])]) {
       const timer = new ElapsedTurnsDelayTimer(timings.accountTimeout, [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout],
         ...accountCase.elapsed);
+      const logged = GrokAdapterTests.usageRequestCount(host);
+      timer.beforeElapse = t => Wait.until(() => GrokAdapterTests.usageRequestCount(host) >= logged + t, "The agent did not log the request whose limit ends.",
+        25_000);
       const check = await host.createAdapter({ ...host.environment, [`TEAMRUN_FAKE_ACP_${accountCase.read}`]: accountCase.mode }, host.command, host.terminator, timings,
         undefined, undefined, timer).checkSignIn(provider);
       checked.push([check.authStatus, check.identity?.email ?? "none", check.identity?.plan ?? "none",
@@ -1298,10 +1301,12 @@ export class GrokAdapterTests {
   @TestMethod
   public async givesUpOnACatalogGrokNeverAnswersAfterTheModelListTimeoutRatherThanTheRequestTimeout(): Promise<void> {
     await using host = new GrokTestHost();
-    const timings = new ProviderTimings(2000, 2000, 10_000, 600_000, 100, 100, 100, 5000, 100, 1, 10, Resources.wakeGrace, Resources.taskOutputFollowInterval,
-      Resources.accountTimeout, 100);
+    const timings = host.timings;
+    const timer = new ElapsedTurnsDelayTimer(timings.modelListTimeout,
+      [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout], 1);
+    timer.beforeElapse = () => Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0, "The agent did not log the model list's request.", 25_000);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_MODELS: "grok-4.6,grok-4.5", TEAMRUN_FAKE_ACP_MODEL_LIST: "hang" }, host.command,
-      host.terminator, timings);
+      host.terminator, timings, undefined, undefined, timer);
 
     const list = await adapter.listModels(null);
 
@@ -1748,6 +1753,11 @@ export class GrokAdapterTests {
   private static formatUsage(usage: ReplyUsage): string {
     const context = Object.isNull(usage.context) ? "none" : `${usage.context.usedTokens}/${usage.context.windowTokens}/${usage.context.compactAtTokens}`;
     return `${usage.inputTokens} ${usage.outputTokens} ${usage.costUsd} ${context}`;
+  }
+
+  private static usageRequestCount(host: GrokTestHost): number {
+    const file = host.directory.resolve("usage-requests.txt");
+    return existsSync(file) ? readFileSync(file, "utf8").split("\n").length - 1 : 0;
   }
 
   private static usageRequests(host: GrokTestHost): string {
