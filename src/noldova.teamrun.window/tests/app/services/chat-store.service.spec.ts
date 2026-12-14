@@ -2258,6 +2258,21 @@ describe("ChatStoreService", () => {
     expect(store.pendingPosition()).toBeNull();
   });
 
+  it("forgets which messages from other chats were opened in a chat the catalog no longer lists, and keeps them for a chat it still lists", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    gone("c2");
+    await store.initialize();
+    const listed = store.sourceChoicesOf("c1");
+    const dropped = store.sourceChoicesOf("c2");
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson()]);
+
+    context.emit(EventName.StateInvalidated, null);
+
+    await Wait.until(() => expect(store.conversation("c2")).toBeNull());
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+    expect([store.sourceChoicesOf("c1") === listed, store.sourceChoicesOf("c2") === dropped]).toEqual([true, false]);
+  });
+
   it("keeps a remembered position across a catalog reload that still lists its conversation", async () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());

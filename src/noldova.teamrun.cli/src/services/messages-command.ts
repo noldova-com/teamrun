@@ -44,7 +44,8 @@ export class MessagesCommand extends TeamRunCommand {
   }
 
   private static describe(message: Message, titles: ReadonlyMap<string, string>, powerShell: boolean): string {
-    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(message.id, t, powerShell))
+    const text = message.details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error)
+      .map(t => MessagesCommand.textOf(message.id, t, powerShell))
       .join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);

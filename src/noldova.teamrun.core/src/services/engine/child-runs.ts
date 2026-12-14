@@ -16,6 +16,7 @@ import { AuthStatus, type BackgroundTask, BackgroundTaskStatus, type Chat, ChatI
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
@@ -269,7 +270,8 @@ export class ChildRuns {
     const folder = await this.requireCommandFolderAsync(turn);
     await this.requireWritableAsync(turn, open);
     this.requireCommandRoom(chatId);
-    const ask = new CommandAsk(chatId, params.command, folder, params.description);
+    const needsAnswer = await this.needsAnswerAsync(turn, reply, open);
+    const ask = new CommandAsk(chatId, params.command, folder, params.description, needsAnswer);
     await (Object.isNull(askAsync) ? this.allowCommandAsync(turn, reply, ask, ended) : askAsync(ask));
     await this.requireLaunchAsync(turn, open, folder);
     const prepared = await starter.prepareAsync(params.command).catch((error: unknown) => {
@@ -287,6 +289,8 @@ export class ChildRuns {
       task = saved;
       try {
         await this.requireLaunchAsync(turn, open, folder);
+        if (!needsAnswer && await this.needsAnswerAsync(turn, reply, open))
+          throw new ServiceException(ErrorCode.Conflict, Resources.commandModeChanged, [chatId]);
         if (ended.aborted || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
           throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
         if (run.wasStopped)
@@ -331,6 +335,21 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Unauthorized, Resources.commandReadOnly, [turn.message.chatId]);
   }
 
+  private async needsAnswerAsync(turn: ReplyWork, reply: ReplyRun, open: ReplyMode): Promise<boolean> {
+    for (;;) {
+      const verdict = await reply.grantVerdictAsync(ModeGatePath.Grant);
+      if ((await this.toolModeOfAsync(open))?.unrestricted !== true)
+        return true;
+      if (reply.modeGeneration !== verdict.generation)
+        continue;
+      if (Object.isNull(verdict.refusal))
+        return false;
+      if (verdict.stops)
+        reply.stopRefused(verdict.refusal);
+      throw new ServiceException(ErrorCode.Unauthorized, verdict.refusal, [turn.message.chatId]);
+    }
+  }
+
   private async requireLaunchAsync(turn: ReplyWork, open: ReplyMode, folder: string): Promise<void> {
     if (await this.requireCommandFolderAsync(turn) !== folder)
       throw new ServiceException(ErrorCode.Conflict, Resources.commandFolderChanged, [turn.message.chatId]);
@@ -353,6 +372,8 @@ export class ChildRuns {
   }
 
   private async allowCommandAsync(turn: ReplyWork, reply: ReplyRun, command: CommandAsk, signal: AbortSignal): Promise<void> {
+    if (!command.needsAnswer)
+      return;
     const payload = new PermissionPayload(Resources.commandStartModule, command.chatId, PermissionRisk.High, [
       new PermissionDetail(Resources.commandStartCommandLabel, PermissionDetailKind.Code, command.command),
       new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, command.folder),

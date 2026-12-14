@@ -22,6 +22,7 @@ export class TurnResult {
   public readonly nativeTurnId: string | null;
   public readonly action: ReplyAction | null;
   public readonly limit: UsageLimit | null;
+  public readonly code: number | null;
 
   public constructor(
     outcome: TurnOutcome,
@@ -30,7 +31,8 @@ export class TurnResult {
     error: string | null,
     nativeTurnId: string | null = null,
     action: ReplyAction | null = null,
-    limit: UsageLimit | null = null) {
+    limit: UsageLimit | null = null,
+    code: number | null = null) {
     if (!Object.isNull(nativeSessionId))
       ArgumentException.throwIfNullOrWhitespace(nativeSessionId, Resources.nativeSessionIdParameterName);
     if (!Object.isNull(nativeTurnId))
@@ -41,6 +43,8 @@ export class TurnResult {
       throw new ArgumentException(Resources.failureActionMismatch, Resources.actionParameterName);
     if (!Object.isNull(limit) && outcome !== TurnOutcome.Failed)
       throw new ArgumentException(Resources.failureLimitMismatch, Resources.limitParameterName);
+    if (!Object.isNull(code) && outcome !== TurnOutcome.Failed)
+      throw new ArgumentException(Resources.failureCodeMismatch, Resources.codeParameterName);
 
     this.outcome = outcome;
     this.nativeSessionId = nativeSessionId;
@@ -49,5 +53,6 @@ export class TurnResult {
     this.nativeTurnId = nativeTurnId;
     this.action = action;
     this.limit = limit;
+    this.code = code;
   }
 }

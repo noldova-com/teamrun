@@ -10,7 +10,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
-import type { AngularPart } from "../angular/angular-part.ts";
+import type { SpecPart } from "../parts/spec-part.ts";
 import { AngularProject } from "../angular/angular-project.ts";
 import type { AngularTestRun } from "../angular/angular-test-run.ts";
 import { ProcessException } from "../processes/process.exception.ts";
@@ -30,12 +30,12 @@ export class AngularTestCheck implements ISelectableCheck {
 
   private readonly project: AngularProject;
   private readonly flaky: FlakyRecord | null;
-  private readonly part: AngularPart | null;
+  private readonly part: SpecPart | null;
   private readonly mergedParts: string | null;
 
   public readonly title: string = "Angular tests and coverage";
 
-  public constructor(project: AngularProject, flaky: FlakyRecord | null, part: AngularPart | null = null, mergedParts: string | null = null) {
+  public constructor(project: AngularProject, flaky: FlakyRecord | null, part: SpecPart | null = null, mergedParts: string | null = null) {
     this.project = project;
     this.flaky = flaky;
     this.part = part;

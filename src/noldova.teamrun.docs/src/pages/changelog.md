@@ -5,6 +5,63 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.27
+
+*December 13, 2026*
+
+Background commands without a card in the modes that ask for nothing, and a shorter chat when many teammates write to each other.
+
+- **Background commands follow the teammate's mode.**
+  In a mode that asks for nothing, a teammate starts a background command without a card.
+  In every other mode the card still names the command, its folder and what it's for.
+- **A shorter chat between teammates.**
+  Two or more messages from other chats in a row fold into one line that opens to all of them, and a reply to them that says nothing becomes a check on the message's line.
+  A teammate that answers several in a row shows its name once.
+  Choose more texts that count as empty, such as a single period, in **Settings › TeamRun › Treat as an empty reply**.
+- **Quieter steps.**
+  The rows of a reply's open steps have the size of the chat's other muted lines, and the step running now keeps its place when it ends.
+- **Pictures in a page.**
+  A page shows the pictures it names by a path from its file.
+- **Faster scrolling back.**
+  Each step back through a large chat reads only about as much of it as it shows.
+
+## 0.0.26
+
+*December 13, 2026*
+
+A chat that stays still, a teammate as a sub-agent, Codex and Pi on your own API keys, any context size, background commands that ask first, Plan first that holds everywhere, and more.
+
+- **A chat that stays still.**
+  With **Messages from other chats** set to Open, a chat no longer jumps up and down, or shakes its scrollbar, as it opens and scrolls.
+- **A teammate as a sub-agent.**
+  A teammate can hand part of its work to another teammate of the chat, on that teammate's own provider, model and role, and gets its answer back.
+  The helper never runs in a mode above the one that started it, and its row says when its mode was lowered.
+- **Codex and Pi on your own API keys.**
+  Choose a key from **Settings › API keys** instead of a sign-in: an OpenAI key for Codex, an Anthropic or OpenAI key for Pi.
+  The commands, hooks and MCP servers Codex starts never see the key, and Pi's own files never hold it.
+- **Any context size.**
+  When a provider doesn't report how much context a model takes, TeamRun sets no limit of its own, so you can choose 400K or more.
+- **Background commands ask first.**
+  Before a teammate starts a background command, a card names the command, its folder and what it's for, in every mode.
+  The Background tasks panel names each task by what it's for.
+- **Plan first holds everywhere.**
+  Turning Plan first on during a reply stops its helpers that could change files, and stops a reply that can't switch to planning.
+  It also holds for a reply still waiting to start, for a task Grok wakes a chat with, and for a teammate handed work by another reply.
+  Once you approve a plan, the helpers the reply starts after that work in its own mode again.
+- **A failed reply offers a way on.**
+  A reply that fails twice in the same session says why and offers **Start a new session**.
+- **Sustain keeps a teammate's mode.**
+  A teammate moved to another provider when its usage runs out runs there with the same authority or less, never more.
+- **Only the pictures a reply chose to show.**
+  Under a reply, only the images it wrote or linked show, at most four, so switching a branch no longer fills the chat with pictures.
+- **A clearer Git view.**
+  A diff's header shows the file's whole path; choose a folder to show it in the system's file manager.
+  Staging a file no longer scrolls the pane, rows no longer show a tooltip that takes the next row's click, and staging in a large repository is faster.
+- **A safer Windows app.**
+  TeamRun ships cross-spawn 7.1.2, which fixes a critical flaw in how that library starts batch files.
+- **Fixes.**
+  A page loads its styles and fonts from the CDNs its instructions name, a long diff that can't load its rest says so with Retry, a reply's relative links open files in a chat's extra folders, a reply with no text no longer shows Copy, files in a repository cloned during a reply stay out of its edited files, a Codex wake that fails at its end stops waiting, a Claude Code wake TeamRun refuses can't call a tool first, Claude Code and Pi start faster with an API key, and the new-tab button in the title bar takes clicks on macOS.
+
 ## 0.0.25
 
 *December 13, 2026*

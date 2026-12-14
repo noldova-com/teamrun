@@ -40,6 +40,19 @@ export class CommandStartToolTests {
   }
 
   @TestMethod
+  public async asksNothingForACommandThatNeedsNoAnswerAndMarksTheCallBeforeItStarts(): Promise<void> {
+    const commands = new ScriptedCommands();
+    commands.needsAnswer = false;
+    const permissions = new ScriptedPermissions(() => PermissionDecision.Denied);
+    const call = CommandStartToolTests.callOf("s1", permissions);
+
+    const result = await CommandStartToolTests.toolOf(commands).handleAsync(call);
+
+    Assert.areEqual(JSON.stringify([0, "allowed", true]), JSON.stringify([permissions.requests.length, commands.outcome, call.hasMarkedSending]));
+    Assert.areEqual(JSON.stringify(ScriptedCommands.task.toJson()), result.content.at(0)?.value);
+  }
+
+  @TestMethod
   public async movesTheCallsDeadlineOutByTheWholeTimeThePersonTakesToAnswer(): Promise<void> {
     const clock = new ManualClock(1_000);
     const permissions = new LatePermissions(clock, 300_000);
@@ -102,6 +115,7 @@ class ScriptedCommands implements ISenderCommands {
   public readonly started: CommandStartParams[] = [];
   public failure: ServiceException | null = null;
   public outcome: string = "unasked";
+  public needsAnswer: boolean = true;
 
   public async startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal,
     askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask> {
@@ -110,7 +124,7 @@ class ScriptedCommands implements ISenderCommands {
     if (!Object.isNull(this.failure))
       throw this.failure;
     this.outcome = "refused";
-    await askAsync(new CommandAsk("c1", params.command, "/work/app", params.description));
+    await askAsync(new CommandAsk("c1", params.command, "/work/app", params.description, this.needsAnswer));
     this.outcome = "allowed";
     return ScriptedCommands.task;
   }

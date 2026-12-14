@@ -22,6 +22,7 @@ By default it sits at the reply's end, under its newest text or step and just ab
 - **Waiting for its turn**, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
+  A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
 
 A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 
@@ -187,6 +188,11 @@ An approval it had open is withdrawn, and an answer that arrives after that coun
 Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
 A sub-agent that had already ended gets no such note; only its commands that were still running are stopped.
 
+While a reply plans, the sub-agents it starts run read-only.
+Once you approve its plan and its provider confirms that the reply left its plan mode, the sub-agents it starts after that run in the mode the reply works in again.
+If the provider refuses that switch or doesn't confirm it in time, the reply notes that it stayed in plan mode, and its sub-agents keep running read-only until the reply ends.
+Sub-agents that Plan first stopped stay stopped.
+
 ![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
 
 When a background command won't stop, the reply warns which one still runs and may still change files.
@@ -195,10 +201,10 @@ TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Backg
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
-Before each one starts, a high-risk card asks you, in every mode, unrestricted ones included, and names the command, the folder it runs in and what it's for.
-In an unrestricted mode, the card also says why it still asks: a command that keeps running after the turn always needs you.
-
-![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
+Before each one starts, a high-risk card asks you and names the command, the folder it runs in and what it's for.
+In an unrestricted mode, which asks for nothing, the command starts without a card.
+When you change that mode to one that asks before the command has started, the command doesn't start.
+A read-only mode, and Plan first before you approve the plan, start none.
 
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
 A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
@@ -291,7 +297,8 @@ A `teamrun send` with no teammate's sender token counts as read-only here: see [
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
-A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.
+A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
+Starting a background command and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
 Computer use's access to the screen or an app also always comes from you.
 
 Only you answer a request, in the window.
@@ -357,11 +364,19 @@ The teammate's session ends with it, and your next message starts the teammate a
 
 ## When a reply fails
 
-A failed reply shows its reason in the chat.
+A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
 
 - When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
+  Grok's answer that its usage balance is exhausted counts as a used-up plan too.
+  A reply stopped at a usage limit keeps what the provider said after the stopped line.
+- When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
+  **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
+  The button resets only the session that failed: it goes away once a later reply or a reset follows, so an old error can't end a newer session.
+
+![A failed reply whose error says it failed again in the session its last reply failed in, with Start a new session under it](/screenshots/approving-failed-again.png)
+
 - When the chat wasn't on screen, a notification tells you, with **Open chat**.
 
 More fixes are on [Troubleshooting](troubleshooting.md).

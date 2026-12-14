@@ -32,7 +32,7 @@ class Teammates {
   }
 }
 
-test("the teammates page's shots: the Teammates tab with four teammates, Edit teammate for Reviewer and a chat's members bar", async ({ app }) => {
+test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, a custom context window and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
@@ -54,6 +54,12 @@ test("the teammates page's shots: the Teammates tab with four teammates, Edit te
     await heading.scrollIntoViewIfNeeded();
   await expect(heading).toBeInViewport({ ratio: 1 });
   await DocsShot.takeAsync(page, "teammates-dialog", dialog);
+  await dialog.locator("nol-select.nol-teamrun-context-window").getByRole("button").click();
+  await page.getByRole("listbox", { name: "Context window" }).getByRole("option", { name: "Custom" }).click();
+  const contextWindow = dialog.locator(".nol-teamrun-field").filter({ has: page.locator("nol-select.nol-teamrun-context-window") });
+  await contextWindow.getByRole("textbox").fill("400K");
+  await expect(contextWindow).toContainText("Type a size of 64K or more, with K or M after it.");
+  await DocsShot.takeAsync(page, "messages-context-window", contextWindow);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await Teammates.sizeAsync(app, Teammates.HEIGHT);

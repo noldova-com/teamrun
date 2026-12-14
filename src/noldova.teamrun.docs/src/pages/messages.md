@@ -49,9 +49,20 @@ Next to the picker, a gauge such as `Context 64%` shows how full the teammate's 
 
 In a teammate's dialog, **Context window** chooses when a long chat is summarised, on providers that let you choose:
 
-- **Claude Code:** 200K, 400K or 1M, or any size from 100K up to the model's window.
-- **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
+- **Claude Code:** 200K, 400K or 1M, or any size from 100K.
+  Once a reply has reported the model's window, that is the largest size; before that TeamRun sets no limit, and Claude Code lowers a size above what it takes.
+- **Codex:** 128K, 256K or 500K, the model's own window once a reply has reported it, or any size from 64K.
+  Codex names no limit to TeamRun, so Codex decides: it lowers a size above the model's maximum when it knows that maximum.
+  Otherwise it keeps the size, and a reply can fail once the chat grows past what the model takes.
+- **Local models:** any size the model server reports it can take, or any size from 2.048K when it reports none.
 - **Default** uses the model's own window.
+
+When the provider doesn't name a limit, TeamRun takes any size you type from the provider's minimum, and the hint under the size says so.
+
+![A custom context window, with a hint that names only the smallest size](/screenshots/messages-context-window.png)
+
+Other providers, such as GitHub Copilot, Grok and ACP agents, have no setting TeamRun could pass a window to, so their teammates' dialogs show no **Context window**.
+If the provider refuses the size when the teammate replies, the reply shows the provider's own error.
 
 For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
 If the reply still gets a smaller window, a note at the end of the reply tells you what limited it.
@@ -125,6 +136,27 @@ Click **›** or press Enter on it to open or fold a line.
 It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
+
+### Several messages from other chats
+
+Two or more **From** lines in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
+Click it to see every message with its text, in order, and again to fold them.
+A message you have open when another one joins it stays open, and the words you read stay where they are.
+A reply with something to read ends the group, and the message it answers stays in view above it.
+A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
+
+When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time.
+A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
+The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
+Point at the check to see who answered, when and how long it took, and select it to show the reply.
+A reply with steps, files or anything else besides its text always shows.
+
+![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
+
+When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
+They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
+
+**Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
 
 ## Write while a reply runs
 

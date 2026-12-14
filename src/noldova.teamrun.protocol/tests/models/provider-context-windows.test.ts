@@ -20,10 +20,21 @@ export class ProviderContextWindowsTests {
   public roundTripsThroughJson(): void {
     const value = ProviderContextWindows.fromJson(ProviderContextWindowsTests.json);
     const unreported = ProviderContextWindows.fromJson(new ProviderContextWindows([], 100_000, 1_000_000, false).toJson());
+    const unbounded = ProviderContextWindows.fromJson(new ProviderContextWindows([128_000], null, null, false).toJson());
 
     Assert.areEqual("200000,400000,1000000|100000|1000000|true", [value.presets.join(","), value.minimum, value.maximum, value.reported].join("|"));
     Assert.areEqual(JSON.stringify(ProviderContextWindowsTests.json), JSON.stringify(value.toJson()));
     Assert.isFalse(unreported.reported);
+    Assert.areEqual(JSON.stringify({ presets: [128_000], minimum: null, maximum: null, reported: false }), JSON.stringify(unbounded.toJson()));
+  }
+
+  @TestMethod
+  public allowsAnySizeAboveItsMinimumWhenThereIsNoMaximumAndAnySizeAtAllWithNoBounds(): void {
+    const floored = new ProviderContextWindows([200_000], 100_000, null, false);
+    const open = new ProviderContextWindows([], null, null, false);
+
+    Assert.areEqual("false true true", [99_999, 100_000, 900_000_000].map(t => String(floored.allows(t))).join(" "));
+    Assert.areEqual("true true false false", [1, 900_000_000, 0, 1.5].map(t => String(open.allows(t))).join(" "));
   }
 
   @TestMethod
@@ -41,7 +52,9 @@ export class ProviderContextWindowsTests {
   @TestData(100_000, 1_000_000, "1000001")
   @TestData(100_000, 1_000_000, "200000,200000")
   @TestData(100_000.5, 1_000_000, "")
-  public refusesBoundsAndPresetsThatDoNotHoldTogether(minimum: number, maximum: number, presets: string): void {
+  @TestData(100_000, null, "50000")
+  @TestData(null, 0, "")
+  public refusesBoundsAndPresetsThatDoNotHoldTogether(minimum: number | null, maximum: number | null, presets: string): void {
     const sizes = presets.length === 0 ? [] : presets.split(",").map(Number);
 
     Assert.areEqual("contextWindows", Assert.throws(() => new ProviderContextWindows(sizes, minimum, maximum, true), ArgumentException).parameterName);
@@ -58,9 +71,13 @@ export class ProviderContextWindowsTests {
   }
 
   @TestMethod
-  public namesSizesInWholeMillionsOrInThousandsToATenth(): void {
-    Assert.areEqual("1M 2M 200K 400K 100K 150.5K 999.9K 1500K",
-      [1_000_000, 2_000_000, 200_000, 400_000, 100_000, 150_500, 999_949, 1_500_000].map(t => ProviderContextWindows.nameOf(t)).join(" "));
+  public namesSizesExactlyInWholeMillionsOrInThousandsSoTheNameReadsBackAsTheSameSize(): void {
+    const sizes = [1_000_000, 2_000_000, 200_000, 400_000, 100_000, 150_500, 999_949, 1_500_000, 2048, 1_048_576, 1];
+
+    const names = sizes.map(t => ProviderContextWindows.nameOf(t));
+
+    Assert.areEqual("1M 2M 200K 400K 100K 150.5K 999.949K 1500K 2.048K 1048.576K 0.001K", names.join(" "));
+    Assert.areEqual(sizes.join(" "), names.map(t => String(ProviderContextWindows.parse(t))).join(" "));
   }
 
   @TestMethod

@@ -106,8 +106,6 @@ export class Resources {
   public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
   public static readonly unrestrictedAskOutsideSession: string =
     "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
-  public static readonly unrestrictedAskBackgroundCommand: string =
-    "The teammate's mode asks for nothing, but a command that keeps running in the background after the turn always needs you.";
   public static readonly unrestrictedAskForChat: string =
     "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.";
   public static readonly unrestrictedAskLasting: string =
@@ -172,6 +170,8 @@ export class Resources {
   public static readonly commandStartDenied: string = "The command wasn't allowed to run in the background, so it didn't start.";
   public static readonly commandReadOnly: string = "This reply's mode is read-only, so it can't run a command in the background.";
   public static readonly commandFolderChanged: string = "The chat's folder changed before the command started, so it didn't start.";
+  public static readonly commandModeChanged: string =
+    "The teammate's mode changed before the command started, so it didn't start. Start it again, and the new mode says whether it asks.";
   public static readonly commandStoppedBeforeStart: string = "The command was stopped before it started, so it didn't start.";
   public static readonly commandsUnavailable: string = "Background commands can't run here, since TeamRun has no way to start a program.";
 
@@ -469,6 +469,7 @@ export class Resources {
   public static readonly loggedIdLength: number = 12;
   public static readonly noLoggedProvider: string = "no provider";
   public static readonly failedTurnKind: string = "the provider reported a failed turn";
+  public static readonly usageLimitTurnKind: string = "the provider reported a usage limit";
   public static readonly signInCheckErrorKind: string = "the provider reported an error";
   public static readonly profileSearchFolderNotAbsolute: string = "Every folder a profile search looks in must be an absolute path.";
   public static readonly profileSearchWithoutEntries: string = "A profile search needs at least one entry name, and none may be blank.";
@@ -1040,11 +1041,10 @@ export class Resources {
   public static readonly selectMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
-  public static readonly selectNewestMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT ?";
-  public static readonly selectMessagesBeforeSequence: string =
-    "SELECT json FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
-  public static readonly selectMessagesAfterSequenceLimited: string =
-    "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
+  public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
+  public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
+  public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
   public static readonly selectEarlierMessagesEndedAfter: string =
     "SELECT json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(json, '$.endedAt') IS NULL OR json_extract(json, '$.endedAt') > ?) "
     + "ORDER BY sequence DESC LIMIT ?";
@@ -1058,6 +1058,8 @@ export class Resources {
     + "ORDER BY chatId, sequence";
   public static readonly selectOpenReplyByChat: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+  public static readonly selectLastReply: string = "SELECT json FROM messages WHERE chatId = ? AND sequence < ? "
+    + `AND json_extract(json, '$.author') = '${MessageAuthor.Provider}' AND json_extract(json, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
@@ -1119,6 +1121,7 @@ export class Resources {
   public static readonly errorParameterName: string = "error";
   public static readonly actionParameterName: string = "action";
   public static readonly limitParameterName: string = "limit";
+  public static readonly codeParameterName: string = "code";
   public static readonly keptTokensParameterName: string = "keptTokens";
   public static readonly resetsAtParameterName: string = "resetsAt";
   public static readonly messageIdParameterName: string = "messageId";
@@ -1142,6 +1145,7 @@ export class Resources {
   public static readonly failureErrorMismatch: string = "A failed turn carries its error and no other turn does.";
   public static readonly failureActionMismatch: string = "Only a failed turn offers an action.";
   public static readonly failureLimitMismatch: string = "Only a failed turn reaches a usage limit.";
+  public static readonly failureCodeMismatch: string = "Only a failed turn has an error code.";
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
@@ -1693,6 +1697,14 @@ export class Resources {
     return [`Stopped: ${account} reached its usage limit.`, ...Object.isNull(after) ? [] : [after]].join(" ");
   }
 
+  public static formatUsageLimitStoppedSaying(stopped: string, error: string): string {
+    return `${stopped} The provider said: ${error}`;
+  }
+
+  public static formatTurnKindCoded(kind: string, code: number | null): string {
+    return Object.isNull(code) ? kind : `${kind} (code ${code})`;
+  }
+
   public static formatUsageLimitResets(time: string): string {
     return `It resets ${time}.`;
   }
@@ -1861,6 +1873,10 @@ export class Resources {
 
   public static formatDeleteCleanupFailed(reason: string): string {
     return `A cleanup after a chat's deletion failed: ${reason}.`;
+  }
+
+  public static formatContentReadFailed(method: string, path: string, code: string, reason: string): string {
+    return `${method} couldn't read ${path} (${code}): ${reason}`;
   }
 
   public static formatFailureKind(error: unknown): string {
@@ -2950,6 +2966,10 @@ export class Resources {
     return `The provider's turn failed: ${error}`;
   }
 
+  public static formatTurnFailedAgain(error: string): string {
+    return `The provider's turn failed again in the session its last reply failed in, so a new session may get past it: ${error}`;
+  }
+
   public static formatAnswersMismatch(approvalId: string): string {
     return `The answers don't fit the questions of the approval "${approvalId}".`;
   }
@@ -2978,6 +2998,13 @@ export class Resources {
     [ReplyPanel.Plan]: Resources.planReplyPredicate,
     [ReplyPanel.SubAgents]: Resources.subAgentsReplyPredicate
   };
+
+  public static formatMessagePageQuery(condition: string, direction: string): string {
+    const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
+    return `SELECT json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
+      + `FROM (SELECT sequence, min(octet_length(json), ${ProtocolResources.messagePageLength}) AS size ${page} ?)) `
+      + `WHERE held < ${Resources.messageReadLength})`;
+  }
 
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
     return "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(d.value)) FROM json_each(m.json, '$.details') d "
@@ -3178,7 +3205,11 @@ export class Resources {
     return `The model ${model} isn't one ${kind} lists.`;
   }
 
-  public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string {
+  public static formatContextWindowOutOfBounds(tokens: number, minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(maximum))
+      return `A context window of ${tokens} tokens is below what this model takes, ${minimum} or more.`;
+    if (Object.isNull(minimum))
+      return `A context window of ${tokens} tokens is above what this model takes, up to ${maximum}.`;
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
   }
 
@@ -3212,6 +3243,10 @@ export class Resources {
   public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own: boolean = false): string {
     const named = own ? `the teammate's own speed ${speed}` : `the speed ${speed}`;
     return offered.length === 0 ? `${model} has no speeds, so not ${own ? named : speed}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string {
+    return `The session ${nativeSessionId} is no longer this teammate's current session in chat ${chatId}, so TeamRun kept the newer one.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {

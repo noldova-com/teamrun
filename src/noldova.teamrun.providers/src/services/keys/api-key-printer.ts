@@ -12,7 +12,7 @@ import { get, type IncomingMessage } from "node:http";
 import "@noldova/context.core";
 
 import type { IApiKeyPrinterHost } from "../../interfaces/i-api-key-printer-host.js";
-import { Resources } from "../../resources.js";
+import { ApiKeyResources } from "./api-key-resources.js";
 
 export class ApiKeyPrinter {
   private readonly host: IApiKeyPrinterHost;
@@ -26,22 +26,22 @@ export class ApiKeyPrinter {
       return;
     const key = args.length === 2 ? await ApiKeyPrinter.readAsync(Number(args[0]), args[1]!).catch(() => null) : null;
     if (Object.isNull(key)) {
-      this.host.exit(Resources.apiKeyPrinterFailedExit);
+      this.host.exit(ApiKeyResources.failedExit);
       return;
     }
     this.host.stdout.write(key);
   }
 
   private static async readAsync(port: number, tokenFile: string): Promise<string | null> {
-    const token = (await readFile(tokenFile, Resources.utf8Encoding)).trim();
+    const token = (await readFile(tokenFile, ApiKeyResources.utf8Encoding)).trim();
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      const headers = { [Resources.authorizationHeader]: Resources.formatBearerValue(token) };
-      get({ host: Resources.loopbackAddress, port, path: Resources.apiKeyPath, headers }, resolve).once(Resources.errorEvent, reject);
+      const headers = { [ApiKeyResources.authorizationHeader]: ApiKeyResources.formatBearerValue(token) };
+      get({ host: ApiKeyResources.loopbackAddress, port, path: ApiKeyResources.keyPath, headers }, resolve).once(ApiKeyResources.errorEvent, reject);
     });
-    response.setEncoding(Resources.utf8Encoding);
+    response.setEncoding(ApiKeyResources.utf8Encoding);
     let body = String.empty;
     for await (const chunk of response)
       body += String(chunk);
-    return response.statusCode === Resources.okStatus && body.length > 0 ? body : null;
+    return response.statusCode === ApiKeyResources.okStatus && body.length > 0 ? body : null;
   }
 }

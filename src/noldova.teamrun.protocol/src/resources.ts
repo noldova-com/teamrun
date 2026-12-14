@@ -930,7 +930,7 @@ export class Resources {
   }
 
   public static formatThousandTokens(thousands: number): string {
-    return `${Number(thousands.toFixed(1))}${Resources.thousandUnit}`;
+    return `${Number(thousands.toFixed(3))}${Resources.thousandUnit}`;
   }
 
   public static formatAbilityRefused(displayName: string, action: string, reason: string): string {
