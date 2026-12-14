@@ -317,7 +317,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.planUsage = planUsage;
     this.sharedServers = sharedServers;
     this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints, timer);
-    this.titles = new ChatTitles(chats, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel, log);
+    this.titles = new ChatTitles(chats, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel,
+      () => context.instructionEdits.readTextsAsync(), log);
     const services = new EngineServices(context, projects, chats, messages, approvals, providers, teammates, registry, events, tools, log,
       this.checkpoints, this.attachments, new TurnMemories(context.dataDirectory, providers, readMemoryFollowsTeammate));
     const callbacks: IEngineCallbacks = {

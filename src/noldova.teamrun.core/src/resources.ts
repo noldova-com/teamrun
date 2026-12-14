@@ -180,7 +180,8 @@ export class Resources {
   public static readonly subAgentResultLimit: number = 20_000;
   public static readonly subAgentItemSeparator: string = "/";
   public static readonly subAgentInstructions: string = "You are a sub-agent: another agent gave you this brief and gets back only your last message, "
-    + "so end with what it asked for. You address no teammate and start no sub-agent of your own.";
+    + "so end with what it asked for.";
+  public static readonly subAgentLimits: string = "You address no teammate and start no sub-agent of your own.";
   public static readonly teammatesMigrationId: string = "20260915120000_Teammates";
   public static readonly teammatesTable: string = "teammates";
   public static readonly chatTeammatesTable: string = "chatTeammates";
@@ -331,13 +332,15 @@ export class Resources {
   public static readonly countVariable: string = "count";
   public static readonly chatsVariable: string = "chats";
   public static readonly throughVariable: string = "manager to ask";
+  public static readonly sentenceEndPattern: RegExp = /[\s.,;:!?]+$/u;
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.ReadTools, InstructionKey.Messages,
     InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Pages,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.Titles];
   public static readonly otherChatsCommandInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.CommandLine,
-    InstructionKey.CommandMessages, InstructionKey.CommandSend, InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault, InstructionKey.SentTo,
+    InstructionKey.CommandMessages, InstructionKey.CommandSend, InstructionKey.CommandSendInput, InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault, InstructionKey.SentTo,
     InstructionKey.CommandTitles];
   public static readonly lockedInstructions: ReadonlySet<InstructionKey> = new Set([InstructionKey.Messages,
+    InstructionKey.PagesLimit, InstructionKey.CommandSendInput, InstructionKey.SubAgentLimits,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.CommandMessages,
     InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault,
     InstructionKey.HandOffIn, InstructionKey.FromTeammate, InstructionKey.FromCommandLine, InstructionKey.SummaryNoTools, InstructionKey.Title,
@@ -359,6 +362,7 @@ export class Resources {
     [InstructionKey.Organization]: "Organizations",
     [InstructionKey.Background]: "Background commands",
     [InstructionKey.Pages]: "Showing a page",
+    [InstructionKey.PagesLimit]: "Showing a page, its limit",
     [InstructionKey.FromOther]: "Who sent a message from another chat",
     [InstructionKey.FromDefault]: "Who sent a message from another chat's default teammate",
     [InstructionKey.ReadOnly]: "Answering in a read-only mode",
@@ -367,10 +371,12 @@ export class Resources {
     [InstructionKey.CommandLine]: "Reading the app from the command line",
     [InstructionKey.CommandMessages]: "Who wrote a listed message, from the command line",
     [InstructionKey.CommandSend]: "Sending to other chats from the command line",
+    [InstructionKey.CommandSendInput]: "Handing a message to the command line",
     [InstructionKey.CommandFromOther]: "Who sent a message from another chat, from the command line",
     [InstructionKey.CommandFromDefault]: "Who sent a message from another chat's default teammate, from the command line",
     [InstructionKey.CommandTitles]: "Naming other chats, from the command line",
     [InstructionKey.SubAgent]: "Sub-agent brief",
+    [InstructionKey.SubAgentLimits]: "Sub-agent brief, its limits",
     [InstructionKey.Awaited]: "A reply is awaited",
     [InstructionKey.Omitted]: "Earlier messages left out",
     [InstructionKey.HandOffIn]: "A hand-off to you",
@@ -460,6 +466,7 @@ export class Resources {
     [InstructionKey.Organization]: "Every turn, with TeamRun's tools",
     [InstructionKey.Background]: "Every turn, with TeamRun's tools",
     [InstructionKey.Pages]: "Every turn, with TeamRun's tools",
+    [InstructionKey.PagesLimit]: "Every turn, right after the text on showing a page",
     [InstructionKey.FromOther]: "Every turn, with TeamRun's tools",
     [InstructionKey.FromDefault]: "Every turn, with TeamRun's tools",
     [InstructionKey.ReadOnly]: "Every turn, with TeamRun's tools",
@@ -468,10 +475,12 @@ export class Resources {
     [InstructionKey.CommandLine]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandMessages]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandSend]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandSendInput]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandFromOther]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandFromDefault]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandTitles]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.SubAgent]: "Every turn of TeamRun's explorer and helper sub-agents",
+    [InstructionKey.SubAgentLimits]: "Right after the sub-agent brief",
     [InstructionKey.Awaited]: "When the sender waits for this reply",
     [InstructionKey.Omitted]: "When the transcript is trimmed",
     [InstructionKey.HandOffIn]: "When a reply starts with this teammate's name",
@@ -486,7 +495,7 @@ export class Resources {
     [InstructionKey.CodexWake]: "When a Codex background sub-agent's end starts a turn",
     [InstructionKey.ClaudeTaskEnded]: "When a Claude background task ends after its turn",
     [InstructionKey.RolePrompt]: "Every turn of providers that take the role inside the message",
-    [InstructionKey.RoleNone]: "Inside the message, for a teammate with no role",
+    [InstructionKey.RoleNone]: "Inside the message of a title or summary turn, which has no role, for a provider that takes the role there",
     [InstructionKey.LocalSummary]: "After a local model's session is compacted",
     [InstructionKey.WakeChat]: "When work sent with wake_when_done ends",
     [InstructionKey.WakeReply]: "When work sent with wake_when_done ends",
@@ -2669,7 +2678,7 @@ export class Resources {
     if (!Object.isNull(subAgentsNote))
       lines.push(subAgentsNote);
     if (hasTools)
-      lines.push(...Resources.otherChatsToolsInstructions.map(t => Resources.formatInstruction(t, edits)));
+      lines.push(...Resources.otherChatsToolsInstructions.map(t => t === InstructionKey.Pages ? Resources.formatPagesNote(edits) : Resources.formatInstruction(t, edits)));
     else if (!Object.isNull(command)) {
       const values = new Map([[Resources.commandVariable, command]]);
       lines.push(...Resources.otherChatsCommandInstructions.map(t => Resources.formatInstruction(t, edits, values)));
@@ -2680,13 +2689,18 @@ export class Resources {
 
   public static formatSubAgentInstructions(role: string | null, scratch: string | null = null, extraFolders: readonly string[] = [],
     edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
-    const lines = [Resources.formatInstruction(InstructionKey.SubAgent, edits)];
+    const lines = [`${Resources.formatInstruction(InstructionKey.SubAgent, edits)} ${Resources.subAgentLimits}`];
     if (!Object.isNull(scratch))
       lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
       lines.push(Resources.formatExtraFoldersNote(extraFolders, edits));
     const note = lines.join("\n");
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
+  }
+
+  public static formatPagesNote(edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    const note = Resources.formatInstruction(InstructionKey.Pages, edits).replace(Resources.sentenceEndPattern, String.empty);
+    return `${note}, ${Resources.formatInstruction(InstructionKey.PagesLimit, edits)}`;
   }
 
   public static formatExtraFoldersNote(extraFolders: readonly string[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
@@ -3670,8 +3684,9 @@ export class Resources {
           + "turn and its last lines once it ends, so end your turn instead of waiting for it.";
       case InstructionKey.Pages:
         return "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
-          + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool, "
-          + "never by serving it on a local port or opening it in a browser, which opens a local address only for a site the person allowed.";
+          + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool";
+      case InstructionKey.PagesLimit:
+        return "never by serving it on a local port or opening it in a browser, which opens a local address only for a site the person allowed.";
       case InstructionKey.FromOther:
         return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
           + "answer it the same way, with `teamrun_send_message` to `<chatId>` and a text that starts with `@<name>`, when it asks for an answer.";
@@ -3695,12 +3710,13 @@ export class Resources {
       case InstructionKey.CommandMessages:
         return `\`${command} list-messages <chatId>\` ${messages}`;
       case InstructionKey.CommandSend:
-        return [`\`${command} send <chatId> - --teammate <name>\` sends the text it reads from standard input to a teammate in another chat, `
-          + "marked as from you and this chat, and doesn't wait for the answer, which comes back to this chat as a new message.",
-        `Pipe the text in from a quoted here-document in Bash and sh (\`${command} send <chatId> - --teammate <name> <<'EOF'\`, the text, then \`EOF\`) `
+        return `\`${command} send <chatId> - --teammate <name>\` sends the text it reads from standard input to a teammate in another chat, `
+          + "marked as from you and this chat, and doesn't wait for the answer, which comes back to this chat as a new message.";
+      case InstructionKey.CommandSendInput:
+        return `Pipe the text in from a quoted here-document in Bash and sh (\`${command} send <chatId> - --teammate <name> <<'EOF'\`, the text, then \`EOF\`) `
           + `or a quoted here-string in PowerShell (\`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\`, the text, `
           + `then \`'@ | ${command} send <chatId> - --teammate <name>\`), so that no shell reads its quotes, \`$\`, \`%\` or \`!\`, `
-          + "and PowerShell hands it over in UTF-8."].join("\n");
+          + "and PowerShell hands it over in UTF-8.";
       case InstructionKey.CommandFromOther:
         return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
           + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`;
@@ -3711,6 +3727,8 @@ export class Resources {
         return "When you tell the person about another chat, name it by its title, never by its id, which is only for the command.";
       case InstructionKey.SubAgent:
         return Resources.subAgentInstructions;
+      case InstructionKey.SubAgentLimits:
+        return Resources.subAgentLimits;
       case InstructionKey.Awaited:
         return Resources.awaitedReplyNote;
       case InstructionKey.Omitted:

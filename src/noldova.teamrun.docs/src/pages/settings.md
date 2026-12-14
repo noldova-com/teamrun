@@ -182,7 +182,7 @@ A text that names a variable, such as `{scratch folder}`, must keep it, since Te
 **Reset** brings back one text's default, and **Reset all edits** brings back every default.
 
 Locked texts tell a teammate who really sent a message, or what it may not do, so they always follow TeamRun's default.
-Some texts lock only their first words, such as the Organization view's sender sentence the opening of a wake that a restart lost, or the marker before a local model's summary: an edit keeps those words and can change the rest.
+Some texts lock only their first words, such as the Organization view's sender sentence, the opening of a wake that a restart lost, or the marker before a local model's summary: an edit keeps those words and can change the rest.
 
 When a new version of TeamRun changes the default of a text you edited, its row says **default changed**.
 Click it to see your text beside the new default, with the changes marked, then **Keep mine**, **Use the new default**, or **Edit**.

@@ -10591,11 +10591,6 @@ export declare class ClaudeChat {
    * @param allowed Whether idle compaction is allowed.
    */
   public allowIdleCompaction(allowed: boolean): void;
-  /**
-   * Keeps the person's edits of the texts TeamRun adds, from the turn's request, for the prompt the chat sends when a background task ends.
-   * @param edits The edits, as `Resources.formatInstruction` takes them.
-   */
-  public useInstructionEdits(edits: ReadonlyMap<string, string>): void;
 
   /**
    * Whether a background task or sub-agent, or a task Claude still lists as running in the background, runs in the chat after its turns, which holds its session.

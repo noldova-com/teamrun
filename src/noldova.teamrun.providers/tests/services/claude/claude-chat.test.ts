@@ -328,7 +328,9 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async sendsThePersonsEditOfTheEndedTaskPromptFromTheTurnsRequest(): Promise<void> {
+  @TestData("Task {task} {status}; see {output file}.")
+  @TestData(null)
+  public async sendsTheEndedTaskPromptAsItIsWhenItWakesRatherThanAsItsReplyStartedWithIt(edit: string | null): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const output = host.directory.resolve("check.output");
@@ -349,12 +351,13 @@ export class ClaudeChatTests {
     host.factory.next = query;
     const first = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
-    first.wakeTurn = new WakeTurn({});
+    const now = new Map<string, string>(Object.isNull(edit) ? [] : [[InstructionKey.ClaudeTaskEnded, edit]]);
+    first.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, () => Promise.resolve(now));
     const woken = first.wakeTurn.follow(reply, new AbortController().signal);
 
     try {
       const asked = host.createRequest("Check");
-      const edits = new Map([[InstructionKey.ClaudeTaskEnded, "Task {task} {status}; see {output file}."]]);
+      const edits = new Map([[InstructionKey.ClaudeTaskEnded, "An earlier edit: {task} {status} {output file}."]]);
       const request = new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null, undefined,
         undefined, null, false, null, false, null, [], null, true, edits);
       const result = await adapter.runTurn(request, first, new AbortController().signal);
@@ -363,7 +366,8 @@ export class ClaudeChatTests {
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([result.outcome, wake.outcome]));
       Assert.areEqual(JSON.stringify([["check", "npm run check"]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
       Assert.areEqual(2, query.inputs.length);
-      const prompt = JSON.stringify(`Task \`npm run check\` completed; see ${output}.`).slice(1, -1);
+      const prompt = JSON.stringify(CoreResources.formatInstruction(InstructionKey.ClaudeTaskEnded, now, new Map([[CoreResources.taskVariable, "`npm run check`"],
+        [CoreResources.statusVariable, "completed"], [CoreResources.outputFileVariable, output]]))).slice(1, -1);
       Assert.isTrue(JSON.stringify(query.inputs.at(-1)?.message.content).includes(prompt), JSON.stringify(query.inputs.at(-1)));
       Assert.areEqual("The check passed", reply.texts.join("|"));
       Assert.isFalse(first.texts.includes("The check passed"));

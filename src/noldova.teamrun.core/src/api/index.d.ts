@@ -3761,10 +3761,13 @@ export declare class Resources {
    */
   public static readonly subAgentItemSeparator: string;
   /**
-   * The instructions a sub-agent gets after its teammate's role: that only its last message goes back, and that it addresses no
-   * teammate and starts no sub-agent.
+   * The instructions a sub-agent gets after its teammate's role: that only its last message goes back. The person can edit them.
    */
   public static readonly subAgentInstructions: string;
+  /**
+   * What a sub-agent may not do, sent right after its instructions: it addresses no teammate and starts no sub-agent. A locked instruction.
+   */
+  public static readonly subAgentLimits: string;
   /**
    * History cap, excluding the current user message.
    */
@@ -4104,6 +4107,8 @@ export declare class Resources {
   public static readonly chatsVariable: string;
   /** The teammate who manages the way down to a report: `manager to ask`. */
   public static readonly throughVariable: string;
+  /** The end of a text, spaces and closing punctuation, that a locked clause goes on from. */
+  public static readonly sentenceEndPattern: RegExp;
   /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
   /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
@@ -6540,6 +6545,13 @@ export declare class Resources {
    */
   public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[],
     edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * Builds the note on showing a page: its text, or the person's edit of it, then the locked clause against local ports and the browser.
+   * @param edits The person's edits; none by default.
+   * @returns The note.
+   */
+  public static formatPagesNote(edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
@@ -9705,9 +9717,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
    * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
+   * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
-    reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>);
+    reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -9723,6 +9737,12 @@ export declare class WakeTurn implements ITurnListener {
    * @returns Whether the member plans first now.
    */
   public plansFirstNowAsync(): Promise<boolean>;
+
+  /**
+   * Reads the person's edits of the texts TeamRun adds, as they are now, so a provider builds the turn's prompt with them right before it sends it.
+   * @returns The edits, as `Resources.formatInstruction` takes them.
+   */
+  public instructionEditsNowAsync(): Promise<ReadonlyMap<string, string>>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
@@ -12885,6 +12905,7 @@ export declare class ChatTitles {
    * @param events Told when a chat's title changes.
    * @param folder The empty folder title sessions run in, made on the first ask.
    * @param readChoice Reads the Title model setting's value.
+   * @param readEditsAsync Reads the person's edits of the texts TeamRun adds, for each ask.
    * @param log Takes a failure's provider kind, never its text; none by default.
    * @param timeout How long one model may take, in milliseconds; `Resources.titleAskTimeout` by default.
    */
@@ -12895,6 +12916,7 @@ export declare class ChatTitles {
     events: IEventSink,
     folder: string,
     readChoice: () => string,
+    readEditsAsync: () => Promise<ReadonlyMap<string, string>>,
     log?: ILog | null,
     timeout?: number);
 

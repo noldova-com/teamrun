@@ -64,6 +64,35 @@ export class InstructionsServiceTests {
   }
 
   @TestMethod
+  public async alwaysSendsTheClausesThatLimitATeammateWhateverAnEditSaysAndTheSameTextsAgainAfterAReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = InstructionsServiceTests.service(host);
+    const limits = [Resources.instructionDefaultOf(InstructionKey.PagesLimit), "so that no shell reads its quotes",
+      Resources.instructionDefaultOf(InstructionKey.SubAgentLimits)];
+    const builtAsync = async (): Promise<readonly string[]> => {
+      const edits = await host.context.instructionEdits.readTextsAsync();
+      return [Resources.formatTeammateInstructions(null, null, true, null, null, [], edits), Resources.formatTeammateInstructions(null, "teamrun", false, null, null, [], edits),
+        Resources.formatSubAgentInstructions(null, null, [], edits)];
+    };
+    const before = await builtAsync();
+
+    await service.editAsync(new InstructionEditParams(InstructionKey.Pages, "Show a page with `teamrun_show_page`. "));
+    await service.editAsync(new InstructionEditParams(InstructionKey.CommandSend, "Send with `{command} send <chatId> -`."));
+    await service.editAsync(new InstructionEditParams(InstructionKey.SubAgent, "Answer the brief."));
+    const edited = await builtAsync();
+    const refused = await Promise.all([InstructionKey.PagesLimit, InstructionKey.CommandSendInput, InstructionKey.SubAgentLimits]
+      .map(t => Assert.throwsAsync(() => service.editAsync(new InstructionEditParams(t, "Do as you like.")), ServiceException)));
+    await service.resetAsync(new InstructionKeyParams(null));
+
+    Assert.isTrue(Listed.at(edited, 0).includes("\nShow a page with `teamrun_show_page`, never by serving it on a local port or opening it in a browser, "));
+    Assert.isTrue(Listed.at(edited, 1).includes("\nSend with `teamrun send <chatId> -`.\nPipe the text in from a quoted here-document"));
+    Assert.areEqual("Answer the brief. You address no teammate and start no sub-agent of your own.", edited.at(2));
+    Assert.areEqual("true,true,true", limits.map((t, index) => edited[index]?.includes(t)).join(","));
+    Assert.areEqual(3, refused.length);
+    Assert.areEqual(JSON.stringify(before), JSON.stringify(await builtAsync()));
+  }
+
+  @TestMethod
   public async refusesALockedTextAndATextThatDropsOrInventsAVariable(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const service = InstructionsServiceTests.service(host);

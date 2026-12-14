@@ -96,7 +96,6 @@ export class ClaudeChat {
   private readonly timer: ITimer;
   private compaction: Deadline | null = null;
   private compactsWhenIdle: boolean = false;
-  private instructionEdits: ReadonlyMap<string, string> = CoreResources.noInstructionEdits;
   private compactable: ITurnListener | null = null;
   private compactBy: number = 0;
   private stopping: Promise<void> | null = null;
@@ -162,10 +161,6 @@ export class ClaudeChat {
 
   public allowIdleCompaction(allowed: boolean): void {
     this.compactsWhenIdle = allowed;
-  }
-
-  public useInstructionEdits(edits: ReadonlyMap<string, string>): void {
-    this.instructionEdits = edits;
   }
 
   public get isRunningTasks(): boolean {
@@ -689,8 +684,9 @@ export class ClaudeChat {
     }
     this.keepOpen();
     this.waking = true;
+    let edits = CoreResources.noInstructionEdits;
     try {
-      if (!await this.openWakeAsync(wake, query)) {
+      if (!await this.openWakeAsync(wake, query, async () => { edits = await wake.instructionEditsNowAsync(); })) {
         await this.closeStepAsync(this.endWakeAsync(null));
         this.waking = false;
         this.denyUnadmitted();
@@ -705,7 +701,7 @@ export class ClaudeChat {
       this.failEndedWake(error);
       return;
     }
-    const prompt = ended.map(t => CoreResources.formatInstruction(InstructionKey.ClaudeTaskEnded, this.instructionEdits, new Map([
+    const prompt = ended.map(t => CoreResources.formatInstruction(InstructionKey.ClaudeTaskEnded, edits, new Map([
       [CoreResources.taskVariable, t.shown], [CoreResources.statusVariable, t.notification.status], [CoreResources.outputFileVariable, t.notification.output_file]])))
       .join(Resources.lineSeparator);
     this.send(ClaudePrompt.of(prompt, [], randomUUID()));
@@ -716,7 +712,7 @@ export class ClaudeChat {
     this.closeWhenIdle();
   }
 
-  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<boolean> {
+  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery, prepareAsync: () => Promise<void> = () => Promise.resolve()): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = ClaudeModes.of(wake.mode);
     const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked));
@@ -735,6 +731,7 @@ export class ClaudeChat {
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
+    await prepareAsync();
     if (!this.isOpenWake(turn))
       return false;
     this.admit();

@@ -668,7 +668,6 @@ export class ClaudeAdapter implements IProviderAdapter {
 
       try {
         chat.allowIdleCompaction(request.compactsWhenIdle);
-        chat.useInstructionEdits(request.instructionEdits);
         started = true;
         await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => {
           graceTimer ??= setTimeout(() => chat.abort.abort(), this.timings.abortGrace);

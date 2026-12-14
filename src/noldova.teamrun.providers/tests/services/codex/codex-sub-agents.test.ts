@@ -1163,17 +1163,19 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async wakesWithThePersonsEditOfTheWakePrompt(): Promise<void> {
+  @TestData("A sub-agent you started is done; read its result.")
+  @TestData(null)
+  public async wakesWithTheWakePromptAsItIsWhenItWakesRatherThanAsItsReplyStartedWithIt(edit: string | null): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "prompt" });
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
-    const prompt = "A sub-agent you started is done; read its result.";
-    listener.wakeTurn = new WakeTurn({}, false, undefined, null);
+    const edits = new Map<string, string>(Object.isNull(edit) ? [] : [[InstructionKey.CodexWake, edit]]);
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, () => Promise.resolve(edits));
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate", new RequestedSettings("codex", null, null), null, [], null, null,
-        {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, new Map([[InstructionKey.CodexWake, prompt]])),
+        {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, new Map([[InstructionKey.CodexWake, "An earlier edit."]])),
         listener, new AbortController().signal);
       await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
@@ -1181,7 +1183,7 @@ export class CodexSubAgentsTests {
       const ended = await wake;
 
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
-      Assert.areEqual(prompt, reply.texts.join());
+      Assert.areEqual(edit ?? CoreResources.instructionDefaultOf(InstructionKey.CodexWake), reply.texts.join());
     }
     finally { await adapter.shutdown(); }
   }

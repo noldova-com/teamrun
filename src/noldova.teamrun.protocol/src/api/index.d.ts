@@ -7353,6 +7353,8 @@ export declare enum InstructionKey {
   Background = "Background",
   /** Showing a page. */
   Pages = "Pages",
+  /** What showing a page must not do, sent right after that text; locked. */
+  PagesLimit = "PagesLimit",
   /** Who sent a message from another chat's teammate; locked. */
   FromOther = "FromOther",
   /** Who sent a message from another chat's default teammate; locked. */
@@ -7369,6 +7371,8 @@ export declare enum InstructionKey {
   CommandMessages = "CommandMessages",
   /** Sending to other chats from the command line. */
   CommandSend = "CommandSend",
+  /** How to hand a message to the command line, so that no shell reads it; locked. */
+  CommandSendInput = "CommandSendInput",
   /** Who sent a message from another chat's teammate, for the command line; locked. */
   CommandFromOther = "CommandFromOther",
   /** Who sent a message from another chat's default teammate, for the command line; locked. */
@@ -7377,6 +7381,8 @@ export declare enum InstructionKey {
   CommandTitles = "CommandTitles",
   /** The brief of TeamRun's explorer and helper sub-agents. */
   SubAgent = "SubAgent",
+  /** What a sub-agent may not do, sent right after its brief; locked. */
+  SubAgentLimits = "SubAgentLimits",
   /** The note that a sender waits for the reply. */
   Awaited = "Awaited",
   /** The note that earlier messages were left out. */

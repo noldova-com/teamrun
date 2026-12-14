@@ -10,8 +10,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatTitles, Resources, SignInCheck, TitleModel, type TurnRequest } from "@noldova/teamrun.core";
-import { AttachmentInput, AuthStatus, ChatCreateParams, ChatRenameParams, EventName, Harness, MessageSendParams, MessageStatus, type Provider,
+import { ChatTitles, InstructionsService, Resources, SignInCheck, TitleModel, type TurnRequest } from "@noldova/teamrun.core";
+import { AttachmentInput, AuthStatus, ChatCreateParams, ChatRenameParams, EventName, Harness, InstructionEditParams, InstructionKey,
+  InstructionKeyParams, MessageSendParams, MessageStatus, type Provider,
   ProviderEnabledParams, ProviderIdParams, RequestedSettings, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -24,7 +25,8 @@ export class ChatTitlesTests {
   private static readonly recordedFrenchAnswer: string = "Titre de chat : Lecture de marqueur et écriture de preuve";
 
   private static titles(host: CoreHost, choice: string = String.empty, timeout?: number): ChatTitles {
-    return new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => choice, host.log, timeout);
+    return new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => choice,
+      () => host.context.instructionEdits.readTextsAsync(), host.log, timeout);
   }
 
   private static chatModel(model: string | null = "fake-small", provider: Provider | null = null): TitleModel {
@@ -142,13 +144,38 @@ export class ChatTitlesTests {
   }
 
   @TestMethod
+  public async givesItsTurnThePersonsEditOfTheNoRoleTextAsItIsWhenItAsksAndNoneOnceItIsReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = new InstructionsService(host.context, host.events);
+    const asked: (readonly [string | null, string | undefined])[] = [];
+    host.adapter.answerTitles(request => {
+      asked.push([request.instructions, request.instructionEdits.get(InstructionKey.RoleNone)]);
+      return Promise.resolve(`Title ${asked.length}`);
+    });
+    const titles = ChatTitlesTests.titles(host);
+    const askAsync = async (): Promise<void> => {
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+      const count = asked.length + 1;
+      await titles.beginAsync(chat.id, "An opening", ChatTitlesTests.chatModel());
+      await host.until("the model's title", async () => (await host.chats.findAsync(chat.id))?.title === `Title ${count}`);
+    };
+
+    await service.editAsync(new InstructionEditParams(InstructionKey.RoleNone, "You have no role here."));
+    await askAsync();
+    await service.resetAsync(new InstructionKeyParams(InstructionKey.RoleNone));
+    await askAsync();
+
+    Assert.areEqual(JSON.stringify([[null, "You have no role here."], [null, null]]), JSON.stringify(asked));
+  }
+
+  @TestMethod
   public async asksTheChatsModelWhenTheSettingCantBeRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     host.adapter.answerTitles(() => Promise.resolve("A title"));
     const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => {
       throw new Error("The settings are gone.");
-    }, host.log);
+    }, () => host.context.instructionEdits.readTextsAsync(), host.log);
 
     await titles.beginAsync(chat.id, "An opening", ChatTitlesTests.chatModel());
     await host.until("the model's title", async () => (await host.chats.findAsync(chat.id))?.title === "A title");

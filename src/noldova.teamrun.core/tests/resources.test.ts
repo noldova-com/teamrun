@@ -231,8 +231,8 @@ export class ResourcesTests {
     Assert.areEqual("The provider's turn failed: boom", Resources.formatTurnFailed("boom"));
     Assert.areEqual("The approval \"a\" offers no option \"o\".", Resources.formatUnknownDecisionOption("a", "o"));
     Assert.areEqual("The method \"x\" is not part of the protocol.", Resources.formatUnknownMethod("x"));
-    Assert.areEqual(Resources.subAgentInstructions, Resources.formatSubAgentInstructions(null));
-    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}`, Resources.formatSubAgentInstructions("Review."));
+    Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}`, Resources.formatSubAgentInstructions(null));
+    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}`, Resources.formatSubAgentInstructions("Review."));
     Assert.areEqual("No sub-agent named \"reviewer\" can run here; start \"explorer\" or \"helper\".", Resources.formatSubAgentUnavailable("reviewer"));
     Assert.areEqual("A sub-agent can't run on Cursor: It can't turn its own sub-agents off.",
       Resources.formatSubAgentOnProviderUnavailable("Cursor", "It can't turn its own sub-agents off."));
@@ -297,6 +297,19 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public keepsTheTextsItSplitsIntoAnEditableAndALockedPartAsTheyWereWithNoEdit(): void {
+    const tools = Resources.formatTeammateInstructions(null, null, true);
+    const command = Resources.formatTeammateInstructions(null, "teamrun", false);
+
+    Assert.isTrue(tools.includes("\n`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
+      + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool, never by serving it on a "
+      + "local port or opening it in a browser, which opens a local address only for a site the person allowed.\n"));
+    Assert.isTrue(command.includes("which comes back to this chat as a new message.\nPipe the text in from a quoted here-document in Bash and sh (`teamrun send <chatId> - "));
+    Assert.areEqual("You are a sub-agent: another agent gave you this brief and gets back only your last message, so end with what it asked for. "
+      + "You address no teammate and start no sub-agent of your own.", Resources.formatSubAgentInstructions(null));
+  }
+
+  @TestMethod
   public asksATeammateWhoseBackgroundSubAgentsDontWakeTheChatToWaitForThemAfterItsPlanLine(): void {
     const note = "Wait for your sub-agents.";
     const ends = `${Resources.planToolInstructions}\n${note}`;
@@ -317,8 +330,8 @@ export class ResourcesTests {
     Assert.areEqual(ends, Resources.formatTeammateInstructions(null, null, false, null, scratch));
     Assert.areEqual(`Review carefully\n\n${ends}\nWait.`, Resources.formatTeammateInstructions("Review carefully", null, false, "Wait.", scratch));
     Assert.isTrue(Resources.formatTeammateInstructions(null, "acme teamrun", true, null, scratch).startsWith(`${ends}\nTo hand this chat`));
-    Assert.areEqual(`${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
-    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
+    Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
+    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
     Assert.areEqual("The scratch folder of the chat c1 was kept: EBUSY.", Resources.formatScratchFolderKept("c1", "EBUSY"));
     Assert.areEqual("The chats' scratch folders weren't checked for gone chats: EACCES.", Resources.formatScratchFoldersNotSwept("EACCES"));
   }
@@ -334,9 +347,9 @@ export class ResourcesTests {
       Resources.formatTeammateInstructions(null, null, false, "Wait.", scratch, extras));
     Assert.areEqual(`${Resources.planToolInstructions}\n${named}`, Resources.formatTeammateInstructions(null, null, false, null, null, extras));
     Assert.areEqual(Resources.planToolInstructions, Resources.formatTeammateInstructions(null, null, false, null, null, []));
-    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}\n${Resources.formatScratchNote(scratch)}\n${named}`,
+    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${Resources.formatScratchNote(scratch)}\n${named}`,
       Resources.formatSubAgentInstructions("Review.", scratch, extras));
-    Assert.areEqual(`${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
+    Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
     Assert.areEqual("The folder \"/gone\" is missing, can't be read or didn't answer in time, so it wasn't added.", Resources.formatFolderNotAdded("/gone"));
   }
 
