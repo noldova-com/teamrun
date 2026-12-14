@@ -1346,7 +1346,7 @@ export class ComposerComponent {
     }
     const signsOut = this.signOutProviderOf();
     if (!Object.isUndefined(signsOut)) {
-      await this.signOutAsync(conversationId, signsOut);
+      await this.signOutAsync(signsOut);
       return;
     }
     this.box().nativeElement.focus();
@@ -1460,7 +1460,7 @@ export class ComposerComponent {
     return Object.isUndefined(teammate) ? this.chosenProvider() : teammate.providerId;
   }
 
-  private async signOutAsync(conversationId: string, providerId: string | null): Promise<void> {
+  private async signOutAsync(providerId: string | null): Promise<void> {
     const provider = this.store.providers().find(t => t.id === providerId && this.store.canSignOut(t));
     if (Object.isUndefined(provider)) {
       this.signOutFailure.set(Resources.logoutUnavailable);
