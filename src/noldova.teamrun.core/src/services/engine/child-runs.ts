@@ -193,9 +193,11 @@ export class ChildRuns {
           : !isExplorer && await this.requireHelperUnchangedAsync(turn, parent, type, requested);
       if (plansFirst)
         child.planFirst();
+      const edits = await this.context.instructionEdits.readTextsAsync();
+      child.useInstructionEdits(edits);
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
-        Resources.formatSubAgentInstructions(instructions, scratch, extras, await this.context.instructionEdits.readTextsAsync()),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false);
+        Resources.formatSubAgentInstructions(instructions, scratch, extras, edits),
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits);
     };
     this.subAgents.set(child.id, child);
     this.watchUntilReleased(child, turn);
@@ -466,7 +468,8 @@ export class ChildRuns {
   private async wakeForSubAgentAsync(turn: ReplyWork, child: SubAgentRun): Promise<void> {
     await this.settleSafelyAsync(turn.message.chatId, async () => {
       const ended = child.current;
-      const text = Resources.formatSubAgentWake(ended.description, child.id, ended.status, ended.summary);
+      const text = Resources.formatSubAgentWake(ended.description, child.id, ended.status, ended.summary,
+        await this.context.instructionEdits.readTextsAsync());
       const view = ChatWakes.taskViewOf(ProtocolResources.wakeSubAgentTask, ended.description, Resources.formatSubAgentEnding(ended.status),
         Object.isNull(ended.summary) ? null : Resources.formatWakeQuote(ended.summary));
       const settled = await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -483,10 +486,11 @@ export class ChildRuns {
 
   private async wakeForCommandAsync(run: CommandRun, exit: CommandExit): Promise<void> {
     await this.settleSafelyAsync(run.chatId, async () => {
+      const text = run.wakeTextOf(exit, await this.context.instructionEdits.readTextsAsync());
       const settled = await this.context.database.connection.runInTransactionAsync(async transaction => {
         const waiting = (await this.wakes.listAsync(ChatWakeState.Waiting, transaction)).filter(t => t.kind === ChatWakeKind.Command && t.watchedIds.includes(run.id));
         for (const wake of waiting)
-          await this.wakes.updateAsync(wake.settled(run.wasStopped ? ChatWakeState.Undeliverable : ChatWakeState.Ready, run.wakeTextOf(exit), run.turn.hop,
+          await this.wakes.updateAsync(wake.settled(run.wasStopped ? ChatWakeState.Undeliverable : ChatWakeState.Ready, text, run.turn.hop,
             run.turn.turns + 1,
             ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, run.description, Resources.formatCommandEnding(exit),
               Resources.formatCommandQuote(run.lastLines))), transaction);

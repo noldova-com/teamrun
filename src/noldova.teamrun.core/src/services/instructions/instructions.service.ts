@@ -93,6 +93,9 @@ export class InstructionsService implements IInstructionsService {
   }
 
   private static checkVariables(key: InstructionKey, text: string, defaultText: string): void {
+    const start = Resources.instructionLockedStarts.get(key);
+    if (!Object.isUndefined(start) && !text.startsWith(start))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionStartLocked(start), [key]);
     const variables = InstructionsService.variablesOf(defaultText);
     const named = InstructionsService.variablesOf(text);
     const missing = variables.filter(t => !named.includes(t));

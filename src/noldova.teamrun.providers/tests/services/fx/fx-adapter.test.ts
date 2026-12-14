@@ -19,6 +19,7 @@ import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixt
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
+import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { FxTestHost } from "../../fixtures/fx-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
@@ -99,7 +100,9 @@ export class FxAdapterTests {
     await using host = new FxTestHost();
 
     const failed = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "fail" }).signOut(host.provider), SignOutException);
-    const hung = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "hang" }).signOut(host.provider), Error);
+    const elapsed = new ElapsedTurnsDelayTimer(host.timings.signInCheckTimeout, [], 1, 2, 3);
+    const hung = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "hang" }, host.command, new NodeProcessStarter(host.terminator),
+      host.timings, undefined, elapsed).signOut(host.provider), Error);
     const quiet = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "quiet" }).signOut(host.provider), SignOutException);
 
     Assert.areEqual(Resources.fxAccounts.map(t => Resources.formatFxSignOutFailed(t, "fx logout: failed to durably remove saved fx login")).join(" "), failed.message);
@@ -116,8 +119,9 @@ export class FxAdapterTests {
 
     const failed = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "fail", TEAMRUN_FAKE_FX_LOGOUT_ACCOUNTS: "vercel" })
       .signOut(host.provider), Error);
-    const hung = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "hang", TEAMRUN_FAKE_FX_LOGOUT_ACCOUNTS: "codex" })
-      .signOut(host.provider), Error);
+    const elapsed = new ElapsedTurnsDelayTimer(host.timings.signInCheckTimeout, [], 2);
+    const hung = await Assert.throwsAsync(() => host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "hang", TEAMRUN_FAKE_FX_LOGOUT_ACCOUNTS: "codex" }, host.command,
+      new NodeProcessStarter(host.terminator), host.timings, undefined, elapsed).signOut(host.provider), Error);
 
     Assert.areEqual(Resources.formatFxSignOutFailed("vercel", "fx logout: failed to durably remove saved fx login"), failed.message);
     Assert.isFalse(failed instanceof TimeoutException);

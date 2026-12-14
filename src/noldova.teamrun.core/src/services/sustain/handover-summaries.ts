@@ -68,7 +68,7 @@ export class HandoverSummaries {
       mkdirSync(this.folder, { recursive: true });
       const settings = new RequestedSettings(requested.kind, requested.model, requested.effort, null, null, false, requested.contextWindow);
       const request = new TurnRequest(provider, this.folder, prompt, settings, null, [], null, null, {}, false, null, [], null, undefined,
-        SharedMcpValues.none, null, true);
+        SharedMcpValues.none, null, true, null, false, null, [], null, true, await this.context.instructionEdits.readTextsAsync());
       return await SummaryTurn.ask(this.registry.get(requested.kind), request, AbortSignal.any([signal, timed.signal]));
     }
     finally {

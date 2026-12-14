@@ -409,6 +409,11 @@ export class FormatterService {
       ? ViewedImage.generated(message.chatId, message.id, detail.sequence, savedPath, mediaType, data) : null;
   }
 
+  public clippedImageOf(message: Message, detail: MessageDetail, rootPath: string | null): ViewedImage | null {
+    const image = detail.clips.some(t => t.segments().at(-1) === Resources.imageDataField) ? this.generatedImageOf(message, detail, rootPath) : null;
+    return Object.isNull(image) || Object.isNull(image.data) ? null : image;
+  }
+
   public missingImageOf(message: Message, detail: MessageDetail, rootPath: string | null): MissingImage | null {
     if (this.hasStepStatus(detail, Resources.failedStepStatuses))
       return new MissingImage(Resources.imageGenerationFailed, FormatterService.imageFailureOf(detail));

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ProfileSearch, type SharedMcpRefusal } from "@noldova/teamrun.core";
-import { type OwnMcpServer, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, ProviderSpeed, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { type InstructionKey, type OwnMcpServer, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, ProviderSpeed, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
@@ -68,7 +68,7 @@ export class FxAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
-  public readonly backgroundSubAgentsNote: string | null = null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = null;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
   public readonly usage: IAcpUsageReader = new FxUsageReader();
