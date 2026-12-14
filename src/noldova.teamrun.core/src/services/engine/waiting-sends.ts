@@ -314,7 +314,8 @@ export class WaitingSends {
         MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, params.text, { [Resources.steeredIntoField]: reply.id }, now)], null, now, null, now, saved,
         null, null, mentions, null);
       await this.messages.insertAsync(inserted, transaction);
-      return new SteeredMessage(inserted, await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, transaction));
+      return new SteeredMessage(inserted,
+        await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, [reply.teammateId], transaction));
     });
     this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
     if (!Object.isNull(left))

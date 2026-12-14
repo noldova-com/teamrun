@@ -42,10 +42,11 @@ export class PersonFlagStore {
     await transaction.executeAsync(new SqlQuery(Resources.deletePersonFlag, [id]));
   }
 
-  public async removeAnsweredAsync(chatId: string, ids: readonly string[], transaction: SqlTransaction): Promise<PersonFlagsPayload | null> {
+  public async removeAnsweredAsync(chatId: string, ids: readonly string[], recipients: readonly (string | null)[],
+    transaction: SqlTransaction): Promise<PersonFlagsPayload | null> {
     if (ids.length === 0)
       return null;
-    const answered = (await this.ofChatAsync(chatId, transaction)).flags.filter(t => ids.includes(t.id));
+    const answered = (await this.ofChatAsync(chatId, transaction)).flags.filter(t => ids.includes(t.id) && recipients.includes(t.teammateId));
     for (const flag of answered)
       await this.removeAsync(flag.id, transaction);
     return answered.length === 0 ? null : await this.ofChatAsync(chatId, transaction);

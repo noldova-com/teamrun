@@ -77,6 +77,22 @@ describe("PersonFlagStoreService", () => {
     expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f5"]);
   });
 
+  it("drops an answered flag once its quote leaves the chat's text, though the same quote comes back, and leaves other chats alone", async () => {
+    const second = SampleFlags.of("f5", "Which price?");
+    const [quote, kept] = [`> ${branch.line}`, `> ${second.line}`];
+    const store = await listen(branch, second, other);
+    store.answer(branch, "");
+    store.answer(second, quote);
+    store.answer(other, "");
+
+    store.keepAnswered("c1", `${quote}\n${kept}`);
+    const whole = ids(store.answeredIn("c1", `${quote}\n${kept}`));
+    store.keepAnswered("c1", kept);
+
+    expect([whole, ids(store.answeredIn("c1", `${quote}\n${kept}`)), ids(store.answeredIn("c2", `> ${other.line}`))])
+      .toEqual([["f1", "f5"], ["f5"], ["f3"]]);
+  });
+
   it("gives a teammate's flags over all chats and a chat's flags of all teammates, and none without a chat", async () => {
     const store = await listen(branch, price, other);
 

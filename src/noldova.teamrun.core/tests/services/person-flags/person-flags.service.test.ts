@@ -244,6 +244,43 @@ export class PersonFlagsServiceTests {
   }
 
   @TestMethod
+  public async endsOnlyTheAnsweredFlagsOfTheTeammatesThatGetTheMessageSentQueuedOrSteered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const [alice, bob] = [await PersonFlagsServiceTests.teammateAsync(host, "Alice"), await PersonFlagsServiceTests.teammateAsync(host, "Bob")];
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Alice look", alice);
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Bob look", bob);
+    const [fromAlice, fromBob] = [await PersonFlagsServiceTests.replyAsync(host, chat, 0), await PersonFlagsServiceTests.replyAsync(host, chat, 1)];
+    const [a1, b1, a2, b2, a3] = [await host.personFlags.addAsync(fromAlice, "A1"), await host.personFlags.addAsync(fromBob, "B1"),
+      await host.personFlags.addAsync(fromAlice, "A2"), await host.personFlags.addAsync(fromBob, "B2"), await host.personFlags.addAsync(fromAlice, "A3")];
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => {
+      if (host.adapter.requests.length !== 4)
+        return Promise.resolve();
+      host.adapter.lastListener?.onSteerable?.(() => Promise.resolve(true));
+      return held.promise;
+    };
+
+    await host.engine.sendAsync(PersonFlagsServiceTests.answerOf(chat, alice, "Both, to Alice", a1, b1));
+    await host.engine.waitForIdle();
+    const sent = await PersonFlagsServiceTests.linesAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob work", null, null, [], [bob.id]));
+    await host.adapter.requested(4);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, bob, "Both, to Bob", a2, b1), MessageDelivery.Steer));
+    await host.until("the steered answer", async () => await PersonFlagsServiceTests.linesAsync(host) === "A2,B2,A3", host.runs());
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, alice, "Both, queued", a2, b2),
+      MessageDelivery.Queue));
+    held.resolve();
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+    const queued = await PersonFlagsServiceTests.linesAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob", null, null, [], [alice.id, bob.id], null, null, false, [a3.id, b2.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("B1,A2,B2,A3|B2,A3|", [sent, queued, await PersonFlagsServiceTests.linesAsync(host)].join("|"));
+  }
+
+  @TestMethod
   public async removesAFlagThroughTheTurnsTokenAndKnowsNoFlagsWithoutTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -270,8 +307,8 @@ export class PersonFlagsServiceTests {
     return await host.dispatcher.dispatch(new Request("r1", method, payload));
   }
 
-  private static answerOf(chat: Chat, teammate: Teammate, text: string, flag: PersonFlag): MessageSendParams {
-    return new MessageSendParams(chat.id, text, null, null, [], [], teammate.id, null, false, [flag.id]);
+  private static answerOf(chat: Chat, teammate: Teammate, text: string, ...flags: readonly PersonFlag[]): MessageSendParams {
+    return new MessageSendParams(chat.id, text, null, null, [], [], teammate.id, null, false, flags.map(t => t.id));
   }
 
   private static async linesAsync(host: CoreHost): Promise<string> {

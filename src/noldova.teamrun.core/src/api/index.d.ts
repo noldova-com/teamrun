@@ -16066,10 +16066,13 @@ export declare class PersonFlagStore {
   /** Removes a flag, or does nothing when it isn't kept. */
   public removeAsync(id: string, transaction: SqlTransaction): Promise<void>;
   /**
-   * Removes the flags a message to the chat answers, leaving alone an id that names none of the chat's open flags.
+   * Removes the flags a message to the chat answers, leaving alone an id that names none of the chat's open flags, or one
+   * of a teammate that doesn't get the message.
+   * @param recipients The teammates that get the message, with `null` for the chat's default teammate.
    * @returns The chat's flags that stay open, or `null` when none was removed.
    */
-  public removeAnsweredAsync(chatId: string, ids: readonly string[], transaction: SqlTransaction): Promise<PersonFlagsPayload | null>;
+  public removeAnsweredAsync(chatId: string, ids: readonly string[], recipients: readonly (string | null)[],
+    transaction: SqlTransaction): Promise<PersonFlagsPayload | null>;
   /** Removes a deleted teammate's flags. */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
   /** Removes the flags a removed reply raised. */

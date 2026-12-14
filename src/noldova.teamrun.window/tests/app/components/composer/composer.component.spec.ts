@@ -1909,6 +1909,18 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(answering()).toEqual(["", ""]));
     });
 
+    it("answers no flag whose quote was taken out and then pasted again without Answer", async () => {
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const quoted = box().value;
+      await type("");
+      await type(quoted);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([""]));
+    });
+
     it("still answers the flag when the message goes on the second try", async () => {
       await prepare();
       await render();
@@ -3580,6 +3592,28 @@ describe("ComposerComponent", () => {
 
       expect([answersOf(MethodName.WaitingMessageAdd), answersOf(MethodName.WaitingMessageEdit), context.count(MethodName.PersonFlagDone)])
         .toEqual([["f1", ""], ["f1", ""], 0]);
+    });
+
+    it("forgets the flags of a waiting message once its edit is cancelled, so the same quote pasted later answers none", async () => {
+      const flag = SampleFlags.of("f1", "Which branch?");
+      const text = `> ${flag.line}\n\nFrom main.`;
+      const answering = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageAdd))
+        .map(t => WaitingMessageAddParams.fromJson(t.parameters).message.answeredFlagIds.join(","));
+      await running();
+      SampleFlags.emitIn(context, "c1", flag);
+      await fixture.whenStable();
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+      await write(text);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", text, SampleData.provenance.requested, "a1", [], [], null,
+        null, false, [flag.id]), SampleData.timestamp));
+
+      await key("ArrowUp");
+      const edited = box().value;
+      await escape();
+      await listed();
+      await write(text);
+
+      expect([edited, answering()]).toEqual([text, ["f1", ""]]);
     });
 
     it("leaves a waiting message whose text the runtime clipped out of an edit on Up", async () => {

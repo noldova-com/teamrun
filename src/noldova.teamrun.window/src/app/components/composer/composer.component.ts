@@ -793,7 +793,7 @@ export class ComposerComponent {
     this.filesRefused.set(false);
     this.editingSignal.set(waiting);
     this.flags.answerAgain(waiting.chatId, waiting.message.answeredFlagIds);
-    this.value.set(waiting.message.text);
+    this.fill(waiting.message.text);
     this.box().nativeElement.focus();
   }
 
@@ -801,13 +801,13 @@ export class ComposerComponent {
     const quote = Resources.formatFlagQuote(flag);
     const name = flag.teammateId === this.activeResponderId() ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
     if (this.flags.answer(flag, this.text()))
-      this.value.set(Resources.formatFlagAnswer(quote, name, this.text()));
+      this.fill(Resources.formatFlagAnswer(quote, name, this.text()));
     this.box().nativeElement.focus();
   }
 
   protected cancelEditing(): void {
     this.editingSignal.set(null);
-    this.value.set(String.empty);
+    this.fill(String.empty);
     void this.drafts.discard(this.shownConversationId);
     this.box().nativeElement.focus();
   }
@@ -933,7 +933,7 @@ export class ComposerComponent {
   }
 
   protected edit(value: string): void {
-    this.value.set(value);
+    this.fill(value);
     this.changed();
   }
 
@@ -1225,12 +1225,17 @@ export class ComposerComponent {
     }
   }
 
+  private fill(value: string): void {
+    this.value.set(value);
+    this.flags.keepAnswered(this.shownConversationId, this.text());
+  }
+
   private show(conversationId: string, draft: Draft | null): void {
     this.shownConversationId = conversationId;
     this.editingSignal.set(null);
     for (const attachment of this.attachments())
       attachment.dispose();
-    this.value.set(draft?.text ?? String.empty);
+    this.fill(draft?.text ?? String.empty);
     const attachments = draft?.attachments.map(t => new SavedAttachment(t)) ?? [];
     this.attachments.set(attachments);
     this.showPreviews(attachments);
@@ -1257,7 +1262,7 @@ export class ComposerComponent {
     this.editingSignal.set(null);
     for (const attachment of this.attachments())
       attachment.dispose();
-    this.value.set(offer.text);
+    this.fill(offer.text);
     const attachments = offer.attachments.map(t => new SavedAttachment(t));
     this.attachments.set(attachments);
     this.attachmentError.set(null);
@@ -1366,7 +1371,7 @@ export class ComposerComponent {
         for (const attachment of drafted)
           attachment.dispose();
         if (conversationId === this.shownConversationId) {
-          this.value.set(String.empty);
+          this.fill(String.empty);
           this.attachments.set([]);
         }
         void this.drafts.discard(conversationId, arrivals);
@@ -1433,7 +1438,7 @@ export class ComposerComponent {
   }
 
   private async resetAsync(conversationId: string, teammateIds: readonly (string | null)[]): Promise<void> {
-    this.value.set(String.empty);
+    this.fill(String.empty);
     void this.drafts.discard(conversationId);
     for (const teammateId of teammateIds)
       await this.store.resetSession(conversationId, teammateId);
@@ -1457,7 +1462,7 @@ export class ComposerComponent {
     const report = (message: string): void => this.signOutFailure.set(message);
     if (!await ProviderSignOut.confirmAsync(this.dialogs, this.store, provider, report))
       return;
-    this.value.set(String.empty);
+    this.fill(String.empty);
     void this.drafts.discard(conversationId);
     const isSignedOut = await ProviderSignOut.signOutAsync(this.store, provider, report);
     if (Object.isNull(isSignedOut))

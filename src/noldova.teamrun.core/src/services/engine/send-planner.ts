@@ -257,7 +257,8 @@ export class SendPlanner {
         await this.messages.insertAsync(message, transaction);
         for (const item of pending)
           await this.messages.insertAsync(item.message, transaction);
-        const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds, transaction);
+        const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds, pending.map(t => t.message.teammateId),
+          transaction);
         if (!Object.isNull(wake))
           await this.wakes.addAsync(wake, transaction);
         if (!Object.isNull(opening))

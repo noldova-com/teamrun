@@ -57,17 +57,18 @@ export class PersonFlagStoreTests {
   }
 
   @TestMethod
-  public async removesTheAnsweredFlagsOfTheMessagesChatAloneAndGivesTheOnesLeft(): Promise<void> {
+  public async removesTheAnsweredFlagsOfTheMessagesChatAndItsRecipientsAloneAndGivesTheOnesLeft(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     await using context = await PersonFlagStoreTests.openAsync(directory);
 
     const left = await context.database.connection.runInTransactionAsync(async transaction => [
-      await context.personFlags.removeAnsweredAsync("c1", [], transaction),
-      await context.personFlags.removeAnsweredAsync("c1", ["f2", "gone"], transaction),
-      await context.personFlags.removeAnsweredAsync("c1", ["f1", "f2"], transaction)
+      await context.personFlags.removeAnsweredAsync("c1", [], ["bob"], transaction),
+      await context.personFlags.removeAnsweredAsync("c1", ["f2", "gone"], ["bob", null], transaction),
+      await context.personFlags.removeAnsweredAsync("c1", ["f1", "f3"], ["alice"], transaction),
+      await context.personFlags.removeAnsweredAsync("c1", ["f1", "f2", "f3"], ["bob"], transaction)
     ]);
 
-    Assert.areEqual("none,none,c1:f3", left.map(t => Object.isNull(t) ? "none" : `${t.chatId}:${PersonFlagStoreTests.idsOf(t.flags)}`).join(","));
+    Assert.areEqual("none,none,none,c1:f3", left.map(t => Object.isNull(t) ? "none" : `${t.chatId}:${PersonFlagStoreTests.idsOf(t.flags)}`).join(","));
     Assert.areEqual("f2,f3,f4", PersonFlagStoreTests.idsOf(await context.personFlags.listAsync()));
     Assert.areEqual("f3", PersonFlagStoreTests.idsOf((await context.personFlags.ofChatAsync("c1")).flags));
   }

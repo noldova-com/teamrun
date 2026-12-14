@@ -81,6 +81,10 @@ export class PersonFlagStoreService {
     return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
   }
 
+  public keepAnswered(chatId: string, text: string): void {
+    this.answered.set(chatId, this.answeredIn(chatId, text));
+  }
+
   public forgetAnswered(chatId: string): void {
     this.answered.delete(chatId);
   }
