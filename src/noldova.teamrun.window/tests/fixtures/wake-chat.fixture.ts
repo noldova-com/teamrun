@@ -22,6 +22,11 @@ export class WakeChat {
       [...details, SampleData.detail(1, DetailKind.Text, text)], SampleData.provenance, WakeChat.at(start), WakeChat.at(start), Object.isNull(seconds) ? null : WakeChat.at(start + seconds));
   }
 
+  public static woken(details: readonly MessageDetail[]): Message {
+    return new Message("w2", WakeChat.CHAT_ID, 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [...details],
+      SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null);
+  }
+
   public static asked(id: string, sequence: number, text: string, seconds: number): Message {
     return new Message(id, WakeChat.CHAT_ID, sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)], null,
       WakeChat.at(seconds), null, WakeChat.at(seconds));

@@ -198,6 +198,10 @@
   line-height: 1;
 }
 
+.activity-step.listed .step-live-end {
+  height: var(--nol-line-label);
+}
+
 .activity-step-title {
   min-width: 0;
   overflow: hidden;
