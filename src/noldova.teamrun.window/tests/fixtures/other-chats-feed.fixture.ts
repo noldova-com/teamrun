@@ -27,6 +27,7 @@ import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { HistoryView } from "./history-view.fixture";
 import { ListedPages } from "./listed-pages.fixture";
+import type { ReplyMoment } from "./reply-moment.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
@@ -178,6 +179,12 @@ export class OtherChatsFeed {
     this.messages[sequence] = message;
     this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
     await this.view.settleAsync();
+  }
+
+  public playAsync(moment: ReplyMoment): Promise<void> {
+    if (!Object.isNull(moment.approval))
+      this.context.emit(moment.status === MessageStatus.AwaitingApproval ? EventName.ApprovalCreated : EventName.ApprovalUpdated, moment.approval.toJson());
+    return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
   }
 
   public async finishAsync(messageId: string, text: string): Promise<void> {
