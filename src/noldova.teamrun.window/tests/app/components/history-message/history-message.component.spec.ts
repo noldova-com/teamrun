@@ -4356,6 +4356,33 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(texts()).toEqual(["my chart"]), MarkdownWait.coldImport);
   });
 
+  it("draws a picture whose address leads through parent folders into one of the chat's folders, and moves nothing as the line for one outside replaces its description", async () => {
+    const extended = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp).withExtraFolders(["D:\\clone"], SampleData.timestamp);
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 32;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [extended.toJson()] : []);
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("a.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    context.fail(MethodName.DataFolderRead, "The runtime is gone.");
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.Text, "![far](C:/temp/b.png)\n\n![extra](../clone/a.png)\n\n![main](out/../a.png)\n\nThe end.")]));
+    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2), MarkdownWait.coldImport);
+    const before = Required.of([...element().querySelectorAll("p")].at(-1)).getBoundingClientRect().top;
+
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    await store().learnDataFolder();
+    fixture.detectChanges();
+
+    expect(element().querySelectorAll(".image-outside")).toHaveLength(1);
+    expect(Math.abs(Required.of([...element().querySelectorAll("p")].at(-1)).getBoundingClientRect().top - before)).toBeLessThan(0.5);
+    const reads = context.requests.filter(t => t.method === "teamrun.writtenImageRead").map(t => WrittenImageReadParams.fromJson(t.parameters).path);
+    expect([...new Set(reads)].sort()).toEqual(["D:\\clone\\a.png", "D:\\repo\\a.png"]);
+  });
+
   it("wraps the line for a picture outside the chat's folders within the reply however long its file's name is, and keeps its description for a screen reader alone", async () => {
     const name = `${"a-very-long-picture-name-".repeat(12)}end.png`;
     context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());

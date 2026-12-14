@@ -522,7 +522,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const places = isInMain
       ? [new WrittenImageFolder(folder.path, false, params.path),
         ...extras.map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))]
-      : others.filter(t => ChatEngine.isInside(t, params.path)).map(t => new WrittenImageFolder(t, false, params.path));
+      : [folder.path, ...others].filter(t => ChatEngine.isInside(t, params.path)).map(t => new WrittenImageFolder(t, false, params.path));
     const place = places.find(t => ChatEngine.isFileWithin(t.path, t.target));
     if (Object.isUndefined(place))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(places.map(t => t.target)), places.map(t => t.target));

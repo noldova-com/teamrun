@@ -93,7 +93,8 @@ export class WrittenImageReader {
   public markdownImagePathIn(source: string, rootPath: string, otherFolders: readonly string[]): string | null {
     const path = WrittenImageReader.decode(source.trim());
     const folders = Resources.absolutePathPattern.test(path) ? [rootPath, ...otherFolders] : [rootPath];
-    return folders.map(t => this.markdownImagePathOf(source, t)).find(t => !Object.isNull(t)) ?? null;
+    return folders.map(t => this.markdownImagePathOf(source, t)).find(t => !Object.isNull(t))
+      ?? WrittenImageReader.followedPathOf(path, rootPath, [rootPath, ...otherFolders]);
   }
 
   public outsideMarkdownImagePathOf(source: string, rootPath: string, otherFolders: readonly string[]): string | null {
@@ -299,12 +300,25 @@ export class WrittenImageReader {
   }
 
   private static projectPathOf(path: string, rootPath: string): string | null {
-    if (String.isNullOrWhitespace(path) || Resources.controlCharacterPattern.test(path) || Resources.networkPathPattern.test(path)
-      || (Resources.uriSchemePattern.test(path) && !Resources.drivePathPattern.test(path)))
+    if (!WrittenImageReader.isLocal(path))
       return null;
     const full = WrittenImageReader.fullPathOf(path, rootPath);
     const key = WrittenImageReader.normalize(full, rootPath).replace(Resources.currentSegmentsPattern, Resources.slash);
     return WrittenImageReader.isUnder(key, WrittenImageReader.rootOf(rootPath)) ? full : null;
+  }
+
+  private static followedPathOf(path: string, rootPath: string, folders: readonly string[]): string | null {
+    if (!Resources.writtenImagePathPattern.test(path) || !WrittenImageReader.isLocal(path))
+      return null;
+    const full = WrittenImageReader.collapse(WrittenImageReader.fullPathOf(path, rootPath).replaceAll(Resources.backslash, Resources.slash));
+    if (!folders.some(t => WrittenImageReader.isUnder(WrittenImageReader.normalize(full, t), WrittenImageReader.rootOf(t))))
+      return null;
+    return rootPath.includes(Resources.backslash) ? full.replaceAll(Resources.slash, Resources.backslash) : full;
+  }
+
+  private static isLocal(path: string): boolean {
+    return !String.isNullOrWhitespace(path) && !Resources.controlCharacterPattern.test(path) && !Resources.networkPathPattern.test(path)
+      && (!Resources.uriSchemePattern.test(path) || Resources.drivePathPattern.test(path));
   }
 
   private static fullPathOf(path: string, rootPath: string): string {

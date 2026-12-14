@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join, sep } from "node:path";
 import { mock } from "node:test";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
-import { AttachmentContent, ChatFolderAttachParams, DetailKind, ErrorCode, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, Request,
-  type Response, WrittenImageReader, WrittenImageReadParams } from "@noldova/teamrun.protocol";
+import { AttachmentContent, ChatFolderAttachParams, DetailKind, ErrorCode, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageStatus,
+  MethodName, Request, type Response, WrittenImageReader, WrittenImageReadParams } from "@noldova/teamrun.protocol";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 class FollowedRead {
@@ -107,10 +107,31 @@ export class WrittenImageLinkTests {
     for (const path of paths) {
       const read = AttachmentContent.fromJson(await WrittenImageLinkTests.succeed(host, MethodName.WrittenImageRead,
         new WrittenImageReadParams(chat.id, "reply", path).toJson()));
-      const shared = await host.dispatcher.dispatch(new Request("r", MethodName.WrittenImageShare,
+      const shared = MessageAttachment.fromJson(await WrittenImageLinkTests.succeed(host, MethodName.WrittenImageShare,
         new WrittenImageReadParams(chat.id, "reply", path).toJson()));
       Assert.areEqual(WrittenImageLinkTests.png.toString("base64"), read.data);
-      Assert.areNotEqual(ErrorCode.NotFound, shared.info?.name);
+      Assert.areEqual(WrittenImageLinkTests.png.toString("base64"), readFileSync(shared.path).toString("base64"));
+    }
+  }
+
+  @TestMethod
+  public async readsAnImageWhoseAddressLeadsThroughParentSegmentsIntoTheProjectOrAnExtraFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const extra = join(dirname(project.rootPath), "extra");
+    mkdirSync(extra);
+    for (const folder of [project.rootPath, extra])
+      writeFileSync(join(folder, "chart.png"), WrittenImageLinkTests.png);
+    await WrittenImageLinkTests.succeed(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, extra).toJson());
+    const addresses = ["out/../chart.png", "../extra/chart.png"];
+    await WrittenImageLinkTests.replyAsync(host, chat.id, addresses);
+
+    for (const address of addresses) {
+      const path = WrittenImageLinkTests.found(new WrittenImageReader().markdownImagePathIn(address, project.rootPath, [extra]));
+      const read = AttachmentContent.fromJson(await WrittenImageLinkTests.succeed(host, MethodName.WrittenImageRead,
+        new WrittenImageReadParams(chat.id, "reply", path).toJson()));
+      Assert.areEqual(WrittenImageLinkTests.png.toString("base64"), read.data);
     }
   }
 

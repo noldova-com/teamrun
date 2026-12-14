@@ -235,8 +235,10 @@ An image you attach, or one a teammate's reply links or writes with its own file
 Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
 A picture a reply shows in its text can be in the chat's folder, in one of its [extra folders](projects.md#extra-folders) or in its [scratch folder](projects.md#scratch-folders).
 For a picture anywhere else, the reply names the file and says that it's outside the chat's folders; TeamRun doesn't read it.
-A screenshot of a reply with its 4 pictures and the rest in its list of changed files follows with #1142.
-Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
+
+![A reply with a chart from the chat's scratch folder, and a line in place of a picture that is outside the chat's folders](/screenshots/messages-picture-outside.png)
+
+Click a picture to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 
 The popup has **Previous image** and **Next image** for the message's other images, **Zoom in**, **Zoom out** and **Fit image**, from 10% to 400%, and **Copy Image** and **Download Image**.

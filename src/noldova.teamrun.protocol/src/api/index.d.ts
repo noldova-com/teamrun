@@ -13112,7 +13112,8 @@ export declare class WrittenImageReader {
    * @param source The address as the Markdown wrote it, or percent-encoded, which is decoded once.
    * @param rootPath The chat's project folder, the only one a relative address is joined to.
    * @param otherFolders The absolute paths of the chat's other folders: its extra folders and its scratch folder.
-   * @returns The absolute path, as `markdownImagePathOf` gives it for the first of these folders that holds it; otherwise `null`.
+   * @returns The absolute path, as `markdownImagePathOf` gives it for the first of these folders that holds it, or with its `..` segments
+   * followed when they lead into one of them; otherwise `null`.
    */
   public markdownImagePathIn(source: string, rootPath: string, otherFolders: readonly string[]): string | null;
   /**
