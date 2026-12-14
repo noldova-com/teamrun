@@ -5666,7 +5666,7 @@ export class CodexAdapterTests {
   @TestData(false)
   @TestData(true)
   public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceUntilTheWakeEndedTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     await using model = await ScriptedResponsesServer.start();
     await using docs = await CountingMcpServer.start();
     const firstEnded = Promise.withResolvers<void>();

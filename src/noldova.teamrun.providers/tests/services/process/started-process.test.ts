@@ -9,7 +9,7 @@
 import { once } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -66,6 +66,30 @@ export class StartedProcessTests {
 
     Assert.isFalse(wasClosedEarly);
     Assert.isTrue(isClosed);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async closesOnlyOnceTheStopAskedForBeforeTheEndHasFinished(fails: boolean): Promise<void> {
+    const started = new StartedProcess();
+    const stopping = Promise.withResolvers<void>();
+    started.attach(42, new PassThrough(), new PassThrough(), new PassThrough(), () => stopping.promise);
+    let isClosed = false;
+    started.once("close", () => isClosed = true);
+
+    started.kill();
+    started.end(1, null);
+    await new Promise(resolve => setImmediate(resolve));
+    const wasClosedEarly = isClosed;
+    const closed = once(started, "close");
+    if (fails)
+      stopping.reject(new Error("taskkill failed"));
+    else
+      stopping.resolve();
+    await closed;
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([wasClosedEarly, isClosed]));
   }
 
   @TestMethod

@@ -17,6 +17,7 @@ import {
 
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
+import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 const OPTIONS = [
@@ -29,6 +30,7 @@ export class MuseTestHost implements AsyncDisposable {
   public readonly directory = new TemporaryDirectory();
   public readonly environment: NodeJS.ProcessEnv = { ...IsolatedPath.environment(this.directory.path), TEAMRUN_FAKE_ACP_AGENT: "opencode", TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify(OPTIONS) };
   public readonly command = new ProcessCommand(process.execPath, [fileURLToPath(new URL("./fake-acp-agent.fixture.js", import.meta.url))]);
+  public readonly programs = new ProgramRecorder();
   public readonly terminator = new ProcessTerminator(process.platform);
   public readonly timings = new ProviderTimings(2000, 2000, 10_000, 2000, 100, 100, 100, 5000, 100, 1, 10);
   public readonly timer = new HeldDelayTimer(this.timings.killWait);
@@ -40,7 +42,7 @@ export class MuseTestHost implements AsyncDisposable {
     locate: () => ProcessCommand | null = CommandSource.none, starter: IProcessStarter = new NodeProcessStarter(this.terminator),
     launchDirectory: string = this.directory.resolve("launch")): MuseAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
-    const adapter = new MuseAdapter(command, { ...this.environment, ...environment }, this.directory.path, this.info, starter, this.timings,
+    const adapter = new MuseAdapter(command, { ...this.environment, ...environment }, this.directory.path, this.info, this.programs.wrap(starter), this.timings,
       locate, this.timer, null, undefined, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
@@ -53,6 +55,7 @@ export class MuseTestHost implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await Promise.all(this.adapters.map(t => t.shutdown()));
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

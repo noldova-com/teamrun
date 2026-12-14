@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 export class StartedProcess extends EventEmitter {
   private stopper: (() => Promise<void>) | null = null;
   private pendingStop: PromiseWithResolvers<void> | null = null;
+  private stopping: Promise<void> | null = null;
   private processId: number | undefined = undefined;
   private code: number | null = null;
   private signal: NodeJS.Signals | null = null;
@@ -82,7 +83,7 @@ export class StartedProcess extends EventEmitter {
       this.stderr.end();
     }
     this.emit(Resources.exitEvent, code, signal);
-    void Promise.allSettled([this.stdout, this.stderr].map(t => StartedProcess.drainAsync(t)))
+    void Promise.allSettled([this.stopping, ...[this.stdout, this.stderr].map(t => StartedProcess.drainAsync(t))])
       .then(() => this.emit(Resources.closeEvent, code, signal));
   }
 
@@ -95,8 +96,10 @@ export class StartedProcess extends EventEmitter {
   public stopAsync(): Promise<void> {
     if (this.hasExited)
       return Promise.resolve();
-    if (!Object.isNull(this.stopper))
-      return this.stopper();
+    if (!Object.isNull(this.stopper)) {
+      this.stopping = this.stopper();
+      return this.stopping;
+    }
 
     this.pendingStop ??= Promise.withResolvers<void>();
     return this.pendingStop.promise;
