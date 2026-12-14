@@ -9,23 +9,19 @@
 import type { FullScan } from "@noldova/teamrun.runtime/development";
 
 export class AllowedRead {
-  private static readonly INDEX: RegExp = / USING (?:COVERING )?INDEX (\S+)/;
-
   public readonly table: string;
   public readonly statement: string;
-  public readonly index: string | null;
 
-  public constructor(table: string, statement: string, index: string | null) {
+  public constructor(table: string, statement: string) {
     this.table = table;
     this.statement = statement;
-    this.index = index;
   }
 
   public static ofScan(scan: FullScan): AllowedRead {
-    return new AllowedRead(scan.table, scan.statement.text, AllowedRead.INDEX.exec(scan.step)?.[1] ?? null);
+    return new AllowedRead(scan.table, scan.statement.text);
   }
 
   public static describe(reads: readonly AllowedRead[]): string {
-    return reads.map(t => `${t.table} ${t.index}: ${t.statement}`).sort().join("\n");
+    return reads.map(t => `${t.table}: ${t.statement}`).sort().join("\n");
   }
 }
