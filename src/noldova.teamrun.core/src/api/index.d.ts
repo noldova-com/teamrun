@@ -45,6 +45,8 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
+  PersonFlag,
+  PersonFlagIdParams,
   Chat,
   ChatCreateParams,
   ChatIdParams,
@@ -3233,6 +3235,14 @@ export interface IChatEngine {
    * `NotFound`, starting nothing, when the background tasks have already forgotten the chat, as a delete leaves them.
    */
   startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
+
+  /**
+   * Finds the reply a running turn writes.
+   * @param senderToken The turn's sender token.
+   * @returns The reply, with its chat and its teammate, or no teammate for the chat's default one.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  runningReplyOf(senderToken: string): Message;
 }
 
 /**
@@ -4003,6 +4013,20 @@ export declare class Resources {
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The person flags migration's fixed id: `20261214210000_PersonFlags`. */
+  public static readonly personFlagsMigrationId: string;
+  /** The table of the open flags for the person: one row per flag, with its `PersonFlag` JSON. */
+  public static readonly personFlagsTable: string;
+  /** Keeps a flag. */
+  public static readonly insertPersonFlag: string;
+  /** Reads every open flag, the oldest first. */
+  public static readonly selectPersonFlags: string;
+  /** Forgets a flag. */
+  public static readonly deletePersonFlag: string;
+  /** Forgets the flags a removed reply raised. */
+  public static readonly deleteMessagePersonFlags: string;
+  /** Forgets a deleted chat's flags. */
+  public static readonly deleteChatPersonFlags: string;
   /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
   public static readonly listedApprovalsIndexMigrationId: string;
   /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
@@ -4105,6 +4129,8 @@ export declare class Resources {
   public static readonly countVariable: string;
   /** The chats whose work was lost, one per line: `chats`. */
   public static readonly chatsVariable: string;
+  /** The teammate's open flags, one per line with its id: `flags`. */
+  public static readonly flagsVariable: string;
   /** The teammate who manages the way down to a report: `manager to ask`. */
   public static readonly throughVariable: string;
   /** The end of a text, spaces and closing punctuation, that a locked clause goes on from. */
@@ -7338,6 +7364,18 @@ export declare class Resources {
    */
   public static formatImagesLeftOut(prompt: string, names: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
+  /** Writes flags one per line, each with its id. */
+  public static formatPersonFlags(flags: readonly PersonFlag[]): string;
+
+  /** Writes what a teammate reads after the person's message: its open flags in the chat, and to remove the one the message answers. */
+  public static formatOpenPersonFlags(flags: readonly PersonFlag[], edits?: ReadonlyMap<string, string>): string;
+
+  /** Refuses a flag past the limit, listing the open ones with their ids. */
+  public static formatPersonFlagLimit(flags: readonly PersonFlag[]): string;
+
+  /** Refuses to take back a flag that isn't open or isn't the teammate's. */
+  public static formatPersonFlagNotFound(flagId: string): string;
+
   /**
    * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
    * the messages, and reads only those before `messageReadLength` is reached.
@@ -10148,6 +10186,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The person's edits of the texts TeamRun adds for teammates, which a turn reads as it starts.
    */
   public readonly instructionEdits: InstructionEditStore;
+  /**
+   * The teammates' open flags for the person.
+   */
+  public readonly personFlags: PersonFlagStore;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
@@ -13858,6 +13900,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
 
   /**
+   * See {@link IChatEngine.runningReplyOf}.
+   */
+  public runningReplyOf(senderToken: string): Message;
+
+  /**
    * @inheritdoc
    */
   public startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal, askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask>;
@@ -13925,6 +13972,7 @@ export declare class RequestDispatcher {
    * @param organization The organization's methods; without them `OrganizationList` and the `Department` methods are unknown.
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
+   * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -13948,7 +13996,8 @@ export declare class RequestDispatcher {
     organization?: IOrganizationService | null,
     log?: ILog | null,
     apiKeys?: IApiKeysService | null,
-    instructions?: IInstructionsService | null);
+    instructions?: IInstructionsService | null,
+    personFlags?: IPersonFlagsService | null);
 
   /**
    * Answers one request; never throws.
@@ -15764,6 +15813,74 @@ export declare class HistoryIndexesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Creates the `personFlags` table: each open flag for the person by id, with its chat, the reply that raised it and its JSON.
+ */
+export declare class PersonFlagsMigration extends SqlMigration {
+  /**
+   * Uses the fixed person flags migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Reads and writes the `personFlags` table. The lists are in the order the flags were raised.
+ */
+export declare class PersonFlagStore {
+  public constructor(context: DatabaseContext);
+  /** Lists every chat's open flags. */
+  public listAsync(transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
+  /** Lists the open flags of a teammate in every chat, or with no teammate those of the chat's default teammate. */
+  public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
+  /** Keeps a flag. */
+  public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
+  /** Removes a flag, or does nothing when it isn't kept. */
+  public removeAsync(id: string, transaction: SqlTransaction): Promise<void>;
+  /** Removes a deleted teammate's flags. */
+  public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+  /** Removes the flags a removed reply raised. */
+  public removeMessageAsync(messageId: string, transaction: SqlTransaction): Promise<void>;
+  /** Removes a deleted chat's flags. */
+  public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
+  /**
+   * The text a teammate reads after a person's message in a chat: its open flags there with their ids, after a blank line, or an empty
+   * text when it has none.
+   */
+  public promptOfAsync(chatId: string, teammateId: string | null, edits: ReadonlyMap<string, string>): Promise<string>;
+}
+
+/** The teammates' flags for the person: something to decide or look at that can wait. */
+export interface IPersonFlagsService {
+  /** Lists every chat's open flags, the oldest first. */
+  listAsync(): Promise<readonly PersonFlag[]>;
+  /**
+   * Raises a flag for the reply's teammate.
+   * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
+   */
+  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  /**
+   * Takes back a flag of the reply's teammate.
+   * @throws ServiceException `NotFound` when the teammate has no such open flag.
+   */
+  removeAsync(reply: Message, flagId: string): Promise<void>;
+  /** Ends a flag for the person, or does nothing when it isn't open any more. */
+  endAsync(params: PersonFlagIdParams): Promise<void>;
+}
+
+/** Keeps the flags in the `personFlags` table and publishes `PersonFlagsChanged` after each change. */
+export declare class PersonFlagsService implements IPersonFlagsService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<readonly PersonFlag[]>;
+  public addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  public removeAsync(reply: Message, flagId: string): Promise<void>;
+  public endAsync(params: PersonFlagIdParams): Promise<void>;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -16913,9 +17030,11 @@ export declare class ParticipantContext {
   /**
    * Uses the existing message paging boundary, the teammates for the names that mention tokens are written with, and the conversations
    * for the title of the chat a message from another chat came from. The instruction edits, when given, replace the default texts of the
-   * omitted-context, continued and summary notes it writes.
+   * omitted-context, continued and summary notes it writes. The flags, when given, put the answering teammate's open flags of the chat
+   * after a person's message, except after a slash command.
    */
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null);
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null,
+    flags?: PersonFlagStore | null);
 
   /**
    * Returns the current question with intervening context, or a first-join transcript when the session is fresh. Each mention token in a

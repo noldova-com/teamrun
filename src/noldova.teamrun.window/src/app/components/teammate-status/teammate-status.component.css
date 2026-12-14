@@ -75,6 +75,10 @@
 }
 
 .stopped {
+  box-sizing: border-box;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-width: 0.125rem;
   color: var(--nol-status-failed);
 }
 

@@ -9,39 +9,93 @@
 import { type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import { JsonException } from "@noldova/context.json";
+import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
+import { EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList, PersonFlagsPayload } from "@noldova/teamrun.protocol";
 
-import type { PersonFlag } from "../models/person-flag";
+import { Resources } from "../../resources";
+import { EngineResync } from "./engine-resync";
 
 export class PersonFlagStoreService {
   private static readonly stores: WeakMap<IWindowPartContext, PersonFlagStoreService> = new WeakMap();
 
+  private readonly context: IWindowPartContext;
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
+  private readonly releases: readonly (() => void)[];
+  private version: number = 0;
+  private reading: boolean = false;
 
   public readonly flags: Signal<readonly PersonFlag[]> = this.flagsSignal.asReadonly();
+
+  public constructor(context: IWindowPartContext) {
+    this.context = context;
+    this.releases = [
+      context.onEvent(Resources.formatQualifiedName(EventName.PersonFlagsChanged), t => this.onChanged(PersonFlagsPayload.fromJson(t))),
+      ...[EventName.StateInvalidated, EventName.ChatRewound, EventName.ChatDeleted].map(t => context.onEvent(Resources.formatQualifiedName(t), () => this.read())),
+      EngineResync.on(context, () => this.read())
+    ];
+    this.read();
+  }
 
   public static of(context: IWindowPartContext): PersonFlagStoreService {
     const found = PersonFlagStoreService.stores.get(context);
     if (!Object.isUndefined(found))
       return found;
-    const store = new PersonFlagStoreService();
+    const store = new PersonFlagStoreService(context);
     PersonFlagStoreService.stores.set(context, store);
     return store;
   }
 
-  public show(flags: readonly PersonFlag[]): void {
-    this.flagsSignal.set(flags);
+  public static release(context: IWindowPartContext): void {
+    const store = PersonFlagStoreService.stores.get(context);
+    PersonFlagStoreService.stores.delete(context);
+    if (Object.isUndefined(store))
+      return;
+    for (const release of store.releases)
+      release();
   }
 
   public ofTeammate(teammateId: string): readonly PersonFlag[] {
     return this.flags().filter(t => t.teammateId === teammateId);
   }
 
-  public ofChat(chatId: string): readonly PersonFlag[] {
+  public ofChat(chatId: string | null): readonly PersonFlag[] {
     return this.flags().filter(t => t.chatId === chatId);
   }
 
-  public settle(flag: PersonFlag): void {
+  public async endAsync(flag: PersonFlag): Promise<void> {
+    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
+    this.version++;
     this.flagsSignal.update(t => t.filter(u => u.id !== flag.id));
+  }
+
+  private onChanged(payload: PersonFlagsPayload): void {
+    this.version++;
+    this.flagsSignal.update(t => [...t.filter(u => u.chatId !== payload.chatId), ...payload.flags]);
+  }
+
+  private read(): void {
+    this.version++;
+    if (!this.reading)
+      void this.readAsync();
+  }
+
+  private async readAsync(): Promise<void> {
+    this.reading = true;
+    try {
+      for (let read = -1; read !== this.version;) {
+        read = this.version;
+        const list = PersonFlagList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagList), null));
+        if (read === this.version)
+          this.flagsSignal.set(list.flags);
+      }
+    }
+    catch (error) {
+      if (!(error instanceof RuntimeRequestException || error instanceof JsonException))
+        throw error;
+    }
+    finally {
+      this.reading = false;
+    }
   }
 }

@@ -8,7 +8,7 @@
 
 import { type IToolDescriptor, ToolRisk } from "@noldova/desktop.runtime";
 import type { JsonObject } from "@noldova/context.json";
-import { Harness, MethodName } from "@noldova/teamrun.protocol";
+import { Harness, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
 import { TeamRunChange } from "../models/teamrun-change.js";
@@ -187,6 +187,13 @@ export class TeamRunChanges {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.reportIdDescription),
     [Resources.chatIdArgument]: TeamRunChanges.text(Resources.moveCommandChatIdDescription)
   }, [Resources.teammateIdArgument, Resources.chatIdArgument]);
+
+  public static readonly flag: IToolDescriptor = TeamRunChanges.changing(Resources.removeFlagTool, Resources.flagTool, Resources.flagTitle,
+    Resources.flagDescription, { [Resources.lineArgument]: { type: "string", minLength: 1, maxLength: ProtocolResources.maximumPersonFlagLength,
+      description: Resources.flagLineDescription } }, [Resources.lineArgument]);
+
+  public static readonly removeFlag: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.removeFlagTool, Resources.removeFlagTitle,
+    Resources.removeFlagDescription, { [Resources.flagIdArgument]: TeamRunChanges.text(Resources.flagIdDescription) }, [Resources.flagIdArgument]);
 
   public static readonly setChatSettings: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.setChatSettingsTool,
       Resources.setChatSettingsTitle, Resources.setChatSettingsDescription, {

@@ -290,7 +290,9 @@ export class WaitingSends {
     let steered = false;
     try {
       saved = this.attachments.save(waiting.message.attachments);
-      steered = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved), saved));
+      const flags = Resources.slashCommandPattern.test(waiting.message.text.trim()) ? String.empty
+        : await this.context.personFlags.promptOfAsync(chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync());
+      steered = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved));
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));

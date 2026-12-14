@@ -93,6 +93,15 @@ export class Resources {
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
+  public static readonly flagsField: string = "flags";
+  public static readonly flagIdField: string = "flagId";
+  public static readonly lineField: string = "line";
+  public static readonly messageSequenceField: string = "messageSequence";
+  public static readonly maximumPersonFlagLength: number = 200;
+  public static readonly maximumPersonFlags: number = 5;
+  public static readonly lineBreakPattern: RegExp = /[\n\r\u2028\u2029]/;
+  public static readonly personFlagNotOneLine: string = "A flag for the person is one line of at most 200 characters.";
+  public static readonly personFlagOfAnotherChat: string = "A chat's flags for the person are all its own.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly senderTokenVariable: string = "TEAMRUN_SENDER_TOKEN";
   public static readonly descriptionField: string = "description";

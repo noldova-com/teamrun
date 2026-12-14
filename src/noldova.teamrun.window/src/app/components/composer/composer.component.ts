@@ -40,6 +40,7 @@ import {
   MentionResolver,
   type MentionSpan,
   NameOrder,
+  type PersonFlag,
   ProviderAbility,
   type ProviderKind,
   type ProviderMode,
@@ -77,6 +78,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ChatAction } from "../../enums/chat-action";
 import { ImageOpenMode } from "../../enums/image-open-mode";
 import { SendKey } from "../../enums/send-key";
 import { DraftUnreadableException } from "../../exceptions/draft-unreadable.exception";
@@ -110,6 +112,7 @@ import { ComposerDefaultService } from "../../services/composer-default.service"
 import { ComposerDraftService } from "../../services/composer-draft.service";
 import { EngineResync } from "../../services/engine-resync";
 import { ImageViewerService } from "../../services/image-viewer.service";
+import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
 import { PlanUsageStatus } from "../../services/plan-usage-status";
 import { ProviderSignOut } from "../../services/provider-sign-out";
@@ -192,6 +195,7 @@ export class ComposerComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
+  private readonly flags: PersonFlagStoreService = PersonFlagStoreService.of(inject(WindowPartTokens.context));
   private readonly focusOnShow: WritableSignal<boolean> = signal(false);
   private readonly chatDrafts: ComposerDraftService = inject(ComposerDraftService);
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
@@ -793,6 +797,20 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
   }
 
+  protected answerFlag(flag: PersonFlag): void {
+    const quote = Resources.formatFlagQuote(flag);
+    const name = flag.teammateId === this.activeResponderId() ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
+    if (!this.text().split(Resources.lineSeparator).includes(quote))
+      this.value.set(Resources.formatFlagAnswer(quote, name, this.text()));
+    this.box().nativeElement.focus();
+  }
+
+  private async endAnsweredAsync(text: string, conversationId: string): Promise<void> {
+    const lines = text.split(Resources.lineSeparator);
+    for (const flag of this.flags.ofChat(conversationId).filter(t => lines.includes(Resources.formatFlagQuote(t))))
+      await this.flags.endAsync(flag).catch(() => this.store.reportFailure(ChatAction.EndFlag, flag.id, Resources.flagNotEnded, conversationId));
+  }
+
   protected cancelEditing(): void {
     this.editingSignal.set(null);
     this.value.set(String.empty);
@@ -1338,6 +1356,7 @@ export class ComposerComponent {
       }
       if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery)) {
         if (!this.isFanOut()) {
+          void this.endAnsweredAsync(text, conversationId);
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
           this.choices.remember(conversationId, settings);
           this.defaults.remember(settings);

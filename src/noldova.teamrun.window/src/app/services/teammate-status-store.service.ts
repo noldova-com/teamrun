@@ -91,6 +91,12 @@ export class TeammateStatusStoreService {
     return this.repliesOf(teammateId).length > 0;
   }
 
+  public stopTextOf(teammateId: string): string | null {
+    const reason = this.stopReasonOf(teammateId)();
+    const provider = this.chats.providers().find(t => t.id === this.chats.teammate(teammateId)?.providerId);
+    return Object.isNull(reason) ? null : Resources.formatStopReason(reason, provider?.label ?? Resources.itsProviderLabel);
+  }
+
   public stopReasonOf(teammateId: string): Signal<TeammateStopReason | null> {
     const found = this.stopReasons.get(teammateId);
     if (!Object.isUndefined(found))

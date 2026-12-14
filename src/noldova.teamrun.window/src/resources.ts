@@ -10,8 +10,8 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, type PersonFlag,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -1459,6 +1459,7 @@ export class Resources {
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
+    [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block"
   };
   public static readonly providerActionTitles: Readonly<Record<ProviderAction, (name: string) => string>> = {
@@ -1685,6 +1686,8 @@ export class Resources {
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
   public static readonly answerFlagLabel: string = "Answer";
+  public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
+  public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
   public static readonly notAddedLabel: string = "Not added";
   public static readonly addFoundLabel: string = "Add";
@@ -2240,6 +2243,14 @@ export class Resources {
 
   public static formatMoveDown(entry: string): string {
     return `Move ${entry} down`;
+  }
+
+  public static formatFlagQuote(flag: PersonFlag): string {
+    return `> ${flag.line}`;
+  }
+
+  public static formatFlagAnswer(quote: string, name: string | undefined, text: string): string {
+    return `${quote}\n\n${Object.isUndefined(name) ? String.empty : `@${name} `}${text}`;
   }
 
   public static formatMoreFlags(count: number): string {

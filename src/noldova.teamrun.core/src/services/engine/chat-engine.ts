@@ -1341,6 +1341,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return [...this.state.groups.values()].find(t => t[0]?.message.chatId === chatId) ?? null;
   }
 
+  public runningReplyOf(senderToken: string): Message {
+    return this.requireTurn(senderToken).message;
+  }
+
   private requireTurn(token: string): ReplyWork {
     const turn = this.state.turns.get(token);
     if (Object.isUndefined(turn))
@@ -1361,7 +1365,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
-    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
     const checks: Map<string, Promise<FolderState>> = new Map();
     const failures: unknown[] = [];
     const started: Set<ReplyWork> = new Set();

@@ -20,6 +20,11 @@
   color: var(--nol-text);
 }
 
+.others {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
 .row {
   display: flex;
   gap: var(--nol-space-2);

@@ -8,8 +8,8 @@ LICENSE file in the root directory of this source tree.
 
 <span class="mark" [nolTooltip]="label()" [nolTooltipDescription]="note()" [nolTooltipDisabled]="!explains()" [nolTooltipSide]="labelled() ? below : beside" [nolTooltipBeside]="labelled() ? null : row">
   @if (labelled()) {
-    <span [class]="dot()" aria-hidden="true"></span><span class="label">{{ label() }}</span>
+    <span [class]="dot()" [class.fading]="works()" aria-hidden="true"></span><span class="label">{{ label() }}</span>
   } @else {
-    <span [class]="dot()" role="img" [attr.aria-label]="label()"></span>
+    <span [class]="dot()" [class.fading]="works()" role="img" [attr.aria-label]="label()"></span>
   }
 </span>

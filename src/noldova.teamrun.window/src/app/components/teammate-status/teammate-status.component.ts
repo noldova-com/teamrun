@@ -50,8 +50,7 @@ export class TeammateStatusComponent {
       const flags = Object.isNull(chatId) ? this.flags.ofTeammate(this.teammateId()) : this.flags.ofChat(chatId);
       return flags.length === 0 ? null : flags.map(t => t.line).join(Resources.titleSeparator);
     }
-    const reason = Object.isNull(this.status()) ? this.statuses.stopReasonOf(this.teammateId())() : null;
-    return Object.isNull(reason) ? null : Resources.formatStopReason(reason, this.providerName());
+    return Object.isNull(this.status()) ? this.statuses.stopTextOf(this.teammateId()) : null;
   });
   protected readonly explains: Signal<boolean> = computed(() => !Object.isNull(this.note()) || (!this.labelled() && this.shown() === TeammateStatus.UsageLimit));
   protected readonly works: Signal<boolean> = computed(() => this.shown() === TeammateStatus.ForYou
@@ -60,10 +59,5 @@ export class TeammateStatusComponent {
   protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly row: string = ".nol-teamrun-row";
   protected readonly tone: Signal<string> = computed(() => Resources.teammateStatusTones[this.shown()]);
-  protected readonly dot: Signal<string> = computed(() => `dot ${this.tone()}${this.works() ? " fading" : ""}`);
-
-  private providerName(): string {
-    const id = this.chats.teammate(this.teammateId())?.providerId;
-    return this.chats.providers().find(t => t.id === id)?.label ?? "Its provider";
-  }
+  protected readonly dot: Signal<string> = computed(() => `dot ${this.tone()}`);
 }
