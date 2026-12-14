@@ -73,6 +73,7 @@ const probe = number => new Promise(resolve => {
   child.stdout.on("data", () => { ready ??= Date.now() - from; });
   const slow = setTimeout(() => {
     const index = ++stalls;
+    console.log(`::warning title=STALL ${index}::${new Date(from).toISOString()}, ${sinceBoot()}, ${open} probes open`);
     log(`STALL ${index}: probe ${number}, process ${child.pid}, started ${new Date(from).toISOString()}, not ready after ${Date.now() - from} ms, ${open} probes open, uptime ${os.uptime().toFixed(0)} s`);
     if (index > 12)
       return;
@@ -165,7 +166,14 @@ void watch();
 
 const test = spawn(process.execPath, ["scripts/test.ts", "--skip-test-details", "--skip-coverage-details", ...process.argv.slice(2)], { stdio: "inherit" });
 let running = true;
-const ended = new Promise(resolve => { test.on("close", code => { running = false; resolve(code); }); });
+const ended = new Promise(resolve => {
+  test.on("close", code => { running = false; resolve(code); });
+  setTimeout(() => {
+    running = false;
+    resolve("the trace's own limit");
+    void run(path.join(system, "taskkill.exe"), ["/t", "/f", "/pid", String(test.pid)], 30_000);
+  }, Math.max(5 * 60_000, (20 * 60 - os.uptime()) * 1000));
+});
 const times = [];
 let number = 0;
 while (running) {
@@ -174,7 +182,7 @@ while (running) {
   const minutes = os.uptime() / 60;
   await Promise.race([pause(minutes > 10 && minutes < 14 ? 1_000 : 3_000), ended]);
 }
-log(`the tests ended with ${await ended}`);
+log(`the tests ended with ${await ended}, ${sinceBoot()}`);
 for (let waited = 0; open > 0 && waited < 60; waited++)
   await pause(1_000);
 
