@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentClip, ContentRange, DetailKind, ErrorCode, MessageDetail, MethodName } from "@noldova/teamrun.protocol";
+import { ContentClip, ContentRange, DetailKind, ErrorCode, MessageContentReadParams, MessageDetail, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
 import { ClippedCase } from "../../../fixtures/clipped-case.fixture";
@@ -98,6 +98,32 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
 
     expect(before).toBe(0);
     expect([image.naturalWidth, image.naturalHeight, image.src]).toEqual([48, 32, `data:image/png;base64,${picture}`]);
+  });
+
+  it("loads on its own a cut picture whose prompt is cut too, says when that failed, and shows it once Retry is pressed", async () => {
+    const prompt = "A teal square. ".repeat(20);
+    const answers = new Map([[ContentClip.pathOf(["payload", "imageData"]), picture], [ContentClip.pathOf(["payload", "revisedPrompt"]), prompt]]);
+    const mixed = new MessageDetail(0, DetailKind.Note, "Generated image",
+      { itemType: "imageGeneration", status: "completed", savedPath: null, imageData: picture.slice(0, 40), mediaType: "image/png", revisedPrompt: "A teal" },
+      SampleData.timestamp, null, [...answers].map(([path, text]) => new ContentClip(path, text.length)));
+    const first = new DeferredResponse();
+    const reads = [first.promise];
+    feed.context.answer(MethodName.MessageContentRead, t => {
+      const text = Required.of(answers.get(MessageContentReadParams.fromJson(t).path));
+      return reads.shift() ?? new ContentRange(text, text.length, true).toJson();
+    });
+    await feed.own("Draw.", 9).replyWith([mixed], 9).openAsync();
+    await Wait.until(() => expect(shownText(".clipped-note")).toBe(Resources.loadingRestLabel));
+
+    first.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    const before = feed.all("nol-teamrun-image-preview").length;
+    await feed.clickAsync(".clipped-retry");
+    const image = await feed.view.decodedImageAsync(() => feed.view.element());
+
+    expect(before).toBe(0);
+    expect([image.naturalWidth, image.naturalHeight]).toEqual([48, 32]);
+    expect(feed.all(".clipped-note, .clipped-retry")).toEqual([]);
   });
 
   it("keeps a person at the chat's end there while the rest of the last reply loads", async () => {
