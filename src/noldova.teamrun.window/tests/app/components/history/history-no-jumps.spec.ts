@@ -115,6 +115,17 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     expect(Required.of(lines.at(-1))).toBeGreaterThanOrEqual(text.bottom);
   });
 
+  it("gives an empty wake no row under a wake of the same reply when that reply isn't loaded, and its own row under one of another", async () => {
+    await feed.own("Build it.", 9).openAsync();
+    await feed.putAsync(17, "gone", [woke, told], MessageStatus.Completed, 9);
+    await feed.putAsync(18, "gone", [woke], MessageStatus.Running, 9);
+    const same = feed.messageIds().at(-1);
+    await feed.putAsync(18, "gone", [woke], MessageStatus.Completed, 9);
+    await feed.putAsync(19, "lost", [woke], MessageStatus.Running, 9);
+
+    expect([same, feed.messageIds().at(-1)]).toEqual(["m17", "m19"]);
+  });
+
   it("gives an empty wake its own row while it runs under another teammate's words, and none once it ends", async () => {
     await feed.own("Build it.", 9).openAsync();
     await feed.putAsync(17, "m16", [built, told], MessageStatus.Completed, 9);
