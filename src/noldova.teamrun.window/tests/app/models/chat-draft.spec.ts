@@ -6,11 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TestBed } from "@angular/core/testing";
+
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { AttachmentInput, ChatIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { DialogService } from "@noldova/ui.components.angular";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
@@ -52,7 +55,7 @@ describe("ChatDraft", () => {
     context = SampleData.createContext();
     store = new ChatStoreService(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
-    drafts = ComposerDraftService.of(context, store, clock, Resources.draftSaveInterval);
+    drafts = ComposerDraftService.of(context, store, clock, TestBed.inject(DialogService), Resources.draftSaveInterval);
     answerSaves();
   });
 
@@ -154,14 +157,14 @@ describe("ChatDraft", () => {
     box.type("", files);
 
     const saving = drafts.save();
-    await expect(saving).rejects.toThrow(Resources.draftNotSaved);
+    await expect(saving).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
     await expect(saving).rejects.toBeInstanceOf(DraftNotSavedException);
     expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("prepare failed"));
     expect(context.count(MethodName.AttachmentDiscard)).toBe(1);
     expect(saved()).toEqual([]);
 
     context.fail(MethodName.DraftSave, "disk full");
-    await expect(drafts.save()).rejects.toThrow(Resources.draftNotSaved);
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
     expect(context.count(MethodName.AttachmentDiscard)).toBe(3);
     expect(files.map(t => t.isSaved)).toEqual([false, false]);
   });
@@ -190,7 +193,7 @@ describe("ChatDraft", () => {
     const box = await open();
     box.type("", [file()]);
 
-    await expect(drafts.save()).rejects.toThrow(Resources.draftNotSaved);
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
 
     expect(context.noticeText()).toBe(Resources.formatDraftNotSaved(Resources.attachmentReadFailed));
     expect(context.count(MethodName.AttachmentPrepare)).toBe(0);
@@ -312,46 +315,88 @@ describe("ChatDraft", () => {
     expect([box.text, saved()]).toEqual(["hello", []]);
   });
 
-  it("has the close's save step wait for a draft's read only when something was typed meanwhile", async () => {
-    const response = new DeferredResponse();
-    context.answer(MethodName.DraftRead, () => response.promise);
-    const box = new DraftBox(drafts);
-    await drafts.save();
-    box.type("early");
-    let isSaved = false;
-    const saving = drafts.save().then(() => {
-      isSaved = true;
-    });
-    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
-
-    const before = isSaved;
-    response.resolve(stored(2).toJson());
-    await saving;
-
-    expect([before, saved().map(t => t.text)]).toEqual([false, ["hello\n\nearly"]]);
-  });
-
-  it("clears the box of a save refused as stale, with no notice, discards the files it prepared, and puts what is typed next below the newer draft", async () => {
+  it("keeps the text and the new file of a save refused as stale below the newer draft, with no notice, and discards the file it prepared", async () => {
     const drafted = new StoredDrafts(context);
     const box = await open();
     const attachment = file();
     const dispose = vi.spyOn(attachment, "dispose");
     box.type("mine", [attachment]);
-    const read = drafted.holdRead();
     drafted.store("c1", "theirs");
 
     await box.draft.flush();
-    const refused = [box.rereads, box.text, dispose.mock.calls.length, context.count(MethodName.AttachmentDiscard), context.noticeText()];
-    box.type("next");
-    read.resolve(null);
-    await box.draft.ready;
+    const refused = [box.text, box.attachments, dispose.mock.calls.length, context.count(MethodName.AttachmentDiscard), context.noticeText()];
+    box.type(`${box.text}, next`);
     await drafts.save();
 
-    expect(refused).toEqual([1, "", 1, 1, null]);
-    expect([box.text, drafted.textOf("c1")]).toEqual(["theirs\n\nnext", "theirs\n\nnext"]);
+    expect(refused).toEqual(["theirs\n\nmine", [attachment], 0, 1, null]);
+    expect([box.text, drafted.textOf("c1")]).toEqual(["theirs\n\nmine, next", "theirs\n\nmine, next"]);
   });
 
-  it("keeps a busy box's text below the newer draft of a save refused as stale, and saves both before the window closes", async () => {
+  it("keeps what is typed while a save that is refused as stale runs", async () => {
+    const drafted = new StoredDrafts(context);
+    const save = drafted.holdSave();
+    const box = await open();
+    box.type("A");
+    const saving = box.draft.flush();
+    await Wait.until(() => expect(saved()).toHaveLength(1));
+    box.type("AB");
+    drafted.store("c1", "theirs");
+
+    save.resolve(null);
+    await saving;
+    const shown = box.text;
+    clock.advance(Resources.draftSaveInterval);
+
+    await Wait.until(() => expect(drafted.textOf("c1")).toBe("theirs\n\nAB"));
+    expect([shown, box.text]).toEqual(["theirs\n\nAB", "theirs\n\nAB"]);
+  });
+
+  it.each([
+    ["one\ntwo, changed", "theirs\n\ntwo, changed"],
+    ["one\ntwo\nthree", "theirs\n\nthree"],
+    ["one", "theirs"]
+  ])("keeps only the lines changed since the last save when the next one is refused as stale, for %j", async (typed, kept) => {
+    const drafted = new StoredDrafts(context);
+    drafted.store("c1", "one\ntwo");
+    const box = await open();
+    drafted.store("c1", "theirs");
+
+    box.type(typed);
+    await drafts.save();
+
+    expect([box.text, drafted.textOf("c1")]).toEqual([kept, kept]);
+  });
+
+  it("lets the previews of the files a refused save's newer draft replaces go", async () => {
+    const kept = new MessageAttachment("a.txt", "text/plain", 1, "D:/kept/a.txt");
+    context.answer(MethodName.DraftRead, () => new Draft("c1", "hello", [kept], [], 2, SampleData.timestamp).toJson());
+    const box = await open();
+    const dispose = box.attachments.map(t => vi.spyOn(t, "dispose"));
+    const drafted = new StoredDrafts(context);
+    drafted.store("c1", "theirs");
+
+    box.type("hello, changed");
+    await drafts.save();
+
+    expect([box.attachments, dispose.map(t => t.mock.calls.length), drafted.textOf("c1")]).toEqual([[], [1], "theirs\n\nhello, changed"]);
+  });
+
+  it("puts nothing twice when a save was stored and only its answer got lost", async () => {
+    const drafted = new StoredDrafts(context);
+    const box = await open();
+    const attachment = file();
+    box.type("mine", [attachment]);
+    drafted.losesSaves = true;
+    await box.draft.flush();
+    drafted.losesSaves = false;
+    box.type("mine, next");
+
+    await drafts.save();
+
+    expect([box.text, drafted.textOf("c1"), box.attachments, attachment.isSaved]).toEqual(["mine, next", "mine, next", [attachment], true]);
+  });
+
+  it("keeps a word an input method composes below the newer draft of a save refused as stale, and saves both before the window closes", async () => {
     const drafted = new StoredDrafts(context);
     const box = await open();
     box.isHeld = true;
@@ -359,14 +404,52 @@ describe("ChatDraft", () => {
     drafted.store("c1", "theirs");
 
     await drafts.save();
-    const during = [box.rereads, box.text];
+    const during = box.text;
     box.isHeld = false;
     box.show();
 
-    expect([during, box.text, drafted.textOf("c1")]).toEqual([[0, "mine"], "theirs\n\nmine", "theirs\n\nmine"]);
+    expect([during, box.text, drafted.textOf("c1")]).toEqual(["mine", "theirs\n\nmine", "theirs\n\nmine"]);
   });
 
-  it("leaves a newer draft in place when the save of a closed tab is refused as stale", async () => {
+  it("keeps what another tab types while a word is composed, and the word in one piece", async () => {
+    const drafted = new StoredDrafts(context);
+    const first = await open();
+    const second = await open();
+    second.isHeld = true;
+    second.type("a");
+    first.type("a\nb");
+    second.type("ab");
+    const between = first.text;
+    first.type(`${first.text}\nc`);
+    second.type("abc");
+    second.isHeld = false;
+    second.show();
+
+    await drafts.save();
+
+    expect([between, first.text, second.text, drafted.textOf("c1")]).toEqual(["ab\nb", ...Array.from({ length: 3 }, () => "abc\nb\nc")]);
+  });
+
+  it("keeps what another tab types while a word is composed over a message that was just sent", async () => {
+    const drafted = new StoredDrafts(context);
+    const first = await open();
+    const second = await open();
+    first.type("sent");
+    second.isHeld = true;
+    first.draft.startSending();
+    first.draft.endSending(true);
+    first.show();
+    first.type("next");
+    second.type("sent\nword");
+    second.isHeld = false;
+    second.show();
+
+    await drafts.save();
+
+    expect([first.text, second.text, drafted.textOf("c1")]).toEqual(Array.from({ length: 3 }, () => "next\n\nword"));
+  });
+
+  it("saves a closed tab's text below the newer draft when its save is refused as stale", async () => {
     const drafted = new StoredDrafts(context);
     const box = await open();
     box.type("mine");
@@ -375,7 +458,24 @@ describe("ChatDraft", () => {
     box.draft.release();
     await Wait.until(() => expect(drafts.count).toBe(0));
 
-    expect([drafted.textOf("c1"), context.count(MethodName.DraftRead)]).toEqual(["theirs", 1]);
+    expect(drafted.textOf("c1")).toBe("theirs\n\nmine");
+  });
+
+  it("saves the stored text again when it is typed back while another text is saved", async () => {
+    const drafted = new StoredDrafts(context);
+    drafted.store("c1", "hello");
+    const save = drafted.holdSave();
+    const box = await open();
+    box.type("hello, changed");
+    const saving = box.draft.flush();
+    await Wait.until(() => expect(saved()).toHaveLength(1));
+    box.type("hello");
+
+    save.resolve(null);
+    await saving;
+    clock.advance(Resources.draftSaveInterval);
+
+    await Wait.until(() => expect([saved().length, drafted.textOf("c1")]).toEqual([2, "hello"]));
   });
 
   it("passes on a save's failure that is no stale refusal, and saves again after it", async () => {
@@ -386,7 +486,7 @@ describe("ChatDraft", () => {
     await expect(drafts.save()).rejects.toThrow("lost");
     await drafts.save();
 
-    expect([failing.mock.calls.length, box.rereads, saved().map(t => t.text)]).toEqual([2, 0, ["mine"]]);
+    expect([failing.mock.calls.length, saved().map(t => t.text)]).toEqual([2, ["mine"]]);
   });
 
   it("says why a stored draft could not be read, saves nothing while a save's own read still fails, and puts the draft that read finds above what was typed", async () => {

@@ -17,16 +17,17 @@ export class DraftTab implements IComposerDraft {
   private readonly owner: ChatDraft;
 
   public readonly view: IDraftView;
-  public own: ComposerDraft | null;
+  public shown: ComposerDraft;
+  public own: ComposerDraft | null = null;
   public missing: readonly string[] | null = null;
   public ready: Promise<void> = Promise.resolve();
   public isSending: boolean = false;
   public isReleased: boolean = false;
 
-  public constructor(owner: ChatDraft, view: IDraftView, own: ComposerDraft) {
+  public constructor(owner: ChatDraft, view: IDraftView, shown: ComposerDraft) {
     this.owner = owner;
     this.view = view;
-    this.own = own;
+    this.shown = shown;
   }
 
   public get isReading(): boolean {

@@ -10,7 +10,6 @@ import { Component, type InputSignal, type OutputEmitterRef, input, output } fro
 
 import { ButtonComponent, ButtonVariant, DialogComponent, DialogDescriptionDirective } from "@noldova/ui.components.angular";
 
-import { Resources } from "../../../resources";
 import type { ConfirmRequest } from "../../models/confirm-request";
 
 @Component({
@@ -19,7 +18,6 @@ import type { ConfirmRequest } from "../../models/confirm-request";
   templateUrl: "./confirm-dialog.component.html"
 })
 export class ConfirmDialogComponent {
-  protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
 

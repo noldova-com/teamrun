@@ -7,7 +7,6 @@
  */
 
 export interface IDraftView {
-  isBusy(): boolean;
-  reread(): void;
+  holdsEdit(): boolean;
   show(): void;
 }

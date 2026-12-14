@@ -341,16 +341,25 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A Send with a file the draft hasn't saved yet first waits for the draft save under way, or writes the pending one, then sends each file by the path that save stored, so a file's bytes go to the runtime once; if that save fails, Send sends the file from its data.
   The window drops a chat's unsaved draft before its tab closes, so the draft isn't saved to a chat that is gone.
   A draft save that Core refuses because the chat is gone drops the chat, with no error and no second save.
-  Each draft save names the revision it replaces, the one the window read or saved last, or 0 when it read no draft; Core refuses a save whose revision is no longer the draft's with `Conflict`, before it writes a file, so another window's newer draft and its files stay, and the window drops what that save held, reads the draft again and puts what was typed since the box showed it below it, with no error.
+  Each draft save names the revision it replaces, the one the window read or saved last, or 0 when it read no draft; Core refuses a save whose revision is no longer the draft's with `Conflict`, before it writes a file, so another window's newer draft and its files stay, and the window reads the draft again and merges what changed here since its own last save into it, with no error.
+  The merge compares whole lines: lines changed here replace the same lines in the newer draft, and go below it when it no longer has them, so a line both sides changed stays in both versions.
+  A save that Core stored but whose answer was lost is recognized by its text at the next read, so nothing is added twice.
   The message box takes text as soon as its tab shows, before the chat and its draft have loaded.
   When the draft arrives it goes first, then an empty line, then what was typed meanwhile, with the caret, the scroll and an open list of teammates kept at the typed text; an input method's unfinished word holds the draft back until the word ends.
   Each chat's unsent message has one owner in the window, a `ChatDraft` that `ComposerDraftService` keeps until nothing of it is unsaved and no tab shows it; a tab only attaches to it, so closing a tab and opening it again gives the same one back.
   It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
-  A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile; that step waits for a read only when something was typed during it.
-  A draft that arrives while the box sends, edits a waiting message or composes a word is kept apart and goes above the box's text once that ends.
-  Two tabs of one chat, such as its own and the Organization view's, show the same text.
+  A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
+  That step fails at once, so the window stays open, while typed text waits for its chat's draft to be read, and while a waiting message's edit holds changed words.
+  It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too; its error names the chats and says what each waits for.
+  When it fails a second time for the same chat's unsent text, the window asks whether to discard what was typed since its last save, so a save that keeps failing or a draft that never loads keeps nobody from closing.
+  A window that is blocked for the 5 seconds Noldova Desktop's main process waits for its answer closes all the same.
+  Two tabs of one chat, such as its own and the Organization view's, show the same text, also while the draft is read.
+  Only what is being sent, or waits for a command's confirmation, is held apart from that text, in its own tab; text that isn't sent goes back below the draft, also when its tab has closed.
+  While a word is composed in one tab, its box stays as it is, and each change to it is merged into the shared text the same way.
+  A waiting message's edit is never part of the draft: the composer holds it, the draft below it stays as it is in every tab, and a saved edit clears only itself.
+  An edit whose message is gone, one whose save failed after its tab closed, and a changed one whose tab closes or moves to another chat are added to the draft; Escape and Cancel drop it.
   Files and Send wait for the draft.
-  Once the wait has taken a second and something is typed, a line in the box says that the draft still loads.
+  Once the wait has taken a second and something is typed, a line on the box's top border says that the draft still loads, over the empty space there, so nothing moves when it comes or goes.
   A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it puts what is typed below it, as for text typed during a read, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.
   The window keeps one unsaved draft per chat, so a chat's draft that couldn't be saved stays pending while another chat's is typed and saved.
   While a message is sent its text is kept apart from the chat's draft, and a send that succeeds removes only that text, so a draft that reached the window meanwhile stays and shows in the box.

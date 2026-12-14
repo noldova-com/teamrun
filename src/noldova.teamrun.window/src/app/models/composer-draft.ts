@@ -42,6 +42,39 @@ export class ComposerDraft {
     return new ComposerDraft(this.conversationId, ComposerDraft.join(above.text, this.text), [...above.attachments, ...this.attachments]);
   }
 
+  public merged(before: ComposerDraft, after: ComposerDraft): ComposerDraft {
+    const old = before.text.split(Resources.lineSeparator);
+    const now = after.text.split(Resources.lineSeparator);
+    const shared = Math.min(old.length, now.length);
+    let start = 0;
+    while (start < shared && old[start] === now[start])
+      start++;
+    let end = 0;
+    while (end < shared - start && old.at(-1 - end) === now.at(-1 - end))
+      end++;
+    const removed = old.slice(start, old.length - end);
+    const added = now.slice(start, now.length - end);
+    const attachments = [...this.attachments.filter(t => !before.attachments.includes(t) || after.attachments.includes(t)),
+      ...after.attachments.filter(t => !before.attachments.includes(t) && !this.attachments.includes(t))];
+    return new ComposerDraft(this.conversationId, this.replaced(removed, added), attachments);
+  }
+
+  public isSame(other: ComposerDraft): boolean {
+    return (this.isEmpty && other.isEmpty)
+      || (this.text === other.text && this.attachments.length === other.attachments.length && this.attachments.every((t, i) => t === other.attachments[i]));
+  }
+
+  private replaced(removed: readonly string[], added: readonly string[]): string {
+    const lines = this.text.split(Resources.lineSeparator);
+    let index = removed.every(t => String.isNullOrWhitespace(t)) ? -1 : lines.length - removed.length;
+    while (index >= 0 && removed.some((t, i) => t.trimEnd() !== lines[index + i]?.trimEnd()))
+      index--;
+    if (index < 0)
+      return ComposerDraft.join(this.text, added.join(Resources.lineSeparator).replace(Resources.leadingLineSeparators, String.empty));
+    lines.splice(index, removed.length, ...added);
+    return lines.join(Resources.lineSeparator);
+  }
+
   public emptied(): ComposerDraft {
     return new ComposerDraft(this.conversationId, String.empty, []);
   }

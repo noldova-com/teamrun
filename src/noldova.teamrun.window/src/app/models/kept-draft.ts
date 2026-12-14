@@ -39,8 +39,10 @@ export class KeptDraft implements IComposerDraft {
   }
 
   public endSending(isSent: boolean): void {
-    if (isSent)
-      this.edit(this.content.emptied());
+    if (!isSent)
+      return;
+    this.content.dispose();
+    this.edit(this.content.emptied());
   }
 
   public flush(): Promise<boolean> {

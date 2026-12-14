@@ -20,22 +20,23 @@ import { ComposerDraft } from "./composer-draft";
 import { DraftTab } from "./draft-tab";
 
 export class ChatDraft {
-  private readonly conversationId: string;
   private readonly store: ChatStoreService;
   private readonly clock: ClockService;
   private readonly saveInterval: number;
   private readonly settled: () => void;
   private readonly tabs: Set<DraftTab> = new Set();
   private content: ComposerDraft;
+  private stored: ComposerDraft;
+  private unanswered: ComposerDraft | null = null;
   private revision: number | null = null;
   private isRead: boolean = false;
-  private isUnsaved: boolean = false;
-  private changes: number = 0;
   private reads: number = 0;
   private steps: number = 0;
   private work: Promise<void> = Promise.resolve();
   private queuedWrite: Promise<void> | null = null;
   private cancelSave: (() => void) | null = null;
+
+  public readonly conversationId: string;
 
   public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, settled: () => void) {
     this.conversationId = conversationId;
@@ -44,6 +45,7 @@ export class ChatDraft {
     this.saveInterval = saveInterval;
     this.settled = settled;
     this.content = this.empty();
+    this.stored = this.content;
   }
 
   public get isReading(): boolean {
@@ -57,41 +59,55 @@ export class ChatDraft {
     return full;
   }
 
+  public get holdsEdit(): boolean {
+    return [...this.tabs].some(t => !t.isReleased && t.view.holdsEdit());
+  }
+
+  public get holdsUnsaved(): boolean {
+    return this.isUnsaved && !this.full.isEmpty;
+  }
+
+  private get isUnsaved(): boolean {
+    return !this.full.isSame(this.stored);
+  }
+
   public open(view: IDraftView): DraftTab {
-    if (!this.isUnsaved && this.tabs.size === 0) {
-      this.content = this.empty();
-      this.revision = null;
+    if (this.steps === 0 && this.tabs.size === 0 && !this.isUnsaved) {
+      this.clear();
       this.isRead = false;
     }
-    const tab = new DraftTab(this, view, this.empty());
+    const tab = new DraftTab(this, view, this.content);
     this.tabs.add(tab);
-    if (!this.isRead || this.isUnsaved)
+    if (!this.isRead)
       tab.ready = this.read();
     return tab;
   }
 
   public edit(tab: DraftTab, draft: ComposerDraft): void {
     if (Object.isNull(tab.own)) {
-      this.content = draft;
+      this.content = tab.shown === this.content ? draft : this.content.merged(tab.shown, draft);
       this.show(tab);
     }
     else
       tab.own = draft;
+    tab.shown = draft;
     this.changed();
   }
 
   public take(tab: DraftTab): ComposerDraft {
     const own = tab.own;
     tab.own = null;
-    if (!Object.isNull(own) && !own.isEmpty) {
-      this.content = own.below(this.content);
-      this.show(tab);
-    }
+    if (!Object.isNull(own))
+      this.add(own, tab);
+    tab.shown = this.content;
     return this.content;
   }
 
   public startSending(tab: DraftTab): void {
-    this.hold(tab);
+    if (Object.isNull(tab.own)) {
+      tab.own = tab.shown;
+      this.content = this.content.merged(tab.shown, this.empty());
+    }
     tab.isSending = true;
     this.show(tab);
   }
@@ -99,7 +115,8 @@ export class ChatDraft {
   public endSending(tab: DraftTab, isSent: boolean): void {
     tab.isSending = false;
     if (isSent) {
-      tab.own = this.empty();
+      tab.own?.dispose();
+      tab.own = null;
       this.changed();
     }
     if (tab.isReleased)
@@ -112,25 +129,29 @@ export class ChatDraft {
       this.remove(tab);
     if ([...this.tabs].every(t => t.isReleased))
       this.full.dispose();
-    void this.save().catch(() => undefined);
+    void this.save();
   }
 
   public append(draft: ComposerDraft): void {
-    this.content = draft.below(this.content);
-    this.show(null);
+    this.add(draft, null);
     this.changed();
     void this.flush();
   }
 
   public forget(): void {
-    this.content = this.empty();
+    this.clear();
     for (const tab of this.tabs)
-      if (!Object.isNull(tab.own))
-        tab.own = this.empty();
-    this.revision = null;
-    this.changes++;
-    this.isUnsaved = false;
+      tab.own = null;
     this.cancel();
+    this.settle();
+  }
+
+  public discard(): void {
+    for (const tab of this.tabs)
+      tab.own = null;
+    this.content = this.stored;
+    this.cancel();
+    this.show(null);
     this.settle();
   }
 
@@ -145,20 +166,20 @@ export class ChatDraft {
   }
 
   public async save(): Promise<boolean> {
-    let changes = this.changes - 1;
-    while (this.isUnsaved && changes !== this.changes) {
-      changes = this.changes;
+    let tried: ComposerDraft | null = null;
+    let revision = this.revision;
+    while (this.isUnsaved && (Object.isNull(tried) || !this.full.isSame(tried) || this.revision !== revision)) {
+      tried = this.full;
+      revision = this.revision;
       await this.flush();
     }
-    return !this.isUnsaved || this.full.isEmpty;
+    return !this.isUnsaved;
   }
 
   private read(): Promise<void> {
     this.reads++;
     return this.enqueue(async () => {
       try {
-        if (this.isRead)
-          await this.writeAsync();
         if (!this.isRead)
           await this.readAsync();
       }
@@ -172,24 +193,32 @@ export class ChatDraft {
   }
 
   private async readAsync(): Promise<void> {
-    let stored: Draft | null;
+    let draft: Draft | null;
     try {
-      stored = await this.store.readDraft(this.conversationId);
+      draft = await this.store.readDraft(this.conversationId);
     }
     catch (error) {
       if (error instanceof RuntimeRequestException || error instanceof JsonException)
         throw new DraftUnreadableException(this.conversationId, error);
       throw error;
     }
+    const unanswered = this.unanswered;
+    this.unanswered = null;
     this.isRead = true;
-    this.revision = stored?.revision ?? null;
-    for (const tab of this.tabs) {
-      tab.missing = stored?.missing ?? [];
-      if (tab.view.isBusy())
-        this.hold(tab);
+    this.revision = draft?.revision ?? null;
+    for (const tab of this.tabs)
+      tab.missing = draft?.missing ?? [];
+    if (!Object.isNull(unanswered) && draft?.text === unanswered.text) {
+      this.keep(unanswered, draft);
+      return;
     }
-    if (!Object.isNull(stored))
-      this.content = this.content.below(ComposerDraft.from(stored));
+    const found = Object.isNull(draft) ? this.empty() : ComposerDraft.from(draft);
+    const merged = found.merged(this.stored, this.content);
+    for (const attachment of this.content.attachments)
+      if (!merged.attachments.includes(attachment))
+        attachment.dispose();
+    this.stored = found;
+    this.content = merged;
   }
 
   private async writeAsync(): Promise<void> {
@@ -200,11 +229,13 @@ export class ChatDraft {
     if (!this.isRead || !this.isUnsaved)
       return;
     this.cancel();
-    const changes = this.changes;
     const draft = this.full;
     const isSaved = draft.isEmpty ? await this.discardAsync() : await this.storeAsync(draft);
-    if (isSaved && changes === this.changes)
-      this.isUnsaved = false;
+    const isRefused = !this.isRead;
+    if (isRefused)
+      await this.findAsync();
+    if ((isSaved || isRefused) && this.isRead && this.isUnsaved)
+      this.schedule();
   }
 
   private async findAsync(): Promise<void> {
@@ -225,6 +256,7 @@ export class ChatDraft {
     if (!Object.isNull(this.revision) && !await this.store.discardDraft(this.conversationId, this.revision))
       return false;
     this.revision = null;
+    this.stored = this.empty();
     return true;
   }
 
@@ -244,56 +276,39 @@ export class ChatDraft {
     catch (error) {
       if (!(error instanceof DraftStaleException))
         throw error;
-      this.yield();
+      this.isRead = false;
       return false;
     }
     finally {
       for (const file of prepared)
         await this.store.discardAttachment(file);
     }
-    if (Object.isNull(saved)) {
-      if (this.store.isDeleted(this.conversationId))
-        this.forget();
+    if (this.store.isDeleted(this.conversationId)) {
+      this.forget();
       return false;
     }
+    if (Object.isNull(saved)) {
+      this.unanswered = draft;
+      return false;
+    }
+    this.unanswered = null;
     this.revision = saved.revision;
+    this.keep(draft, saved);
+    return true;
+  }
+
+  private keep(draft: ComposerDraft, saved: Draft): void {
+    this.stored = draft;
     for (const [index, attachment] of draft.attachments.entries()) {
       const file = saved.attachments.at(index);
       if (!Object.isUndefined(file))
         attachment.markSaved(file);
     }
-    return true;
   }
 
-  private yield(): void {
-    const shown = [...this.tabs].filter(t => Object.isNull(t.own));
-    const idle = shown.filter(t => !t.view.isBusy());
-    for (const tab of shown)
-      if (idle.includes(tab))
-        tab.own = this.empty();
-      else
-        this.hold(tab);
-    this.content.dispose();
-    this.content = this.empty();
-    this.revision = null;
-    this.isRead = false;
-    this.changes++;
-    this.isUnsaved = !this.full.isEmpty;
-    if (this.tabs.size === 0)
-      return;
-    const ready = this.read();
-    void ready.catch(() => undefined);
-    for (const tab of idle) {
-      tab.ready = ready;
-      tab.view.reread();
-    }
-  }
-
-  private hold(tab: DraftTab): void {
-    if (!Object.isNull(tab.own))
-      return;
-    tab.own = this.content;
-    this.content = this.empty();
+  private add(draft: ComposerDraft, source: DraftTab | null): void {
+    this.content = draft.below(this.content);
+    this.show(source);
   }
 
   private remove(tab: DraftTab): void {
@@ -309,9 +324,7 @@ export class ChatDraft {
   }
 
   private changed(): void {
-    this.changes++;
-    this.isUnsaved = this.isRead || !this.full.isEmpty;
-    if (this.isReading)
+    if (this.isReading || !this.isUnsaved)
       return;
     if (this.full.isEmpty)
       void this.flush();
@@ -341,6 +354,13 @@ export class ChatDraft {
   private settle(): void {
     if (this.steps === 0 && this.tabs.size === 0 && !this.isUnsaved)
       this.settled();
+  }
+
+  private clear(): void {
+    this.content = this.empty();
+    this.stored = this.content;
+    this.unanswered = null;
+    this.revision = null;
   }
 
   private empty(): ComposerDraft {

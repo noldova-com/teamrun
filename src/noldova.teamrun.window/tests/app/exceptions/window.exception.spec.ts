@@ -21,7 +21,7 @@ import { WindowException } from "../../../src/app/exceptions/window.exception";
 describe("WindowException", () => {
   it("is the base of every window exception, Pages' among them, with no cause", () => {
     const exceptions = [
-      new DraftNotSavedException(),
+      new DraftNotSavedException(["First"], [], []),
       new FileGrantException("notes.txt"),
       new HistoryReadException(0, 2),
       new ImageCopyException(),

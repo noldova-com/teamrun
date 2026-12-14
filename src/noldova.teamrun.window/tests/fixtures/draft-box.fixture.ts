@@ -22,8 +22,8 @@ export class DraftBox implements IDraftView {
   public text: string = String.empty;
   public attachments: readonly ComposerAttachment[] = [];
   public missing: readonly string[] | null = null;
-  public rereads: number = 0;
   public isHeld: boolean = false;
+  public isEditing: boolean = false;
 
   public constructor(drafts: IComposerDrafts, conversationId: string = "c1") {
     this.conversationId = conversationId;
@@ -37,18 +37,12 @@ export class DraftBox implements IDraftView {
     this.draft.edit(new ComposerDraft(this.conversationId, text, attachments));
   }
 
-  public isBusy(): boolean {
-    return this.isHeld;
-  }
-
-  public reread(): void {
-    this.rereads++;
-    this.text = String.empty;
-    this.attachments = [];
+  public holdsEdit(): boolean {
+    return this.isEditing;
   }
 
   public show(): void {
-    if (this.isHeld || this.draft.isReading)
+    if (this.isHeld)
       return;
     const content = this.draft.take();
     this.text = content.text;

@@ -28,6 +28,6 @@ describe("KeptDraft", () => {
     const refused = draft.take().text;
     draft.endSending(true);
 
-    expect([refused, draft.take().text, kept, dispose.mock.calls.length]).toEqual(["typed", "", ["typed", ""], 1]);
+    expect([refused, draft.take().text, kept, dispose.mock.calls.length]).toEqual(["typed", "", ["typed", ""], 2]);
   });
 });

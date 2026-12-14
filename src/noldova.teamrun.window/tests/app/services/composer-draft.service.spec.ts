@@ -9,8 +9,9 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
-import { MethodName } from "@noldova/teamrun.protocol";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { DraftSaveParams, MethodName } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -20,6 +21,7 @@ import { Resources } from "../../../src/resources";
 import { DraftBox } from "../../fixtures/draft-box.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { StoredDrafts } from "../../fixtures/stored-drafts.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
@@ -34,6 +36,16 @@ describe("ComposerDraftService", () => {
     TestBed.configureTestingModule({ providers: [ComposerDraftService.provider, { provide: WindowPartTokens.context, useValue: context },
       { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock }, { provide: ComposerDraftService.interval, useValue: interval }] });
     return TestBed.inject(ComposerDraftService);
+  };
+
+  const question = (): string | undefined => {
+    TestBed.tick();
+    return document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim();
+  };
+  const answer = (button: string): void => {
+    TestBed.tick();
+    Required.of(document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${button}`)).click();
+    TestBed.tick();
   };
 
   beforeEach(() => {
@@ -82,6 +94,124 @@ describe("ComposerDraftService", () => {
     await Promise.all([...context.saves].map(t => t()));
 
     expect([stored.textOf("c1"), stored.textOf("c2"), context.count(MethodName.DraftSave)]).toEqual(["hello", "hello", 4]);
+  });
+
+  it("names the chats whose drafts aren't saved as the window closes, Untitled where it knows no title, and no chat that is saved", async () => {
+    await store.initialize();
+    const drafts = provide();
+    const boxes = ["c1", "c2", "c3"].map(t => new DraftBox(drafts, t));
+    await Promise.all(boxes.map(t => t.opened));
+    for (const box of boxes)
+      box.type("hello");
+    context.answer(MethodName.DraftSave, t => {
+      const params = DraftSaveParams.fromJson(t);
+      if (params.chatId === "c3")
+        return SampleData.savedDraft(params, 1).toJson();
+      throw new RuntimeRequestException(FailureCode.Internal, "disk full");
+    });
+
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([SampleData.conversation.title, Resources.untitledConversation]));
+  });
+
+  it("refuses the close at once while a typed chat's draft is still read, keeps what was typed, and saves it at the next close", async () => {
+    stored.store("c1", "old");
+    const read = stored.holdRead();
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    box.type("typed");
+
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsWaiting([Resources.untitledConversation]));
+    expect([box.text, stored.textOf("c1")]).toEqual(["typed", "old"]);
+
+    read.resolve(null);
+    await Wait.until(() => expect(box.text).toBe("old\n\ntyped"));
+    await drafts.save();
+    expect([box.text, stored.textOf("c1"), clock.remaining]).toEqual(["old\n\ntyped", "old\n\ntyped", []]);
+  });
+
+  it("lets the window close while a chat's draft is read when nothing is typed in it", async () => {
+    stored.holdRead();
+    const drafts = provide();
+    new DraftBox(drafts);
+    const closing = drafts.save();
+
+    clock.advance(Resources.draftCloseTimeout);
+
+    await expect(closing).resolves.toBeUndefined();
+  });
+
+  it("refuses the close before Noldova Desktop stops waiting for a save that is slow, and lets it close once that save is done", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("typed");
+    const save = stored.holdSave();
+    const refused = expect(drafts.save()).rejects.toThrow(Resources.formatDraftsWaiting([Resources.untitledConversation]));
+
+    clock.advance(Resources.draftCloseTimeout);
+    await refused;
+    save.resolve(null);
+    await drafts.save();
+
+    expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["typed", 1]);
+  });
+
+  it("refuses the close at once while a waiting message's edit holds changed words, until the edit or its tab ends", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.isEditing = true;
+
+    await expect(drafts.save()).rejects.toThrow(Resources.formatEditsOpen([Resources.untitledConversation]));
+
+    box.draft.release();
+    await expect(drafts.save()).resolves.toBeUndefined();
+  });
+
+  it("asks to discard a message whose save keeps failing once the close is refused again, keeps it on Close, and lets the window close once it is discarded", async () => {
+    stored.store("c1", "old");
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("old and new");
+    stored.refusesSaves = true;
+    const failed = Resources.formatDraftsFailed([Resources.untitledConversation]);
+
+    await expect(drafts.save()).rejects.toThrow(failed);
+    const first = question();
+    await expect(drafts.save()).rejects.toThrow(failed);
+    await expect(drafts.save()).rejects.toThrow(failed);
+    const asked = document.querySelectorAll("nol-teamrun-confirm-dialog").length;
+    const second = question();
+    const focused = document.activeElement?.textContent?.trim();
+    answer(".nol-teamrun-cancel");
+    const kept = box.text;
+    await expect(drafts.save()).rejects.toThrow(failed);
+    answer(".nol-teamrun-confirm");
+    await drafts.save();
+
+    expect([first, asked, second, focused, kept])
+      .toEqual([undefined, 1, Resources.formatDiscardText([Resources.untitledConversation]), Resources.keepDraftLabel, "old and new"]);
+    expect([box.text, stored.textOf("c1"), question()]).toEqual(["old", "old", undefined]);
+  });
+
+  it("asks to discard what was typed in a chat whose draft never loads, and keeps the stored draft", async () => {
+    stored.store("c1", "old");
+    const read = stored.holdRead();
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    box.type("typed");
+
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    answer(".nol-teamrun-confirm");
+    const closing = drafts.save();
+    clock.advance(Resources.draftCloseTimeout);
+    await closing;
+    read.resolve(null);
+    await box.opened;
+
+    expect([box.text, stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["old", "old", 0]);
   });
 
   it("keeps nothing of a chat no tab shows once its draft is saved", async () => {

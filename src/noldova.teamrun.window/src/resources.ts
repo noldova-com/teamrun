@@ -35,6 +35,7 @@ export class Resources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly leadingLineSeparators: RegExp = /^\n+/u;
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
@@ -62,6 +63,7 @@ export class Resources {
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
   public static readonly slowDraftDelay: number = 1000;
+  public static readonly draftCloseTimeout: number = 1000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -121,7 +123,7 @@ export class Resources {
   public static readonly attachmentLinkRefused: string = "The attachment can't be kept: the attachments folder, or a folder or file in it, is reached through a link to a network share or a device, or one TeamRun can't read. Replace that link with a folder on this computer, then send again.";
   public static readonly draftNotSaved: string = "The unsent message could not be saved.";
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
-  public static readonly draftLoading: string = "Still loading this chat's unsent message. Keep typing: you can send once it's here.";
+  public static readonly draftLoading: string = "Loading your unsent message. You can send in a moment.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
@@ -603,6 +605,8 @@ export class Resources {
     "The next reply keeps the provider session when it can; otherwise it starts a fresh session that is told what was said before.";
   public static readonly restoreFilesLabel: string = "Also put the project's files back to before this message (when a snapshot exists)";
   public static readonly rewindConfirmLabel: string = "Rewind";
+  public static readonly discardDraftLabel: string = "Discard";
+  public static readonly keepDraftLabel: string = "Keep";
   public static readonly replaceDraftTitle: string = "Replace your unsent message";
   public static readonly replaceDraftText: string = "The composer holds a message you haven't sent. Put the rewound message in its place?";
   public static readonly replaceDraftLabel: string = "Replace";
@@ -2628,6 +2632,38 @@ export class Resources {
 
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  }
+
+  public static formatDraftsWaiting(titles: readonly string[]): string {
+    const named = Resources.formatTitles(titles);
+    return titles.length === 1 ? `Your unsent message in ${named} isn't saved yet. Wait a moment, then close again.`
+      : `Your unsent messages in ${named} aren't saved yet. Wait a moment, then close again.`;
+  }
+
+  public static formatDraftsFailed(titles: readonly string[]): string {
+    const named = Resources.formatTitles(titles);
+    return titles.length === 1 ? `Your unsent message in ${named} couldn't be saved. Copy its text if you need it, or close again to try once more.`
+      : `Your unsent messages in ${named} couldn't be saved. Copy their text if you need it, or close again to try once more.`;
+  }
+
+  public static formatDiscardTitle(count: number): string {
+    return count === 1 ? "Discard your unsent message" : "Discard your unsent messages";
+  }
+
+  public static formatDiscardText(titles: readonly string[]): string {
+    const named = Resources.formatTitles(titles);
+    return titles.length === 1 ? `Your unsent message in ${named} still isn't saved. If you discard it, what you typed since its last save is lost, and you can close.`
+      : `Your unsent messages in ${named} still aren't saved. If you discard them, what you typed since their last save is lost, and you can close.`;
+  }
+
+  public static formatEditsOpen(titles: readonly string[]): string {
+    const named = Resources.formatTitles(titles);
+    return titles.length === 1 ? `You're still editing a message in ${named}. Save or cancel the edit, then close again.`
+      : `You're still editing messages in ${named}. Save or cancel the edits, then close again.`;
+  }
+
+  private static formatTitles(titles: readonly string[]): string {
+    return new Intl.ListFormat("en-US").format(titles.map(t => `“${t}”`));
   }
 
   public static formatDraftNotSaved(error: string): string {

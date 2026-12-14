@@ -25,6 +25,7 @@ export class StoredDrafts {
 
   public refusesReads: boolean = false;
   public refusesSaves: boolean = false;
+  public losesSaves: boolean = false;
 
   public constructor(context: FakeWindowPartContext) {
     context.answer(MethodName.DraftRead, t => this.read(ChatIdParams.fromJson(t).chatId))
@@ -71,7 +72,10 @@ export class StoredDrafts {
       throw new RuntimeRequestException(FailureCode.Internal, "disk full");
     if (params.revision !== (this.drafts.get(params.chatId)?.revision ?? 0))
       throw new RefusedError("The draft changed.", ErrorCode.Conflict, params.chatId);
-    return this.keep(params).toJson();
+    const kept = this.keep(params).toJson();
+    if (this.losesSaves)
+      throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+    return kept;
   }
 
   private discard(params: DraftDiscardParams): JsonValue {
