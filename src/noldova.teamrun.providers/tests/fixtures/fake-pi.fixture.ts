@@ -361,7 +361,12 @@ export class FakePi {
   private settings(): Json {
     const folder = process.env["PI_CODING_AGENT_DIR"];
     const file = Object.isUndefined(folder) ? null : join(folder, "settings.json");
-    return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
+    try {
+      return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
+    }
+    catch {
+      return {};
+    }
   }
 
   private newSession(entries: readonly string[]): string {
