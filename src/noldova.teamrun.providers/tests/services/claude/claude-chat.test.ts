@@ -577,6 +577,60 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async endsAndLogsTheWakeWhoseEditsCannotBeReadAndWakesTheSameChatAgain(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-533", "none", null, []),
+      SdkMessages.taskStarted("s-533", "check", undefined, true, "npm run check"),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Check is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-533", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-533", "Check is running")),
+      new WaitForInputStep(),
+      SdkMessages.taskStarted("s-533", "lint", undefined, true, "npm run lint"),
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Lint is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-533", "lint", "completed", host.directory.resolve("lint.output")),
+      new StampedStep(SdkMessages.success("s-533", "Lint is running")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.messageStart("s-533", "33333333-3333-3333-3333-333333333333")),
+      new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The lint passed")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-533", "The lint passed")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const nextReply = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, () => Promise.reject(new Error("database is locked")));
+    second.wakeTurn = new WakeTurn({});
+    const failed = first.wakeTurn.follow(reply, new AbortController().signal);
+    const woken = second.wakeTurn.follow(nextReply, new AbortController().signal);
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      const ended = await failed;
+      const line = Resources.formatClaudeUnreadTaskWakeFailed("s-533", "database is locked");
+      await Wait.until(() => log.lines.includes(line), "The failed wake was not logged.");
+      const asked = host.createRequest("Lint");
+      const again = await adapter.runTurn(new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, result.nativeSessionId), second,
+        new AbortController().signal);
+      const wake = await woken;
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "No wait was due within the idle limit.");
+      await Wait.until(() => query.closeCount === 1, "The query was not closed after the idle limit.");
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Failed, TurnOutcome.Completed, TurnOutcome.Completed]),
+        JSON.stringify([result.outcome, ended.outcome, again.outcome, wake.outcome]));
+      Assert.areEqual(0, reply.texts.length);
+      Assert.areEqual("The lint passed", nextReply.texts.join("|"));
+      Assert.areEqual(3, query.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async endsUnsentTheWakeForATaskThatEndedAfterItsReplysLastRequestWhenClaudeCodeStartsItsOwnTurnFirst(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
