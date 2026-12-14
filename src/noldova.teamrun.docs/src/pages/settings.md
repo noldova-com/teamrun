@@ -170,7 +170,10 @@ What TeamRun keeps there is on [Privacy and network](privacy.md).
 
 ## Instructions
 
-Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives, such as its notes after a teammate's role, the line before a message it awaits a reply to, and the prompts of its own summary and title turns.
+Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives.
+They include its notes after a teammate's role, the lines around a message, the wakes when work a teammate started ends, the handover and compaction texts, the messages TeamRun sends as you, and the prompts of its own summary and title turns.
+The texts a provider's own code sends, such as the role wrapper of providers that take the role inside the message, or Codex's and Claude's wake prompts, are there too.
+A teammate's role isn't here, since you edit it in **Teams**, and neither are the descriptions of TeamRun's own tools.
 
 ![Settings › Instructions: the table of texts with when each is sent and its status, and an edited text opened beside the new default](/screenshots/settings-instructions.png)
 
@@ -181,6 +184,7 @@ A text that names a variable, such as `{scratch folder}`, must keep it, since Te
 **Reset** brings back one text's default, and **Reset all edits** brings back every default.
 
 Locked texts tell a teammate who really sent a message, or what it may not do, so they always follow TeamRun's default.
+Some texts lock only their first words, such as the Organization view's sender sentence, the opening of a wake that a restart lost, or the marker before a local model's summary: an edit keeps those words and can change the rest.
 
 When a new version of TeamRun changes the default of a text you edited, its row says **default changed**.
 Click it to see your text beside the new default, with the changes marked, then **Keep mine**, **Use the new default**, or **Edit**.

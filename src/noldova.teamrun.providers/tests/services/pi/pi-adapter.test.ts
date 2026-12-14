@@ -360,19 +360,51 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData("text", true)
-  @TestData("no-state", false)
-  public async asksPiForTheProviderOfItsStartingModelWhenTheSettingsNameNoneSoAnEnvironmentKeyCounts(scenario: string, signedIn: boolean): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+  public async asksPiForTheProviderOfItsStartingModelWhenTheSettingsNameNoneSoAnEnvironmentKeyCounts(): Promise<void> {
+    await using host = new PiTestHost();
 
     const check = await host.createAdapter().checkSignIn(host.createProvider(null));
     const authChecks = host.records.filter(t => (t["argv"] as string[] | undefined)?.[0] === "auth").map(t => t["argv"]);
 
     await host.programs.endedAt(host.programs.started.length);
 
-    Assert.areEqual(signedIn ? AuthStatus.LoggedIn : AuthStatus.LoggedOut, check.authStatus);
-    Assert.areEqual(JSON.stringify(signedIn ? [["auth", "check", "--provider", "anthropic", "--json"]] : []), JSON.stringify(authChecks));
+    Assert.areEqual(AuthStatus.LoggedIn, check.authStatus);
+    Assert.areEqual(JSON.stringify([["auth", "check", "--provider", "anthropic", "--json"]]), JSON.stringify(authChecks));
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 300, "Pi did not answer get_state within the timeout.")
+  @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi exited (code 3")
+  @TestData("TEAMRUN_FAKE_PI_TURN", "no-state", 20_000, "Not ready")
+  public async failsTheSignInCheckWithItsReasonAndNeverSaysSignedOutWhenPiDoesntReportItsState(variable: string, value: string, limit: number,
+    reason: string): Promise<void> {
+    await using host = new PiTestHost({ [variable]: value });
+    const adapter = host.createAdapter(host.command, new ProviderTimings(5000, limit, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20));
+
+    const check = await adapter.checkSignIn(host.createProvider(null));
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(AuthStatus.Error, check.authStatus, check.error ?? "no error");
+    Assert.isTrue(check.error?.includes(reason) === true, check.error ?? "no error");
+    Assert.areNotEqual(Resources.piChooseModel, check.error);
+    Assert.isFalse(host.records.some(t => (t["argv"] as string[] | undefined)?.[0] === "auth"));
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhilePiStartsForItsState(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider(null);
+    const adapter = host.createAdapter();
+
+    const checking = adapter.checkSignIn(provider);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("state-held.txt")), checking);
+    await adapter.releaseProviderAsync(provider);
+    const check = await checking;
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.isFalse(host.records.some(t => (t["argv"] as string[] | undefined)?.[0] === "auth"));
   }
 
   @TestMethod

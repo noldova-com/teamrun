@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ProfileSearch, type SharedMcpRefusal } from "@noldova/teamrun.core";
-import { type OwnMcpServer, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { InstructionKey, type OwnMcpServer, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderProfile, type RequestedSettings, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { AcpRequestException } from "../../exceptions/acp-request.exception.js";
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
@@ -70,7 +70,7 @@ export class CursorAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [SharedMcpTransport.Stdio, SharedMcpTransport.Http];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
-  public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = InstructionKey.SubAgentsAcp;
   public readonly subAgentUnavailable: string | undefined = Resources.acpSubAgentUnavailable;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;

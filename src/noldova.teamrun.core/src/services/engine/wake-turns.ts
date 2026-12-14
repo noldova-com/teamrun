@@ -143,7 +143,7 @@ export class WakeTurns {
     if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
       return null;
     const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
-      () => this.wakeReachAsync(source, provenance), plansFirst);
+      () => this.wakeReachAsync(source, provenance), plansFirst, () => this.context.instructionEdits.readTextsAsync());
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;

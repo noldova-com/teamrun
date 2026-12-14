@@ -216,6 +216,10 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
 
+Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
+Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
+When the last one ended just before you chose the count, the panel opens it under **Finished**.
+
 ![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.

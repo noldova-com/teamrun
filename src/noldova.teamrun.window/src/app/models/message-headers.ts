@@ -15,6 +15,7 @@ import type { BackgroundTaskStoreService } from "../services/background-task-sto
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
 import { ApprovalPermission } from "./approval-permission";
+import { RunningWork } from "./running-work";
 
 export class MessageHeaders {
   public constructor(private readonly store: ChatStoreService, private readonly formatter: FormatterService, private readonly tasks: BackgroundTaskStoreService) {
@@ -34,11 +35,18 @@ export class MessageHeaders {
       : Resources.messageStatusLabels[this.formatter.waitsOn(message, this.askersOf(message)) ? MessageStatus.AwaitingApproval : message.status];
   }
 
-  public runningWorkOf(members: readonly Message[]): string | null {
+  public runningWorkOf(members: readonly Message[]): readonly RunningWork[] {
     const tasks = members.reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
     const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
-
-    return tasks + agents > 0 ? Resources.formatRunningWork(tasks, agents) : null;
+    const running = Resources.formatRunningTasks(tasks);
+    const runningAgents = Resources.formatRunningAgents(agents);
+    return [
+      ...tasks === 0 ? [] : [new RunningWork(agents === 0 ? running : Resources.formatTaskCount(tasks),
+        Resources.formatRunningWorkName(running, Resources.backgroundTasksTitle), Resources.formatOpenPanel(Resources.backgroundTasksTitle),
+        Resources.backgroundTasksViewName)],
+      ...agents === 0 ? [] : [new RunningWork(runningAgents, Resources.formatRunningWorkName(runningAgents, Resources.subAgentsTitle),
+        Resources.formatOpenPanel(Resources.subAgentsTitle), Resources.subAgentsViewName)]
+    ];
   }
 
   public authorOf(message: Message): Author {

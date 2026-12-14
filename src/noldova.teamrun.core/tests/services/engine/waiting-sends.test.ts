@@ -815,6 +815,49 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async stopsTryingAgainWhenSendsWereRefusedWhileAnAnswerAndThenItsRetryCheckedForTheRunningReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    host.adapter.questionPosts = [new QuestionAsk("msg-1", "request_user_input_async",
+      [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Web", "")], false, true, false)])];
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.until("the posted question", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1);
+    host.adapter.questionPosts = [];
+    const [question] = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    Assert.isDefined(question);
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const never = Promise.withResolvers<void>();
+    let checks = 0;
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    host.messages.findOpenReplyAsync = async (chatId, transaction) => {
+      if (Object.isUndefined(transaction)) {
+        const gate = gates[checks];
+        checks += 1;
+        ChangeSignal.notify();
+        await (checks > 50 ? never : gate)?.promise;
+      }
+      return findOpenReplyAsync(chatId, transaction);
+    };
+
+    const deciding = host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
+    for (const [index, gate] of gates.entries()) {
+      await host.until("the held check", () => checks > index);
+      const queued = await WaitingSendsTests.paramsAsync(host, chat.id, `Queued ${String(index + 1)}`);
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(queued, MessageDelivery.Queue));
+      gate.resolve();
+    }
+    await deciding;
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(gates.length + 1, checks);
+    release();
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+    Assert.areEqual("First,> Which platform?\n\nWeb,Queued 1,Queued 2", await WaitingSendsTests.sentAsync(host, chat.id));
+  }
+
+  @TestMethod
   public async keepsAWaitingMessagesFilesUntilItIsSentEditedRemovedOrItsChatDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

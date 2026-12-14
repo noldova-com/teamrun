@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Handover, type HandoverHistory, HandoverRange, HandoverSummary, HandoverTurn, Resources } from "@noldova/teamrun.core";
-import { MessageAttachment } from "@noldova/teamrun.protocol";
+import { InstructionKey, MessageAttachment } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class HandoverTests {
@@ -179,6 +179,8 @@ export class HandoverTests {
 
     Assert.areEqual(short, Handover.cut(short, 7));
     Assert.areEqual(["s".repeat(1_000), Resources.formatHandoverCut(2_000, 7), "e".repeat(1_000)].join(Resources.lineSeparator), Handover.cut(long, 7));
+    Assert.areEqual(["s".repeat(1_000), "[2000 of 7]", "e".repeat(1_000)].join(Resources.lineSeparator),
+      Handover.cut(long, 7, new Map([[InstructionKey.HandoverResultCut, "[{bytes} of {message}]"]])));
   }
 
   @TestMethod

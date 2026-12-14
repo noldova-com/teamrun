@@ -82,7 +82,7 @@ export class HeaderGroups {
 
   private hasOwnHeader(message: Message): boolean {
     return !Object.isNull(this.headers.statusLabelOf(message)) || message.sender?.outside === true
-      || message.author !== MessageAuthor.User && !Object.isNull(this.headers.runningWorkOf([message, ...this.groups.followersOf(message)]));
+      || message.author !== MessageAuthor.User && this.headers.runningWorkOf([message, ...this.groups.followersOf(message)]).length > 0;
   }
 
   private static endsAlone(message: Message): boolean {

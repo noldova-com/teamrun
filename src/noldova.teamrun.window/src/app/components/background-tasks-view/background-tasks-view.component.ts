@@ -11,14 +11,17 @@ import { afterNextRender, afterRenderEffect, Component, computed, effect, Elemen
   viewChild, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
 import { type BackgroundTask, BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, IconButtonComponent, OverlaySide, ScrollEndFollower, ToolCall, ToolCallComponent, ToolCallInput, ToolCallKind,
   ToolCallOutputState, ToolCallStatus, ToolCallViews, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import type { AskedTasks } from "../../models/asked-tasks";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 
 @Component({
   selector: "nol-teamrun-background-tasks-view",
@@ -50,8 +53,11 @@ export class BackgroundTasksViewComponent {
   private readonly isAllShown: WritableSignal<boolean> = signal(false);
   private follower: ScrollEndFollower = new ScrollEndFollower(Resources.listFollowDistance);
   private seenRunning: Set<string> | null = null;
+  private readonly clock: ClockService = inject(ClockService);
+  private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly marked: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly above: OverlaySide = OverlaySide.above;
@@ -62,11 +68,14 @@ export class BackgroundTasksViewComponent {
     const conversationId = this.conversationId();
     return Object.isNull(conversationId) ? [] : this.tasks.commandsOf(conversationId);
   });
-  protected readonly running: Signal<readonly BackgroundTask[]> =
-    computed(() => this.all().filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt)));
-  protected readonly finished: Signal<readonly BackgroundTask[]> =
-    computed(() => this.all().filter((t): t is BackgroundTask & { readonly endedAt: string } => !Object.isNull(t.endedAt))
-      .sort((a, b) => a.endedAt.localeCompare(b.endedAt)));
+  protected readonly running: Signal<readonly BackgroundTask[]> = computed(() => {
+    const conversationId = this.conversationId();
+    return Object.isNull(conversationId) ? [] : this.tasks.runningOf(conversationId);
+  });
+  protected readonly finished: Signal<readonly BackgroundTask[]> = computed(() => {
+    const conversationId = this.conversationId();
+    return Object.isNull(conversationId) ? [] : this.tasks.finishedOf(conversationId);
+  });
   protected readonly shownFinished: Signal<readonly BackgroundTask[]> =
     computed(() => this.isAllShown() ? this.finished() : this.finished().slice(-Resources.finishedTasksShown));
   protected readonly calls: Signal<ReadonlyMap<string, ToolCall>> = computed(() => {
@@ -106,6 +115,15 @@ export class BackgroundTasksViewComponent {
         this.follower.follow(this.host);
     });
     afterRenderEffect(() => this.showStarted(this.conversationId(), this.running()));
+    effect(onCleanup => {
+      if (this.marked().size > 0)
+        onCleanup(this.clock.after(Resources.taskMarkMilliseconds, () => this.marked.set(new Set())));
+    });
+    afterRenderEffect(() => {
+      const asked = this.tasks.asked();
+      if (!Object.isNull(asked) && asked.conversationId === this.conversationId() && this.isShown())
+        this.showAsked(asked);
+    });
   }
 
   protected see(): void {
@@ -193,6 +211,29 @@ export class BackgroundTasksViewComponent {
     const selectors = started.filter(t => t.id === moved).map(t => `[${Resources.taskIdAttribute}="${t.id}"]`);
     for (const row of selectors.flatMap(t => [...this.host.querySelectorAll<HTMLElement>(t)]))
       row.scrollIntoView({ block: Resources.taskScrollBlock });
+  }
+
+  private showAsked(asked: AskedTasks): void {
+    if (this.finished().some(t => t.id === asked.newestId) && !(this.isFinishedOpen() && this.shownFinished().some(t => t.id === asked.newestId))) {
+      this.isFinishedOpen.set(true);
+      this.isAllShown.set(true);
+      return;
+    }
+    this.tasks.settleAsked();
+    this.restartMarks(asked.taskIds);
+    this.marked.set(new Set(asked.taskIds));
+    const row = this.rowOf(asked.newestId);
+    if (Object.isNull(row))
+      return;
+    this.follower.follow(this.host);
+    row.scrollIntoView({ block: Resources.taskScrollBlock });
+    this.see();
+    row.querySelector<HTMLElement>(Resources.taskToggleSelector)?.focus({ preventScroll: true });
+  }
+
+  private restartMarks(taskIds: readonly string[]): void {
+    for (const animation of taskIds.flatMap(t => this.rowOf(t)?.getAnimations() ?? []))
+      animation.currentTime = 0;
   }
 
   private readOpenedOutputs(): void {

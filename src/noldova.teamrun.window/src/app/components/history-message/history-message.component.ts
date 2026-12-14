@@ -113,6 +113,7 @@ import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
+import type { RunningWork } from "../../models/running-work";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
@@ -480,8 +481,9 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
-  protected readonly runningTasksLabel: Signal<string | null> = computed(() => this.isPerson() || this.continued() ? null
-    : this.headers.runningWorkOf([this.message(), ...this.followers()]));
+  private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
+    this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
+  protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.workingMembers()));
   protected readonly backgroundEnded: Signal<string | null> = computed(() => {
     const message = this.message();
     if (Object.isNull(message.endedAt) || this.isPerson())
@@ -513,7 +515,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly emptyText: Signal<number | null> = computed(() => this.unshownTextOf(this.message()));
   protected readonly isAfterSource: Signal<boolean> = computed(() => (this.place()?.lineCount ?? 0) > 0);
   protected readonly grouped: Signal<boolean> = computed(() => this.continued() || this.isEmptyReply() || this.joinsRun());
-  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || !Object.isNull(this.runningTasksLabel()) || this.isOutside());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.runningWork().length > 0 || this.isOutside());
   private readonly joinsRun: Signal<boolean> = computed(() => this.headerGroups()?.joinsRun(this.message()) === true);
   private readonly headerGroup: Signal<HeaderGroup> = computed(() => this.headerGroups()?.of(this.message()) ?? new HeaderGroup([this.message()], [this.message()]));
   private readonly sharers: Signal<readonly Message[]> = computed(() => this.withOwn(this.headerGroup().members),
@@ -1157,6 +1159,12 @@ export class HistoryMessageComponent implements OnInit {
 
   protected openSenderChat(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected openWork(work: RunningWork): void {
+    if (work.viewName === Resources.backgroundTasksViewName)
+      this.tasks.askFor(this.message().chatId, this.workingMembers().map(t => t.id));
+    this.context.showView(work.viewName);
   }
 
   protected cancel(): void {

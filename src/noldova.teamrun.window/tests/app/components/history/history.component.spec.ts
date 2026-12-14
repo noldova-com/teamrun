@@ -61,6 +61,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FooterFollowerCase } from "../../../fixtures/footer-follower-case.fixture";
+import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { JumpToLatest } from "../../../fixtures/jump-to-latest.fixture";
@@ -88,7 +89,9 @@ import { WakeChat } from "../../../fixtures/wake-chat.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { AskedTasks } from "../../../../src/app/models/asked-tasks";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ReadingPosition } from "../../../../src/app/models/reading-position";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -2934,6 +2937,29 @@ describe("HistoryComponent", () => {
       await feed.openAsync("c3");
       await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("1 task, 2 agents running"));
       expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")).toBeNull();
+      const chip = Required.of(rows.replyOf("Started the search.")?.querySelector<HTMLElement>(".nol-teamrun-running-tasks"));
+      const parts = [...chip.querySelectorAll("button")];
+      expect(parts.map(t => [t.textContent, t.getAttribute("aria-label")]))
+        .toEqual([["1 task", "1 task running, open Background tasks"], ["2 agents running", "2 agents running, open Sub-agents"]]);
+      HeaderChipLook.expectAsTime(Required.of(rows.replyOf("Started the search.")));
+      const plain = chip.cloneNode(true);
+      if (!(plain instanceof HTMLElement))
+        throw new Error("The chip's copy is no element.");
+      plain.querySelectorAll("button").forEach(t => t.replaceWith(Required.of(t.textContent)));
+      chip.after(plain);
+      const [size, plainSize] = [chip.getBoundingClientRect(), plain.getBoundingClientRect()];
+      plain.remove();
+      expect([size.width - plainSize.width, size.height - plainSize.height].map(t => Math.abs(t) < 0.1)).toEqual([true, true]);
+      Required.of(parts[0]).focus();
+      await userEvent.keyboard("{Tab}");
+      expect(chip.ownerDocument.activeElement).toBe(parts[1]);
+      await userEvent.keyboard("{Enter}");
+      expect([context.shownViews, BackgroundTaskStoreService.of(context).asked()]).toEqual([[Resources.subAgentsViewName], null]);
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(chip.ownerDocument.activeElement).toBe(parts[0]);
+      await userEvent.keyboard(" ");
+      expect(context.shownViews).toEqual([Resources.subAgentsViewName, Resources.backgroundTasksViewName]);
+      expect(BackgroundTaskStoreService.of(context).asked()).toEqual(new AskedTasks("c3", ["b1"], "b1"));
 
       context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(70)).toJson());
       await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("2 agents running"));

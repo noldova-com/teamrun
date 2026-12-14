@@ -90,6 +90,68 @@
   font-family: var(--nol-font-mono);
 }
 
+.header-chip {
+  height: calc(var(--nol-chip) - var(--nol-space-half));
+  font-size: var(--nol-text-small);
+}
+
+.header-chip ::ng-deep .nol-chip-text {
+  line-height: var(--nol-line-panel);
+}
+
+.nol-teamrun-running-tasks {
+  position: relative;
+}
+
+.nol-teamrun-running-tasks ::ng-deep .nol-chip-text {
+  overflow: clip;
+  overflow-clip-margin: var(--nol-space-1);
+}
+
+.running-work {
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.running-work-separator {
+  white-space: pre;
+}
+
+.running-work:only-child::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--nol-border-width) * -1);
+  border-radius: var(--nol-radius-small);
+}
+
+.running-work:hover {
+  color: var(--nol-text);
+}
+
+.running-work:focus-visible,
+.running-work:only-child:focus-visible::after {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: var(--nol-border-width);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.running-work:only-child:focus-visible {
+  outline: none;
+}
+
+.running-work:only-child:focus-visible::after {
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
 .activity-toggle,
 .run-toggle,
 .activity-label {
