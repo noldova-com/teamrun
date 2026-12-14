@@ -864,6 +864,25 @@ describe("FormatterService", () => {
     expect(formatter().activity(message)).toHaveLength(7);
   });
 
+  it("says in words that a step sends a message, sent it or couldn't, whichever tool or provider sends it", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const call = SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check it" });
+    const report = SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Check it" });
+    const failed = detail(1, DetailKind.Note, "No chat c1.", { toolUseId: "tu-0", isError: true });
+    const denied = detail(1, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-0", isError: true, denied: true });
+    const titles = (status: MessageStatus, details: readonly MessageDetail[]): readonly string[] => {
+      const message = reply(details, status);
+      return formatter().callsOf(message, formatter().activity(message), null).map(t => t.title);
+    };
+
+    expect([[call], [report]].flatMap(t => titles(MessageStatus.Running, t))).toEqual(["Sending a message", "Sending a message"]);
+    expect(titles(MessageStatus.Cancelled, [call])).toEqual(["Sending a message"]);
+    expect([[call, SendSteps.answer(1, 0, sendResult)], [SendSteps.codex(0, { chat_id: "c1", text: "Check it" }, sendResult)]]
+      .flatMap(t => titles(MessageStatus.Completed, t))).toEqual(["Sent a message", "Sent a message"]);
+    expect([[call, failed], [call, denied], [report, failed]].flatMap(t => titles(MessageStatus.Completed, t)))
+      .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
+  });
+
   it("names no latest step while a send's line is the newest thing, but a step that still runs or came after it", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Sent" });

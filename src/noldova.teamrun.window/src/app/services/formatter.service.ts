@@ -674,7 +674,7 @@ export class FormatterService {
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus): string {
     const detail = entry.detail;
     return PageCardComponent.stepTitleOf(detail.payload, detail.text, entry.result?.text ?? null, status === ToolCallStatus.Running, status === ToolCallStatus.Failed)
-      ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
+      ?? this.sendTitleOf(entry, status) ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
   }
 
   public bodyOf(entry: ActivityEntry, includeCommand: boolean = false): string | null {
@@ -886,6 +886,14 @@ export class FormatterService {
 
   private isTracked(detail: MessageDetail): boolean {
     return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
+  }
+
+  private sendTitleOf(entry: ActivityEntry, status: ToolCallStatus): string | null {
+    if (Object.isNull(SentMessage.of(entry)))
+      return null;
+    if (!this.hasEnded(entry))
+      return Resources.sendingStepTitle;
+    return status === ToolCallStatus.Succeeded ? Resources.sentStepTitle : Resources.notSentStepTitle;
   }
 
   private isUnderway(entry: ActivityEntry, last: number | undefined): boolean {

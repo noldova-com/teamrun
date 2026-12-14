@@ -121,7 +121,7 @@ Choose **Retry** beside that count to load the rest of that part.
 
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows where it was sent, as **To** *the teammates* **in** *the chat* **›**, and not as a step too.
-A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
+A send that hasn't finished shows only its step, **Sending a message**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
