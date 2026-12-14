@@ -290,6 +290,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The Git module asks for the right dock, so the app's `desktop.product.layout` in `app/package.json` places Git's view, `git.view`, on the left in Explorer's group at order 20, after Explorer's 10, and names the bottom dock among the docks that start collapsed, which Noldova Desktop's default layout takes over the modules' own places.
   TeamRun takes only the Git module's Git view and History: the window app sets the module's `GitViewOptions.parts` to `GitPart.View` and `GitPart.History` before the window starts, since Noldova Desktop activates the Git part before TeamRun's, which depends on it.
   So Workspaces, Repository, the Commit view, the Dashboard, Across repositories, Clone and Initialize register nowhere: no layout, Reset the layout, menu, Search or shortcut has them, and a layout saved with their tabs opens without them.
+  It turns `GitViewOptions.showsInlineDiff` off there too, so a file's diff opens only in its tab.
   A commit chosen in History opens in Git's Commit document.
   The view lists the open projects and their conversations, pinned ones first, from the window part's store, so it follows changes made in any window.
   Each section header is as high as New chat, Open folder and Open browser are; the first stands a section header's space under them, and each later one the action rows' gap under the section above, whether that section is open or folded, so header to header and row to header match action to action top to top.
