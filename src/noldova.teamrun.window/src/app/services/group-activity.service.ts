@@ -10,6 +10,9 @@ import { Injectable, type WritableSignal, signal } from "@angular/core";
 import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
+import type { FooterFocus } from "../models/footer-focus";
+import type { OpenStats } from "../models/open-stats";
+
 @Injectable()
 export class GroupActivityService {
   private readonly open: Map<string, WritableSignal<boolean>> = new Map();
@@ -18,6 +21,17 @@ export class GroupActivityService {
 
   public readonly pointedId: WritableSignal<string | null> = signal(null);
   public readonly focusedId: WritableSignal<string | null> = signal(null);
+
+  public readonly openStats: WritableSignal<OpenStats | null> = signal(null);
+
+  public readonly lostFocus: WritableSignal<FooterFocus | null> = signal(null);
+
+  public forget(messageId: string): void {
+    if (this.openStats()?.messageId === messageId)
+      this.openStats.set(null);
+    if (this.lostFocus()?.messageId === messageId)
+      this.lostFocus.set(null);
+  }
 
   public isApproached(members: readonly Message[]): boolean {
     return members.some(t => t.id === this.pointedId() || t.id === this.focusedId());

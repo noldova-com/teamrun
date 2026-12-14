@@ -86,6 +86,8 @@ import { SegmentKind } from "../../enums/segment-kind";
 import { TeammateStatus } from "../../enums/teammate-status";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
+import { FooterFocus } from "../../models/footer-focus";
+import { HeaderGroup } from "../../models/header-group";
 import type { HeaderGroups } from "../../models/header-groups";
 import { MessageHeaders } from "../../models/message-headers";
 import { LinkCard } from "../../models/link-card";
@@ -109,6 +111,7 @@ import { ReplyFold } from "../../models/reply-fold";
 import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
+import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
@@ -454,15 +457,23 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly modelLine: Signal<string | null> = computed(() => this.formatter.modelLine(this.message(), this.store.kinds(), this.catalog()));
   protected readonly authorDescription: Signal<string | null> = computed(() => this.isPerson() ? null
     : this.formatter.authorDescription(this.message(), this.store.kinds(), this.catalog()));
-  protected readonly stats: Signal<ReplyStats | null> = computed(() => {
-    if (this.isPerson() || this.isGroupActive())
+  private readonly stats: Signal<ReplyStats | null> = computed(() => {
+    if (this.isPerson() || this.isGroupActive() || !this.holdsFooter())
       return null;
-    const sharers = this.sharers();
-    return sharers.length > 1 ? this.usage.groupStatsOf(sharers, sharers.map(t => this.formatter.modelLine(t, this.store.kinds(), this.store.loadedCatalogOf(t))))
+    const workers = this.workers();
+    return workers.length > 1
+      ? this.usage.groupStatsOf(workers, workers.map(t => this.formatter.modelLine(t, this.store.kinds(), this.store.loadedCatalogOf(t))),
+        new Set(workers.filter(t => !this.sharers().includes(t)).map(t => t.id)))
       : this.usage.statsOf(this.message(), this.modelLine());
   });
+  private readonly keptStats: Signal<OpenStats | null> = computed(() => {
+    const open = this.groupActivity?.openStats() ?? null;
+    return !Object.isNull(open) && this.holdsFooter() && this.sharers().some(t => t.id === open.messageId) ? open : null;
+  });
+  protected readonly shownStats: Signal<ReplyStats | null> = computed(() => this.stats() ?? this.keptStats()?.stats ?? null);
+  private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
   protected readonly statsLabel: Signal<string | null> = computed(() => {
-    const stats = this.stats();
+    const stats = this.shownStats();
     return Object.isNull(stats) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
   });
   protected readonly statusLabel: Signal<string | null> = computed(() => this.headers.statusLabelOf(this.message()));
@@ -504,10 +515,11 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly grouped: Signal<boolean> = computed(() => this.continued() || this.isEmptyReply() || this.joinsRun());
   private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || !Object.isNull(this.runningTasksLabel()) || this.isOutside());
   private readonly joinsRun: Signal<boolean> = computed(() => this.headerGroups()?.joinsRun(this.message()) === true);
-  private readonly sharers: Signal<readonly Message[]> = computed(() => {
-    const message = this.message();
-    return this.headerGroups()?.membersOf(message).map(t => t.id === message.id ? message : t) ?? [message];
-  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly headerGroup: Signal<HeaderGroup> = computed(() => this.headerGroups()?.of(this.message()) ?? new HeaderGroup([this.message()], [this.message()]));
+  private readonly sharers: Signal<readonly Message[]> = computed(() => this.withOwn(this.headerGroup().members),
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly workers: Signal<readonly Message[]> = computed(() => this.withOwn(this.headerGroup().workers),
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly firstSharer: Signal<Message> = computed(() => this.sharers().reduce(first => first));
   private readonly isSharing: Signal<boolean> = computed(() => this.sharers().length > 1);
   private readonly lastShown: Signal<Message> = computed(() =>
@@ -589,7 +601,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
     const head = this.lineHead();
     if (!this.fold().isLastTextOnly)
-      return this.headerGroups()?.workersOf(this.sharers()).filter(t => t.id !== head.id) ?? [];
+      return this.workers().filter(t => t.id !== head.id);
     const groups = this.groups();
 
     return Object.isNull(groups) ? this.followers() : groups.workersAfter(head);
@@ -612,7 +624,7 @@ export class HistoryMessageComponent implements OnInit {
     const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(id) ? ReplyActivity.SavingCheckpoint
       : this.store.compactingReplies().has(id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(id) ? ReplyActivity.Thinking : null;
 
-    return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers(), this.store.retryingReplies().get(message.id) ?? null);
+    return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers(), this.store.retryingReplies().get(id) ?? null);
   });
   protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
   protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
@@ -768,6 +780,7 @@ export class HistoryMessageComponent implements OnInit {
       this.stepReveal.dispose();
       this.stopSlots();
       this.clipped.release(this);
+      this.groupActivity?.forget(this.message().id);
     });
     effect(() => {
       const message = this.message();
@@ -776,6 +789,12 @@ export class HistoryMessageComponent implements OnInit {
     effect(() => {
       if (this.hasOutsideImage())
         untracked(() => void this.store.learnDataFolder());
+    });
+    effect(() => {
+      const source = this.rows()?.source;
+      const end = this.isPerson() || !this.holdsFooter() ? null : this.headerGroup().unreadBefore;
+      if (!Object.isNull(end) && !Object.isUndefined(source))
+        untracked(() => void source.readAsync(Math.max(0, end - Resources.messagePageSize), end).catch(() => undefined));
     });
     effect(() => {
       const id = this.message().id;
@@ -793,6 +812,43 @@ export class HistoryMessageComponent implements OnInit {
       const state = this.state();
       state.hasChanges;
       untracked(() => this.store.rememberMessageControls(id, state, this.message().chatId));
+    });
+    effect(onCleanup => {
+      const groupActivity = this.groupActivity;
+      const open = this.keptStats();
+      const trigger = this.statsTrigger();
+      if (Object.isNull(groupActivity) || Object.isNull(open) || Object.isUndefined(trigger))
+        return;
+      if (open.trigger !== trigger) {
+        const render = untracked(() => afterNextRender(() => trigger.toggle(), { injector: this.injector }));
+        onCleanup(() => render.destroy());
+      }
+      else if (!trigger.isOpen())
+        untracked(() => {
+          groupActivity.openStats.set(null);
+          groupActivity.lostFocus.set(new FooterFocus(open.messageId, this.host, Resources.statsButtonSelector));
+        });
+    });
+    effect(() => {
+      this.holdsFooter();
+      this.copyable();
+      this.statsLabel();
+      this.shownStats();
+      this.isGroupActive();
+      const held = FooterFocus.heldIn(untracked(this.message).id, this.host);
+      if (!Object.isNull(held))
+        this.groupActivity?.lostFocus.set(held);
+    });
+    effect(onCleanup => {
+      const groupActivity = this.groupActivity;
+      const lost = groupActivity?.lostFocus() ?? null;
+      if (Object.isNull(groupActivity) || Object.isNull(lost) || !this.holdsFooter() || !this.sharers().some(t => t.id === lost.messageId))
+        return;
+      const render = untracked(() => afterNextRender(() => {
+        groupActivity.lostFocus.set(null);
+        lost.restoreIn(this.host);
+      }, { injector: this.injector }));
+      onCleanup(() => render.destroy());
     });
     effect(() => {
       const step = this.revealedStep();
@@ -916,6 +972,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected approvalsSlotOf(key: number): string {
     return Resources.formatApprovalsSlot(key);
+  }
+
+  protected keepStats(trigger: PopoverTriggerDirective): void {
+    this.groupActivity?.openStats.set(new OpenStats(this.message().id, trigger, this.shownStats()!));
   }
 
   protected approachApproval(approvalId: string): void {
@@ -1325,6 +1385,11 @@ export class HistoryMessageComponent implements OnInit {
 
   private copyTextOf(message: Message): string {
     return HistoryMessageComponent.joined(this.copiedOf(message).map(t => t.text));
+  }
+
+  private withOwn(messages: readonly Message[]): readonly Message[] {
+    const message = this.message();
+    return messages.map(t => t.id === message.id ? message : t);
   }
 
   private copyTextsOf(messages: readonly Message[]): string {

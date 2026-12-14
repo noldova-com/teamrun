@@ -33,10 +33,10 @@ LICENSE file in the root directory of this source tree.
   }
   @if (statsLabel(); as label) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"
-      [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
-  } @else if (stats()) {
+      #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger)" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
+  } @else if (shownStats()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
-      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
+      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger)" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
   }
   @if (!stopsOnWorkLine() && canStop()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -410,7 +410,7 @@ LICENSE file in the root directory of this source tree.
   }
 </ng-template>
 <ng-template #statsPanel>
-  @if (stats(); as shown) {
+  @if (shownStats(); as shown) {
     <nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="shown" />
   }
 </ng-template>

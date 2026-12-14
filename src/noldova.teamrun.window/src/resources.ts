@@ -252,6 +252,9 @@ export class Resources {
   public static readonly listRowSelector: string = "[data-nol-row]";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
+  public static readonly messageFooterSelector: string = ".nol-message-footer";
+  public static readonly statsButtonSelector: string = ".stats-button";
+  public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
   public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
   public static readonly sentTextSelector: string = ".sent-text";
@@ -766,6 +769,7 @@ export class Resources {
   public static readonly costLabel: string = "Cost";
   public static readonly contextLabel: string = "Context";
   public static readonly timeWorkedLabel: string = "Time worked";
+  public static readonly quietReplyLabel: string = "No text";
   public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
   public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";

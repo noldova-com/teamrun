@@ -62,11 +62,11 @@ export class UsageFormatterService {
     if (Object.isNull(provenance))
       return null;
     const usage = provenance.usage ?? UsageFormatterService.noUsage;
-    const rows = this.rowsOf(usage, UsageFormatterService.isInputTotalOf(provenance), UsageFormatterService.workedOf(message), model, [usage]);
+    const rows = this.rowsOf(usage, UsageFormatterService.isInputTotalOf(provenance), [UsageFormatterService.workedOf(message)], model, [usage]);
     return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedText, rows);
   }
 
-  public groupStatsOf(messages: readonly Message[], models: readonly (string | null)[]): ReplyStats | null {
+  public groupStatsOf(messages: readonly Message[], models: readonly (string | null)[], quietIds: ReadonlySet<string> = new Set()): ReplyStats | null {
     if (messages.every(t => Object.isNull(t.provenance)))
       return null;
     const usages = messages.map(t => t.provenance?.usage ?? UsageFormatterService.noUsage);
@@ -76,11 +76,10 @@ export class UsageFormatterService {
       UsageFormatterService.sumOf(usages, t => t.reasoningTokens));
     const isInputTotal = messages.every(t => Object.isNull(t.provenance?.usage?.inputTokens ?? null) || UsageFormatterService.isInputTotalOf(t.provenance));
     const isOneModel = new Set(models).size === 1;
-    const worked = messages.map(t => UsageFormatterService.workedOf(t)).filter(t => !Object.isNull(t));
-    const rows = this.rowsOf(usage, isInputTotal, worked.length === 0 ? null : worked.reduce((total, t) => total + t, 0),
-      isOneModel ? models.at(0) ?? null : null, usages);
-    const replies = messages.map((t, index) => new ReplyStatRow(this.times.time(Date.parse(t.createdAt)),
-      [isOneModel ? null : models.at(index) ?? null, this.replyStats(t) ?? Resources.noTokensReportedLabel].filter(u => !Object.isNull(u)).join(Resources.titleSeparator)));
+    const rows = this.rowsOf(usage, isInputTotal, messages.map(t => UsageFormatterService.workedOf(t)), isOneModel ? models.at(0) ?? null : null, usages);
+    const isOneDay = new Set(messages.map(t => new Date(t.createdAt).toDateString())).size === 1;
+    const replies = messages.map((t, index) => new ReplyStatRow(isOneDay ? this.times.time(t.createdAt) : this.times.shortDateTime(t.createdAt),
+      [quietIds.has(t.id) ? Resources.quietReplyLabel : null, isOneModel ? null : models.at(index) ?? null, this.replyStats(t) ?? Resources.noTokensReportedLabel].filter(u => !Object.isNull(u)).join(Resources.titleSeparator)));
     return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedByAnyText, rows, replies);
   }
 
@@ -143,16 +142,16 @@ export class UsageFormatterService {
     return new StatusBarItemState(text, { icon: near ? Resources.planLimitGlyph : Resources.planUsageGlyph, tooltip, command: Resources.showProvidersCommand });
   }
 
-  private rowsOf(usage: ReplyUsage, isInputTotal: boolean, worked: number | null, model: string | null, usages: readonly ReplyUsage[]): readonly ReplyStatRow[] {
-    const rows = [...UsageFormatterService.inputRows(usage, isInputTotal, UsageFormatterService.shareOf(usages, t => t.inputTokens)),
-      ...UsageFormatterService.outputRows(usage, UsageFormatterService.shareOf(usages, t => t.outputTokens))];
+  private rowsOf(usage: ReplyUsage, isInputTotal: boolean, worked: readonly (number | null)[], model: string | null, usages: readonly ReplyUsage[]): readonly ReplyStatRow[] {
+    const rows = [...UsageFormatterService.inputRows(usage, isInputTotal, usages), ...UsageFormatterService.outputRows(usage, usages)];
     if (!Object.isNull(usage.costUsd))
-      rows.push(new ReplyStatRow(Resources.costLabel, `${UsageFormatterService.cost(usage.costUsd)}${UsageFormatterService.shareOf(usages, t => t.costUsd)}`));
+      rows.push(new ReplyStatRow(Resources.costLabel, `${UsageFormatterService.cost(usage.costUsd)}${UsageFormatterService.shareOf(usages.map(t => t.costUsd))}`));
     if (!Object.isNull(usage.context))
       rows.push(new ReplyStatRow(Resources.contextLabel,
         Resources.formatContextShare(this.contextPercent(usage.context), UsageFormatterService.count(usage.context.windowTokens))));
-    if (!Object.isNull(worked))
-      rows.push(new ReplyStatRow(Resources.timeWorkedLabel, Resources.formatDuration(worked)));
+    const total = UsageFormatterService.totalOf(worked);
+    if (!Object.isNull(total))
+      rows.push(new ReplyStatRow(Resources.timeWorkedLabel, `${Resources.formatDuration(total)}${UsageFormatterService.shareOf(worked)}`));
     if (!Object.isNull(model))
       rows.push(new ReplyStatRow(Resources.modelLabel, model));
     return rows;
@@ -214,13 +213,26 @@ export class UsageFormatterService {
   }
 
   private static sumOf(usages: readonly ReplyUsage[], read: (usage: ReplyUsage) => number | null): number | null {
-    const counts = usages.map(read).filter(t => !Object.isNull(t));
-    return counts.length === 0 ? null : counts.reduce((total, t) => total + t, 0);
+    return UsageFormatterService.totalOf(usages.map(read));
   }
 
-  private static shareOf(usages: readonly ReplyUsage[], read: (usage: ReplyUsage) => number | null): string {
-    const reported = usages.filter(t => !Object.isNull(read(t))).length;
-    return reported === usages.length ? String.empty : Resources.formatReportedShare(reported, usages.length);
+  private static totalOf(counts: readonly (number | null)[]): number | null {
+    const reported = counts.filter(t => !Object.isNull(t));
+    return reported.length === 0 ? null : reported.reduce((total, t) => total + t, 0);
+  }
+
+  private static shareOf(counts: readonly (number | null)[]): string {
+    const reported = counts.filter(t => !Object.isNull(t)).length;
+    return reported === counts.length ? String.empty : Resources.formatReportedShare(reported, counts.length);
+  }
+
+  private static sharedCount(total: number, usages: readonly ReplyUsage[], read: (usage: ReplyUsage) => number | null): string {
+    return `${UsageFormatterService.count(total)}${UsageFormatterService.shareOf(usages.map(read))}`;
+  }
+
+  private static newInputOf(usage: ReplyUsage): number | null {
+    const cached = UsageFormatterService.totalOf([usage.cacheReadTokens, usage.cacheWriteTokens]);
+    return Object.isNull(usage.inputTokens) || Object.isNull(cached) ? null : Math.max(0, usage.inputTokens - cached);
   }
 
   private static hasTokens(usage: ReplyUsage): boolean {
@@ -235,23 +247,27 @@ export class UsageFormatterService {
     return Object.isNull(message.startedAt) || Object.isNull(message.endedAt) ? null : Date.parse(message.endedAt) - Date.parse(message.startedAt);
   }
 
-  private static inputRows(usage: ReplyUsage, isInputTotal: boolean, share: string): readonly ReplyStatRow[] {
+  private static inputRows(usage: ReplyUsage, isInputTotal: boolean, usages: readonly ReplyUsage[]): readonly ReplyStatRow[] {
     const input = usage.inputTokens;
-    const rows: ReplyStatRow[] = Object.isNull(input) ? [] : [new ReplyStatRow(Resources.tokensInLabel, `${UsageFormatterService.count(input)}${share}`)];
+    const isNested = !Object.isNull(input);
+    const rows: ReplyStatRow[] = Object.isNull(input) ? []
+      : [new ReplyStatRow(Resources.tokensInLabel, UsageFormatterService.sharedCount(input, usages, t => t.inputTokens))];
     if (!Object.isNull(usage.cacheReadTokens))
-      rows.push(new ReplyStatRow(Resources.fromCacheLabel, UsageFormatterService.count(usage.cacheReadTokens), !Object.isNull(input)));
+      rows.push(new ReplyStatRow(Resources.fromCacheLabel, UsageFormatterService.sharedCount(usage.cacheReadTokens, usages, t => t.cacheReadTokens), isNested));
     if (!Object.isNull(usage.cacheWriteTokens))
-      rows.push(new ReplyStatRow(Resources.writtenToCacheLabel, UsageFormatterService.count(usage.cacheWriteTokens), !Object.isNull(input)));
-    if (!Object.isNull(input) && isInputTotal && rows.length > 1)
-      rows.push(new ReplyStatRow(Resources.newInputLabel, UsageFormatterService.count(Math.max(0, input - (usage.cacheReadTokens ?? 0) - (usage.cacheWriteTokens ?? 0))), true));
+      rows.push(new ReplyStatRow(Resources.writtenToCacheLabel, UsageFormatterService.sharedCount(usage.cacheWriteTokens, usages, t => t.cacheWriteTokens), isNested));
+    const fresh = UsageFormatterService.sumOf(usages, t => UsageFormatterService.newInputOf(t));
+    if (!Object.isNull(fresh) && isInputTotal && usages.every(t => Object.isNull(t.inputTokens) || !Object.isNull(UsageFormatterService.newInputOf(t))))
+      rows.push(new ReplyStatRow(Resources.newInputLabel, UsageFormatterService.sharedCount(fresh, usages, t => t.inputTokens), true));
     return rows;
   }
 
-  private static outputRows(usage: ReplyUsage, share: string): readonly ReplyStatRow[] {
+  private static outputRows(usage: ReplyUsage, usages: readonly ReplyUsage[]): readonly ReplyStatRow[] {
     const output = usage.outputTokens;
-    const rows: ReplyStatRow[] = Object.isNull(output) ? [] : [new ReplyStatRow(Resources.tokensOutLabel, `${UsageFormatterService.count(output)}${share}`)];
+    const rows: ReplyStatRow[] = Object.isNull(output) ? []
+      : [new ReplyStatRow(Resources.tokensOutLabel, UsageFormatterService.sharedCount(output, usages, t => t.outputTokens))];
     if (!Object.isNull(usage.reasoningTokens))
-      rows.push(new ReplyStatRow(Resources.reasoningLabel, UsageFormatterService.count(usage.reasoningTokens), !Object.isNull(output)));
+      rows.push(new ReplyStatRow(Resources.reasoningLabel, UsageFormatterService.sharedCount(usage.reasoningTokens, usages, t => t.reasoningTokens), !Object.isNull(output)));
     return rows;
   }
 

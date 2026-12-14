@@ -6,17 +6,40 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ChatDetails } from "../services/chat-details";
 import { FormatterService } from "../services/formatter.service";
+import { HeaderGroup } from "./header-group";
 import { MessageHeaders } from "./message-headers";
 import type { ReplyGroups } from "./reply-groups";
 import type { SourceRows } from "./source-rows";
 
 export class HeaderGroups {
+  private readonly found: Signal<ReadonlyMap<string, HeaderGroup>> = computed(() => {
+    this.rows.source.revision();
+    const runs: Message[][] = [];
+    const runOf = new Map<string, Message[]>();
+    for (const message of this.rows.source.held) {
+      if (MessageHeaders.isOwnWords(message) || this.isPassed(message))
+        continue;
+      const before = this.earlierOf(message);
+      const known = Object.isNull(before) ? undefined : runOf.get(before.id);
+      const run = known ?? [];
+      if (Object.isUndefined(known))
+        runs.push(run);
+      run.push(message);
+      runOf.set(message.id, run);
+    }
+    return new Map(runs.flatMap(run => {
+      const group = this.groupOf(run);
+      return run.map((t): [string, HeaderGroup] => [t.id, group]);
+    }));
+  });
+
   public constructor(private readonly rows: SourceRows, private readonly groups: ReplyGroups, private readonly headers: MessageHeaders,
     private readonly formatter: FormatterService, private readonly isHidden: (message: Message) => boolean) {
   }
@@ -25,32 +48,23 @@ export class HeaderGroups {
     return !Object.isNull(this.runBefore(message));
   }
 
-  public membersOf(message: Message): readonly Message[] {
-    const members = [message];
-    if (MessageHeaders.isOwnWords(message) || this.rows.isEmptyReply(message))
-      return members;
-    this.rows.source.revision();
-    for (let row = this.earlierOf(message); !Object.isNull(row); row = this.earlierOf(row))
-      members.unshift(row);
-    for (let row = this.laterOf(message); !Object.isNull(row); row = this.laterOf(row))
-      members.push(row);
-    return members;
+  public of(message: Message): HeaderGroup {
+    return this.found().get(message.id) ?? this.groupOf([message]);
   }
 
-  public workersOf(members: readonly Message[]): readonly Message[] {
-    return members.filter(t => !this.groups.continues(t)).flatMap(t => [t, ...this.groups.workersAfter(t)]);
+  private groupOf(members: readonly Message[]): HeaderGroup {
+    const workers = new Map(members.map((t): [string, Message] => [t.id, t]));
+    for (const member of members)
+      if (!this.groups.continues(member))
+        this.groups.workersAfter(member).forEach(t => workers.set(t.id, t));
+    const start = Math.min(...members.map(t => t.sequence));
+    return new HeaderGroup(members, [...workers.values()].toSorted((a, b) => a.sequence - b.sequence),
+      start > 0 && Object.isNull(this.rows.source.heldAt(start - 1)) ? start : null);
   }
 
   private earlierOf(message: Message): Message | null {
     const before = this.groups.earlierOf(message) ?? (this.rows.placeOf(message).lineCount === 0 ? this.runBefore(message) : null);
     return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
-  }
-
-  private laterOf(message: Message): Message | null {
-    for (let at = message.sequence + 1, row = this.rows.source.heldAt(at); !Object.isNull(row); row = this.rows.source.heldAt(++at))
-      if (!this.isPassed(row))
-        return this.earlierOf(row)?.id === message.id ? row : null;
-    return null;
   }
 
   private isPassed(row: Message): boolean {
@@ -61,8 +75,8 @@ export class HeaderGroups {
     const { lineCount, before } = this.rows.placeOf(message);
     if (Object.isNull(before) || lineCount > 1 || lineCount === 1 && message.author === MessageAuthor.User)
       return null;
-    const joins = !this.hasOwnHeader(message) && !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before)
-      && HeaderGroups.isSameRun(before, message) && this.headers.authorOf(before).id === this.headers.authorOf(message).id;
+    const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before) && HeaderGroups.isSameRun(before, message)
+      && this.headers.authorOf(before).id === this.headers.authorOf(message).id && !this.hasOwnHeader(message);
     return joins ? before : null;
   }
 

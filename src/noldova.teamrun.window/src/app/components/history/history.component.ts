@@ -192,7 +192,9 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected approach(approached: WritableSignal<string | null>, target: EventTarget | null): void {
-    const message = target instanceof Element ? target.closest(Resources.messageIdSelector) : null;
+    let message = target instanceof Element ? target.closest(Resources.messageIdSelector) : null;
+    for (let around = message; !Object.isNull(around); around = around.parentElement?.closest(Resources.messageIdSelector) ?? null)
+      message = around;
     approached.set(Object.isNull(message) ? null : message.getAttribute(Resources.messageIdAttribute));
   }
 

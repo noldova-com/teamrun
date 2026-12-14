@@ -221,7 +221,10 @@ Their lines are as far apart as two paragraphs of one reply, and one footer come
 It shows when you point at or focus any of them.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
+A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
+When the replies are from more than one day, each line shows its date too.
 While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
+A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
 
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)

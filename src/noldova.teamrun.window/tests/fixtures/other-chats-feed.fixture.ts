@@ -101,6 +101,10 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, null);
   }
 
+  public steer(text: string, minute: number, into: string): this {
+    return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, text, { steeredInto: into }, OtherChatsFeed.at(minute))], minute, null, null);
+  }
+
   public reply(text: string, minute: number, name: string = "Lead"): this {
     return this.add(MessageAuthor.Provider, [SampleData.detail(0, DetailKind.Text, text)], minute, name, null);
   }
@@ -176,7 +180,7 @@ export class OtherChatsFeed {
   public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
     const at = OtherChatsFeed.at(minute);
     const isNew = sequence === this.messages.length;
-    const endedAt = status === MessageStatus.Completed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
     const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
     this.messages[sequence] = message;

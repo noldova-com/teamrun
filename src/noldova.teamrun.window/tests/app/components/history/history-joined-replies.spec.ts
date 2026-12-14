@@ -7,23 +7,30 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { ContentClip, ContentRange, DetailKind, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import {
+  Approval, ApprovalKind, ApprovalStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
+  MessageStatus, MethodName, ReplyRetryingPayload
+} from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
+import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
+import { SourceRows } from "../../../../src/app/models/source-rows";
+import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with replies joined under one header", () => {
   const texts = ["The build passed.", "Bob fixed the link.", "Nothing is left."] as const;
   const step = new MessageDetail(0, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+  const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
@@ -47,6 +54,33 @@ describe("HistoryComponent with replies joined under one header", () => {
   };
   const expectShownAsync = (messageId: string, opacity: string): Promise<void> =>
     Wait.until(() => expect(getComputedStyle(footerOf(messageId)).opacity).toBe(opacity));
+
+  const momentOf = (name: string, details: readonly MessageDetail[], status: MessageStatus, approval: Approval | null = null): ReplyMoment =>
+    new ReplyMoment(name, 3, "m0", details, status, approval);
+  const ownersOf = (selector: string): string => feed.all(`.nol-message-footer ${selector}`)
+    .map(t => Required.of(t.closest<HTMLElement>("[data-message-id]")).dataset["messageId"]).join(" ") || "none";
+  const playedAsync = async (moments: readonly ReplyMoment[]): Promise<readonly string[]> => {
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    const parts = ["m1", "m2"].map(id => new WatchedPart(id, () => rowOf(id).querySelector(".nol-markdown-paragraph")));
+    const seen: string[] = [];
+    for (const moment of moments) {
+      const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.playAsync(moment));
+      seen.push(`${moment.name}: copy ${ownersOf(".nol-message-copy")}, stats ${ownersOf(".stats-button")}, stop ${ownersOf(".cancel")}, ${shifts.join(", ")}`);
+    }
+    return seen;
+  };
+  const focusedButton = (): string => {
+    const focused = document.activeElement;
+    const name = focused?.matches(".cancel") === true ? "Stop" : focused?.matches(".stats-button") === true ? "Show stats"
+      : focused?.matches(".nol-message-copy") === true ? "Copy" : focused?.getAttribute("role") ?? "nothing";
+    return `${name} in ${focused?.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]}`;
+  };
+  const statsPanel = (): Element | null => document.querySelector("nol-teamrun-reply-stats");
+  const statsOwner = (): string | undefined => feed.all(".stats-button[aria-expanded=true]")[0]?.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"];
+  const openStatsAsync = async (messageId: string): Promise<void> => {
+    Required.of(footerOf(messageId).querySelector<HTMLElement>(".stats-button")).click();
+    await Wait.until(() => expect(statsPanel()?.contains(document.activeElement)).toBe(true));
+  };
 
   it("draws one row of buttons, under the last reply, whose Copy takes every reply's text in order with an empty line between them", async () => {
     await joined().own("Thanks.", 4).reply("You're welcome.", 5).openAsync();
@@ -139,18 +173,147 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(document.querySelectorAll("nol-teamrun-reply-stats .stats-replies .stats-row")).toHaveLength(3);
   });
 
+  it("counts a background task's reply that had nothing to say in both how long the replies worked and their totals, and leaves it out of Copy", async () => {
+    await feed.reply(texts[0], 1).openAsync();
+    await feed.putAsync(2, "m1", [woke], MessageStatus.Completed, 2);
+    await feed.putAsync(3, "m1", [woke, new MessageDetail(1, DetailKind.Command, step.text, step.payload, SampleData.timestamp),
+      SampleData.detail(2, DetailKind.Text, texts[1])], MessageStatus.Completed, 3);
+    const worked = footerOf("m3").textContent;
+    Required.of(footerOf("m3").querySelector<HTMLElement>(".stats-button")).click();
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats .stats-replies-title")?.textContent).toBe("3 replies"));
+    const figures = document.querySelector("nol-teamrun-reply-stats")?.textContent;
+    const quiet = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-replies dd")].map(t => t.textContent.startsWith(Resources.quietReplyLabel));
+
+    expect(rowOf("m1").querySelector(".nol-message-footer")).toBeNull();
+    expect(worked).toContain("Worked for 3s");
+    expect(figures).toContain("Time worked3s");
+    expect(quiet).toEqual([false, true, false]);
+    expect(await copiedAsync("m3")).toEqual([`${texts[0]}\n\n${texts[1]}`]);
+  });
+
+  it("says the last of the replies is retrying on the line they share", async () => {
+    await feed.reply(texts[0], 1).openAsync();
+    await feed.putAsync(2, "m0", [step], MessageStatus.Running, 2);
+    feed.context.emit(EventName.ReplyRetrying, new ReplyRetryingPayload("m2", 2, 10, "HTTP 529: overloaded").toJson());
+
+    await Wait.until(() => expect(rowOf("m2").textContent).toContain(Resources.formatRetrying(2, 10, "HTTP 529: overloaded")));
+  });
+
+  it("reads the earlier replies of a run longer than a page, so that Copy takes them all", async () => {
+    const said = Array.from({ length: 120 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 2 + 1));
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.view.store().historyOf("c1")?.heldAt(1)).not.toBeNull());
+    await feed.view.settleAsync();
+
+    expect(await copiedAsync("m120")).toEqual([said.join("\n\n")]);
+  });
+
+  it("finds a long run's replies once for all its rows and works out their totals only for the row with the buttons, when the last one changes", async () => {
+    const count = 30;
+    for (let at = 1; at <= count; at++)
+      feed.reply(`Reply ${at}.`, at);
+    await feed.openAsync();
+    const totals = vi.spyOn(UsageFormatterService.prototype, "groupStatsOf");
+    const places = vi.spyOn(SourceRows.prototype, "placeOf");
+    await feed.finishAsync(`m${count}`, "All done.");
+    const calls = [totals.mock.calls.length, places.mock.calls.length];
+    vi.restoreAllMocks();
+
+    expect(feed.messageIds().length).toBeGreaterThan(5);
+    expect(calls[0]).toBe(1);
+    expect(calls[1]).toBeLessThan(count * 6);
+  });
+
+  it("shows the one row of buttons while the pointer is over a message steered into one of the replies", async () => {
+    await feed.reply(texts[0], 1).steer("Keep it short.", 2, "m1").reply(texts[1], 3).own("Thanks.", 4).openAsync();
+    await userEvent.hover(Required.of(rowOf("m4").querySelector(".nol-markdown-paragraph")));
+    await expectShownAsync("m3", "0");
+    const steered = rowOf("m2");
+    await userEvent.hover(Required.of(steered.querySelector(".nol-markdown-paragraph")));
+
+    expect(rowOf("m1").contains(steered)).toBe(true);
+    await expectShownAsync("m3", "1");
+  });
+
   it("shows no Copy or Show stats and moves no text above while a joined reply is written, and puts the one row under it once it ends", async () => {
-    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
-    const parts = ["m1", "m2"].map(id => new WatchedPart(id, () => rowOf(id).querySelector(".nol-markdown-paragraph")));
     const said = [step, SampleData.detail(1, DetailKind.Text, texts[2])];
-    const shifts: (readonly string[])[] = [];
-    const buttons: (string | undefined)[][] = [];
-    for (const [details, status] of [[[], MessageStatus.Pending], [[], MessageStatus.Running], [[step], MessageStatus.Running], [said, MessageStatus.Running], [said, MessageStatus.Completed]] as const) {
-      shifts.push(await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(3, "m0", details, status, 3)));
-      buttons.push([...copying(), ...feed.all(".stats-button").map(() => "stats")]);
+    const seen = await playedAsync([
+      momentOf("waiting", [], MessageStatus.Pending), momentOf("running empty", [], MessageStatus.Running), momentOf("running a step", [step], MessageStatus.Running),
+      momentOf("writing", said, MessageStatus.Running), momentOf("ended", said, MessageStatus.Completed)
+    ]);
+
+    expect(seen).toEqual([
+      "waiting: copy m0, stats none, stop m2, m1 0 px, m2 0 px", "running empty: copy m0, stats none, stop m2, m1 0 px, m2 0 px",
+      "running a step: copy m0, stats none, stop m3, m1 0 px, m2 0 px", "writing: copy m0, stats none, stop m3, m1 0 px, m2 0 px",
+      "ended: copy m0 m3, stats m3, stop none, m1 0 px, m2 0 px"
+    ]);
+  });
+
+  it("gives the reply above its own buttons back while a joined reply asks for permission under its own header, takes them away as it goes on, and moves no text above", async () => {
+    const asked = new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const seen = await playedAsync([
+      momentOf("running", [step], MessageStatus.Running), momentOf("asking", [step], MessageStatus.AwaitingApproval, asked),
+      momentOf("answered", [step], MessageStatus.Running, asked.withDecision("yes", SampleData.timestamp)), momentOf("failed", [step], MessageStatus.Failed)
+    ]);
+
+    expect(seen).toEqual([
+      "running: copy m0, stats none, stop m3, m1 0 px, m2 0 px", "asking: copy m0 m2, stats m2, stop m3, m1 0 px, m2 0 px",
+      "answered: copy m0, stats none, stop m3, m1 0 px, m2 0 px", "failed: copy m0 m2, stats m2 m3, stop none, m1 0 px, m2 0 px"
+    ]);
+  });
+
+  it("keeps the focus on the row of buttons as a reply joins, goes on and ends: on Stop for Copy, then on the same button under the new reply", async () => {
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    Required.of(footerOf("m2").querySelector<HTMLElement>(".nol-message-copy")).focus();
+    const said = [SampleData.detail(0, DetailKind.Text, texts[2])];
+    const focused: string[] = [];
+    for (const moment of [momentOf("waiting", [], MessageStatus.Pending), momentOf("writing", said, MessageStatus.Running), momentOf("ended", said, MessageStatus.Completed)]) {
+      await feed.playAsync(moment);
+      focused.push(`${moment.name}: ${focusedButton()}`);
     }
 
-    expect(shifts).toEqual(Array.from({ length: 5 }, () => ["m1 0 px", "m2 0 px"]));
-    expect(buttons).toEqual([["m0"], ["m0"], ["m0"], ["m0"], ["m0", "m3", "stats"]]);
+    expect(focused).toEqual(["waiting: Stop in m2", "writing: Stop in m3", "ended: Copy in m3"]);
+  });
+
+  it("puts the focus on the reply itself when no button of the row is left", async () => {
+    await feed.set(Resources.showLastTextOnlySetting, true).reply(texts[0], 1).openAsync();
+    Required.of(footerOf("m1").querySelector<HTMLElement>(".nol-message-copy")).focus();
+    await feed.playAsync(new ReplyMoment("running", 2, "m0", [step], MessageStatus.Running));
+
+    expect(feed.all(".nol-message-footer .cancel")).toEqual([]);
+    expect(document.activeElement?.getAttribute("role")).toBe("article");
+  });
+
+  it("keeps an open Show stats panel open with the focus in it as a reply joins and ends, then counts that reply too, until the person closes it", async () => {
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    const said = [SampleData.detail(0, DetailKind.Text, texts[2])];
+    const shown: string[] = [];
+    for (const moment of [momentOf("waiting", [], MessageStatus.Pending), momentOf("writing", said, MessageStatus.Running), momentOf("ended", said, MessageStatus.Completed)]) {
+      await feed.playAsync(moment);
+      await Wait.until(() => expect(statsPanel()?.contains(document.activeElement)).toBe(true));
+      shown.push(`${moment.name}: ${statsPanel()?.querySelector(".stats-replies-title")?.textContent}, opened in ${statsOwner()}`);
+    }
+    await userEvent.keyboard("{Escape}");
+    await feed.view.settleAsync();
+
+    expect(shown).toEqual(["waiting: 2 replies, opened in m2", "writing: 2 replies, opened in m3", "ended: 3 replies, opened in m3"]);
+    expect(statsPanel()).toBeNull();
+    expect(focusedButton()).toBe("Show stats in m3");
+  });
+
+  it("takes Show stats away and puts the focus on Stop when the person closes the panel while the joined reply is still written", async () => {
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    await feed.playAsync(momentOf("writing", [SampleData.detail(0, DetailKind.Text, texts[2])], MessageStatus.Running));
+    await Wait.until(() => expect(statsPanel()?.contains(document.activeElement)).toBe(true));
+    await userEvent.keyboard("{Escape}");
+    await feed.view.settleAsync();
+
+    expect(statsPanel()).toBeNull();
+    expect(feed.all(".stats-button")).toEqual([]);
+    expect(focusedButton()).toBe("Stop in m3");
   });
 });
