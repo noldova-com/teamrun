@@ -375,7 +375,7 @@ export class PiAdapterTests {
 
   @TestMethod
   @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 300, "Pi did not answer get_state within the timeout.")
-  @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi ")
+  @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi exited (code 3")
   @TestData("TEAMRUN_FAKE_PI_TURN", "no-state", 20_000, "Not ready")
   public async failsTheSignInCheckWithItsReasonAndNeverSaysSignedOutWhenPiDoesntReportItsState(variable: string, value: string, limit: number,
     reason: string): Promise<void> {
