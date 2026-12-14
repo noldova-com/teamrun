@@ -1,3 +1,3 @@
 ### Fixed
 
-- **Long replies stay light while they run:** each new step of a reply now costs the window about the same, however many steps came before it, and leaves much less temporary data behind (#1326).
+- **Long replies stay light while they run:** sorting a reply's steps no longer takes longer with each new step, and leaves much less temporary data behind, so a long reply keeps updating more often (#1326).
