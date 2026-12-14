@@ -84,7 +84,8 @@ import {
   type WaitingMessageIdParams,
   WaitingMessagesPayload,
   type CommandStartParams,
-  SubAgentWaitResult
+  SubAgentWaitResult,
+  InstructionKey
 } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -316,7 +317,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.planUsage = planUsage;
     this.sharedServers = sharedServers;
     this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints, timer);
-    this.titles = new ChatTitles(chats, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel, log);
+    this.titles = new ChatTitles(chats, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel,
+      () => context.instructionEdits.readTextsAsync(), log);
     const services = new EngineServices(context, projects, chats, messages, approvals, providers, teammates, registry, events, tools, log,
       this.checkpoints, this.attachments, new TurnMemories(context.dataDirectory, providers, readMemoryFollowsTeammate));
     const callbacks: IEngineCallbacks = {
@@ -754,8 +756,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const approval of late)
       this.events.publish(new Event(EventName.ApprovalUpdated, approval.toJson()));
     const unsent = new Set<string>();
+    const edits = await this.context.instructionEdits.readTextsAsync();
     for (const approval of await this.approvals.listUnsentAnswersAsync()) {
-      const queued = this.permissions.answerOf(approval, await this.requireMessageAsync(approval.messageId));
+      const queued = this.permissions.answerOf(approval, await this.requireMessageAsync(approval.messageId), edits);
       if (!Object.isNull(queued)) {
         this.permissions.queueAnswer(queued);
         unsent.add(queued.params.chatId);
@@ -877,7 +880,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     });
     const named = !Object.isNull(reply.teammateId);
     try {
-      const followed = await this.sendAsync(new MessageSendParams(reply.chatId, Resources.planApprovedPrompt,
+      const prompt = Resources.formatInstruction(InstructionKey.PlanApproved, await this.context.instructionEdits.readTextsAsync());
+      const followed = await this.sendAsync(new MessageSendParams(reply.chatId, prompt,
         named ? null : provenance.requested.withPlanFirst(false), named ? null : provenance.providerId, [], [], reply.teammateId));
       this.events.publish(new Event(EventName.MessageUpdated, approved.toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
@@ -922,7 +926,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.lastingWorks.forget(chatIds);
     for (const wake of (await this.wakes.listAsync(ChatWakeState.Waiting)).filter(t => chatIds.includes(t.watchedChatId)))
       await this.settleSafelyAsync(wake.chatId, async () => {
-        const text = Resources.formatWakeChatDeleted(wake.watchedChatId);
+        const text = Resources.formatWakeChatDeleted(wake.watchedChatId, 1, await this.context.instructionEdits.readTextsAsync());
         await this.deliverWakeAsync(wake.settled(ChatWakeState.Ready, text, null, null), text, ProtocolResources.wakeChatDeletedEnd);
       });
   }
@@ -1780,7 +1784,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const view = await this.wakeViewOfAsync(wake, end, transaction);
       const watched = Object.isNull(view) ? null : await this.chats.findAsync(wake.watchedChatId, transaction);
       const body = Object.isNull(view) || !Object.isNull(end) || !Object.isNull(watched) ? text
-        : `${text}${Resources.transcriptSeparator}${Resources.wakeChatDeletedSince}`;
+        : [text, Resources.formatInstruction(InstructionKey.WakeChatDeletedSince, await this.context.instructionEdits.readTextsAsync(transaction))]
+          .join(Resources.transcriptSeparator);
       const id = Guid.createVersion7().toString();
       const sender = await this.wakeSenderOfAsync(wake, transaction);
       const messageOf = (reply: string | null): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
@@ -1918,29 +1923,32 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async wakeTextOfAsync(wake: ChatWake, work: readonly ReplyWork[], transaction?: SqlTransaction): Promise<string> {
+    const edits = await this.context.instructionEdits.readTextsAsync(transaction);
     const replies: string[] = [];
     for (const id of wake.watchedIds) {
       const reply = await this.messages.findAsync(id, transaction);
       if (!Object.isNull(reply))
-        replies.push(Resources.formatWakeReply(this.nameOf(reply), reply.id, reply.status, ChatEngine.quoteOf(reply)));
+        replies.push(Resources.formatWakeReply(this.nameOf(reply), reply.id, reply.status, ChatEngine.quoteOf(reply), edits));
     }
     const handOffs = work.filter(t => !wake.watchedIds.includes(t.message.id) && t.trigger.author === MessageAuthor.Provider)
       .map(t => Resources.formatWakeHandOff(this.nameOf(t.message), t.message.id));
-    return [Resources.formatWakeHeader((await this.requireChatAsync(wake.watchedChatId, transaction)).title, wake.watchedChatId), ...replies,
-      ...handOffs.length === 0 ? [] : [Resources.formatWakeHandOffs(handOffs.join(Resources.listSeparator))], Resources.wakeReadWhole]
+    return [Resources.formatWakeHeader((await this.requireChatAsync(wake.watchedChatId, transaction)).title, wake.watchedChatId, edits), ...replies,
+      ...handOffs.length === 0 ? [] : [Resources.formatWakeHandOffs(handOffs.join(Resources.listSeparator), edits)],
+      Resources.formatInstruction(InstructionKey.WakeReadWhole, edits)]
       .join(Resources.transcriptSeparator);
   }
 
   private async lostOfAsync(wake: ChatWake): Promise<LostWake> {
+    const edits = await this.context.instructionEdits.readTextsAsync();
     switch (wake.kind) {
       case ChatWakeKind.SubAgent:
-        return new LostWake(Resources.formatSubAgentWakeLost(wake.watchedIds.join(Resources.listSeparator)), ProtocolResources.wakeLostEnd);
+        return new LostWake(Resources.formatSubAgentWakeLost(wake.watchedIds.join(Resources.listSeparator), edits), ProtocolResources.wakeLostEnd);
       case ChatWakeKind.Command:
-        return new LostWake(Resources.formatCommandWakeLost(wake.watchedIds.join(Resources.listSeparator)), ProtocolResources.wakeLostEnd);
+        return new LostWake(Resources.formatCommandWakeLost(wake.watchedIds.join(Resources.listSeparator), edits), ProtocolResources.wakeLostEnd);
       case ChatWakeKind.Reply: {
         const watched = await this.chats.findAsync(wake.watchedChatId);
-        return Object.isNull(watched) ? new LostWake(Resources.formatWakeChatDeleted(wake.watchedChatId), ProtocolResources.wakeChatDeletedEnd)
-          : new LostWake(Resources.formatWakeLost(watched.title, wake.watchedChatId), ProtocolResources.wakeLostEnd);
+        return Object.isNull(watched) ? new LostWake(Resources.formatWakeChatDeleted(wake.watchedChatId, 1, edits), ProtocolResources.wakeChatDeletedEnd)
+          : new LostWake(Resources.formatWakeLost(watched.title, wake.watchedChatId, 1, edits), ProtocolResources.wakeLostEnd);
       }
     }
   }
@@ -1954,6 +1962,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const first = lost.at(0);
       if (Object.isUndefined(first))
         return null;
+      const edits = await this.context.instructionEdits.readTextsAsync(transaction);
       const chats: JsonObject[] = [];
       const lines: string[] = [];
       const texts: string[] = [];
@@ -1963,11 +1972,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         chats.push({ [ProtocolResources.wakeChatField]: watchedChatId, [ProtocolResources.countField]: count,
           [ProtocolResources.wakeEndField]: Object.isNull(watched) ? ProtocolResources.wakeChatDeletedEnd : ProtocolResources.wakeLostEnd });
         lines.push(Object.isNull(watched) ? Resources.formatDeletedChatLine(watchedChatId) : Resources.formatLostChatLine(watched.title, watchedChatId, count));
-        texts.push(Object.isNull(watched) ? Resources.formatWakeChatDeleted(watchedChatId, count)
-          : Resources.formatWakeLost(watched.title, watchedChatId, count));
+        texts.push(Object.isNull(watched) ? Resources.formatWakeChatDeleted(watchedChatId, count, edits)
+          : Resources.formatWakeLost(watched.title, watchedChatId, count, edits));
       }
       const alone = chats.length === 1;
-      const text = alone ? texts.join(Resources.lineSeparator) : Resources.formatWakesLost(lines);
+      const text = alone ? texts.join(Resources.lineSeparator) : Resources.formatWakesLost(lines, edits);
       const view = alone ? { ...chats.at(0), [ProtocolResources.wakeRepliesField]: [] }
         : { [ProtocolResources.wakeChatsField]: chats, [ProtocolResources.wakeEndField]: ProtocolResources.wakeLostEnd };
       const now = new Date().toISOString();

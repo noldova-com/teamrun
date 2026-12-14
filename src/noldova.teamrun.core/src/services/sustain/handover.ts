@@ -32,30 +32,31 @@ export class Handover {
     return Handover.choose(chatId, turns, budget, summary)?.text ?? null;
   }
 
-  public static choose(chatId: string, turns: readonly HandoverTurn[], budget: number, summary: HandoverSummary | null = null): HandoverHistory | null {
+  public static choose(chatId: string, turns: readonly HandoverTurn[], budget: number, summary: HandoverSummary | null = null,
+    edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): HandoverHistory | null {
     const open = turns.flatMap((turn, index) => index === 0 || Object.isNull(summary) || turn.sequence > summary.through
       ? [{ index, size: Handover.bytesOf(turn.text + Resources.transcriptSeparator) }] : []);
-    const whole = Object.isNull(summary) ? String.empty : Resources.formatHandoverSummary(summary.text);
+    const whole = Object.isNull(summary) ? String.empty : Resources.formatHandoverSummary(summary.text, edits);
     const all = new Set(open.map(t => t.index));
     const total = open.reduce((sum, t) => sum + t.size, Handover.bytesOf(whole) + (whole.length === 0 ? 0 : Handover.separatorBytes));
-    if (Handover.sizeOf(total, Handover.leftOutOf(chatId, turns, all)) <= budget)
-      return new HandoverHistory(Handover.compose(chatId, turns, all, whole), all, Handover.coveredOf(turns, all, whole.length === 0 ? null : summary));
+    if (Handover.sizeOf(total, Handover.leftOutOf(chatId, turns, all, edits)) <= budget)
+      return new HandoverHistory(Handover.compose(chatId, turns, all, whole, edits), all, Handover.coveredOf(turns, all, whole.length === 0 ? null : summary));
     const kept = new Set<number>();
-    if (Handover.sizeOf(0, Handover.leftOutOf(chatId, turns, kept)) > budget)
+    if (Handover.sizeOf(0, Handover.leftOutOf(chatId, turns, kept, edits)) > budget)
       return null;
     const [first, ...rest] = open;
     let used = 0;
-    if (!Object.isUndefined(first) && Handover.fits(chatId, turns, kept, first.index, used + first.size, budget))
+    if (!Object.isUndefined(first) && Handover.fits(chatId, turns, kept, first.index, used + first.size, budget, edits))
       used += first.size;
-    const line = (): number => Handover.sizeOf(used, Handover.leftOutOf(chatId, turns, kept)) - used;
-    const taken = whole.length === 0 ? String.empty : Handover.cutTo(whole, budget - used - line() - Handover.separatorBytes);
+    const line = (): number => Handover.sizeOf(used, Handover.leftOutOf(chatId, turns, kept, edits)) - used;
+    const taken = whole.length === 0 ? String.empty : Handover.cutTo(whole, budget - used - line() - Handover.separatorBytes, edits);
     used += taken.length === 0 ? 0 : Handover.bytesOf(taken) + Handover.separatorBytes;
     for (const turn of rest.reverse()) {
-      if (!Handover.fits(chatId, turns, kept, turn.index, used + turn.size, budget))
+      if (!Handover.fits(chatId, turns, kept, turn.index, used + turn.size, budget, edits))
         break;
       used += turn.size;
     }
-    return new HandoverHistory(Handover.compose(chatId, turns, kept, taken), kept, Handover.coveredOf(turns, kept, taken.length === 0 ? null : summary));
+    return new HandoverHistory(Handover.compose(chatId, turns, kept, taken, edits), kept, Handover.coveredOf(turns, kept, taken.length === 0 ? null : summary));
   }
 
   public static carriedOf(turns: readonly HandoverTurn[], kept: ReadonlySet<number>, first: string | null, summary: HandoverSummary | null = null,
@@ -70,45 +71,46 @@ export class Handover {
       ...leftOut.length === 0 ? [] : [Resources.formatHandoverCarriedLeftOut(leftOut)]];
   }
 
-  public static cut(result: string, sequence: number): string {
+  public static cut(result: string, sequence: number, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     const size = Handover.bytesOf(result);
     if (size <= Resources.handoverResultBytes)
       return result;
     const ends = Handover.endsOf(result, Resources.handoverResultBytes / 2);
     const left = size - Handover.bytesOf(ends.start) - Handover.bytesOf(ends.end);
-    return [ends.start, Resources.formatHandoverCut(left, sequence), ends.end].join(Resources.lineSeparator);
+    return [ends.start, Resources.formatHandoverCut(left, sequence, edits), ends.end].join(Resources.lineSeparator);
   }
 
   public static bytesOf(text: string): number {
     return Buffer.byteLength(text, Resources.utf8Encoding);
   }
 
-  private static fits(chatId: string, turns: readonly HandoverTurn[], kept: Set<number>, index: number, used: number, budget: number): boolean {
+  private static fits(chatId: string, turns: readonly HandoverTurn[], kept: Set<number>, index: number, used: number, budget: number,
+    edits: ReadonlyMap<string, string>): boolean {
     kept.add(index);
-    if (Handover.sizeOf(used, Handover.leftOutOf(chatId, turns, kept)) <= budget)
+    if (Handover.sizeOf(used, Handover.leftOutOf(chatId, turns, kept, edits)) <= budget)
       return true;
     kept.delete(index);
     return false;
   }
 
-  private static compose(chatId: string, turns: readonly HandoverTurn[], kept: ReadonlySet<number>, summary: string): string {
+  private static compose(chatId: string, turns: readonly HandoverTurn[], kept: ReadonlySet<number>, summary: string, edits: ReadonlyMap<string, string>): string {
     const texts = turns.flatMap((turn, index) => kept.has(index) ? [turn.text] : []);
     const at = kept.has(0) ? 1 : 0;
-    const line = Handover.leftOutOf(chatId, turns, kept);
+    const line = Handover.leftOutOf(chatId, turns, kept, edits);
     return [...texts.slice(0, at), ...summary.length === 0 ? [] : [summary], ...texts.slice(at), ...line.length === 0 ? [] : [line]]
       .join(Resources.transcriptSeparator);
   }
 
-  private static cutTo(text: string, bytes: number): string {
+  private static cutTo(text: string, bytes: number, edits: ReadonlyMap<string, string>): string {
     const size = Handover.bytesOf(text);
     if (size <= bytes)
       return text;
-    const marker = Resources.formatHandoverSummaryCut(size);
+    const marker = Resources.formatHandoverSummaryCut(size, edits);
     const half = Math.floor((bytes - Handover.bytesOf(marker) - 2 * Handover.bytesOf(Resources.lineSeparator)) / 2);
     if (half <= 0)
       return String.empty;
     const ends = Handover.endsOf(text, half);
-    return [ends.start, Resources.formatHandoverSummaryCut(size - Handover.bytesOf(ends.start) - Handover.bytesOf(ends.end)), ends.end].join(Resources.lineSeparator);
+    return [ends.start, Resources.formatHandoverSummaryCut(size - Handover.bytesOf(ends.start) - Handover.bytesOf(ends.end), edits), ends.end].join(Resources.lineSeparator);
   }
 
   private static endsOf(text: string, half: number): HandoverEnds {
@@ -145,9 +147,9 @@ export class Handover {
       : turns.flatMap((turn, index) => !kept.has(index) && turn.sequence <= summary.through ? [index] : []));
   }
 
-  private static leftOutOf(chatId: string, turns: readonly HandoverTurn[], kept: ReadonlySet<number>): string {
+  private static leftOutOf(chatId: string, turns: readonly HandoverTurn[], kept: ReadonlySet<number>, edits: ReadonlyMap<string, string>): string {
     const ranges = Handover.rangesOf(turns, index => !kept.has(index)).map(t => t.from === t.to ? `${t.from}` : Resources.formatHandoverRange(t.from, t.to));
-    return ranges.length === 0 ? String.empty : Resources.formatHandoverLeftOut(ranges, chatId);
+    return ranges.length === 0 ? String.empty : Resources.formatHandoverLeftOut(ranges, chatId, edits);
   }
 
   private static wholeOf(turns: readonly HandoverTurn[], carried: (index: number) => boolean): string {
