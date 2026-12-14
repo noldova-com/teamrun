@@ -22,7 +22,7 @@ export class QueryPlanCheckTests {
   @TestData("SELECT rowid FROM messageText ORDER BY rowid DESC", "messageText")
   @TestData("DELETE FROM __changes WHERE entity = ?", "__changes")
   @TestData("SELECT p.id FROM chats c LEFT JOIN pages p ON p.updatedAt = c.updatedAt", "pages")
-  @TestData("SELECT json FROM approvals WHERE status = 'Approved' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid", "approvals")
+  @TestData("SELECT json FROM approvals WHERE status = 'Pending' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid", "approvals")
   @TestData("SELECT MAX(createdAt) FROM messages", "messages")
   public findsAStatementThatReadsALargeTableWholeUnderAnyName(text: string, table: string): void {
     using database = new MemoryModuleDatabase(HostedMigrations.all);

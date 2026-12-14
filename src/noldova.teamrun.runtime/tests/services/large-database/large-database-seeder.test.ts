@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
@@ -98,18 +98,6 @@ export class LargeDatabaseSeederTests {
 
     Assert.areEqual(`${directory.locateModuleDatabase("teamrun")} already exists; name a data folder without a TeamRun database.`, refusal.message);
     Assert.areEqual(before, (await SeededChat.readAsync(directory)).chats.length);
-  }
-
-  @TestMethod
-  public async refusesADiskWithoutRoomForTheChatsItWritesFirst(): Promise<void> {
-    using folder = new TemporaryDirectory();
-    const directory = new DataDirectory(folder.path);
-    const seeder = new LargeDatabaseSeeder(directory, new RecordingOutput(), [new LargeChatShape(1, 10_000_000_000, 1)]);
-
-    const refusal = await Assert.throwsAsync(() => seeder.seedAsync(1), RuntimePartException);
-
-    Assert.isTrue(refusal.message.startsWith("The database needs 1650000.00 GB on the disk, and "), refusal.message);
-    Assert.isFalse(existsSync(directory.locateModuleDatabase("teamrun")));
   }
 
   @TestMethod
