@@ -117,9 +117,7 @@ describe("the approving page's send card docs shot", () => {
     await Wait.until(() => expect(shownCard()?.textContent).toContain("@Bob please check the parser fix"), MarkdownWait.coldImport);
     const framed = shownCard();
     expect(framed).not.toBeNull();
-    if (!Object.isNull(framed)) {
-      framed.scrollIntoView({ block: "end" });
-      await DocsShot.takeAsync("approving-send-card", framed);
-    }
+    if (!Object.isNull(framed))
+      await DocsShot.takeAsync("approving-send-card", framed, true);
   });
 });

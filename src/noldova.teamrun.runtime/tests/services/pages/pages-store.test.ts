@@ -705,10 +705,33 @@ export class PagesStoreTests {
     await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b>` }, "Sol");
 
     Assert.areEqual(`<b>${data}. ${data}&amp;${data}|${data}/a</b>`, readFileSync(pages.copyOf("c1", id), "utf8"));
-    for (const refused of [unknown, incomplete])
-      Assert.areEqual(`Refused The page's current version keeps no picture ${refused}. Copy the text exactly as teamrun_read_page gives it, `
-        + "or show the page from a file that names the picture by its path.",
-        await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html: `<b style="background: url(&quot;${refused}&quot;)">1</b>` }, "Sol"));
+    for (const refused of [unknown, incomplete, "kept-image:", "kept-image:\u2026"])
+      for (const html of [
+        `<img src="${refused}">`, `<img src = '${refused}'>`, `<img src=${refused}>`, `<b style="background: url(&quot;${refused}&quot;)">1</b>`,
+        `<style>.a { background: url( "${refused}" ) }</style>`, `<style>.a { background: url(${refused}) }</style>`
+      ])
+        Assert.areEqual(`Refused The page's current version keeps no picture ${refused}. Copy the text exactly as teamrun_read_page gives it, `
+          + "or show the page from a file that names the picture by its path.",
+          await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html }, "Sol"), html);
+    Assert.areEqual(`<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b> 2`, await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  @TestData("<style>:root { --kept-image: none }</style>")
+  @TestData("<style>:root{--kept-image:none;--my-kept-image:url(#a)}</style>")
+  @TestData("<b style=\"--kept-image:none\">1</b>")
+  @TestData("<style>.kept-image:hover { color: red }</style>")
+  @TestData("<p>A read gives kept-image: and the picture's name.</p>")
+  public async keepsAPagesOwnNamesThatOnlyLookLikeAPictureText(html: string): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.html", html);
+
+    const id = await pages.showAsync();
+    const shown = await PagesStoreTests.currentAsync(pages, id);
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `${html}<p>2</p>` }, "Sol");
+
+    Assert.areEqual(`${html} 1`, shown);
+    Assert.areEqual(`${html}<p>2</p> 2`, await PagesStoreTests.currentAsync(pages, id));
   }
 
   @TestMethod

@@ -54,6 +54,23 @@ export class DeadlineTests {
   }
 
   @TestMethod
+  public startsNoWaitAgainOnceEnded(): void {
+    const timer = new ManualTimer();
+    const deadline = new Deadline(timer, 100, () => undefined);
+
+    deadline.start();
+    deadline.end();
+    const ended = [deadline.isRunning, timer.pending];
+    deadline.start();
+    deadline.extend();
+
+    Assert.areEqual(JSON.stringify([false, 0]), JSON.stringify(ended));
+    Assert.isFalse(deadline.isRunning);
+    Assert.areEqual(0, timer.pending);
+    Assert.areEqual(1, timer.begun);
+  }
+
+  @TestMethod
   public async neverCallsBackOnceStoppedEvenWhenItsWaitEndedJustBefore(): Promise<void> {
     const timer = new ManualTimer();
     let elapsed = 0;
