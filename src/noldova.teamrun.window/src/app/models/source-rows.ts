@@ -239,15 +239,15 @@ export class SourceRows {
       && this.sessionStartOf(reply) === this.sessionStartOf(shown);
   }
 
-  private sessionStartOf(reply: Message): string | null {
-    let start: Message | null = reply;
-    while (!Object.isNull(start) && this.isSessionWake(start) && !Object.isNull(start.inReplyTo)) {
-      const origin: string = start.inReplyTo;
-      start = this.source.find(origin);
-      if (Object.isNull(start))
-        return origin;
+  private sessionStartOf(reply: Message): string {
+    let start = reply;
+    while (this.isSessionWake(start) && !Object.isNull(start.inReplyTo)) {
+      const origin: Message | null = this.source.find(start.inReplyTo);
+      if (Object.isNull(origin))
+        return start.inReplyTo;
+      start = origin;
     }
-    return start?.id ?? null;
+    return start.id;
   }
 
   private isSessionWake(reply: Message): boolean {
