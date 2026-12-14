@@ -123,7 +123,7 @@ export class OtherChatsFeed {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Note, text, { source, teammateName: "Lead", summary: "What was said." }, at)], null, at, null, at));
+      [new MessageDetail(0, DetailKind.Note, text, { source, teammateName: "Lead", summary: "What was said.", chatId: "c2" }, at)], null, at, null, at));
     return this;
   }
 

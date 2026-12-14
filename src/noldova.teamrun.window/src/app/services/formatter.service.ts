@@ -176,6 +176,11 @@ export class FormatterService {
       : message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === ProtocolResources.usageHandOffSource) ?? null;
   }
 
+  public static teamRunNoteOf(message: Message): MessageDetail | null {
+    return message.author !== MessageAuthor.TeamRun || message.details.some(t => t.kind === DetailKind.Text) ? null
+      : message.details.find(t => t.kind === DetailKind.Note) ?? null;
+  }
+
   public static wakeReceivedOf(message: Message): WakeReceived | null {
     const source = message.author === MessageAuthor.User ? ProtocolResources.chatWakeSource : ProtocolResources.wakeReceivedSource;
     const detail = message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === source) ?? null;
@@ -255,7 +260,7 @@ export class FormatterService {
   }
 
   public static handsOff(detail: MessageDetail): boolean {
-    return FormatterService.payloadOf(detail)?.[Resources.handedOffField] === true;
+    return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
   public static steeredIntoOf(message: Message): string | null {

@@ -2038,6 +2038,10 @@ export declare class Resources {
    */
   public static readonly usageHandOffSource: string;
   /**
+   * The handedOffField protocol value: the payload field of that note which says whether another teammate took the turn.
+   */
+  public static readonly handedOffField: string;
+  /**
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
@@ -2057,6 +2061,12 @@ export declare class Resources {
    * by `byTeammateId` and `byName`, both `null` for the person.
    */
   public static readonly sessionResetSource: string;
+  /**
+   * The wentAheadSource protocol value: the `source` of the note that tells a reply waits on the person while later replies in its chat go ahead.
+   * In a manager's chat it's TeamRun's own message, whose payload names the waiting reply by `messageId`, its chat by `chatId` and its teammate by
+   * `teammateName`; a note written before 0.0.28 names the chat alone.
+   */
+  public static readonly wentAheadSource: string;
   /**
    * The sessionCompactedSource protocol value: the `source` of the note TeamRun writes when it compacts a teammate's session itself, as the chat's
    * divider after a turn or as the answer of the reply to `/compact`, whose payload names the teammate by `teammateId`, `null` for the chat's default
@@ -5666,6 +5676,15 @@ export declare class Message {
    * @returns The copy.
    */
   public withDetail(detail: MessageDetail): Message;
+
+  /**
+   * Returns a copy completed without a turn because its teammate was out of usage, with the note that says so appended.
+   * @param text The note's text.
+   * @param isHandedOff Whether another teammate took the turn.
+   * @param endedAt When the reply ended.
+   * @returns The copy.
+   */
+  public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message;
 
   /**
    * A copy with these details in place of the message's own.

@@ -1418,7 +1418,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           return null;
         const message = new Message(Guid.createVersion7().toString(), managerChat.id, await this.messages.nextSequenceAsync(managerChat.id, transaction),
           MessageAuthor.TeamRun, null, MessageStatus.Completed,
-          [new MessageDetail(0, DetailKind.Note, text, { source: Resources.wentAheadSource, [Resources.chatIdField]: chat.id }, now)],
+          [new MessageDetail(0, DetailKind.Note, text, { source: Resources.wentAheadSource, [Resources.chatIdField]: chat.id,
+            [ProtocolResources.messageIdField]: item.message.id, [ProtocolResources.teammateNameField]: name }, now)],
           null, now, null, now);
         await this.messages.insertAsync(message, transaction);
         return message;

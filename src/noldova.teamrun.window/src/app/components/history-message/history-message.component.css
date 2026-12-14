@@ -350,6 +350,11 @@ span.sender-place {
   text-box: trim-both text;
 }
 
+.reply-note-line.nol-teamrun-column {
+  max-width: none;
+  margin-inline: 0;
+}
+
 .step-live-end {
   display: flex;
   flex: none;

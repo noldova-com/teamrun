@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ChatMemberParams, DetailKind, Event, EventName, MessageDetail, MessageStatus, type Teammate } from "@noldova/teamrun.protocol";
+import { ChatMemberParams, Event, EventName, type Teammate } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -83,8 +83,7 @@ export class UsageHandOffs {
     const text = Object.isNull(target) ? Resources.formatUsageNoOneLeft(teammate.name)
       : Object.isNull(to) ? stop : Resources.formatUsageHandedOff(teammate.name, to.name);
     const now = new Date().toISOString();
-    const ended = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, text,
-      { source: Resources.usageHandOffSource, [Resources.handedOffField]: !Object.isNull(to) }, now)).withStatus(MessageStatus.Completed, now);
+    const ended = reply.withUsageHandOff(text, !Object.isNull(to), now);
     const { next, member } = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const next = Object.isNull(to) || work.some(t => t.message.teammateId === to.id && t.trigger.id === item.trigger.id) ? null
         : await this.prepareTeammateReplyAsync(to, item.trigger, await this.messages.nextSequenceAsync(reply.chatId, transaction), now, item.hop + 1,

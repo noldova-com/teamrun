@@ -174,9 +174,11 @@ export class Resources {
   public static readonly maximumDiffLines: number = 400;
   public static readonly handOffSource: string = "handOff";
   public static readonly usageHandOffSource: string = "usageHandOff";
+  public static readonly handedOffField: string = "handedOff";
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly wentAheadSource: string = "wentAhead";
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";

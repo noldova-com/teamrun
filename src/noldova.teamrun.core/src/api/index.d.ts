@@ -5648,8 +5648,6 @@ export declare class Resources {
    * The payload field of a Sustain note whose handover left messages out: the line saying the new session reads them with `list-messages`.
    */
   public static readonly sustainReadsField: string;
-  public static readonly usageHandOffSource: string;
-  public static readonly handedOffField: string;
   /**
    * The `source` of the note at the top of a reply the provider started on its own, which marks what started it; with `taskId` when a task's end did.
    */

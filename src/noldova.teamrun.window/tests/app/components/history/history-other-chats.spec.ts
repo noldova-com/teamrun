@@ -190,7 +190,10 @@ describe("HistoryComponent with messages from other chats", () => {
     ["a session reset's line", t => t.noted("sessionReset", "Reset.", 9), ".nol-teamrun-session-reset-line", ".nol-teamrun-session-reset-text", false],
     ["a compacted session's line", t => t.noted("sessionCompacted", "Compacted.", 9), "nol-teamrun-session-compacted-line summary",
       "nol-teamrun-session-compacted-line summary", false],
-    ["a settings line", t => t.noted("memberSettings", "Set.", 9), ".nol-teamrun-member-settings-line", ".nol-teamrun-member-settings-line", false]
+    ["a settings line", t => t.noted("memberSettings", "Set.", 9), ".nol-teamrun-member-settings-line", ".nol-teamrun-member-settings-line", false],
+    ["a waiting line", t => t.own("And now?", 9).noted("wentAhead", "Later replies went ahead.", 9), ".nol-teamrun-waiting-line", ".nol-teamrun-waiting-chat", false],
+    ["a note of a kind this version doesn't know", t => t.own("And now?", 9).noted("laterVersion", "The lake detour is marked.", 9),
+      "nol-teamrun-usage-hand-off-line p", "nol-teamrun-usage-hand-off-line p", false]
   ])("shows the whole buttons of %s when it's the last row, with a last reply's space under it", async (_, end, line, buttons, opensGroup) => {
     feed = new OtherChatsFeed();
     for (let minute = 0; minute < 8; minute++)

@@ -469,8 +469,6 @@ export class Resources {
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
-  public static readonly usageHandOffSource: string = "usageHandOff";
-  public static readonly handedOffField: string = "handedOff";
   public static readonly sharedMcpServerReservedPrefix: string = "teamrun_";
   public static readonly sharedMcpServerNameReserved: string = "A shared MCP server's name can't start with teamrun_, as TeamRun's own tools do.";
   public static readonly sharedMcpSignInReferencePrefix: string = "teamrun.mcpSignIn";
@@ -1251,7 +1249,7 @@ export class Resources {
   public static readonly maximumNamedFoldersLength: number = 80;
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
-  public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly wentAheadSource: string = ProtocolResources.wentAheadSource;
   public static readonly commandMovedSource: string = "commandMoved";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";

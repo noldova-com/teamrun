@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { DetailKind } from "../enums/detail-kind.js";
 import { MessageAuthor } from "../enums/message-author.js";
 import { MessageStatus } from "../enums/message-status.js";
 import { Resources } from "../resources.js";
@@ -173,6 +174,11 @@ export class Message {
   public withDetail(detail: MessageDetail): Message {
     const details = [...this.details, detail];
     return this.withDetails(details, this.hasEarlierDetails);
+  }
+
+  public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message {
+    return this.withDetail(new MessageDetail(this.details.length, DetailKind.Note, text,
+      { [Resources.sourceField]: Resources.usageHandOffSource, [Resources.handedOffField]: isHandedOff }, endedAt)).withStatus(MessageStatus.Completed, endedAt);
   }
 
   public withProvenance(provenance: Provenance): Message {
