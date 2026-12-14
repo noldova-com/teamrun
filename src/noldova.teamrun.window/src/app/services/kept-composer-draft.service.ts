@@ -25,6 +25,14 @@ export class KeptComposerDraftService implements IComposerDrafts {
     return () => undefined;
   }
 
+  public onFound(): () => void {
+    return () => undefined;
+  }
+
+  public see(): boolean {
+    return false;
+  }
+
   public schedule(draft: ComposerDraft): void {
     KeptComposerDraftService.write(new Map(KeptComposerDraftService.read()).set(draft.conversationId, draft.text));
   }
@@ -34,12 +42,20 @@ export class KeptComposerDraftService implements IComposerDrafts {
     this.schedule(typed.after(new ComposerDraft(id, KeptComposerDraftService.read().get(id) ?? String.empty, [])));
   }
 
+  public resume(): boolean {
+    return false;
+  }
+
   public flush(): Promise<boolean> {
     return Promise.resolve(true);
   }
 
   public save(): Promise<void> {
     return Promise.resolve();
+  }
+
+  public close(): void {
+    return;
   }
 
   public drop(key: string): void {

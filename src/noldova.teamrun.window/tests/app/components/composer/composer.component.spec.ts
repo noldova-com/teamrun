@@ -5395,6 +5395,148 @@ describe("ComposerComponent", () => {
       expect(saves().map(t => [t.text, t.revision])).toEqual([["hello\n\nok", 5]]);
     });
 
+    it("puts what was typed while a save's read found the unsent message and its save ran after that message, as one text", async () => {
+      const held = new DeferredResponse();
+      context.disconnect(MethodName.DraftRead, "unreadable");
+      await prepare();
+      await render();
+      await type("a");
+      let revision = 5;
+      context.answer(MethodName.DraftRead, () => hello.toJson())
+        .answer(MethodName.DraftSave, t => held.promise.then(() => SampleData.savedDraft(DraftSaveParams.fromJson(t), ++revision).toJson()));
+
+      const saving = saveStep()();
+      enter("ab");
+      await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+      held.resolve(null);
+      await saving;
+      await Wait.until(() => expect(box().value).toBe("hello\n\nab"));
+      await saveStep()();
+
+      expect(saves().map(t => [t.text, t.revision])).toEqual([["hello\n\na", 5], ["hello\n\nab", 6]]);
+    });
+
+    it("keeps the unsent message a save's read found when that save fails and the person clears what they typed", async () => {
+      context.disconnect(MethodName.DraftRead, "unreadable");
+      await prepare();
+      await render();
+      await type("typed");
+      context.answer(MethodName.DraftRead, () => hello.toJson()).fail(MethodName.DraftSave, "disk full");
+      box().dispatchEvent(new CompositionEvent("compositionstart"));
+      await expect(saveStep()()).rejects.toThrow(Resources.draftNotSaved);
+      await type("");
+      storing(hello);
+      const tries = saves().length;
+      await saveStep()();
+      box().dispatchEvent(new CompositionEvent("compositionend"));
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      await saveStep()();
+
+      expect([context.count(MethodName.DraftDiscard), saves().slice(tries).every(t => t.text === "hello")]).toEqual([0, true]);
+    });
+
+    it("saves what is typed after the unsent message once, when the window closes before the box could show the one a save's read found", async () => {
+      context.disconnect(MethodName.DraftRead, "unreadable");
+      await prepare();
+      await render();
+      box().dispatchEvent(new CompositionEvent("compositionstart"));
+      await type("a");
+      storing(hello);
+      await saveStep()();
+      enter("ab");
+      await saveStep()();
+      const during = box().value;
+      box().dispatchEvent(new CompositionEvent("compositionend"));
+      await Wait.until(() => expect(box().value).toBe("hello\n\nab"));
+
+      expect([during, saves().map(t => t.text)]).toEqual(["ab", ["hello\n\na", "hello\n\nab"]]);
+    });
+
+    it("shows nothing for a chat it left when a save's read finds that chat's unsent message", async () => {
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1"
+        ? Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")) : drafted("c2", "other"));
+      await prepare();
+      await render();
+      await type("typed");
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      storing(hello);
+      await saveStep()();
+      await fixture.whenStable();
+
+      expect([box().value, saves().map(t => [t.chatId, t.text])]).toEqual(["other", [["c1", "hello\n\ntyped"]]]);
+    });
+
+    it("keeps what was typed in a box closed while TeamRun was disconnected, and shows it after the unsent message when the chat opens again", async () => {
+      const read = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => read.promise).disconnect(MethodName.DraftSave, "offline");
+      await prepare();
+      open();
+      enter("my words");
+      context.disconnect(MethodName.DraftRead, "offline");
+      const closing = saveStep()();
+      read.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      await expect(closing).rejects.toThrow(Resources.draftNotSaved);
+
+      fixture.destroy();
+      await expect(saveStep()()).rejects.toThrow(Resources.draftNotSaved);
+      storing(hello);
+      await render();
+
+      await Wait.until(() => expect(box().value).toBe("hello\n\nmy words"));
+      expect(saves().map(t => t.text)).toEqual(["hello\n\nmy words"]);
+    });
+
+    it("says which files picked before the chat closed don't fit in its unsent message, and adds them once there is room", async () => {
+      const many = Array.from({ length: ProtocolResources.maximumAttachments },
+        (_, index) => new MessageAttachment(`kept-${index}.txt`, "text/plain", 1, `D:/data/attachments/drafts/c1/kept-${index}.txt`));
+      const read = new DeferredResponse();
+      storing(new Draft("c1", "hello", many, [], 5, SampleData.timestamp), read.promise);
+      await prepare();
+      open();
+      enter("my words");
+      attach([new File(["a"], "early.txt")]);
+
+      fixture.destroy();
+      read.resolve(null);
+      await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatDraftFilesLeftOut(["early.txt"])));
+      await render();
+      const full = [box().value, fileNames()];
+      await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove")));
+      await saveStep()();
+      fixture.destroy();
+      await render();
+
+      await Wait.until(() => expect(fileNames()).toEqual([...many.slice(1).map(t => t.name), "early.txt"]));
+      expect(full).toEqual(["hello\n\nmy words", many.map(t => t.name)]);
+      expect(box().value).toBe("hello\n\nmy words");
+    });
+
+    it("keeps the unsent message that comes while /logout asks to confirm, and shows it once the command is confirmed", async () => {
+      const read = new DeferredResponse();
+      context.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, null, SampleData.codex.profile, true).toJson(), SampleData.claude.toJson()])
+        .answer(MethodName.ProviderSignOut, () => SampleData.provider.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson());
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+      fixture.destroy();
+      context.answer(MethodName.DraftRead, () => read.promise);
+      open();
+      enter(Resources.logoutCommand);
+      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+      Required.of(sendButton()).click();
+      await Wait.until(() => expect(confirmTitle()).toBe(Resources.signOutLabel));
+
+      read.resolve(drafted("c1", "hello", [notes]));
+      await fixture.whenStable();
+      const during = [box().value, rows().length];
+      await answerConfirm(".nol-teamrun-confirm");
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      await saveStep()();
+
+      expect([during, fileNames(), sent(), context.count(MethodName.DraftDiscard)]).toEqual([[Resources.logoutCommand, 0], ["notes.txt"], [], 0]);
+    });
+
     it("takes text and files while the unsent message is read, then puts them after it with a blank line between, the cursor where it was, and saves both", async () => {
       const response = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => response.promise);
@@ -5680,7 +5822,7 @@ describe("ComposerComponent", () => {
 
       expect(saves().map(t => t.text)).toEqual(["hello"]);
       fixture.destroy();
-      expect([...context.saves]).toEqual(steps);
+      await Wait.until(() => expect([...context.saves]).toEqual(steps));
     });
 
     it("saves the pending message when it goes", async () => {

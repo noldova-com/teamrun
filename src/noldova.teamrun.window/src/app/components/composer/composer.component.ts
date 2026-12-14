@@ -211,6 +211,7 @@ export class ComposerComponent {
   private visits: number = 0;
   private shownConversationId: string = String.empty;
   private readonly unread: WritableSignal<UnreadDraft | null> = signal(null);
+  private readonly confirmingId: WritableSignal<string | null> = signal(null);
   private readonly arrival: WritableSignal<DraftArrival | null> = signal(null);
   private readonly sendingId: WritableSignal<string | null> = signal(null);
 
@@ -608,7 +609,8 @@ export class ComposerComponent {
     effect(() => {
       const arrival = this.arrival();
       const unread = untracked(this.unread);
-      if (!Object.isNull(arrival) && !Object.isNull(unread) && !this.composing() && Object.isNull(this.editing()) && this.sendingId() !== this.conversationId())
+      if (!Object.isNull(arrival) && !Object.isNull(unread) && !this.composing() && Object.isNull(this.editing())
+        && this.sendingId() !== this.conversationId() && this.confirmingId() !== this.conversationId())
         untracked(() => this.receiveDraft(arrival, unread));
     });
     effect(() => {
@@ -627,6 +629,7 @@ export class ComposerComponent {
       if (t === this.conversationId())
         void this.restore(t);
     });
+    const unwatchFound = this.drafts.onFound(t => this.expectFound(t));
     const unwatchReplies = store.onReplyEnded(t => {
       if ((this.catalog().awaitsTurn || this.chosenDescriptor()?.followsOwnConfig === true) && t.provenance?.requested.kind === this.chosenKind() && t.provenance.providerId === this.chosenProvider())
         this.loadModels(true, true);
@@ -681,9 +684,10 @@ export class ComposerComponent {
       removeSave();
       unwatchDeletions();
       unwatchStale();
+      unwatchFound();
       unwatchReplies();
       unwatchResync();
-      void this.drafts.flush();
+      this.drafts.close();
       for (const attachment of this.attachments())
         attachment.dispose();
     });
@@ -1239,11 +1243,19 @@ export class ComposerComponent {
     this.unread.set(new UnreadDraft(conversationId, this.value(), this.attachments()));
   }
 
+  private expectFound(draft: Draft): void {
+    if (draft.chatId !== this.shownConversationId || !Object.isNull(this.unread()))
+      return;
+    this.unread.set(new UnreadDraft(draft.chatId, String.empty, []));
+    this.arrival.set(new DraftArrival(draft, null));
+  }
+
   private receiveDraft(arrival: DraftArrival, unread: UnreadDraft): void {
     const typed = unread.addedIn(this.value(), this.attachments());
     const draft = arrival.draft;
     const earlier = Object.isNull(draft) ? new ComposerDraft(unread.conversationId, String.empty, []) : ComposerDraft.of(draft);
-    const joined = typed.after(earlier);
+    const joined = typed.after(earlier).fitting;
+    const isFound = this.drafts.see(unread.conversationId);
     const isMoved = !String.isNullOrWhitespace(typed.text) && joined.text !== this.value();
     this.arrival.set(null);
     this.unread.set(null);
@@ -1259,7 +1271,7 @@ export class ComposerComponent {
       ?? (Object.isNull(draft) || draft.missing.length === 0 ? null : Resources.formatDraftFilesMissing(draft.missing))
       ?? (typed.attachments.every(t => joined.attachments.includes(t)) ? null : Resources.attachmentLimitExceeded);
     this.attachmentError.update(t => error ?? t);
-    if (!typed.isEmpty)
+    if (!typed.isEmpty || isFound)
       this.changed();
   }
 
@@ -1286,7 +1298,7 @@ export class ComposerComponent {
     if (Object.isNull(unread) || !Object.isNull(this.editingSignal()) || this.sendingId() === this.shownConversationId)
       return;
     const typed = unread.addedIn(this.value(), this.attachments());
-    if (typed.isEmpty)
+    if (typed.isEmpty || this.drafts.resume(typed))
       return;
     this.unread.set(new UnreadDraft(this.shownConversationId, this.value(), this.attachments()));
     this.drafts.join(typed);
@@ -1521,9 +1533,15 @@ export class ComposerComponent {
       return;
     }
     const report = (message: string): void => this.signOutFailure.set(message);
-    if (!await ProviderSignOut.confirmAsync(this.dialogs, this.store, provider, report))
-      return;
-    this.value.set(String.empty);
+    this.confirmingId.set(conversationId);
+    try {
+      if (!await ProviderSignOut.confirmAsync(this.dialogs, this.store, provider, report))
+        return;
+      this.value.set(String.empty);
+    }
+    finally {
+      this.confirmingId.set(null);
+    }
     this.discardDraft(conversationId);
     const isSignedOut = await ProviderSignOut.signOutAsync(this.store, provider, report);
     if (Object.isNull(isSignedOut))

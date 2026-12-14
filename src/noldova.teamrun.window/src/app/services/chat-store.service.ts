@@ -693,6 +693,10 @@ export class ChatStoreService {
     return draft;
   }
 
+  public tellFilesLeftOut(conversationId: string, names: readonly string[]): void {
+    this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(Resources.formatDraftFilesLeftOut(names));
+  }
+
   public discardDraft(conversationId: string, revision: number): Promise<boolean> {
     return this.attempt(async () => {
       await this.request(MethodName.DraftDiscard, new DraftDiscardParams(conversationId, revision).toJson());

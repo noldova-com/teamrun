@@ -2776,6 +2776,10 @@ export class Resources {
     return `${name} is no longer in TeamRun's data folder.`;
   }
 
+  public static formatDraftFilesLeftOut(names: readonly string[]): string {
+    return `The unsent message already holds 10 files, so these aren't in it: ${names.join(", ")}. Remove a file there, then close and open the chat to add them.`;
+  }
+
   public static formatDraftFilesMissing(names: readonly string[]): string {
     return `These files of the unsent message are gone: ${names.join(", ")}.`;
   }

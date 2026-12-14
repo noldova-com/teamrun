@@ -32,10 +32,18 @@ export class ComposerDraft {
     return String.isNullOrWhitespace(this.text) && this.attachments.length === 0;
   }
 
+  public get fitting(): ComposerDraft {
+    return new ComposerDraft(this.conversationId, this.text, this.attachments.slice(0, ProtocolResources.maximumAttachments));
+  }
+
+  public get leftOut(): readonly ComposerAttachment[] {
+    return this.attachments.slice(ProtocolResources.maximumAttachments);
+  }
+
   public after(earlier: ComposerDraft): ComposerDraft {
     const text = String.isNullOrWhitespace(earlier.text) ? this.text
       : String.isNullOrWhitespace(this.text) ? earlier.text : earlier.text + Resources.draftJoin + this.text;
-    return new ComposerDraft(this.conversationId, text, [...earlier.attachments, ...this.attachments].slice(0, ProtocolResources.maximumAttachments));
+    return new ComposerDraft(this.conversationId, text, [...earlier.attachments, ...this.attachments]);
   }
 
   public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number): Promise<DraftSaveParams> {

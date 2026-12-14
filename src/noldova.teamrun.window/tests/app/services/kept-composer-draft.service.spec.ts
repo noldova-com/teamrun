@@ -58,7 +58,10 @@ describe("KeptComposerDraftService", () => {
     const drafts = new KeptComposerDraftService();
     drafts.schedule(new ComposerDraft("c", "Kept", []));
 
+    drafts.close();
+
     expect([drafts.onStale()(), await drafts.save(), await drafts.flush(), await textOf(drafts, "c")]).toEqual([undefined, undefined, true, "Kept"]);
+    expect([drafts.onFound()(), drafts.see(), drafts.resume()]).toEqual([undefined, false, false]);
   });
 
   it("joins what is handed over to the kept text, with a blank line between, and keeps it alone when there is none", async () => {

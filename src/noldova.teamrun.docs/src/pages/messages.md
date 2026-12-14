@@ -13,6 +13,13 @@ If you'd rather send with Ctrl+Enter (Cmd+Enter on macOS), change **Send a messa
 
 What you type stays in the box as a draft, per chat, also across a restart.
 
+You can type as soon as a chat opens, also while TeamRun still reads its draft.
+When the draft comes, it goes first, then a blank line, then what you typed, with the cursor where it was.
+If you send before that, only what you typed is sent, and the draft shows in the box afterwards.
+A draft holds up to 10 files: when the ones you picked meanwhile don't fit, TeamRun says which.
+
+![The message box with two blocks of text: the chat's draft, a blank line, and what was typed while the chat opened](/screenshots/messages-draft-joined.png)
+
 ## Who answers
 
 - **Mention a teammate:** type `@` and the start of its name, and pick it from the list.

@@ -29,13 +29,15 @@ describe("ComposerDraft", () => {
     expect(draft.attachments).toEqual([saved]);
   });
 
-  it("goes after an earlier draft with a blank line between, or takes the text of the one that has some, and keeps the earlier files first up to the limit", () => {
+  it("goes after an earlier draft with a blank line between, or takes the text of the one that has some, and puts the earlier files first, of which those up to the limit fit", () => {
     const earlier = ComposerDraft.of(new Draft("c1", "first", [new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt")], [], 3, "2026-01-01T00:00:00.000Z"));
     const textAfter = (text: string, before: string): string => new ComposerDraft("c1", text, []).after(new ComposerDraft("c1", before, [])).text;
     const full = new ComposerDraft("c1", "", Array.from({ length: ProtocolResources.maximumAttachments }, () => saved)).after(earlier);
 
     expect([textAfter("second", "first"), textAfter(" ", "first"), textAfter(" second", " "), textAfter(" ", "")]).toEqual(["first\n\nsecond", "first", " second", " "]);
-    expect([full.attachments.length, full.attachments[0]?.name, full.text]).toEqual([ProtocolResources.maximumAttachments, "a.txt", "first"]);
+    expect([full.attachments.length, full.attachments[0]?.name, full.text]).toEqual([ProtocolResources.maximumAttachments + 1, "a.txt", "first"]);
+    expect([full.fitting.attachments, full.fitting.text, full.leftOut, full.fitting.leftOut])
+      .toEqual([full.attachments.slice(0, ProtocolResources.maximumAttachments), "first", [saved], []]);
   });
 
   it("becomes the save parameters of its conversation, text, files and the revision it replaces, taking each file's input after the one before", async () => {

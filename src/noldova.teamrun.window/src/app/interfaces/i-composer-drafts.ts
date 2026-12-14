@@ -13,10 +13,14 @@ import type { ComposerDraft } from "../models/composer-draft";
 export interface IComposerDrafts {
   restore(conversationId: string): Promise<Draft | null>;
   onStale(watcher: (conversationId: string) => void): () => void;
+  onFound(watcher: (draft: Draft) => void): () => void;
+  see(conversationId: string): boolean;
   schedule(draft: ComposerDraft): void;
   join(typed: ComposerDraft): void;
+  resume(typed: ComposerDraft): boolean;
   flush(): Promise<boolean>;
   save(): Promise<void>;
+  close(): void;
   drop(conversationId: string): void;
   arrivalsOf(conversationId: string): number;
   discard(conversationId: string, arrivals?: number): Promise<void>;

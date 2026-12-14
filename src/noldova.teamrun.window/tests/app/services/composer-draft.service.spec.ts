@@ -11,7 +11,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException } from "@noldova/desktop.window";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { AttachmentInput, ChatIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
@@ -23,6 +23,7 @@ import { SavedAttachment } from "../../../src/app/models/saved-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../src/app/services/clock.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
+import { EngineResync } from "../../../src/app/services/engine-resync";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
@@ -51,7 +52,7 @@ describe("ComposerDraftService", () => {
     store = new ChatStoreService(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
     TestBed.configureTestingModule({
-      providers: [ComposerDraftService, { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock }]
+      providers: [ComposerDraftService, { provide: ChatStoreService, useValue: store }, { provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }]
     });
     drafts = TestBed.inject(ComposerDraftService);
   });
@@ -177,7 +178,7 @@ describe("ComposerDraftService", () => {
 
   it("waits the interval it is given", async () => {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [ComposerDraftService, { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock },
+    TestBed.configureTestingModule({ providers: [ComposerDraftService, { provide: ChatStoreService, useValue: store }, { provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock },
       { provide: ComposerDraftService.interval, useValue: 2000 }] });
     const slow = TestBed.inject(ComposerDraftService);
 
@@ -378,10 +379,10 @@ describe("ComposerDraftService", () => {
     expect(saved().map(t => [t.text, t.revision])).toEqual([["later", 2]]);
   });
 
-  it("rejects with the reason a stored draft could not be read, saves nothing over it while a save's own read still fails, and when that read finds the draft, saves what was typed after it and tells its watchers", async () => {
+  it("rejects with the reason a stored draft could not be read, saves nothing over it while a save's own read still fails, and when that read finds the draft, saves what was typed after it and tells its finder", async () => {
     answerSaves();
     const refusedOver: string[] = [];
-    drafts.onStale(t => refusedOver.push(t));
+    const unwatch = drafts.onFound(t => refusedOver.push(`${t.chatId}:${t.text}`));
     context.disconnect(MethodName.DraftRead, "unreadable");
 
     await expect(drafts.restore("c1"))
@@ -393,8 +394,9 @@ describe("ComposerDraftService", () => {
     drafts.schedule(draft("ok"));
     context.answer(MethodName.DraftRead, () => stored(4).toJson());
     await drafts.save();
-    expect([saved().map(t => [t.text, t.revision]), context.count(MethodName.DraftRead), refusedOver]).toEqual([[["hello\n\nok", 4]], 3, ["c1"]]);
+    expect([saved().map(t => [t.text, t.revision]), context.count(MethodName.DraftRead), refusedOver]).toEqual([[["hello\n\nok", 4]], 3, ["c1:hello"]]);
 
+    unwatch();
     await drafts.restore("c1");
     drafts.schedule(draft("ok again"));
     await drafts.save();
@@ -449,6 +451,108 @@ describe("ComposerDraftService", () => {
     await drafts.save();
 
     expect(saved().slice(tries).map(t => [t.text, t.revision])).toEqual([["hello\n\ntyped", 4]]);
+  });
+
+  it("saves what is typed after a found draft its box hasn't shown after that draft each time, reads that draft again when another window changed it, and saves alone what comes once the box has", async () => {
+    context.disconnect(MethodName.DraftRead, "unreadable");
+    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
+    context.answer(MethodName.DraftRead, () => stored(4).toJson()).refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
+    drafts.schedule(draft("a"));
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    context.answer(MethodName.DraftRead, () => new Draft("c1", "newer", [], [], 6, SampleData.timestamp).toJson());
+    answerSaves();
+    await drafts.save();
+    drafts.schedule(draft("ab"));
+    await drafts.save();
+    const seen = [drafts.see("c1"), drafts.see("c1")];
+    drafts.schedule(draft("whole"));
+    await drafts.save();
+
+    expect([saved().map(t => [t.text, t.revision]), seen]).toEqual([[["hello\n\na", 4], ["newer\n\na", 6], ["newer\n\nab", 1], ["whole", 2]], [true, false]]);
+  });
+
+  it("removes nothing of a found draft its box hasn't shown when what was typed is cleared, and saves that draft alone", async () => {
+    context.disconnect(MethodName.DraftRead, "unreadable");
+    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
+    context.answer(MethodName.DraftRead, () => stored(4).toJson()).fail(MethodName.DraftSave, "disk full");
+    drafts.schedule(draft("typed"));
+    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
+    answerSaves();
+    const tries = saved().length;
+    await drafts.discard("c1");
+    await drafts.save();
+
+    expect([saved().slice(tries).map(t => [t.text, t.revision]), context.count(MethodName.DraftDiscard)]).toEqual([[["hello", 4]], 0]);
+  });
+
+  it("joins what was typed after a found draft again when its saves fail until the chat's draft is read anew", async () => {
+    context.disconnect(MethodName.DraftRead, "unreadable");
+    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
+    context.answer(MethodName.DraftRead, () => stored(4).toJson()).fail(MethodName.DraftSave, "disk full");
+    drafts.schedule(draft("typed"));
+    expect((await drafts.restore("c1"))?.text).toBe("hello");
+    await drafts.flush();
+    const tries = saved().length;
+    answerSaves();
+    await drafts.save();
+
+    expect(saved().slice(tries).map(t => [t.text, t.revision])).toEqual([["hello\n\ntyped", 4]]);
+  });
+
+  it("saves no draft over a later one once the earlier one's save has failed", async () => {
+    const held = new DeferredResponse();
+    const texts: string[] = [];
+    context.answer(MethodName.DraftSave, t => {
+      const params = DraftSaveParams.fromJson(t);
+      texts.push(params.text);
+      return texts.length === 1 ? held.promise : SampleData.savedDraft(params, texts.length).toJson();
+    });
+    drafts.schedule(draft("earlier"));
+    const first = drafts.flush();
+    drafts.schedule(draft("later"));
+    const second = drafts.flush();
+    held.reject(new Error("disk full"));
+    const answers = [await first, await second];
+    await drafts.save();
+
+    expect([answers, texts]).toEqual([[false, true], ["earlier", "later"]]);
+  });
+
+  it("says once which files typed after a found draft don't fit while its box hasn't shown it, and keeps them until there is room", async () => {
+    const many = (count: number): MessageAttachment[] => Array.from({ length: count }, (_, index) => new MessageAttachment(`kept-${index}.txt`, "text/plain", 1, `D:/kept-${index}.txt`));
+    const full = new Draft("c1", "hello", many(ProtocolResources.maximumAttachments), [], 4, SampleData.timestamp);
+    const told = vi.spyOn(store, "tellFilesLeftOut");
+    const early = new PickedAttachment(new File(["a"], "early.txt"));
+    context.disconnect(MethodName.DraftRead, "unreadable");
+    await expect(drafts.restore("c1")).rejects.toThrow("unreadable");
+    context.answer(MethodName.DraftRead, () => full.toJson());
+    answerSaves();
+    drafts.schedule(draft("a", "c1", [early]));
+    await drafts.save();
+    drafts.schedule(draft("ab", "c1", [early]));
+    await drafts.save();
+    const before = saved().length;
+    context.answer(MethodName.DraftRead, () => new Draft("c1", "hello", many(1), [], 7, SampleData.timestamp).toJson());
+    await drafts.save();
+
+    expect([told.mock.calls, before]).toEqual([[["c1", ["early.txt"]]], 2]);
+    expect(saved().slice(before).map(t => [t.text, t.attachments.map(u => u.name), t.revision])).toEqual([["hello", ["kept-0.txt", "early.txt"], 7]]);
+  });
+
+  it("goes on saving after its box is gone until nothing is left, also what is typed or handed over later", async () => {
+    context.disconnect(MethodName.DraftSave, "offline");
+    const steps = context.saves.size;
+    drafts.schedule(draft("typed", "c2"));
+    drafts.close();
+    await Wait.until(() => expect(saved()).toHaveLength(1));
+    const during = [drafts.isHolding, context.saves.size - steps];
+    answerSaves();
+    EngineResync.request(context);
+    await Wait.until(() => expect(context.saves.size).toBe(steps));
+    drafts.join(draft("later"));
+    await Wait.until(() => expect(context.saves.size).toBe(steps));
+
+    expect([during, drafts.isHolding, saved().map(t => [t.chatId, t.text])]).toEqual([[true, 1], false, [["c2", "typed"], ["c2", "typed"], ["c1", "later"]]]);
   });
 
   it("lets a failure of a hand-over's save that is no stale refusal through", async () => {
