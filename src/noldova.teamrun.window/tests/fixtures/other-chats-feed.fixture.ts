@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailKind, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender, MessageStatus, MethodName
+  Chat, ChatSearchHit, DetailKind, EventName, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender, MessageStatus, MethodName, Teammate
 } from "@noldova/teamrun.protocol";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -47,6 +47,7 @@ export class OtherChatsFeed {
       .answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", place, SampleData.timestamp, SampleData.timestamp)]
         .map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
       .answer(MethodName.MessagePage, t => this.pages.pageOf(t));
     ChatDetails.register(this.context);
     TestBed.configureTestingModule({

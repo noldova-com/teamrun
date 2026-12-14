@@ -263,8 +263,7 @@ export class HistoryComponent implements IRowReveal {
       const index = Number(row.getAttribute(Resources.listRowAttribute));
       const message = rows.source.heldAt(index);
       const part = Object.isNull(message) || this.isHidden(message) ? undefined
-        : [...row.querySelectorAll(Resources.innermostElementSelector)].find(t => HistoryComponent.isInView(t, shown)
-          && HistoryComponent.staysShown(rows, message, t));
+        : HistoryComponent.partsInView(row, shown).find(t => HistoryComponent.staysShown(rows, message, t));
       if (!Object.isUndefined(part)) {
         this.holdPart(index, part);
         return;
@@ -291,6 +290,11 @@ export class HistoryComponent implements IRowReveal {
       return Object.isNull(part.closest(Resources.groupLineSelector)) || rows.runOf(message)?.id === message.id;
     const index = Number(line.dataset[Resources.lineField]);
     return rows.showsLine(message, index) && (Object.isNull(part.closest(Resources.sentTextSelector)) || rows.isLineOpen(message, index));
+  }
+
+  private static partsInView(row: Element, view: DOMRect): readonly Element[] {
+    const parts = [...row.querySelectorAll(Resources.innermostElementSelector)].filter(t => HistoryComponent.isInView(t, view));
+    return parts.length > 0 ? parts : [...row.querySelectorAll(Resources.anyElementSelector)].filter(t => HistoryComponent.isInView(t, view)).slice(-1);
   }
 
   private static isInView(element: Element, view: DOMRect): boolean {

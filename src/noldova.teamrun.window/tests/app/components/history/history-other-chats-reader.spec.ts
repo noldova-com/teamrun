@@ -23,8 +23,8 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
   afterEach(() => feed.release());
 
-  it("keeps the words of an open message where they were when the next message joins it in a group", async () => {
-    feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", long, 1);
+  it.each([["", long], [" whose only bold word is above the view", `**Note.** ${long}`]])("keeps the words of an open message%s where they were when the next message joins it in a group", async (_, words) => {
+    feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", words, 1);
     await feed.openAsync();
     await feed.clickAsync(toggle);
     await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
