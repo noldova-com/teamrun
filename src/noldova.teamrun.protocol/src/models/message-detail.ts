@@ -66,10 +66,12 @@ export class MessageDetail {
   }
 
   public static fromReader(reader: JsonReader): MessageDetail {
+    const sequence = reader.readInteger(Resources.sequenceField);
+    const kind = reader.readOneOf(Resources.kindField, Object.values(DetailKind));
     const text = reader.readString(Resources.textField);
     return new MessageDetail(
-      reader.readInteger(Resources.sequenceField),
-      reader.readOneOf(Resources.kindField, Object.values(DetailKind)),
+      sequence,
+      kind,
       text,
       MessageDetail.withSharedOutput(reader.readValue(Resources.payloadField), text),
       reader.readNonBlankString(Resources.createdAtField),
