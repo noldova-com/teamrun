@@ -16,6 +16,7 @@ export class PackageTestPrograms {
 
   private readonly describeMoment: () => string;
   private readonly moments: Map<ChildProcess, string> = new Map<ChildProcess, string>();
+  private readonly released: WeakSet<ChildProcess> = new WeakSet<ChildProcess>();
   private readonly onStarted: (message: unknown) => void;
 
   public constructor(describeMoment: () => string) {
@@ -46,7 +47,7 @@ export class PackageTestPrograms {
 
   public listOpen(): string[] {
     this.forgetClosed();
-    return [...this.moments].map(([program, moment]) => {
+    return [...this.moments].filter(([t]) => !this.released.has(t)).map(([program, moment]) => {
       const state = PackageTestPrograms.isRunning(program) ? "still running" : "ended, but a pipe to it is open";
       return `${program.spawnfile} (process ${program.pid}, ${state}), started ${moment}`;
     });
@@ -57,6 +58,20 @@ export class PackageTestPrograms {
       return;
     this.forgetClosed();
     this.moments.set(message.process, this.describeMoment());
+    this.watchRelease(message.process);
+  }
+
+  private watchRelease(program: ChildProcess): void {
+    const ref = program.ref.bind(program);
+    const unref = program.unref.bind(program);
+    program.ref = (): void => {
+      this.released.delete(program);
+      ref();
+    };
+    program.unref = (): void => {
+      this.released.add(program);
+      unref();
+    };
   }
 
   private forgetClosed(): void {

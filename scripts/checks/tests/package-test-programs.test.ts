@@ -41,6 +41,23 @@ describe("PackageTestPrograms", () => {
     assert.deepEqual(programs.listOpen(), []);
   });
 
+  it("leaves out a program that no longer keeps the process running, and names it again once it does", async () => {
+    const programs = new PackageTestPrograms(() => "during IdleTests.starts");
+    programs.start();
+    const child = spawn(process.execPath, ["-e", WAITING]);
+    programs.stop();
+    const closed = once(child, "close");
+    child.unref();
+    const idle = programs.listOpen();
+    child.ref();
+    const held = programs.listOpen();
+    child.kill();
+    await closed;
+
+    assert.deepEqual(idle, []);
+    assert.deepEqual(held, [`${process.execPath} (process ${child.pid}, still running), started during IdleTests.starts`]);
+  });
+
   it("names a program that ended while another program holds its pipe", async () => {
     const programs = new PackageTestPrograms(() => "during HoldingTests.starts");
     programs.start();
