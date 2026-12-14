@@ -1663,13 +1663,13 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
-    { name: "keeps a running step's tooltip while its line is open and cuts its title",
-      tool: "Bash", title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
-    { name: "keeps a running step's tooltip while its line is open and shortens a path in its title",
-      tool: "Read", title: "Read /work/trail-notes/notes.md", line: "Read notes.md", shown: true },
-    { name: "shows no tooltip over a running step whose open line has its whole title", tool: "Bash", title: "Check the build", shown: false }
-  ])("$name", async ({ tool, title, line = title, shown }) => {
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Command, "make", { tool, title })]));
+    { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
+      title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
+    { name: "keeps a short path's tooltip", kind: DetailKind.Note, tool: "Read", text: "Read: /work/trail-notes/notes.md",
+      title: "Read /work/trail-notes/notes.md", line: "Read notes.md", shown: true },
+    { name: "shows no tooltip on a whole open step", kind: DetailKind.Command, tool: "Bash", text: "make", title: "Check the build", shown: false }
+  ])("$name", async ({ kind, tool, text, title, line = title, shown }) => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, kind, text, { tool, title })]));
     await fixture.whenStable();
     await Wait.until(() => expect(textOf(".activity-step-title")).toBe(line));
     const toggle = one(".activity-step .step-live-toggle");
