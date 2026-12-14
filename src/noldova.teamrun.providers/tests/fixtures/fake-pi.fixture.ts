@@ -123,6 +123,8 @@ export class FakePi {
           refuse("Not ready");
           return;
         }
+        if (process.env["TEAMRUN_FAKE_PI_STATE"] === "exit")
+          process.exit(3);
         if (process.env["TEAMRUN_FAKE_PI_STATE"] === "hold" && !existsSync(join(this.sessions, "state-held.txt"))) {
           writeFileSync(join(this.sessions, "state-held.txt"), String(process.pid));
           const released = setInterval(() => {
