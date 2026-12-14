@@ -8,6 +8,7 @@
 
 import { once } from "node:events";
 import { PassThrough, Writable } from "node:stream";
+import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetailKind, ObservedSettings } from "@noldova/teamrun.protocol";
@@ -21,6 +22,7 @@ import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
+import type { IServerAnswer } from "../../interfaces/i-server-answer.js";
 
 @TestClass
 export class AppServerClientTests {
@@ -95,7 +97,7 @@ export class AppServerClientTests {
     await Wait.until(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
     await client.stop();
 
-    const decoded = JSON.parse(String(answers)) as { result: unknown; error: { code: number; message: string } | null }[];
+    const decoded = JSON.parse(String(answers)) as IServerAnswer[];
     Assert.areEqual(9, decoded.length);
     Assert.areEqual("refused", decoded[0]?.error?.message);
     Assert.areEqual(-32000, decoded[0]?.error?.code);
@@ -183,7 +185,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 5000);
-    await Wait.until(() => report !== null, "The client did not report the withdrawn question.");
+    await Wait.until(() => !Object.isNull(report), "The client did not report the withdrawn question.");
     await client.stop();
 
     Assert.areEqual(JSON.stringify({ isAnswered: false, next: { result: { answers: {} }, error: null } }), String(report));
@@ -372,10 +374,10 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
-    await Wait.until(() => answers !== null, "The client did not answer the question.");
+    await Wait.until(() => !Object.isNull(answers), "The client did not answer the question.");
     await client.stop();
 
-    const decoded = JSON.parse(String(answers)) as { error: { code: number; message: string } | null }[];
+    const decoded = JSON.parse(String(answers)) as IServerAnswer[];
     Assert.areEqual(9, decoded.filter(t => t.error?.code === -32601).length);
     Assert.areEqual("TeamRun has no handler for server requests.", decoded[0]?.error?.message);
   }
@@ -534,7 +536,7 @@ export class AppServerClientTests {
     const exit = await client.waitForExit();
 
     Assert.isFalse(client.isAlive);
-    Assert.isTrue(exit.code !== 0 || exit.signal !== null);
+    Assert.isTrue(exit.code !== 0 || !Object.isNull(exit.signal));
   }
 
   @TestMethod

@@ -35,6 +35,7 @@ import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
+import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
@@ -1378,7 +1379,7 @@ export class CodexAdapterTests {
   @TestMethod
   public async keepsAReleasedKeyedAppServerWhoseStopsFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
       undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
@@ -1561,7 +1562,7 @@ export class CodexAdapterTests {
   public async keepsAKeyedAppServerWhoseIdleStopFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
       undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
@@ -1604,7 +1605,7 @@ export class CodexAdapterTests {
   @TestMethod
   public async keepsAKeyedAppServerThatOutgrewTheMessageLimitDuringItsLoginUntilShutdownStopsItAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "flood", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "flood", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
       undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
@@ -1948,7 +1949,7 @@ export class CodexAdapterTests {
   @TestMethod
   public async releasesAProviderWithoutWaitingForAnotherProvidersStopAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 0);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 0);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
@@ -1976,7 +1977,7 @@ export class CodexAdapterTests {
   public async waitsAtShutdownForAnIdleStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
@@ -1997,9 +1998,31 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async showsTheErrorOfATestThatFailsWhileItHoldsAStopAsync(): Promise<void> {
+    const recorders: ProgramRecorder[] = [];
+
+    const failure = await Assert.throwsAsync(async () => {
+      await using host = new CodexTestHost();
+      recorders.push(host.programs);
+      using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+      starter.holding = Promise.withResolvers<void>().promise;
+      const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+        new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+        undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
+      await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
+      host.idleTimer.advance(Resources.idleLimit);
+      await Wait.until(() => starter.stopsAsked === 1, "The idle stop did not begin.");
+      throw new Error("The test failed early.");
+    }, Error);
+
+    Assert.areEqual("The test failed early.", failure.message);
+    Assert.areEqual("true true", recorders.map(t => `${t.started.length > 0} ${t.started.length === t.closed.length}`).join(","));
+  }
+
+  @TestMethod
   public async waitsAtShutdownForAReleasesStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
@@ -5467,7 +5490,7 @@ export class CodexAdapterTests {
   private static async releaseRetiredAndReplacementWithOneStopHeldAsync(heldStop: number): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
     const held = Promise.withResolvers<void>();
     starter.holds.set(heldStop, held.promise);
     const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
