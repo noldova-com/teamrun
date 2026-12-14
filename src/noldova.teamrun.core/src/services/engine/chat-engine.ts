@@ -259,6 +259,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
   private readonly refusedSends: Set<string> = new Set();
+  private readonly resumingChats: Set<string> = new Set();
   private readonly background: Set<Promise<void>> = new Set();
 
   public constructor(
@@ -1304,7 +1305,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private endSending(chatId: string): void {
     this.sendingChats.delete(chatId);
-    if (this.refusedSends.delete(chatId))
+    if (this.refusedSends.has(chatId) && !this.resumingChats.has(chatId))
       this.track(chatId, this.resumeSendingAsync(chatId));
   }
 
@@ -1316,8 +1317,17 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async resumeSendingAsync(chatId: string): Promise<void> {
-    await this.sendQueuedAsync(chatId);
-    await this.settleSafelyAsync(chatId, () => this.sendWakesAsync(chatId));
+    this.resumingChats.add(chatId);
+    try {
+      do {
+        this.refusedSends.delete(chatId);
+        await this.sendQueuedAsync(chatId);
+        await this.settleSafelyAsync(chatId, () => this.sendWakesAsync(chatId));
+      } while (this.refusedSends.has(chatId) && !this.sendingChats.has(chatId));
+    }
+    finally {
+      this.resumingChats.delete(chatId);
+    }
   }
 
   private async sendQueuedAsync(chatId: string): Promise<void> {
