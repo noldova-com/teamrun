@@ -215,7 +215,7 @@ Click the dot in the Projects view, or choose **Show what's for you** in the row
 
 The line shows above the message box:
 
-![The line "Round or square: which logo?" above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
+![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
 
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
