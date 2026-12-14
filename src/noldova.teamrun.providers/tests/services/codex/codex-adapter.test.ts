@@ -5718,7 +5718,7 @@ export class CodexAdapterTests {
       await adapter.shutdown();
     }
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
-    const woke = model.conversations.filter(t => t.includes("subagent_notification") && !t.includes("Again")).length;
+    const woke = model.conversations.filter(t => t.includes(Resources.codexWakePrompt) && t.includes("> Helper done.") && !t.includes("Again")).length;
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
       JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
