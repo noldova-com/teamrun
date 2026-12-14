@@ -54,13 +54,41 @@ const serviceStacks = async index => {
 
 let stalls = 0;
 let open = 0;
+const services = new Map();
+const nameService = async pid => {
+  const known = services.get(pid);
+  if (known !== undefined)
+    return known;
+  const tasks = await run(path.join(system, "tasklist.exe"), ["/svc", "/fi", `pid eq ${pid}`, "/fo", "csv", "/nh"], 30_000);
+  const name = tasks.text.trim().split("\",\"")[2]?.replaceAll("\"", "") ?? "unknown";
+  services.set(pid, name);
+  return name;
+};
+const inspected = new Map();
+const inspect = async (pid, name) => {
+  const times = inspected.get(pid) ?? 0;
+  if (times > 1)
+    return;
+  inspected.set(pid, times + 1);
+  await stacks(pid, `busy-${name.replaceAll(/[^A-Za-z]/gu, "-")}-${pid}-${times + 1}`);
+};
 const load = async when => {
-  const result = await run(path.join(system, "typeperf.exe"), ["\\Process(*)\\% Processor Time", "\\Processor(_Total)\\% Processor Time", "\\System\\Processor Queue Length",
+  const result = await run(path.join(system, "typeperf.exe"), ["\\Process(*)\\% Processor Time", "\\Process(*)\\ID Process", "\\Processor(_Total)\\% Processor Time", "\\System\\Processor Queue Length",
     "\\PhysicalDisk(*)\\Avg. Disk Queue Length", "\\Memory\\Available MBytes", "-sc", "1", "-si", "1"], 30_000);
   const lines = result.text.split(/\r?\n/u).filter(t => t.startsWith("\""));
   const names = (lines[0] ?? "").slice(1, -1).split("\",\"");
   const values = (lines[1] ?? "").slice(1, -1).split("\",\"").map(Number);
+  const counters = names.map(t => t.replace(/^\\\\[^\\]+\\/u, ""));
+  for (const [index, counter] of counters.entries()) {
+    if (!/^Process\(svchost.*% Processor Time$/u.test(counter) || !(values[index] > 40))
+      continue;
+    const pid = values[counters.indexOf(counter.replace("% Processor Time", "ID Process"))];
+    const name = await nameService(pid);
+    log(`BUSY ${when}: ${name}, process ${pid}, ${values[index].toFixed(0)}%`);
+    void inspect(pid, name);
+  }
   const busy = names.map((t, index) => [t.replace(/^\\\\[^\\]+\\/u, ""), values[index] ?? 0]).slice(1)
+    .filter(([name]) => !name.endsWith("ID Process"))
     .filter(([name, value]) => value > 3 && !/Idle|Process\(_Total\)/u.test(name) || /Queue|Available|Processor\(/u.test(name));
   log(`load ${when}: ${busy.map(([name, value]) => `${name.replace("\\% Processor Time", "")} ${value.toFixed(0)}`).join(", ")} ${result.failed ?? ""}`);
 };
