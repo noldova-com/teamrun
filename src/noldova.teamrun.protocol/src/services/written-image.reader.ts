@@ -136,7 +136,7 @@ export class WrittenImageReader {
   private excludedOf(message: Message, rootPath: string): ReadonlySet<string> {
     const generated = message.details.flatMap(t => [Resources.savedPathField, Resources.storedPathField].map(u => WrittenImageReader.pathFieldOf(t, u)))
       .filter((t): t is string => !Object.isNull(t));
-    return new Set([...generated, ...this.markdownImagePathsOf(message, rootPath)].map(t => WrittenImageReader.normalize(t, rootPath)));
+    return new Set([...generated, ...this.markdownImagePathsIn(message, rootPath, [])].map(t => WrittenImageReader.normalize(t, rootPath)));
   }
 
   private static isWorkingTree(detail: MessageDetail): boolean {
@@ -329,10 +329,10 @@ export class WrittenImageReader {
 
   private static collapse(path: string): string {
     const kept: string[] = [];
-    for (const segment of path.split(Resources.slash))
+    for (const [index, segment] of path.split(Resources.slash).entries())
       if (segment === Resources.parentSegment)
         kept.splice(Math.max(kept.length - 1, 1));
-      else if (segment !== Resources.currentSegment)
+      else if (segment !== Resources.currentSegment && (segment.length > 0 || index < 2 && kept.every(t => t.length === 0)))
         kept.push(segment);
     return kept.join(Resources.slash);
   }

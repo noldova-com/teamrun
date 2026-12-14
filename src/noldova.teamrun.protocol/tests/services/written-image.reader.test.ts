@@ -190,6 +190,12 @@ export class WrittenImageReaderTests {
       found("/work/app/", ["/work/clone"], "../clone/b.png", "out/../a.png", "/work/app/../clone/my%20chart.png", "/work/clone/../app/./c.png"));
     Assert.areEqual("D:\\Work\\clone\\x.png,D:\\Work\\app\\y.png",
       found("D:\\Work\\app", ["D:\\work\\clone"], "..\\clone\\x.png", "D:/Work/clone/../app/y.png"));
+    Assert.areEqual("/work/app/chart.png,/work/clone/b.png,/work/app/c.png", found("/work/app", ["/work/clone"],
+      "out//../chart.png", "..//clone///x//../b.png", "/..//work/app/c.png"));
+    Assert.areEqual("D:/app/x.png,//server/share/clone/y.png", `${found("D:/app", [], "D://app/out//../x.png")},${found("//server/share/app",
+      ["//server/share/clone"], "../clone//y.png")}`);
+    Assert.areEqual("null,/work/app/out//../../x.png", ["out//../a.png", "out//../../x.png"]
+      .map(t => reader.outsideMarkdownImagePathOf(t, "/work/app", []) ?? "null").join(","));
     Assert.areEqual("null,null,null,null,null,null", found("/work/app", ["/work/clone"],
       "../x/b.png", "../../clone/b.png", "../clone/notes.md", "../clone/a%0A.png", "//server/../work/app/a.png", "https://example.com/../a.png"));
   }
@@ -226,6 +232,13 @@ export class WrittenImageReaderTests {
       + "/work/app/out/far away.svg",
       reader.markdownImagePathsOf(message, "/work/app").join(","));
     Assert.areEqual("/work/app/kept.gif,/work/app/span.png", reader.unconfirmedPathsOf(WrittenImageReaderTests.partial(message), "/work/app").join(","));
+  }
+
+  @TestMethod
+  public leavesAnImageAReplysMarkdownDrawsThroughParentSegmentsOutOfItsWrittenImages(): void {
+    const message = WrittenImageReaderTests.message([["Saved /work/app/a.png and /work/app/b.png and drew ![chart](out/../a.png).", null]]);
+
+    Assert.areEqual("/work/app/b.png", new WrittenImageReader().unconfirmedPathsOf(WrittenImageReaderTests.partial(message), "/work/app").join(","));
   }
 
   @TestMethod
