@@ -57,7 +57,7 @@ export class UsageFormatterService {
     return parts.length === 0 ? null : parts.join(Resources.titleSeparator);
   }
 
-  public statsOf(message: Message, model: string | null): ReplyStats | null {
+  public statsOf(message: Message, model: string | null, backgroundWork: string | null = null): ReplyStats | null {
     const provenance = message.provenance;
     if (Object.isNull(provenance))
       return null;
@@ -71,6 +71,8 @@ export class UsageFormatterService {
         Resources.formatContextShare(this.contextPercent(usage.context), UsageFormatterService.count(usage.context.windowTokens))));
     if (!Object.isNull(message.startedAt) && !Object.isNull(message.endedAt))
       rows.push(new ReplyStatRow(Resources.timeWorkedLabel, Resources.formatDuration(Date.parse(message.endedAt) - Date.parse(message.startedAt))));
+    if (!Object.isNull(backgroundWork))
+      rows.push(new ReplyStatRow(Resources.timeInBackgroundLabel, backgroundWork));
     if (!Object.isNull(model))
       rows.push(new ReplyStatRow(Resources.modelLabel, model));
     const hasTokens = !Object.isNull(usage.inputTokens) || !Object.isNull(usage.outputTokens);

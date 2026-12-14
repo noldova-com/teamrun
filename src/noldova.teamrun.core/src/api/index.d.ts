@@ -9,9 +9,9 @@
 import type { Stats } from "node:fs";
 import type { FileReadResult } from "node:fs/promises";
 
-import { DbContext, type DbContextOptions } from "@noldova/context.data";
+import { type DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
-import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
+import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
@@ -4198,6 +4198,16 @@ export declare class Resources {
   public static readonly selectOwedIndex: string;
   /** Records the last rowid a step of `SearchIndexRebuild` did. */
   public static readonly advanceIndex: string;
+  /** Reads the generation of `mergeWork` whose merge has begun as `countColumn`; 0 when none has. */
+  public static readonly selectMergeBegun: string;
+  /** Records that the merge of the generation now owed has begun, in the position of `mergeWork`. */
+  public static readonly recordMergeBegun: string;
+  /** Records `mergeWork` as done, only when nothing was owed again since its merge began. */
+  public static readonly forgetMerge: string;
+  /** Has the next step of an owed `mergeWork` begin a new merge. */
+  public static readonly restartMerge: string;
+  /** Counts the rows of `mergeWork`: 1 when it is owed, else 0. */
+  public static readonly countOwedMerges: string;
   /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
   public static readonly oweReclaims: string;
   /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
@@ -4218,6 +4228,33 @@ export declare class Resources {
    * teammate, the pending approvals, the unsent answers, and the wakes by chat.
    */
   public static readonly createHistoryIndexes: readonly string[];
+  /** The open reply steps migration's fixed id: `20261214110000_OpenReplySteps`. */
+  public static readonly openReplyStepsMigrationId: string;
+  /** The open reply steps table's name: `openReplySteps`. */
+  public static readonly openReplyStepsTable: string;
+  /** The position of the row that holds a reply without its steps, before the first step's 0: -1. */
+  public static readonly headerPosition: number;
+  /** The rows of `openReplySteps` of the `messages` row a statement is at, as `s`, for a statement to select from. */
+  public static readonly stepsOfMessage: string;
+  /** Selects the ids of the open replies that have rows in `openReplySteps`. */
+  public static readonly selectUnjoinedReplies: string;
+  /** Selects the ids of one chat's open replies that have rows in `openReplySteps`, by chat id. */
+  public static readonly selectUnjoinedRepliesByChat: string;
+  /** Selects a message's id when it has rows in `openReplySteps`, by its id. */
+  public static readonly selectUnjoinedReplyById: string;
+  /** Saves one row of `openReplySteps`, by position, JSON, time and message id; nothing when the message is gone. */
+  public static readonly upsertOpenReplyStep: string;
+  /**
+   * Writes the rows of `openReplySteps` into their message, by its id: the row at `headerPosition` replaces all but the steps, and each other
+   * row the step at its position. The same rows give the same message however often they are joined, and a message without rows stays as it is.
+   */
+  public static readonly joinOpenReplySteps: string;
+  /** Deletes a message's rows of `openReplySteps`, by its id. */
+  public static readonly deleteOpenReplySteps: string;
+  /** Deletes the rows of `openReplySteps` of a chat's messages, by chat id. */
+  public static readonly deleteOpenReplyStepsByChat: string;
+  /** Deletes the rows of `openReplySteps` of a chat's messages from a sequence on, by chat id and sequence. */
+  public static readonly deleteOpenReplyStepsFromSequence: string;
   /** The coalesced changes migration's fixed id: `20261213110000_CoalescedChanges`. */
   public static readonly coalescedChangesMigrationId: string;
   /**
@@ -5196,12 +5233,29 @@ export declare class Resources {
    */
   public static readonly integerColumnType: string;
   /**
-   * One bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it merges
-   * every segment into one in steps, dropping the entries of deleted messages.
+   * The first bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it
+   * puts every segment there is into one merge, which drops the entries of deleted messages. Running it again would begin the merge again with
+   * the segments added since, so the steps after it are `mergeMessageTextStep`.
+   */
+  public static readonly beginMessageTextMerge: string;
+  /**
+   * One bounded step that goes on with the merge `beginMessageTextMerge` began, also after a restart: the same command with a positive budget,
+   * which leaves newer segments out of that merge, so it ends however many messages are added meanwhile.
    */
   public static readonly mergeMessageTextStep: string;
-  /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
-  public static readonly selectTotalChanges: string;
+  /**
+   * Lets `mergeMessageTextStep` merge as few as two segments, FTS5's `usermerge`, which the index keeps. At its default of four, a few segments
+   * added beside a begun merge of fewer than four had FTS5 do nothing, so the merge stopped partway.
+   */
+  public static readonly allowMergeOfTwo: string;
+  /**
+   * Reads the structure record of the `messageText` index, as hex: its cookie, then, as variable-length integers, its levels, its segments and
+   * its write counter, and for each level how many of its segments a begun merge takes in and how many it has, then three numbers for each of
+   * them. The merge ended once no level has any a merge takes in.
+   */
+  public static readonly selectMessageTextStructure: string;
+  /** The column `selectMessageTextStructure` returns. */
+  public static readonly structureColumn: string;
   /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
   public static readonly mergeStepLimit: number;
   /**
@@ -5237,7 +5291,7 @@ export declare class Resources {
   public static readonly firstVacuumStepPages: number;
   /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
   public static readonly vacuumSpaceMargin: number;
-  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 8 seconds on the macOS test machine; a larger file is given back in steps. */
+  /** The most bytes in use a reclaim rewrites with one `VACUUM`, 0.7 seconds on a macOS arm64 test machine; a larger file is given back in steps. */
   public static readonly vacuumLiveBytesLimit: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
@@ -5246,7 +5300,7 @@ export declare class Resources {
   public static readonly vacuumStatement: string;
   /**
    * Reads, in one statement, what decides a reclaim's `VACUUM`: the pages as `pagesColumn`, the free pages as `freeColumn`, the page size
-   * in bytes as `pageSizeColumn` and the rowids below the largest one `messages` lacks as `gapsColumn`.
+   * in bytes as `pageSizeColumn`, the rowids below the largest one `messages` lacks as `gapsColumn` and whether a reply is open as `openRepliesColumn`.
    */
   public static readonly selectVacuumInputs: string;
   /** The column of `selectVacuumInputs` with the database's pages, free ones included. */
@@ -5257,6 +5311,8 @@ export declare class Resources {
   public static readonly pageSizeColumn: string;
   /** The column of `selectVacuumInputs` with the rowids below the largest one `messages` lacks. */
   public static readonly gapsColumn: string;
+  /** The column of `selectVacuumInputs` that is 1 while a reply is open, when no `VACUUM` may hold the runtime, or 0. */
+  public static readonly openRepliesColumn: string;
   /** Ends the connection's transaction inside its turn, so the `VACUUM` that can't run in a transaction runs in that same turn. */
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
@@ -5267,6 +5323,16 @@ export declare class Resources {
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
   public static readonly reclaimStepMilliseconds: number;
+  /**
+   * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
+   * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
+   */
+  public static readonly reclaimRestFactor: number;
+  /**
+   * The longest a reclaim rests after one step, in milliseconds: a computer that slept during a step counts the sleep as the step's time, and
+   * without a limit the reclaim would rest for several times as long as the sleep.
+   */
+  public static readonly reclaimRestLimit: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -9446,8 +9512,9 @@ export declare class OutsideReply {
 export declare class SearchIndexRebuild {
   /**
    * @param connection The database's connection.
+   * @param pace Rests after each step; with Node's own timers by default.
    */
-  public constructor(connection: SqlConnection);
+  public constructor(connection: SqlConnection, pace?: StepPace);
 
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
@@ -9458,12 +9525,12 @@ export declare class SearchIndexRebuild {
   public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
 
   /**
-   * Takes steps until no row is left, each in its own transaction, yielding to the event loop after each, so other statements get their turn.
+   * Takes steps until no row is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread.
    * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
    * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
    * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
    * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
-   * @param signal Stops it before its next step.
+   * @param signal Stops it before its next step, and ends a rest at once.
    * @returns A promise of whether it's done, or false when the signal stopped it.
    * @throws DataException when a step fails; the work stays owed from that step's first row.
    */
@@ -9475,19 +9542,35 @@ export declare class SearchIndexRebuild {
  */
 export declare class StepPace {
   /**
+   * @param timer Waits out the rests; Node's own timers by default.
+   */
+  public constructor(timer?: ITimer);
+
+  /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
    * @param size The last step's size.
+   * @param smallest The least a step may be, so a disk whose commit alone takes longer than that doesn't shrink the steps to nothing.
    * @param largest The most a step may be.
    * @param milliseconds How long the last step took.
-   * @returns At least 1, at most twice the last size and at most the largest.
+   * @returns At least the smallest, at most twice the last size and at most the largest.
    */
-  public static next(size: number, largest: number, milliseconds: number): number;
+  public static next(size: number, smallest: number, largest: number, milliseconds: number): number;
 
   /**
    * Lets the event loop turn, so waiting requests run before the next step.
    * @returns A promise that resolves at its next turn.
    */
   public static yieldAsync(): Promise<void>;
+
+  /**
+   * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
+   * `Resources.reclaimRestLimit`.
+   * @param milliseconds How long the step took.
+   * @param signal Ends the rest at once.
+   * @returns A promise that resolves once the rest is over or the signal ended it.
+   * @throws Error when the timer fails while the signal isn't aborted.
+   */
+  public restAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }
 
 /**
@@ -9698,8 +9781,14 @@ export declare class TurnWake {
    * a session after a restart; such a turn doesn't go on the chain of the waiting reply's lead, so the lead is woken by the reply to its message.
    */
   public readonly precedesReply: boolean;
+  /**
+   * Whether the provider begins the turn only once its reply follows it (`WakeTurn.onFollowed`), as Codex does, so the reply waits for the
+   * chat's open replies to end. Any other turn is already running, so its reply starts at once beside them and shows each step as it happens.
+   */
+  public readonly waitsItsTurn: boolean;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
+    waitsItsTurn?: boolean);
 }
 
 /**
@@ -9728,7 +9817,7 @@ export declare class WakeReach {
 
 /**
  * Where a turn the provider began on its own reports. It keeps every report, approvals included, until its reply follows it, which happens
- * once the chat has no other reply open, and then passes them on in order.
+ * at once, or for a wake with `waitsItsTurn` once the chat has no other reply open, and then passes them on in order.
  */
 export declare class WakeTurn implements ITurnListener {
   /**
@@ -10191,8 +10280,12 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The teammates' open flags for the person.
    */
   public readonly personFlags: PersonFlagStore;
+  /**
+   * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
+   */
+  public readonly messageTable: MessageTable;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
@@ -10200,22 +10293,25 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * `VACUUM` left owed stays owed: only a reclaim makes it again, so it never holds an opening.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
+    timer?: ITimer): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -10237,28 +10333,32 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public oweReclaimAsync(transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed.
-   * It reads each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes
-   * both, and `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the
-   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no
-   * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
-   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
-   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks.
+   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed. It reads
+   * each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes both, and
+   * `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the `messageText`
+   * search index in steps, the first `Resources.beginMessageTextMerge` and each next one `Resources.mergeMessageTextStep`, also in a later
+   * reclaim, resting after each with `StepPace.restAsync`, until `Resources.selectMessageTextStructure` shows no merge under way or
+   * `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries; a delete since the merge began has one
+   * more reclaim merge again. Then it gives the free pages back with
+   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`, since
+   * the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, no reply is open, and `VacuumRoom` finds room on
+   * the disks.
    * It makes those checks and the `VACUUM` in one turn of the connection, so no other write on it runs in between: in the connection's
-   * transaction it reads the pages, the free pages, the page size and the message rowid gaps with one `Resources.selectVacuumInputs`, and
+   * transaction it reads the pages, the free pages, the page size, the message rowid gaps and whether a reply is open with one
+   * `Resources.selectVacuumInputs`, and
    * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
    * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
    * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
    * the `VACUUM` renumbered the messages, so `Resources.indexWork` stays owed, which refuses each search, it logs
    * `Resources.messagesRenumbered`, and one more reclaim runs after this one. A reclaim that finds `Resources.indexWork` owed first makes the
-   * index again with `SearchIndexRebuild`, in steps that yield to the event loop, and logs `Resources.messageTextRemade`; nothing else makes
+   * index again with `SearchIndexRebuild`, in steps with a rest after each, and logs `Resources.messageTextRemade`; nothing else makes
    * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
    * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
    * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
-   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, yielding between them too and
-   * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
-   * starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
+   * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
+   * step or the `VACUUM` starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
    * writes `Resources.restartLog`, which restarts and truncates the write-ahead log when the checkpoint copied it all and no reader holds
    * it, checkpoints again, writes it once more and checkpoints a third time: a checkpoint counts only when `Resources.checkpointBusyColumn`
    * is 0 and its log and copied frames are equal and not negative, and the log restarted only when the last two count the same frames.
@@ -13019,8 +13119,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    *   default.
    * @param tasks Where the reply's background tasks are kept; nowhere by default.
    * @param planUsage Where the plan use the reply's provider reports is kept; nowhere by default.
-   * @param wakes Starts the reply for a turn the provider began on its own after this one, told whether this reply still runs, so the provider
-   *   runs that turn ahead of it; none by default, so no such turn shows.
+   * @param wakes Starts the reply for a turn the provider began on its own after this one, at once or, for a wake with `waitsItsTurn`,
+   *   once the chat has no other reply open; none by default, so no such turn shows.
    * @param checkpoints Where the reply takes a checkpoint of its work folder before its turn, and reads the files its turn changed as
    *   its evidence; none by default, so the reply has neither.
    * @param folder The folder the reply works in, its project's or its chat's own; none by default.
@@ -13045,7 +13145,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
-    wakes?: ((source: Message, wake: TurnWake, ahead: boolean) => Promise<WakeTurn | null>) | null,
+    wakes?: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null,
     checkpoints?: ReplyCheckpoints | null,
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
@@ -15812,6 +15912,127 @@ export declare class HistoryIndexesMigration extends SqlMigration {
    * Creates the indexes.
    */
   public override apply(builder: MigrationBuilder): void;
+}
+
+/** Adds the `openReplySteps` table, empty: no message is moved, so it takes as long on a large database as on a small one. */
+export declare class OpenReplyStepsMigration extends SqlMigration {
+  /**
+   * Uses the fixed open reply steps migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table, one row for each message and position.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * One row of `openReplySteps`: what changed in an open reply since its message was last written whole, either the step at a position or, at
+ * `Resources.headerPosition`, all but the steps.
+ */
+export declare class OpenReplyStep {
+  public readonly messageId: string;
+  public readonly position: number;
+  public readonly json: string;
+  public readonly updatedAt: string;
+  public constructor(messageId: string, position: number, json: string, updatedAt: string);
+}
+
+/** An open reply as it was last saved, which the next save compares with to write only what changed. */
+export declare class SavedReply {
+  public readonly message: Message;
+  public constructor(message: Message);
+  /** Notes that the save was committed; until then, the next save writes the message whole. */
+  public markStored(): void;
+  /**
+   * The one row that leads from this reply to the next.
+   * @param next The same reply as it is saved now.
+   * @param updatedAt The time of the save.
+   * @returns The row, or null when the message has to be written whole: this reply isn't stored, the status changed, or more than one step did.
+   */
+  public stepTo(next: SavedReply, updatedAt: string): OpenReplyStep | null;
+}
+
+/** An open reply that may have rows in `openReplySteps`, kept in memory so a read that meets none needs no transaction. */
+export declare class SteppedReply {
+  public readonly messageId: string;
+  public readonly chatId: string;
+  public constructor(messageId: string, chatId: string);
+}
+
+/** The replies a statement on the messages table can meet while they still run, and so those written whole before it. */
+export declare class MessageReach {
+  /** None: the statement reads only closed messages, or nothing that a step, usage or a session changes. */
+  public static readonly none: MessageReach;
+  /** Every open reply. */
+  public static readonly all: MessageReach;
+  /** The query of the ids of the replies to write whole, or null for none. */
+  public readonly unjoined: SqlQuery | null;
+  private constructor(unjoined: SqlQuery | null, messageId: string | null, chatId: string | null);
+  /** The open replies of one chat. */
+  public static ofChat(chatId: string): MessageReach;
+  /** One message. */
+  public static ofMessage(messageId: string): MessageReach;
+  /** Whether the statement can meet this reply. */
+  public includes(reply: SteppedReply): boolean;
+}
+
+/** A statement on the messages table, with the replies it can meet while they still run. */
+export declare class MessageQuery {
+  public readonly query: SqlQuery;
+  public readonly reach: MessageReach;
+  public constructor(statement: string, parameters: readonly DataValue[], reach: MessageReach);
+  /**
+   * A statement of `Resources.formatMessagePageQuery`, which takes its parameters twice and then the limit.
+   * @param statement The statement.
+   * @param chatId The chat.
+   * @param sequence The sequence the page starts after or ends before, or null when the statement takes none.
+   * @param limit The most messages, or -1 for no limit.
+   */
+  public static ofPage(statement: string, chatId: string, sequence: number | null, limit: number): MessageQuery;
+}
+
+/**
+ * The messages table, the one place that reads and writes it. While a reply runs, a save writes only the step that changed, to
+ * `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
+ * written whole and their rows deleted, in the transaction that reads. A crash leaves the rows, and the first read that can meet a running reply joins them all.
+ */
+export declare class MessageTable {
+  public constructor(context: DatabaseContext);
+  /**
+   * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
+   * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened
+   * elsewhere works too: its replies are forgotten by the next read that can meet them.
+   */
+  public runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+  /**
+   * Reads messages, after it wrote the running replies within the query's reach whole.
+   * @param query The statement and its reach.
+   * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
+   */
+  public queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]>;
+  /**
+   * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
+   * @returns The number of rows changed.
+   */
+  public executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number>;
+  /** Adds a message with its JSON. */
+  public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Writes a message whole with its JSON and deletes its rows of `openReplySteps`.
+   * @returns Whether the message is still there.
+   */
+  public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
+  /**
+   * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
+   * last save here, and whole otherwise. A save that fails leaves what was saved, and the next one writes the reply whole.
+   */
+  public updateOpenAsync(message: Message): Promise<void>;
+  /** Deletes a chat's messages and their rows of `openReplySteps`. */
+  public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
+  /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
+  public deleteFromSequenceAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void>;
 }
 
 /**

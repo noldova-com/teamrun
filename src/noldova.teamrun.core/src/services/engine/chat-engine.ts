@@ -260,6 +260,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
   private readonly refusedSends: Set<string> = new Set();
+  private readonly resumingChats: Set<string> = new Set();
   private readonly background: Set<Promise<void>> = new Set();
 
   public constructor(
@@ -1308,7 +1309,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private endSending(chatId: string): void {
     this.sendingChats.delete(chatId);
-    if (this.refusedSends.delete(chatId))
+    if (this.refusedSends.has(chatId) && !this.resumingChats.has(chatId))
       this.track(chatId, this.resumeSendingAsync(chatId));
   }
 
@@ -1320,8 +1321,17 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async resumeSendingAsync(chatId: string): Promise<void> {
-    await this.sendQueuedAsync(chatId);
-    await this.settleSafelyAsync(chatId, () => this.sendWakesAsync(chatId));
+    this.resumingChats.add(chatId);
+    try {
+      do {
+        this.refusedSends.delete(chatId);
+        await this.sendQueuedAsync(chatId);
+        await this.settleSafelyAsync(chatId, () => this.sendWakesAsync(chatId));
+      } while (this.refusedSends.has(chatId) && !this.sendingChats.has(chatId));
+    }
+    finally {
+      this.resumingChats.delete(chatId);
+    }
   }
 
   private async sendQueuedAsync(chatId: string): Promise<void> {
@@ -1527,7 +1537,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       : new Provenance(providerId, requested, provenance.observed, provenance.nativeSessionId, provenance.resumedNativeSession, provenance.nativeTurnId,
         provenance.roleApplied, provenance.usage);
     const run = new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
-      this.chats, this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
+      this.chats, this.log, this.tasks, this.planUsage, (source, wake) => this.wakeTurns.startWakeAsync(source, wake), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes,
       ModeCeiling.of(this.registry.all(), handed));

@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
@@ -118,7 +119,8 @@ describe("SubAgentsViewComponent", () => {
       });
     clock = new FakeClock(now);
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+        { provide: ClockService, useValue: clock }]
     });
     fixture = TestBed.createComponent(SubAgentsViewComponent);
     store = ChatStoreService.of(context);

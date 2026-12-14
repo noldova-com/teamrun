@@ -61,6 +61,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FooterFollowerCase } from "../../../fixtures/footer-follower-case.fixture";
+import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { JumpToLatest } from "../../../fixtures/jump-to-latest.fixture";
@@ -83,12 +84,15 @@ import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SteeredMessage } from "../../../fixtures/steered-message.fixture";
 import { StepLine } from "../../../fixtures/step-line.fixture";
 import { StepRows } from "../../../fixtures/step-rows.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { WakeChat } from "../../../fixtures/wake-chat.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { AskedTasks } from "../../../../src/app/models/asked-tasks";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ReadingPosition } from "../../../../src/app/models/reading-position";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -2020,11 +2024,11 @@ describe("HistoryComponent", () => {
       const after = getComputedStyle(line, "::after");
       const probe = document.body.appendChild(document.createElement("div"));
       probe.style.color = "CanvasText";
-      const muted = forcedColors === "active" ? getComputedStyle(probe).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
+      const quiet = forcedColors === "active" ? getComputedStyle(probe).color : TokenColor.read("--nol-teamrun-quiet", feed.element());
       probe.remove();
 
       expect(text.textContent?.trim().startsWith("Bob's context reset by you · ")).toBe(true);
-      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, getComputedStyle(text).color]).toEqual([4, muted]);
+      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, getComputedStyle(text).color]).toEqual([4, quiet]);
       AppearanceFixture.expectPixels(bounds.left, reply.left);
       AppearanceFixture.expectPixels(bounds.right, reply.right);
       for (const rule of [before, after])
@@ -2864,7 +2868,7 @@ describe("HistoryComponent", () => {
     });
 
     it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(
-      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, only adding how long the work went on after the woken reply, with $name", async fold => {
+      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, and lists in its stats how long the work went on after the woken reply, with $name", async fold => {
         context.changeSetting(Resources.showLastTextOnlySetting, fold.isLastTextOnly);
         const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
         const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, []),
@@ -2898,7 +2902,6 @@ describe("HistoryComponent", () => {
         const before = ["Started the build.", "The build passed."].map(t => Required.of(rows.replyOf(t)).getBoundingClientRect());
         const contentBottom = (): number => Required.of(rows.replyOf("The build passed.")?.querySelector(".nol-message-content")).getBoundingClientRect().bottom;
         const contentBefore = contentBottom();
-        expect(rows.replyOf("The build passed.")?.querySelector(".background-ended-note")).toBeNull();
 
         context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(200)).toJson());
         await Wait.until(() => expect(feed.element().querySelector(".nol-teamrun-running-tasks")).toBeNull());
@@ -2906,16 +2909,16 @@ describe("HistoryComponent", () => {
 
         expect([KitMessage.isContinuation(rows.replyOf("Started the build.")), KitMessage.isContinuation(rows.replyOf("The build passed."))])
           .toEqual([false, true]);
-        expect(rows.replyOf("The build passed.")?.querySelector(".background-ended-note")?.textContent?.trim())
-          .toBe(Resources.formatBackgroundEnded(Resources.formatDuration(70_000)));
-        const grown = contentBottom() - contentBefore;
         expect(["Started the build.", "The build passed."].map((t, index) => [Required.of(rows.replyOf(t)).getBoundingClientRect().top - Required.of(before[index]).top,
-          Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height - (index === 1 ? grown : 0)].map(u => Math.abs(u) < 0.5)))
+          Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5)))
           .toEqual([[true, true], [true, true]]);
-        expect(grown).toBeGreaterThan(0);
+        expect(Math.abs(contentBottom() - contentBefore)).toBeLessThan(0.5);
+        Required.of(rows.replyOf("The build passed.")?.querySelector<HTMLElement>(".stats-button")).click();
+        await Wait.until(() => expect([...document.querySelectorAll(".cdk-overlay-container .stats-row")].map(t => t.textContent.trim()))
+          .toContainEqual(expect.stringMatching(new RegExp(`${Resources.timeInBackgroundLabel}\\s*${Resources.formatDuration(70_000)}`, "u"))));
       });
 
-    it("counts a reply's running background agents with its running task on its header, and once they end after it, says how long the work went on by the agent that ended last", async () => {
+    it("counts a reply's running background agents with its running task on its header, and once they end after it, lists in its stats how long the work went on by the agent that ended last", async () => {
       const agentOf = (sequence: number, description: string, status: SubAgentStatus, durationMs: number | null): MessageDetail =>
         new MessageDetail(sequence, DetailKind.SubAgent, description, new SubAgent(`a${sequence}`, "Explore", description, null, status, true, null, null, durationMs).toJson(),
           WakeChat.at(20));
@@ -2930,7 +2933,29 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("1 task, 2 agents running"));
-      expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")).toBeNull();
+      const chip = Required.of(rows.replyOf("Started the search.")?.querySelector<HTMLElement>(".nol-teamrun-running-tasks"));
+      const parts = [...chip.querySelectorAll("button")];
+      expect(parts.map(t => [t.textContent, t.getAttribute("aria-label")]))
+        .toEqual([["1 task", "1 task running, open Background tasks"], ["2 agents running", "2 agents running, open Sub-agents"]]);
+      HeaderChipLook.expectAsTime(Required.of(rows.replyOf("Started the search.")));
+      const plain = chip.cloneNode(true);
+      if (!(plain instanceof HTMLElement))
+        throw new Error("The chip's copy is no element.");
+      plain.querySelectorAll("button").forEach(t => t.replaceWith(Required.of(t.textContent)));
+      chip.after(plain);
+      const [size, plainSize] = [chip.getBoundingClientRect(), plain.getBoundingClientRect()];
+      plain.remove();
+      expect([size.width - plainSize.width, size.height - plainSize.height].map(t => Math.abs(t) < 0.1)).toEqual([true, true]);
+      Required.of(parts[0]).focus();
+      await userEvent.keyboard("{Tab}");
+      expect(chip.ownerDocument.activeElement).toBe(parts[1]);
+      await userEvent.keyboard("{Enter}");
+      expect([context.shownViews, BackgroundTaskStoreService.of(context).asked()]).toEqual([[Resources.subAgentsViewName], null]);
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(chip.ownerDocument.activeElement).toBe(parts[0]);
+      await userEvent.keyboard(" ");
+      expect(context.shownViews).toEqual([Resources.subAgentsViewName, Resources.backgroundTasksViewName]);
+      expect(BackgroundTaskStoreService.of(context).asked()).toEqual(new AskedTasks("c3", ["b1"], "b1"));
 
       context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(70)).toJson());
       await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("2 agents running"));
@@ -2938,9 +2963,10 @@ describe("HistoryComponent", () => {
       context.emit(EventName.MessageUpdated, new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [...ended, ...reply.details.slice(2)],
         SampleData.provenance, WakeChat.at(0), WakeChat.at(0), WakeChat.at(60)).toJson());
 
-      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".background-ended-note")?.textContent?.trim())
-        .toBe(Resources.formatBackgroundEnded(Resources.formatDuration(90_000))));
-      expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull();
+      await Wait.until(() => expect(rows.replyOf("Started the search.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull());
+      Required.of(rows.replyOf("Started the search.")?.querySelector<HTMLElement>(".stats-button")).click();
+      await Wait.until(() => expect([...document.querySelectorAll(".cdk-overlay-container .stats-row")].map(t => t.textContent.trim()))
+        .toContainEqual(expect.stringMatching(new RegExp(`${Resources.timeInBackgroundLabel}\\s*${Resources.formatDuration(90_000)}`, "u"))));
     });
 
     it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {

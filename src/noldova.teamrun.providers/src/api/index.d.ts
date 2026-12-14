@@ -13371,7 +13371,7 @@ export declare class SharedMcpCommand {
  * A program an `IProcessStarter` started, shaped like a child process and like the Agent SDK's `SpawnedProcess`.
  * Its streams take and give data before the program has started, and pass it on once it has.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
- * signal when it ended, and `close` with them once its output has been read to the end.
+ * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
  */
 export declare class StartedProcess extends EventEmitter {
   /**
@@ -13435,7 +13435,8 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end.
+   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end and every stop asked for before has
+   * finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */

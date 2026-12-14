@@ -20,6 +20,7 @@ export class PackageTestProgress implements ITestProgressListener {
   private methodResults: TestMethodResult[] = [];
   private hasTimedOut: boolean = false;
   private running: string | null = null;
+  private isRunning: boolean = false;
 
   public constructor(listener: ITestProgressListener, progressFile: string | null = null) {
     this.listener = listener;
@@ -28,6 +29,12 @@ export class PackageTestProgress implements ITestProgressListener {
 
   public get isStopping(): boolean {
     return this.hasTimedOut;
+  }
+
+  public get moment(): string {
+    if (Object.isNull(this.running))
+      return "before the first test";
+    return this.isRunning ? `during ${this.running}` : `after ${this.running}`;
   }
 
   public onMethodStarted(testClass: DiscoveredTestClass, method: DiscoveredTestMethod): void {
@@ -55,6 +62,7 @@ export class PackageTestProgress implements ITestProgressListener {
   }
 
   private record(isRunning: boolean): void {
+    this.isRunning = isRunning;
     if (Object.isNull(this.progressFile) || Object.isNull(this.running))
       return;
     try {
