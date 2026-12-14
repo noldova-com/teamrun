@@ -162,7 +162,7 @@ LICENSE file in the root directory of this source tree.
         @if (isGroupActive()) {
           <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
         }
-        @if (fold().isLastTextOnly && groupHasActivity()) {
+        @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
             <span class="activity-text">{{ activityLabel() }}</span>
             <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
@@ -196,7 +196,7 @@ LICENSE file in the root directory of this source tree.
           <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
         @if (isRunOpen(segment.key)) {
-          <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
