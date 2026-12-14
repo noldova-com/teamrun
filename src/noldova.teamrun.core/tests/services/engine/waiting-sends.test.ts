@@ -682,13 +682,13 @@ export class WaitingSendsTests {
       steers.push(t);
       return answer.promise;
     });
-    const first = await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
     const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Steered", prepared), MessageDelivery.Steer));
     await host.until("the steer in flight", () => steers.length === 1);
     release();
-    await host.until("the reply's end", async () => (await host.messages.findAsync(first.replies[0]?.id ?? ""))?.status === MessageStatus.Completed);
+    await host.until("the reply's end", () => host.engine.activeRunCount === 0);
     const copied = steers[0]?.attachments[0]?.path ?? "";
     const before = existsSync(copied);
 
