@@ -266,17 +266,8 @@
   line-height: 1;
 }
 
-.activity-step:is(.listed, .open) .step-live-end {
+.activity-step.listed .step-live-end {
   height: var(--nol-line-label);
-}
-
-.activity-step.open,
-.activity-step.open .step-live-toggle {
-  align-items: flex-start;
-}
-
-.activity-step.open .activity-step-glyph {
-  margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
 
 .activity-step-title {
@@ -284,11 +275,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.activity-step.open .activity-step-title {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .reply-image,
