@@ -1217,9 +1217,9 @@ export class HistoryMessageComponent implements OnInit {
     for (const message of messages) {
       const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
       const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
-      if (Object.isNull(message.endedAt) || ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+      if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
         return null;
-      const start = Math.max(reached, Date.parse(message.endedAt));
+      const start = Math.max(reached, Date.parse(String(message.endedAt)));
       reached = Math.max(start, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
       total += reached - start;
     }

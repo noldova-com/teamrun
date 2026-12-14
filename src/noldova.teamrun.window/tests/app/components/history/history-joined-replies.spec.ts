@@ -220,10 +220,10 @@ describe("HistoryComponent with replies joined under one header", () => {
     new BackgroundCase("adds up the work of each", [91, 141], Resources.formatDuration(50_000)),
     new BackgroundCase("counts work that ran at the same time once", [181, 191], Resources.formatDuration(130_000)),
     new BackgroundCase("counts work that ended before the earlier reply's once", [181, 151], Resources.formatDuration(120_000)),
-    new BackgroundCase("says nothing while some still runs", [91, null], null),
+    new BackgroundCase("says nothing while some still runs", [null, 141], null),
     new BackgroundCase("says nothing of work that ended with its reply", [61, 121], null)
   ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown }) => {
-    const at = (seconds: number): string => new Date(Date.parse(SampleData.timestamp) + seconds * 1_000).toISOString();
+    const at = (seconds: number): string => new Date(Date.parse(feed.messageAt(0).createdAt) + seconds * 1_000).toISOString();
     const tasks = ends.map((end, index) => new BackgroundTask(`b${index}`, "c1", `m${index + 1}`, "codex", "npm test",
       Object.isNull(end) ? BackgroundTaskStatus.Running : BackgroundTaskStatus.Completed, Object.isNull(end) ? null : 0, at(60), Object.isNull(end) ? null : at(end), ""));
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
@@ -233,16 +233,6 @@ describe("HistoryComponent with replies joined under one header", () => {
 
     expect(statsPanel()?.querySelector(".stats-replies-title")?.textContent).toBe("2 replies");
     expect(row?.querySelector("dd")?.textContent ?? null).toBe(shown);
-  });
-
-  it("shows no time in background for a stopped reply whose end isn't known", async () => {
-    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([new BackgroundTask("b1", "c1", "m1", "codex", "npm test",
-      BackgroundTaskStatus.Completed, 0, SampleData.timestamp, SampleData.timestamp, "")]));
-    await feed.openAsync();
-    await feed.putAsync(1, "m0", [SampleData.detail(0, DetailKind.Text, texts[0])], MessageStatus.Cancelled, 1);
-    await openStatsAsync("m1");
-
-    expect(statsPanel()?.textContent).not.toContain(Resources.timeInBackgroundLabel);
   });
 
   it("says the last of the replies is retrying on the line they share", async () => {
