@@ -8229,7 +8229,7 @@ export declare class Resources {
    * @param result Its last message or its error, or `null` when it left none.
    * @returns The text.
    */
-  public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string;
+  public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
