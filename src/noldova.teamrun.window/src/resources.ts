@@ -719,7 +719,6 @@ export class Resources {
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly outcomeSlot: string = "outcome";
-  public static readonly backgroundEndedSlot: string = "backgroundEnded";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
   public static readonly planActionsInset: string = "calc(var(--nol-space-2) + var(--nol-border-width) + (var(--nol-code-header-height) - var(--nol-icon-button-target)) / 2)";
@@ -764,6 +763,7 @@ export class Resources {
   public static readonly costLabel: string = "Cost";
   public static readonly contextLabel: string = "Context";
   public static readonly timeWorkedLabel: string = "Time worked";
+  public static readonly timeInBackgroundLabel: string = "Time in background";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
   public static readonly fullPercent: number = 100;
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
@@ -3295,10 +3295,6 @@ export class Resources {
 
   public static formatRunningWorkName(running: string, title: string): string {
     return `${running}, open ${title}`;
-  }
-
-  public static formatBackgroundEnded(duration: string): string {
-    return `The background work went on for ${duration} after this reply.`;
   }
 
   public static formatSteps(count: number): string {

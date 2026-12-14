@@ -457,7 +457,10 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly modelLine: Signal<string | null> = computed(() => this.formatter.modelLine(this.message(), this.store.kinds(), this.catalog()));
   protected readonly authorDescription: Signal<string | null> = computed(() => this.isPerson() ? null
     : this.formatter.authorDescription(this.message(), this.store.kinds(), this.catalog()));
-  protected readonly stats: Signal<ReplyStats | null> = computed(() => this.isPerson() || this.isActive() ? null : this.usage.statsOf(this.message(), this.modelLine()));
+  protected readonly stats: Signal<ReplyStats | null> = computed(() => {
+    const { endedAt } = this.message();
+    return this.isPerson() || Object.isNull(endedAt) ? null : this.usage.statsOf(this.message(), this.modelLine(), this.backgroundWorkAfter(Date.parse(endedAt)));
+  });
   protected readonly statsLabel: Signal<string | null> = computed(() => {
     const stats = this.stats();
     return Object.isNull(stats) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
@@ -484,17 +487,6 @@ export class HistoryMessageComponent implements OnInit {
       ...agents === 0 ? [] : [new RunningWork(runningAgents, Resources.formatRunningWorkName(runningAgents, Resources.subAgentsTitle),
         Resources.formatOpenPanel(Resources.subAgentsTitle), Resources.subAgentsViewName)]
     ];
-  });
-  protected readonly backgroundEnded: Signal<string | null> = computed(() => {
-    const message = this.message();
-    if (Object.isNull(message.endedAt) || this.isPerson())
-      return null;
-    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
-    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
-    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
-      return null;
-    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
-    return after >= Resources.backgroundEndedMinimum ? Resources.formatBackgroundEnded(Resources.formatDuration(after)) : null;
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -1155,6 +1147,16 @@ export class HistoryMessageComponent implements OnInit {
     dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
+  private backgroundWorkAfter(end: number): string | null {
+    const message = this.message();
+    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
+    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+      return null;
+    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - end;
+    return after >= Resources.backgroundEndedMinimum ? Resources.formatDuration(after) : null;
+  }
+
   private movesCommandsOf(message: Message): boolean {
     const kind = this.store.kinds().find(t => t.id === message.provenance?.requested.kind);
     return kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works;
@@ -1240,11 +1242,10 @@ export class HistoryMessageComponent implements OnInit {
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
-    const ended = Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)];
     const returned = this.returned();
     if (!Object.isNull(returned))
       blocks.push(new MessageSlot(Resources.formatSentSlot(returned.sequence)));
-    return [...wake, ...resume, ...sustain, ...blocks, ...ended, ...runningFolded ? [...this.noteBlocks(), ...activity, ...steps, ...live] : []];
+    return [...wake, ...resume, ...sustain, ...blocks, ...runningFolded ? [...this.noteBlocks(), ...activity, ...steps, ...live] : []];
   }
 
   private linkedText(key: number, text: string): string {

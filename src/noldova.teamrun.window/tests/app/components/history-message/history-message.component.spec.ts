@@ -5945,13 +5945,13 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the link colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the header's muted colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
+      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
@@ -5972,7 +5972,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
       const line = getComputedStyle(one(".sent-line"));
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = forcedColors === "active" ? "CanvasText" : "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      probe.style.color = forcedColors === "active" ? "CanvasText" : "var(--nol-link)";
       const hoverColor = getComputedStyle(probe).color;
       probe.remove();
       const looks = async (link: HTMLElement): Promise<readonly string[]> => {
@@ -6107,7 +6107,7 @@ describe("HistoryMessageComponent", () => {
       expect(one(".sent-line").getBoundingClientRect().height).toBeGreaterThan(0);
     });
 
-    it("draws a chat's wake's line in the label size, its names muted as its chevron and its chat's link in the link colour one space-1 on, as a sent message's line in a reply", async () => {
+    it("draws a chat's wake's line in the label size, its names and its chat's name muted as its chevron, the chat's one space-1 on, as a sent message's line in a reply", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
@@ -6117,7 +6117,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
       const sent = HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"));
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
+      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
       probe.style.fontSize = "var(--nol-text-label)";
       const size = getComputedStyle(probe).fontSize;
       const link = getComputedStyle(probe).color;
