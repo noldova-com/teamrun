@@ -688,7 +688,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly waitingOf: (note: Message) => WaitingNote | null = (note: Message): WaitingNote | null => WaitingNote.of(note);
   protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => NoteRows.noteOf(note);
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() =>
-    [...this.contentBlocks(), ...this.noteLines().map(t => new MessageSlot(Resources.formatNoteSlot(t.id)))]);
+    this.worksBelow() ? this.contentBlocks() : [...this.contentBlocks(), ...this.noteBlocks()]);
+  private readonly noteBlocks: Signal<readonly MessageBlock[]> = computed(() => this.noteLines().map(t => new MessageSlot(Resources.formatNoteSlot(t.id))));
   private readonly contentBlocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isPerson())
       return [...this.ownBlocks(), ...this.linkCardBlocks()];
@@ -1225,7 +1226,7 @@ export class HistoryMessageComponent implements OnInit {
     const returned = this.returned();
     if (!Object.isNull(returned))
       blocks.push(new MessageSlot(Resources.formatSentSlot(returned.sequence)));
-    return [...wake, ...resume, ...sustain, ...blocks, ...ended, ...runningFolded ? [...activity, ...steps, ...live] : []];
+    return [...wake, ...resume, ...sustain, ...blocks, ...ended, ...runningFolded ? [...this.noteBlocks(), ...activity, ...steps, ...live] : []];
   }
 
   private linkedText(key: number, text: string): string {

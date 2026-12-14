@@ -1489,6 +1489,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A listed last text hides only in a reply to another chat's message, a chat's wake or a background task (`SourceRows.leavesTextOut`); a reply to the person's own message keeps it.
   With Show only a reply's last text on, an ended reply's result is its last text that isn't listed, also before its last step, and never folds into the steps.
   A note line drawn in the reply before it stands between neither: a wake after it joins that reply as if the note weren't there.
+  With Show only a reply's last text on, the note stands above the working line while a reply of the group runs, so the line keeps its place at the end.
   Such a wake becomes a row with its first step or a text that doesn't count as empty, and is one while it runs under a reply that failed, was cancelled or was interrupted; with Why a reply started on, it's always a row.
   A provider that can't resume a chat's native session and starts a new one says so in a note whose payload holds `source: "resume"`, "The native session could not be resumed, so a fresh one was started:" and the cause; the window shows it as a note about the chat, the reply's first line after any wake note, above its Activity, in the same muted style, never as a step.
   Claude's adapter names the task only when one task ended since Claude Code's last result: Claude Code answers a task that ends during a turn inside that turn, so a turn it starts later names none, nor does one that follows several ends.
