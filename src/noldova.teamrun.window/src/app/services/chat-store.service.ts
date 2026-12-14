@@ -659,6 +659,12 @@ export class ChatStoreService {
     return Object.isNull(dataFolder) ? null : Resources.formatScratchFolder(dataFolder, conversationId);
   }
 
+  public otherFoldersOf(conversationId: string): readonly string[] {
+    const extras = this.conversation(conversationId)?.extraFolders ?? [];
+    const scratch = this.scratchFolderOf(conversationId);
+    return Object.isNull(scratch) ? extras : [...extras, scratch];
+  }
+
   public async readDraft(conversationId: string): Promise<Draft | null> {
     const payload = await this.request(MethodName.DraftRead, new ChatIdParams(conversationId).toJson());
     return Object.isNull(payload) ? null : Draft.fromJson(payload);

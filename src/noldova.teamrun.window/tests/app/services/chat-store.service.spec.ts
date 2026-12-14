@@ -49,6 +49,7 @@ import {
   ChatRewindParams,
   ChatRewindResult,
   ChatRewoundPayload,
+  DataFolder,
   DefaultTeammate,
   DefaultTeammateSetParams,
   ChatSearchHit,
@@ -3149,6 +3150,19 @@ describe("ChatStoreService", () => {
     expect([store.folderOf("c5"), store.folderOf("c1"), store.folderOf("missing")]).toEqual(["/data/chats/c5", SampleData.project.rootPath, null]);
     expect(await store.countFolderFilesAsync("c5", ChatAction.DeleteChat)).toBe(4);
     expect(ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderCount) ?? null).chatId).toBe("c5");
+  });
+
+  it("gives a chat's extra folders, and its scratch folder too once it has read the data folder, for a chat it doesn't know as well", async () => {
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/srv/api"], SampleData.timestamp).toJson())
+      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite").toJson());
+    await store.initialize();
+    await store.addFolder("c1", "/srv/api");
+
+    const before = ["c1", "missing"].map(t => store.otherFoldersOf(t));
+    await store.learnDataFolder();
+
+    expect(before).toEqual([["/srv/api"], []]);
+    expect(["c1", "missing"].map(t => store.otherFoldersOf(t))).toEqual([["/srv/api", "/data/scratch/c1"], ["/data/scratch/missing"]]);
   });
 
   it("counts a project's checkpoints, and gives no count for an answer that isn't a number or a failed request", async () => {

@@ -363,12 +363,7 @@ export class HistoryMessageComponent implements OnInit {
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
       : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
   });
-  private readonly otherFolders: Signal<readonly string[]> = computed(() => {
-    const chatId = this.message().chatId;
-    const extras = this.store.conversation(chatId)?.extraFolders ?? [];
-    const scratch = this.store.scratchFolderOf(chatId);
-    return Object.isNull(scratch) ? extras : [...extras, scratch];
-  });
+  private readonly otherFolders: Signal<readonly string[]> = computed(() => this.store.otherFoldersOf(this.message().chatId));
   private readonly hasOutsideImage: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive()
     && new WrittenImageReader().markdownImageSourcesOf(this.message()).some(t => !Object.isNull(this.outsidePathOf(t))));
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
