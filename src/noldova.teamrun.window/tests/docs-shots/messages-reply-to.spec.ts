@@ -108,10 +108,9 @@ describe("the messages page's docs shot of a message sent to another chat and th
     await Wait.until(() => expect(texts(".sent-toggle")).toEqual(["To Bob", "Reply to Bob"]), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations", "· Operations"]), MarkdownWait.coldImport);
     expect(reply()?.querySelector(".sent-text")).toBeNull();
-    reply()?.scrollIntoView({ block: "end" });
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("messages-reply-to", DocsShot.rowOf(framed));
+      await DocsShot.takeAsync("messages-reply-to", DocsShot.rowOf(framed), true);
   });
 });
