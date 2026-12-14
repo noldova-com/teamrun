@@ -110,7 +110,6 @@ for (const [file, args] of setUp) {
   const set = await run(file, args);
   log(`${path.basename(file)} ${args[0]}: ${set.failed ?? "done"}`);
 }
-// How long one flushed write takes on each disk, twice a second: a shadow copy holds the writes to its disk.
 const writes = { C: [], D: [] };
 let writing = true;
 const write = async (disk, file) => {
@@ -134,8 +133,9 @@ const write = async (disk, file) => {
 };
 void write("C", path.join(process.env.LOCALAPPDATA ?? "C:\\", "trace-probe.txt"));
 void write("D", "D:\\trace-probe.txt");
-// Which shadow copies there are and which processes are busy, around the time the stalls begin.
 let watching = true;
+let lastEngine = null;
+const engine = () => run(path.join(system, "tasklist.exe"), ["/fi", "imagename eq MsMpEng.exe", "/fo", "csv", "/nh"], 30_000).then(t => t.text.trim().split("\",\"")[1]);
 const watch = async () => {
   const seen = new Set();
   while (watching) {
@@ -149,6 +149,10 @@ const watch = async () => {
         }
       if (shadows.took > 2_000)
         log(`vssadmin answered in ${shadows.took} ms, ${sinceBoot()}`);
+      const found = await engine();
+      if (found !== lastEngine)
+        log(`Defender's engine is process ${found}, before ${lastEngine}, ${sinceBoot()}`);
+      lastEngine = found;
       await load(sinceBoot());
     }
     await pause(5_000);
@@ -171,7 +175,6 @@ for (let waited = 0; open > 0 && waited < 60; waited++)
   await pause(1_000);
 
 watching = false;
-// The suspects one at a time, each started on purpose while new PowerShells start.
 const during = async (name, act) => {
   const started = Date.now();
   const taken = [];
@@ -194,10 +197,18 @@ const during = async (name, act) => {
 const mpCmdRun = "C:\\Program Files\\Windows Defender\\MpCmdRun.exe";
 const vssadmin = path.join(system, "vssadmin.exe");
 await during("nothing", () => pause(15_000).then(() => ({ took: 15_000, failed: null, text: "" })));
+await during("shadow copy of C:", () => run(vssadmin, ["create", "shadow", "/for=C:"], 200_000));
+const platform = () => run(shell, ["-NoProfile", "-NonInteractive", "-Command", "(Get-MpComputerStatus).AMProductVersion"], 120_000).then(t => t.text.trim());
 for (const turn of [1, 2, 3])
-  await during(`shadow copy of C: ${turn}`, () => run(vssadmin, ["create", "shadow", "/for=C:"], 200_000));
-await during("Defender quick scan", () => run(mpCmdRun, ["-Scan", "-ScanType", "1"], 200_000));
-await during("Defender signature update", () => run(mpCmdRun, ["-SignatureUpdate"], 200_000));
+  for (const way of ["-RevertPlatform", "-ResetPlatform"]) {
+    const before = `${await platform()}, process ${await engine()}`;
+    await during(`Defender platform ${way} ${turn}`, async () => {
+      const result = await run(mpCmdRun, [way], 200_000);
+      await pause(45_000);
+      return result;
+    });
+    log(`platform before ${before}; after ${await platform()}, process ${await engine()}`);
+  }
 writing = false;
 
 const ready = times.map(t => t[1] ?? t[2]).sort((a, b) => a - b);
@@ -213,7 +224,6 @@ for (const name of ["Microsoft-Windows-Windows Defender/Operational", "Microsoft
     for (const event of found)
       log(`  ${/Date: (.+)/u.exec(event)?.[1]?.trim()} ${/Event ID: (.+)/u.exec(event)?.[1]?.trim()} ${/Description:\s*(.+)/u.exec(event)?.[1]?.trim()}`);
 }
-// Which programs started between 9 and 13 minutes after boot, and by which: their names only, never their command lines.
 const at = minutes => new Date(Date.now() - os.uptime() * 1000 + minutes * 60_000).toISOString();
 const created = await run(wevtutil, ["qe", "Security", `/q:*[System[(EventID=4688) and TimeCreated[@SystemTime>='${at(9)}' and @SystemTime<='${at(13)}']]]`, "/f:text"], 120_000);
 const programs = created.text.split(/(?=^Event\[)/mu).filter(t => t.startsWith("Event["))
