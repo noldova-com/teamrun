@@ -316,6 +316,7 @@ export class AppServerClientTests {
     await using host = new CodexTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
+    const errors = new PassThrough();
     const log = new RecordingLog();
     const record = log.write.bind(log);
     let refused = false;
@@ -334,7 +335,7 @@ export class AppServerClientTests {
       return method === "turn/started" ? Promise.reject(new Error("The handler broke.")) : Promise.resolve();
     } });
     const starting = client.start();
-    started.attach(7, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    started.attach(7, new PassThrough(), output, errors, () => Promise.resolve());
     output.write(`${JSON.stringify({ id: 1, result: { userAgent: "codex/1.0.0" } })}\n`);
     await starting;
 
@@ -346,6 +347,10 @@ export class AppServerClientTests {
     ].map(t => `${JSON.stringify(t)}\n`).join(""));
     await probe;
     await client.settledAsync();
+    output.end();
+    errors.end();
+    started.end(0, null);
+    await client.waitForExit();
 
     Assert.areEqual(JSON.stringify(["turn/started", "turn/completed"]), JSON.stringify(methods));
     Assert.areEqual(2, client.handlerFailureCount);
