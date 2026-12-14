@@ -89,7 +89,7 @@ export class PagesResources {
   public static readonly byteOrderMark: RegExp = /^\uFEFF/u;
   public static readonly mergedElements: ReadonlySet<string> = new Set(["html", "body"]);
   public static readonly keptPicture: RegExp = /data:image\/[a-z+-]+;name=([\w%.!~-]*);base64,([A-Za-z0-9+/]*={0,2})/gu;
-  public static readonly pictureMark: RegExp = /kept-image:[^\s"'()<>\\,;#]+/gu;
+  public static readonly pictureMark: RegExp = /kept-image:(?:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes|[\w%.!~/-]+)/gu;
   public static readonly pictureHashLength: number = 16;
   public static readonly pictureNameCharacters: RegExp = /['()*]/gu;
   public static readonly listedPictures: number = 5;

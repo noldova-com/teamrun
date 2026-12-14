@@ -14,7 +14,7 @@ import { DataDirectory, MethodFailureException, ModuleDatabase } from "@noldova/
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Pages } from "@noldova/teamrun.runtime";
 
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
@@ -662,6 +662,53 @@ export class PagesStoreTests {
     Assert.areEqual(`<img src="${data}#w"><style>.a { background: url("${data}") }</style>${own}`, edited);
     Assert.areEqual(`<b>${data}</b><img src="${data}">`, rewritten);
     Assert.areEqual(`<img src="${data}"><img src="${data}">`, readFileSync(pages.copyOf("c1", id), "utf8"));
+  }
+
+  @TestMethod
+  @TestData("<div style='background: url(\"a.png\")'>2</div>", "<div style=\"background: url(&quot;*&quot;)\">2</div>")
+  @TestData("<div style=\"background: url('a.png')\">2</div>", "<div style=\"background: url('*')\">2</div>")
+  @TestData("<div style=\"background: url(a.png)\">2</div>", "<div style=\"background: url(*)\">2</div>")
+  @TestData("<style>.a { background: url(\"a.png\") }</style>", "<style>.a { background: url(\"*\") }</style>")
+  @TestData("<style>.a { background: url('a.png') }</style>", "<style>.a { background: url('*') }</style>")
+  @TestData("<style>.a { background: url(a.png) }</style>", "<style>.a { background: url(*) }</style>")
+  public async keepsAStylesPictureHoweverItsAddressIsQuotedWhenAnotherPartOfThePageIsEdited(shown: string, stored: string): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    const picture = stored.replace("*", PagesStoreTests.dataOf("a.png", content));
+    pages.file("a.png", content);
+    pages.file("page.html", `<p>one</p>${shown}`);
+    const id = (await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" })).readNonBlankString("id");
+
+    const read = (await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html");
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [{ find: "one", replace: "two" }] }, "Sol");
+    const edited = readFileSync(pages.copyOf("c1", id), "utf8");
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 2, html: read }, "Sol");
+
+    const mark = /kept-image:.*?-bytes/u.exec(read)?.[0] ?? String.empty;
+    Assert.areEqual(`<p>one</p>${stored.replace("*", mark)}`, read);
+    Assert.areEqual(`<p>two</p>${picture}`, edited);
+    Assert.areEqual(`<p>one</p>${picture}`, readFileSync(pages.copyOf("c1", id), "utf8"));
+  }
+
+  @TestMethod
+  public async endsAPictureTextAtItsSizeWhateverFollowsItAndRefusesAnIncompleteOne(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    pages.file("a.png", content);
+    pages.file("a.html", "<img src=\"a.png\">");
+    const id = await pages.showAsync();
+    const mark = /kept-image:[^"]+/u.exec((await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html"))?.[0] ?? String.empty;
+    const data = PagesStoreTests.dataOf("a.png", content);
+    const unknown = "kept-image:0123456789abcdef/a.png/3-bytes";
+    const incomplete = mark.slice(0, -"-bytes".length);
+
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b>` }, "Sol");
+
+    Assert.areEqual(`<b>${data}. ${data}&amp;${data}|${data}/a</b>`, readFileSync(pages.copyOf("c1", id), "utf8"));
+    for (const refused of [unknown, incomplete])
+      Assert.areEqual(`Refused The page's current version keeps no picture ${refused}. Copy the text exactly as teamrun_read_page gives it, `
+        + "or show the page from a file that names the picture by its path.",
+        await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html: `<b style="background: url(&quot;${refused}&quot;)">1</b>` }, "Sol"));
   }
 
   @TestMethod
