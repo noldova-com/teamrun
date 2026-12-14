@@ -7,10 +7,10 @@
  */
 
 export class WatchedPart {
-  public constructor(public readonly name: string, public readonly find: () => Element | null | undefined, public readonly isEnd: boolean = false) {
+  public constructor(public readonly name: string, public readonly find: () => Element | null | undefined) {
   }
 
   public placeIn(bounds: DOMRectReadOnly, view: DOMRectReadOnly): number {
-    return this.isEnd ? bounds.bottom - view.bottom : bounds.top - view.top;
+    return bounds.top - view.top;
   }
 }

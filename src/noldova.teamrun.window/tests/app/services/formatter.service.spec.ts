@@ -1188,6 +1188,16 @@ describe("FormatterService", () => {
       .map(t => formatter().canStop(t))).toEqual([true, false, true, false]);
   });
 
+  it("names the replies that run as those Stop stops, those that wait when none runs, and else those with a running sub-agent", () => {
+    const running = reply([], MessageStatus.Running);
+    const asking = reply([], MessageStatus.AwaitingApproval);
+    const waiting = reply([], MessageStatus.Pending);
+    const helped = reply([detail(1, DetailKind.SubAgent, "Explore", new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson())]);
+
+    expect([[helped, running, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
+      .toEqual([[running, asking], [waiting], [helped], []]);
+  });
+
   it("says a working reply is thinking, timed from its start, until its first thought, step or text, and again while its provider says it thinks", () => {
     const at = Date.parse(SampleData.timestamp) + 12_000;
     const label = (details: readonly MessageDetail[], status: MessageStatus, activity: ReplyActivity | null = null): string =>
