@@ -467,20 +467,21 @@ export class HistoryMessageComponent implements OnInit {
     if (this.isPerson() || this.isGroupActive() || !this.holdsFooter())
       return null;
     const workers = this.workers();
-    return workers.length > 1
+    const unreadNote = Object.isNull(this.unreadBefore()) ? null : Object.isNull(this.readableBefore()) ? Resources.tooManyRepliesNote : Resources.unreadRepliesNote;
+    return workers.length > 1 || !Object.isNull(unreadNote)
       ? this.usage.groupStatsOf(workers, workers.map(t => this.formatter.modelLine(t, this.store.kinds(), this.store.loadedCatalogOf(t))),
-        new Set(workers.filter(t => !this.sharers().includes(t)).map(t => t.id)))
-      : this.usage.statsOf(this.message(), this.modelLine());
+        new Set(workers.filter(t => !this.sharers().includes(t)).map(t => t.id)), unreadNote, this.backgroundWorkOf(workers))
+      : this.usage.statsOf(this.message(), this.modelLine(), this.backgroundWorkOf([this.message()]));
   });
   private readonly keptStats: Signal<OpenStats | null> = computed(() => {
     const open = this.groupActivity?.openStats() ?? null;
-    return !Object.isNull(open) && this.holdsFooter() && this.sharers().some(t => t.id === open.messageId) ? open : null;
+    return !Object.isNull(open) && this.holdsFooter() && this.sharers().some(t => t.id === open.openedId) ? open : null;
   });
   protected readonly shownStats: Signal<ReplyStats | null> = computed(() => this.stats() ?? this.keptStats()?.stats ?? null);
   private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
   protected readonly statsLabel: Signal<string | null> = computed(() => {
     const stats = this.shownStats();
-    return Object.isNull(stats) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
+    return Object.isNull(stats) || !Object.isNull(stats.unreadNote) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
   });
   protected readonly statusLabel: Signal<string | null> = computed(() => this.headers.statusLabelOf(this.message()));
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
@@ -489,17 +490,6 @@ export class HistoryMessageComponent implements OnInit {
   private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
   protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.workingMembers()));
-  protected readonly backgroundEnded: Signal<string | null> = computed(() => {
-    const message = this.message();
-    if (Object.isNull(message.endedAt) || this.isPerson())
-      return null;
-    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
-    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
-    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
-      return null;
-    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
-    return after >= Resources.backgroundEndedMinimum ? Resources.formatBackgroundEnded(Resources.formatDuration(after)) : null;
-  });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
     const message = this.message();
@@ -532,6 +522,12 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lastShown: Signal<Message> = computed(() =>
     this.sharers().reduce((last, t) => this.groupActivity?.isBlank(t.id) === true ? last : t));
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
+  private readonly unreadBefore: Signal<number | null> = computed(() => this.isPerson() || !this.holdsFooter() ? null : this.headerGroup().unreadBefore);
+  private readonly readableBefore: Signal<number | null> = computed(() => {
+    const before = this.unreadBefore();
+    return !Object.isNull(before) && this.message().sequence - before < Resources.joinedRepliesReach ? before : null;
+  });
+  private readonly earlierReads: Map<number, Promise<void>> = new Map();
   protected readonly followsText: Signal<boolean> = computed(() => this.firstSharer().id !== this.message().id);
   protected readonly isFollowed: Signal<boolean> = computed(() => this.isSharing() && !this.holdsFooter());
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
@@ -785,7 +781,7 @@ export class HistoryMessageComponent implements OnInit {
     this.isOwnWords() || this.isGroupActive() ? null : this.copyTextsOf(this.copied()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
     const messages = this.copied();
-    return this.isGroupActive() || !messages.some(t => this.partialsOf(t).length > 0) ? null : () => this.wholeCopyTextAsync(messages);
+    return this.isGroupActive() || Object.isNull(this.readableBefore()) && !messages.some(t => this.partialsOf(t).length > 0) ? null : () => this.wholeCopyTextAsync();
   });
   protected readonly copyable: Signal<boolean> = computed(() => {
     const text = this.copyText();
@@ -808,10 +804,9 @@ export class HistoryMessageComponent implements OnInit {
         untracked(() => void this.store.learnDataFolder());
     });
     effect(() => {
-      const source = this.rows()?.source;
-      const end = this.isPerson() || !this.holdsFooter() ? null : this.headerGroup().unreadBefore;
-      if (!Object.isNull(end) && !Object.isUndefined(source))
-        untracked(() => void source.readAsync(Math.max(0, end - Resources.messagePageSize), end).catch(() => undefined));
+      const before = this.readableBefore();
+      if (!Object.isNull(before))
+        untracked(() => void this.readEarlierAsync(before).catch(() => undefined));
     });
     effect(() => {
       const id = this.message().id;
@@ -847,10 +842,7 @@ export class HistoryMessageComponent implements OnInit {
         onCleanup(() => render.destroy());
       }
       else if (!trigger.isOpen())
-        untracked(() => {
-          groupActivity.openStats.set(null);
-          groupActivity.lostFocus.set(new FooterFocus(open.messageId, this.host, Resources.statsButtonSelector));
-        });
+        untracked(() => groupActivity.openStats.set(null));
     });
     effect(() => {
       this.holdsFooter();
@@ -998,7 +990,11 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected keepStats(trigger: PopoverTriggerDirective): void {
-    this.groupActivity?.openStats.set(new OpenStats(this.message().id, trigger, this.shownStats()!));
+    const id = this.message().id;
+    const earlier = this.groupActivity?.openStats()?.trigger;
+    this.groupActivity?.openStats.set(new OpenStats(id, this.keptStats()?.openedId ?? id, trigger, this.shownStats()!));
+    if (earlier !== trigger)
+      earlier?.close();
   }
 
   protected approachApproval(approvalId: string): void {
@@ -1246,6 +1242,21 @@ export class HistoryMessageComponent implements OnInit {
     this.store.rememberMessageControls(head.id, controls, head.chatId);
   }
 
+  private backgroundWorkOf(messages: readonly Message[]): string | null {
+    let total = 0;
+    let reached = 0;
+    for (const message of messages) {
+      const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+      const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
+      if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+        return null;
+      const start = Math.max(reached, Date.parse(String(message.endedAt)));
+      reached = Math.max(start, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
+      total += reached - start;
+    }
+    return total >= Resources.backgroundEndedMinimum ? Resources.formatDuration(total) : null;
+  }
+
   private movesCommandsOf(message: Message): boolean {
     const kind = this.store.kinds().find(t => t.id === message.provenance?.requested.kind);
     return kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works;
@@ -1322,8 +1333,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private endBlocks(): readonly MessageBlock[] {
     const returned = this.returned();
-    return [...Object.isNull(returned) ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))],
-      ...Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)]];
+    return Object.isNull(returned) ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))];
   }
 
   private contentParts(): readonly MessageBlock[] {
@@ -1440,10 +1450,23 @@ export class HistoryMessageComponent implements OnInit {
     return this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
   }
 
-  private async wholeCopyTextAsync(messages: readonly Message[]): Promise<string | null> {
+  private readEarlierAsync(before: number): Promise<void> {
+    const known = this.earlierReads.get(before);
+    if (!Object.isUndefined(known))
+      return known;
+    const read = this.rows()!.source.readAsync(Math.max(0, before - Resources.messagePageSize), before).then(() => undefined)
+      .finally(() => this.earlierReads.delete(before));
+    this.earlierReads.set(before, read);
+    return read;
+  }
+
+  private async wholeCopyTextAsync(): Promise<string | null> {
+    for (let before = this.readableBefore(), last = Infinity; !Object.isNull(before) && before < last; last = before, before = this.readableBefore())
+      await this.readEarlierAsync(before).catch(() => undefined);
+    const messages = this.copied();
     await Promise.all(messages.filter(t => this.partialsOf(t).length > 0).map(t => this.clipped.loadAsync(t, this.partialsOf(t))));
     const loaded = messages.map(t => this.clipped.withLoaded(t));
-    return loaded.some(t => this.partialsOf(t).length > 0) ? null : this.copyTextsOf(loaded);
+    return loaded.some(t => this.partialsOf(t).length > 0) || !Object.isNull(this.readableBefore()) ? null : this.copyTextsOf(loaded);
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {

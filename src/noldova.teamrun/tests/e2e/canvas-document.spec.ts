@@ -203,12 +203,37 @@ class CanvasFrames {
           globalThis.stagePanned = true;
       }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     }
-    scrollTo(0, 0);
     globalThis.stageSeen.length = 0;
     globalThis.stagePanned = false;
   })()`;
 
+  private static async scrollBackAsync(app: TeamRunApp, drag: string): Promise<void> {
+    const from = await CanvasFrames.scrolledToAsync(app);
+    await app.electronApp.evaluate(async ({ webContents }, stage) => {
+      for (const view of webContents.getAllWebContents().filter(t => new RegExp(stage, "u").test(t.getURL()) && !t.isLoading())) {
+        const [x, y]: [number, number] = await view.executeJavaScript("[scrollX, scrollY]");
+        if (x === 0 && y === 0)
+          continue;
+        if (!view.debugger.isAttached())
+          view.debugger.attach("1.3");
+        await view.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x: 10, y: 10, deltaX: -2 * x, deltaY: -2 * y });
+      }
+    }, CanvasFrames.STAGE);
+    await expect.poll(() => CanvasFrames.scrolledToAsync(app), { message: `${drag}: the wheel scrolls the stage back from ${from.join(" and ")}`,
+      ...TeamRunApp.pollOf(5_000) }).toEqual(from.map(() => "0,0"));
+  }
+
+  private static scrolledToAsync(app: TeamRunApp): Promise<readonly string[]> {
+    return app.electronApp.evaluate(async ({ webContents }, stage) => {
+      const places: string[] = [];
+      for (const view of webContents.getAllWebContents().filter(t => new RegExp(stage, "u").test(t.getURL()) && !t.isLoading()))
+        places.push(await view.executeJavaScript("scrollX + ',' + scrollY"));
+      return places;
+    }, CanvasFrames.STAGE);
+  }
+
   public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
+    await CanvasFrames.scrollBackAsync(app, plan.name);
     if (plan.target === "iframe")
       await expect.poll(() => CanvasFrames.artboardReachAsync(app), { message: `${plan.name}: a move at the press point reaches the artboard, not the stage`,
         ...TeamRunApp.pollOf(5_000) }).toBe(CanvasFrames.REACHED);
@@ -298,7 +323,6 @@ class CanvasFrames {
         if (!view.debugger.isAttached())
           view.debugger.attach("1.3");
         const input = view.debugger;
-        const scrolledFrom: string = await view.executeJavaScript("scrollX + ',' + scrollY");
         await view.executeJavaScript(String(prepare));
         await view.executeJavaScript("globalThis.stageFrameDrawn = false; requestAnimationFrame(() => { globalThis.stageFrameDrawn = true; });");
         await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
@@ -324,7 +348,7 @@ class CanvasFrames {
         if (Number(page["stageMoves"]) > 0 || !moves.some(t => Number(t) > 0))
           missed.push([`press point ${String(start["x"])},${String(start["y"])} hits ${String(page["hit"])}`,
             `artboard moves [${moves.map(String).join(",")}]`, `stage moves ${String(page["stageMoves"])}`,
-            `stage classes "${String(page["classes"])}"`, `scroll ${scrolledFrom} to ${String(page["scroll"])}`,
+            `stage classes "${String(page["classes"])}"`, `scroll ${String(page["scroll"])}`,
             `frame ${String(page["frame"])}`, `${String(page["visibility"])}, ${String(page["focus"])}`].join("; "));
       }
       return missed.length === 0 ? String(reached) : missed.join(" | ");

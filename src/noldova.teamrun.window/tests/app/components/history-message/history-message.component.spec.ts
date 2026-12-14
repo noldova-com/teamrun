@@ -7,7 +7,7 @@
  */
 
 import { FocusMonitor } from "@angular/cdk/a11y";
-import { signal, type WritableSignal } from "@angular/core";
+import { getDebugNode, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -1660,6 +1660,26 @@ describe("HistoryMessageComponent", () => {
 
     await click(toggle);
     expect([toggle.getAttribute("aria-expanded"), element().querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
+  });
+
+  it.each([
+    { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
+      title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
+    { name: "keeps a short path's tooltip", kind: DetailKind.Note, tool: "Read", text: "Read: /work/trail-notes/notes.md",
+      title: "Read /work/trail-notes/notes.md", line: "Read notes.md", shown: true },
+    { name: "shows no tooltip on a whole open step", kind: DetailKind.Command, tool: "Bash", text: "make", title: "Check the build", shown: false }
+  ])("$name", async ({ kind, tool, text, title, line = title, shown }) => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, kind, text, { tool, title })]));
+    await fixture.whenStable();
+    await Wait.until(() => expect(textOf(".activity-step-title")).toBe(line));
+    const toggle = one(".activity-step .step-live-toggle");
+    const tooltip = Required.of(getDebugNode(one(".activity-step-title"))).injector.get(TooltipDirective);
+    await click(toggle);
+    tooltip.show();
+
+    expect([toggle.getAttribute("aria-expanded"), tooltip.isShown]).toEqual(["true", shown]);
+    expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(shown ? title : undefined);
+    tooltip.hide();
   });
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("keeps the command behind the activity chevron in %s", async mode => {
@@ -5925,13 +5945,13 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the link colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the header's muted colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
+      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
@@ -5945,14 +5965,14 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("opens a Reply to line's text in its line's muted colour and size, and underlines no place on hover", async () => {
+    it("opens a Reply to line's text in its line's muted colour and size, 1.5 times that size high, and underlines no place on hover", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("c1", "t1", "Code Reviewer").toJson() });
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
       await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
       const line = getComputedStyle(one(".sent-line"));
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = forcedColors === "active" ? "CanvasText" : "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      probe.style.color = forcedColors === "active" ? "CanvasText" : "var(--nol-link)";
       const hoverColor = getComputedStyle(probe).color;
       probe.remove();
       const looks = async (link: HTMLElement): Promise<readonly string[]> => {
@@ -5964,7 +5984,7 @@ describe("HistoryMessageComponent", () => {
         await userEvent.unhover(link);
         return [style.color, style.fontSize, style.lineHeight, ...hovered, resting === Required.of(hovered[1]) ? "same" : "changed"];
       };
-      const expected = [line.color, line.fontSize, line.lineHeight, "none", hoverColor, "changed"];
+      const expected = [line.color, line.fontSize, `${1.5 * Number.parseFloat(line.fontSize)}px`, "none", hoverColor, "changed"];
       await click(one(".sent-toggle"));
       const reply = await looks(one(".sent-chat"));
 
@@ -6087,7 +6107,7 @@ describe("HistoryMessageComponent", () => {
       expect(one(".sent-line").getBoundingClientRect().height).toBeGreaterThan(0);
     });
 
-    it("draws a chat's wake's line in the label size, its names muted as its chevron and its chat's link in the link colour one space-1 on, as a sent message's line in a reply", async () => {
+    it("draws a chat's wake's line in the label size, its names and its chat's name muted as its chevron, the chat's one space-1 on, as a sent message's line in a reply", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
@@ -6097,7 +6117,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
       const sent = HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"));
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
+      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
       probe.style.fontSize = "var(--nol-text-label)";
       const size = getComputedStyle(probe).fontSize;
       const link = getComputedStyle(probe).color;

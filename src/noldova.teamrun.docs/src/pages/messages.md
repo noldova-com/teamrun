@@ -140,7 +140,9 @@ Messages to other chats count toward **Teammate hand-offs** too.
 ### Several messages from other chats
 
 Two or more **From** lines in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
-Click it to see every message with its text, in order, and again to fold them.
+Click it to see a line for each message, in order, and again to fold them into one.
+Each line then shows as **Messages from other chats** says: folded until you click it, or open with its text.
+One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
@@ -223,6 +225,7 @@ It shows when you point at or focus any of them.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
 A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
+**Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
 When the replies are from more than one day, each line shows its date too.
 While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.

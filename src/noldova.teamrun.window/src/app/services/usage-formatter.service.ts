@@ -57,16 +57,17 @@ export class UsageFormatterService {
     return parts.length === 0 ? null : parts.join(Resources.titleSeparator);
   }
 
-  public statsOf(message: Message, model: string | null): ReplyStats | null {
+  public statsOf(message: Message, model: string | null, backgroundWork: string | null = null): ReplyStats | null {
     const provenance = message.provenance;
     if (Object.isNull(provenance))
       return null;
     const usage = provenance.usage ?? UsageFormatterService.noUsage;
-    const rows = this.rowsOf(usage, UsageFormatterService.isInputTotalOf(provenance), [UsageFormatterService.workedOf(message)], model, [usage]);
+    const rows = this.rowsOf(usage, UsageFormatterService.isInputTotalOf(provenance), [UsageFormatterService.workedOf(message)], backgroundWork, model, [usage]);
     return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedText, rows);
   }
 
-  public groupStatsOf(messages: readonly Message[], models: readonly (string | null)[], quietIds: ReadonlySet<string> = new Set()): ReplyStats | null {
+  public groupStatsOf(messages: readonly Message[], models: readonly (string | null)[], quietIds: ReadonlySet<string> = new Set(),
+    unreadNote: string | null = null, backgroundWork: string | null = null): ReplyStats | null {
     if (messages.every(t => Object.isNull(t.provenance)))
       return null;
     const usages = messages.map(t => t.provenance?.usage ?? UsageFormatterService.noUsage);
@@ -76,11 +77,11 @@ export class UsageFormatterService {
       UsageFormatterService.sumOf(usages, t => t.reasoningTokens));
     const isInputTotal = messages.every(t => Object.isNull(t.provenance?.usage?.inputTokens ?? null) || UsageFormatterService.isInputTotalOf(t.provenance));
     const isOneModel = new Set(models).size === 1;
-    const rows = this.rowsOf(usage, isInputTotal, messages.map(t => UsageFormatterService.workedOf(t)), isOneModel ? models.at(0) ?? null : null, usages);
+    const rows = this.rowsOf(usage, isInputTotal, messages.map(t => UsageFormatterService.workedOf(t)), backgroundWork, isOneModel ? models.at(0) ?? null : null, usages);
     const isOneDay = new Set(messages.map(t => new Date(t.createdAt).toDateString())).size === 1;
     const replies = messages.map((t, index) => new ReplyStatRow(isOneDay ? this.times.time(t.createdAt) : this.times.shortDateTime(t.createdAt),
       [quietIds.has(t.id) ? Resources.quietReplyLabel : null, isOneModel ? null : models.at(index) ?? null, this.replyStats(t) ?? Resources.noTokensReportedLabel].filter(u => !Object.isNull(u)).join(Resources.titleSeparator)));
-    return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedByAnyText, rows, replies);
+    return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedByAnyText, rows, replies, unreadNote);
   }
 
   public planLines(usage: PlanUsage): readonly string[] {
@@ -142,7 +143,8 @@ export class UsageFormatterService {
     return new StatusBarItemState(text, { icon: near ? Resources.planLimitGlyph : Resources.planUsageGlyph, tooltip, command: Resources.showProvidersCommand });
   }
 
-  private rowsOf(usage: ReplyUsage, isInputTotal: boolean, worked: readonly (number | null)[], model: string | null, usages: readonly ReplyUsage[]): readonly ReplyStatRow[] {
+  private rowsOf(usage: ReplyUsage, isInputTotal: boolean, worked: readonly (number | null)[], backgroundWork: string | null, model: string | null,
+    usages: readonly ReplyUsage[]): readonly ReplyStatRow[] {
     const rows = [...UsageFormatterService.inputRows(usage, isInputTotal, usages), ...UsageFormatterService.outputRows(usage, usages)];
     if (!Object.isNull(usage.costUsd))
       rows.push(new ReplyStatRow(Resources.costLabel, `${UsageFormatterService.cost(usage.costUsd)}${UsageFormatterService.shareOf(usages.map(t => t.costUsd))}`));
@@ -152,6 +154,8 @@ export class UsageFormatterService {
     const total = UsageFormatterService.totalOf(worked);
     if (!Object.isNull(total))
       rows.push(new ReplyStatRow(Resources.timeWorkedLabel, `${Resources.formatDuration(total)}${UsageFormatterService.shareOf(worked)}`));
+    if (!Object.isNull(backgroundWork))
+      rows.push(new ReplyStatRow(Resources.timeInBackgroundLabel, backgroundWork));
     if (!Object.isNull(model))
       rows.push(new ReplyStatRow(Resources.modelLabel, model));
     return rows;

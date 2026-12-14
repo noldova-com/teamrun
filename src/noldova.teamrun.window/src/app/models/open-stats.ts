@@ -12,11 +12,13 @@ import type { ReplyStats } from "./reply-stats";
 
 export class OpenStats {
   public readonly messageId: string;
+  public readonly openedId: string;
   public readonly trigger: PopoverTriggerDirective;
   public readonly stats: ReplyStats;
 
-  public constructor(messageId: string, trigger: PopoverTriggerDirective, stats: ReplyStats) {
+  public constructor(messageId: string, openedId: string, trigger: PopoverTriggerDirective, stats: ReplyStats) {
     this.messageId = messageId;
+    this.openedId = openedId;
     this.trigger = trigger;
     this.stats = stats;
   }

@@ -57,9 +57,18 @@ export class HeaderGroups {
     for (const member of members)
       if (!this.groups.continues(member))
         this.groups.workersAfter(member).forEach(t => workers.set(t.id, t));
-    const start = Math.min(...members.map(t => t.sequence));
-    return new HeaderGroup(members, [...workers.values()].toSorted((a, b) => a.sequence - b.sequence),
-      start > 0 && Object.isNull(this.rows.source.heldAt(start - 1)) ? start : null);
+    const first = members.reduce((earliest, t) => t.sequence < earliest.sequence ? t : earliest);
+    return new HeaderGroup(members, [...workers.values()].toSorted((a, b) => a.sequence - b.sequence), this.unreadBefore(first));
+  }
+
+  private unreadBefore(first: Message): number | null {
+    let start = first.sequence;
+    let before = this.rows.source.heldAt(start - 1);
+    while (!Object.isNull(before) && this.isPassed(before)) {
+      start = before.sequence;
+      before = this.rows.source.heldAt(start - 1);
+    }
+    return start > 0 && Object.isNull(before) ? start : null;
   }
 
   private earlierOf(message: Message): Message | null {

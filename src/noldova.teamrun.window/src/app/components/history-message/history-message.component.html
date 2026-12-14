@@ -79,7 +79,7 @@ LICENSE file in the root directory of this source tree.
       <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
     </ng-template>
   }
-  <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
+  <ng-template [nolMessageSlot]="resources.wakeReceivedSlot" [nolMessageSlotLine]="true">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />
     }
@@ -107,11 +107,6 @@ LICENSE file in the root directory of this source tree.
       @if (resumeNote(); as note) {
         <p class="resume-note">{{ note }}</p>
       }
-    }
-  </ng-template>
-  <ng-template [nolMessageSlot]="resources.backgroundEndedSlot">
-    @if (backgroundEnded(); as note) {
-      <p class="background-ended-note">{{ note }}</p>
     }
   </ng-template>
   @for (note of noteLines(); track note.id) {

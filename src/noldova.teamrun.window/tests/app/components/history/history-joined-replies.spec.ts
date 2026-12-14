@@ -8,13 +8,14 @@
 
 import { TestBed } from "@angular/core/testing";
 import {
-  Approval, ApprovalKind, ApprovalStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
+  Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
   MessageStatus, MethodName, ReplyRetryingPayload
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { BackgroundCase } from "../../../fixtures/background-case.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -44,10 +45,14 @@ describe("HistoryComponent with replies joined under one header", () => {
   const footerOf = (messageId: string): HTMLElement => Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-footer"));
   const copying = (): (string | undefined)[] => feed.all(".nol-message-copy").map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]);
   const places = (): number[] => feed.all(".nol-markdown-paragraph").map(t => t.getBoundingClientRect().top);
-  const copiedAsync = async (messageId: string): Promise<readonly string[]> => {
+  const clipboard = (): ClipboardWriterFixture => {
     const writer = TestBed.inject(ClipboardWriter);
     if (!(writer instanceof ClipboardWriterFixture))
       throw new Error("The clipboard is not the fixture's.");
+    return writer;
+  };
+  const copiedAsync = async (messageId: string): Promise<readonly string[]> => {
+    const writer = clipboard();
     Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-copy")).click();
     await Wait.until(() => expect(writer.texts).toHaveLength(1));
     return writer.texts;
@@ -77,6 +82,10 @@ describe("HistoryComponent with replies joined under one header", () => {
   };
   const statsPanel = (): Element | null => document.querySelector("nol-teamrun-reply-stats");
   const statsOwner = (): string | undefined => feed.all(".stats-button[aria-expanded=true]")[0]?.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"];
+  const statsNotes = (): (string | null)[] => [...document.querySelectorAll("nol-teamrun-reply-stats .stats-note")].map(t => t.textContent);
+  const focusPlace = (): string => statsPanel()?.contains(document.activeElement) === true ? "in the panel" : focusedButton();
+  const panelState = (): string => `${statsPanel()?.querySelector(".stats-replies-title")?.textContent}, opened in ${statsOwner()}, `
+    + `${document.querySelectorAll("nol-teamrun-reply-stats").length} open, focus ${focusPlace()}`;
   const openStatsAsync = async (messageId: string): Promise<void> => {
     Required.of(footerOf(messageId).querySelector<HTMLElement>(".stats-button")).click();
     await Wait.until(() => expect(statsPanel()?.contains(document.activeElement)).toBe(true));
@@ -100,6 +109,22 @@ describe("HistoryComponent with replies joined under one header", () => {
       expect(gap).toBeLessThan(19);
     }
     expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+  });
+
+  it("puts the same visible gap above and below the line of an ended background command, before a text or a step, under a reply or a header", async () => {
+    const ran = new MessageDetail(1, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    await feed.reply(texts[0], 1).taskWake(texts[1], 2).taskWake(texts[2], 3, "m0", [ran]).own("Thanks.", 4).taskWake("It's out.", 5, "m6").openAsync();
+    const place = (row: HTMLElement): Element | null => row.closest("[data-message-id]");
+    const parts = feed.all("[data-message-id]:not([data-message-id=m0], [data-message-id=m6]) :is(.nol-message-author, .wake-line .fold-text, .run-text, .nol-markdown-paragraph)");
+    const edges = parts.map(t => VisibleText.edgesOf(t));
+    const gaps = parts.slice(1).map((t, index) => ({
+      between: `${Required.of(parts[index]).className} to ${t.className}${place(t) === place(Required.of(parts[index])) ? "" : " of the next reply"}`,
+      size: Required.of(edges[index + 1]).capitals - Required.of(edges[index]).baseline
+    })).filter(t => t.between.includes("fold-text"));
+
+    expect(gaps.map(t => t.between)).toEqual(["nol-markdown-paragraph to fold-text of the next reply", "fold-text to nol-markdown-paragraph",
+      "nol-markdown-paragraph to fold-text of the next reply", "fold-text to run-text", "nol-message-author to fold-text", "fold-text to nol-markdown-paragraph"]);
+    expect(gaps.filter(t => t.size <= 17 || t.size >= 19)).toEqual([]);
   });
 
   it("starts a new row of buttons at a reply that failed, whose header the next reply shares, and at one ten minutes on", async () => {
@@ -191,6 +216,25 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(await copiedAsync("m3")).toEqual([`${texts[0]}\n\n${texts[1]}`]);
   });
 
+  it.each([
+    new BackgroundCase("adds up the work of each", [91, 141], Resources.formatDuration(50_000)),
+    new BackgroundCase("counts work that ran at the same time once", [181, 191], Resources.formatDuration(130_000)),
+    new BackgroundCase("counts work that ended before the earlier reply's once", [181, 151], Resources.formatDuration(120_000)),
+    new BackgroundCase("says nothing while some still runs", [null, 141], null),
+    new BackgroundCase("says nothing of work that ended with its reply", [61, 121], null)
+  ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown }) => {
+    const at = (seconds: number): string => new Date(Date.parse(feed.messageAt(0).createdAt) + seconds * 1_000).toISOString();
+    const tasks = ends.map((end, index) => new BackgroundTask(`b${index}`, "c1", `m${index + 1}`, "codex", "npm test",
+      Object.isNull(end) ? BackgroundTaskStatus.Running : BackgroundTaskStatus.Completed, Object.isNull(end) ? null : 0, at(60), Object.isNull(end) ? null : at(end), ""));
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    const row = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-row")].find(t => t.textContent.includes(Resources.timeInBackgroundLabel));
+
+    expect(statsPanel()?.querySelector(".stats-replies-title")?.textContent).toBe("2 replies");
+    expect(row?.querySelector("dd")?.textContent ?? null).toBe(shown);
+  });
+
   it("says the last of the replies is retrying on the line they share", async () => {
     await feed.reply(texts[0], 1).openAsync();
     await feed.putAsync(2, "m0", [step], MessageStatus.Running, 2);
@@ -207,6 +251,61 @@ describe("HistoryComponent with replies joined under one header", () => {
     await feed.view.settleAsync();
 
     expect(await copiedAsync("m120")).toEqual([said.join("\n\n")]);
+  });
+
+  it("stops reading a run longer than the rows the chat keeps, reads nothing more while its last reply changes, and says what is counted and copied", async () => {
+    const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    await feed.openAsync();
+    const first = said.length - Resources.joinedRepliesReach;
+    await Wait.until(() => expect(feed.view.store().historyOf("c1")?.held.at(0)?.sequence).toBe(first));
+    await feed.view.settleAsync();
+    const reads = feed.context.count(MethodName.MessagePage);
+    for (const text of ["Still", "Still here.", "Reply 1200."])
+      await feed.finishAsync("m1200", text);
+    await openStatsAsync("m1200");
+
+    expect(feed.context.count(MethodName.MessagePage)).toBe(reads);
+    expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
+    expect(statsNotes()).toContain(Resources.tooManyRepliesNote);
+    expect(await copiedAsync("m1200")).toEqual([said.slice(first - 1).join("\n\n")]);
+  });
+
+  it("says the earlier replies aren't counted while they're read, also past a hidden reply, and copies them all once they are", async () => {
+    const said = Array.from({ length: 60 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    feed.claudeWake(String.empty, 16);
+    const later = Array.from({ length: 49 }, (_, index) => `Reply ${index + 61}.`);
+    later.forEach((text, index) => feed.reply(text, index / 4 + 17));
+    await feed.holdEarlier().openAsync();
+    await openStatsAsync("m110");
+    const notes = statsNotes();
+    const label = footerOf("m110").querySelector(".stats-button")?.getAttribute("aria-label");
+    const copied = copiedAsync("m110");
+    await feed.readEarlierAsync();
+
+    expect(notes).toContain(Resources.unreadRepliesNote);
+    expect(label).toBe(Resources.showStatsLabel);
+    expect(await copied).toEqual([[...said, ...later].join("\n\n")]);
+    expect(statsNotes()).not.toContain(Resources.unreadRepliesNote);
+  });
+
+  it("copies nothing and keeps saying so when the earlier replies can't be read, then copies them all once they can", async () => {
+    const said = Array.from({ length: 60 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    await feed.failEarlier().openAsync();
+    const copy = Required.of(footerOf("m60").querySelector<HTMLElement>(".nol-message-copy"));
+    copy.click();
+    await Wait.until(() => expect(copy.getAttribute("aria-busy")).toBeNull());
+    await feed.view.settleAsync();
+    const failed = [...clipboard().texts];
+    await openStatsAsync("m60");
+    const notes = statsNotes();
+    feed.allowEarlier();
+
+    expect(failed).toEqual([]);
+    expect(notes).toContain(Resources.unreadRepliesNote);
+    expect(await copiedAsync("m60")).toEqual([said.join("\n\n")]);
   });
 
   it("finds a long run's replies once for all its rows and works out their totals only for the row with the buttons, when the last one changes", async () => {
@@ -302,6 +401,29 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(shown).toEqual(["waiting: 2 replies, opened in m2", "writing: 2 replies, opened in m3", "ended: 3 replies, opened in m3"]);
     expect(statsPanel()).toBeNull();
     expect(focusedButton()).toBe("Show stats in m3");
+  });
+
+  it("gives an open Show stats panel back to the reply that holds the footer of the replies it counts when the last one gets its own header", async () => {
+    const asked = new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    for (const moment of [momentOf("running", [step], MessageStatus.Running), momentOf("asking", [step], MessageStatus.AwaitingApproval, asked),
+      momentOf("answered", [step], MessageStatus.Running, asked.withDecision("yes", SampleData.timestamp)), momentOf("failed", [step], MessageStatus.Failed)]) {
+      const owner = moment.status === MessageStatus.Running ? "m3" : "m2";
+      await feed.playAsync(moment);
+      await Wait.until(() => expect(`${moment.name}: ${panelState()}`).toBe(`${moment.name}: 2 replies, opened in ${owner}, 1 open, focus in the panel`));
+    }
+  });
+
+  it("leaves the focus where the person clicks when that closes the Show stats panel", async () => {
+    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await openStatsAsync("m2");
+    await userEvent.click(Required.of(rowOf("m1").querySelector(".nol-markdown-paragraph")));
+    await Wait.until(() => expect(statsPanel()).toBeNull());
+    await feed.view.settleAsync();
+
+    expect(document.activeElement?.matches(".stats-button")).toBe(false);
   });
 
   it("takes Show stats away and puts the focus on Stop when the person closes the panel while the joined reply is still written", async () => {
