@@ -16,7 +16,8 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
-import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
+import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
+  ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
   ApiKeyCreateParams,
@@ -2844,7 +2845,7 @@ export interface IChatEngine {
 
   /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
-   * sends "Go ahead with the plan." to the same responder in its usual mode, as the person.
+   * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
    * @returns The send's result.
    * @throws ServiceException named `ErrorCode.NotFound` when the message does not exist, `ErrorCode.Conflict` when its plan doesn't wait for
@@ -6691,6 +6692,30 @@ export declare class Resources {
    * @param left How many characters were cut.
    */
   public static formatSubAgentResultCut(left: number, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * A wake's lines on one reply to the work it waited for: its text, shortened, under a line naming its teammate and message, or how it ended.
+   * @param name The teammate's name.
+   * @param messageId The reply's id.
+   * @param status How the reply ended.
+   * @param quote The reply's last text, or null for a reply without one.
+   * @param edits The person's edits of the instructions.
+   */
+  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * A wake's line on the hand-offs that ended in the chat it watched.
+   * @param names Each hand-off's teammate and message.
+   * @param edits The person's edits of the instructions.
+   */
+  public static formatWakeHandOffs(names: string, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * The note on work lost in several chats.
+   * @param lines One line for each chat.
+   * @param edits The person's edits of the instructions.
+   */
+  public static formatWakesLost(lines: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Formats a join or continuation for the selected participant: a join opens with who the teammate is, such as "You are @Cursor, a teammate in
