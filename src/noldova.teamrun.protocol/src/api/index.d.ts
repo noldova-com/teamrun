@@ -1686,6 +1686,10 @@ export declare class Resources {
   public static readonly maximumPersonFlagLength: number;
   /** The most flags one teammate has open at a time. */
   public static readonly maximumPersonFlags: number;
+  /** The wire name of a flag's line. */
+  public static readonly lineField: string;
+  /** The wire name of a flag's id in the parameters that name one. */
+  public static readonly flagIdField: string;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;
