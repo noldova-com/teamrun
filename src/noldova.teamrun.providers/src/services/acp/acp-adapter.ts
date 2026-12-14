@@ -768,8 +768,10 @@ export class AcpAdapter implements IProviderAdapter {
     catch {
       return false;
     }
+    if (Object.isNull(params) || !client.isConnected)
+      return false;
     try {
-      return !Object.isNull(params) && steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+      return steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
     }
     catch (error) {
       if (error instanceof AcpRequestException)

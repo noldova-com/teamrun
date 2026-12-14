@@ -888,8 +888,11 @@ export class CodexAdapterTests {
       const result = await running;
       timer.release();
       const failure = await unanswered;
+      await adapter.shutdown();
+      const late = await offers[0]?.(new TurnSteer("Too late", []));
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(false, late);
       Assert.isTrue(listener.details.some(t => t.text.includes("Answer never")));
       Assert.areEqual(Resources.formatAppServerTimedOut(Resources.turnSteerMethod), failure.message);
     }

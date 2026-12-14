@@ -1913,6 +1913,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async steer(client: AppServerClient, threadId: string, turnId: string, steer: TurnSteer): Promise<boolean> {
+    if (!client.isAlive)
+      return false;
     try {
       await client.request(Resources.turnSteerMethod, { threadId, input: CodexAdapter.inputOf(steer.text, steer.attachments), expectedTurnId: turnId },
         this.timings.requestTimeout);

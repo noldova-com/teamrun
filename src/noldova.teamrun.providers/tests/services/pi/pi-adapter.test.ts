@@ -1488,8 +1488,9 @@ export class PiAdapterTests {
     const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
     const failure = await Assert.throwsAsync(() => offered?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), PiRpcException);
     const result = await running;
+    const late = await offered?.(new TurnSteer("Too late", []));
 
-    Assert.areEqual(false, unread);
+    Assert.areEqual("false|false", [unread, late].join("|"));
     Assert.isFalse(failure instanceof PiRefusedException);
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual("Answer never", host.commands("steer").map(t => t["message"]).join());

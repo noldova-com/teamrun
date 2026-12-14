@@ -341,6 +341,8 @@ export class PiAdapter implements IProviderAdapter {
     catch {
       return false;
     }
+    if (!client.isAlive)
+      return false;
     try {
       await client.request(Resources.piSteerCommand, message, this.timings.requestTimeout);
       return true;
