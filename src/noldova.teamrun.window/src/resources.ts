@@ -250,6 +250,8 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly messageIdAttribute: string = "data-message-id";
+  public static readonly messageIdSelector: string = "[data-message-id]";
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
   public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
   public static readonly sentTextSelector: string = ".sent-text";

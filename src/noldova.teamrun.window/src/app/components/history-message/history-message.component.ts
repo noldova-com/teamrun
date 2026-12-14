@@ -508,10 +508,10 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     return this.headerGroups()?.membersOf(message).map(t => t.id === message.id ? message : t) ?? [message];
   }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
-  private readonly firstSharer: Signal<Message> = computed(() => this.sharers().at(0) ?? this.message());
+  private readonly firstSharer: Signal<Message> = computed(() => this.sharers().reduce(first => first));
   private readonly isSharing: Signal<boolean> = computed(() => this.sharers().length > 1);
   private readonly lastShown: Signal<Message> = computed(() =>
-    this.sharers().findLast(t => this.groupActivity?.isBlank(t.id) !== true) ?? this.firstSharer());
+    this.sharers().reduce((last, t) => this.groupActivity?.isBlank(t.id) === true ? last : t));
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   protected readonly followsText: Signal<boolean> = computed(() => this.firstSharer().id !== this.message().id);
   protected readonly isFollowed: Signal<boolean> = computed(() => this.isSharing() && !this.holdsFooter());

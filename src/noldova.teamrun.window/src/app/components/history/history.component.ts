@@ -192,8 +192,8 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected approach(approached: WritableSignal<string | null>, target: EventTarget | null): void {
-    const row = target instanceof Element ? target.closest(Resources.listRowSelector) : null;
-    approached.set(Object.isNull(row) ? null : this.source()?.heldAt(Number(row.getAttribute(Resources.listRowAttribute)))?.id ?? null);
+    const message = target instanceof Element ? target.closest(Resources.messageIdSelector) : null;
+    approached.set(Object.isNull(message) ? null : message.getAttribute(Resources.messageIdAttribute));
   }
 
   protected openFolder(): Promise<void> {

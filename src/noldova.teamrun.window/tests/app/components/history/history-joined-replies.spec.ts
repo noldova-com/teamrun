@@ -104,7 +104,7 @@ describe("HistoryComponent with replies joined under one header", () => {
       await expectShownAsync("m3", "1");
       expect(places()).toEqual(rested);
     }
-    await userEvent.hover(Required.of(rowOf("m4").querySelector(".nol-markdown-paragraph")));
+    await userEvent.unhover(Required.of(feed.view.viewport()));
 
     await expectShownAsync("m3", "0");
   });
