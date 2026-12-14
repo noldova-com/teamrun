@@ -7,7 +7,7 @@
  */
 
 import { FocusMonitor } from "@angular/cdk/a11y";
-import { signal, type WritableSignal } from "@angular/core";
+import { getDebugNode, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -1660,6 +1660,26 @@ describe("HistoryMessageComponent", () => {
 
     await click(toggle);
     expect([toggle.getAttribute("aria-expanded"), element().querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
+  });
+
+  it("closes a running step's tooltip as its line opens, shows none while it's open, and shows it again once the line folds", async () => {
+    const long = "Check the build and its dependencies ".repeat(30).trimEnd();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Command, "make", { tool: "Bash", title: long })]));
+    await fixture.whenStable();
+    const toggle = one(".activity-step .step-live-toggle");
+    const tooltip = Required.of(getDebugNode(one(".activity-step-title"))).injector.get(TooltipDirective);
+    tooltip.show();
+    expect(tooltip.isShown).toBe(true);
+
+    await click(toggle);
+    expect([toggle.getAttribute("aria-expanded"), tooltip.isShown]).toEqual(["true", false]);
+    tooltip.show();
+    expect([tooltip.isShown, toggle.textContent?.includes(long)]).toEqual([false, true]);
+
+    await click(toggle);
+    tooltip.show();
+    expect([toggle.getAttribute("aria-expanded"), tooltip.isShown]).toEqual(["false", true]);
+    tooltip.hide();
   });
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("keeps the command behind the activity chevron in %s", async mode => {
