@@ -32,6 +32,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
   selector: "nol-teamrun-composer-release-host",
   template: "@if (isOpen()) { <nol-teamrun-conversation-members conversationId=\"c1\" /><nol-teamrun-composer conversationId=\"c1\" /> }",
   imports: [ComposerComponent, ConversationMembersComponent],
+  providers: [ChatStoreService.provider],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 class ComposerReleaseHostComponent {

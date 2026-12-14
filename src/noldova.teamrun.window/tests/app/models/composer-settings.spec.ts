@@ -37,8 +37,8 @@ describe("ComposerSettings", () => {
 
   it("keeps the model, effort, speed and mode a catalog offers, and goes to the defaults for those it doesn't", () => {
     const settings = new ComposerSettings("codex", "gpt-5", "high", "a3", "bob", "fast", "full-access");
-    const offered = new ModelCatalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true, null, {}, [new ProviderSpeed("fast", "Fast", "")])],
-      1, false, true, false, null, false, [new ProviderMode("full-access", "Full access", "", false, true)], null);
+    const offered = new ModelCatalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true, null, {}, [new ProviderSpeed("fast", "Fast")])],
+      1, false, true, false, null, false, [new ProviderMode("full-access", "Full access")], null);
     const other = new ModelCatalog([new ProviderModel("gpt-6", "GPT-6", "", ["high"], true, null, true)], 1, false);
 
     expect(settings.resolvedIn(offered).toJson()).toEqual(settings.toJson());
