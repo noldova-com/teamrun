@@ -848,7 +848,6 @@ export class WaitingSendsTests {
       gate.resolve();
     }
     await deciding;
-    await host.until("the check after the second refusal", () => checks > gates.length);
     await new Promise(resolve => setImmediate(resolve));
 
     Assert.areEqual(gates.length + 1, checks);
