@@ -4106,6 +4106,16 @@ export declare class Resources {
    * teammate, the pending approvals, the unsent answers, and the wakes by chat.
    */
   public static readonly createHistoryIndexes: readonly string[];
+  /** The closed reply indexes migration's fixed id: `20261214100000_ClosedReplyIndexes`. */
+  public static readonly closedReplyIndexesMigrationId: string;
+  /** Whether a message isn't an open reply: the opposite of `isOpenReply`. */
+  public static readonly isClosedMessage: string;
+  /**
+   * Replaces the indexes of the messages with attachments, of the replies that may have a sub-agent running and of the replies that report
+   * usage with ones that leave out the open replies. A save of an open reply, one at each of its steps, then decides by the status alone and
+   * doesn't read through the reply's whole JSON for them. Their queries read the open replies through `IX_messages_chatId_sequence_open`.
+   */
+  public static readonly narrowHistoryIndexes: readonly string[];
   /** The coalesced changes migration's fixed id: `20261213110000_CoalescedChanges`. */
   public static readonly coalescedChangesMigrationId: string;
   /**
@@ -7791,15 +7801,16 @@ export declare class Resources {
   public static formatHasSubAgent(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON may hold a `SubAgent` detail still running, the condition
-   * `IX_messages_chatId_sequence_runningSubAgents` indexes; it also holds while the reply itself runs, so the details decide.
+   * Renders the SQL condition that a message row's JSON may hold a `SubAgent` detail still running, the condition by which
+   * `IX_messages_chatId_sequence_runningSubAgents` indexes the closed messages; it also holds while the reply itself runs, so the details decide.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatMayRunSubAgent(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexes.
+   * Renders the SQL condition that a message row's JSON names attachments, the condition by which
+   * `IX_messages_chatId_sequence_attachments` indexes the closed messages.
    * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
@@ -7807,8 +7818,8 @@ export declare class Resources {
   public static formatHasAttachments(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexes; never a
-   * row whose JSON isn't valid.
+   * Renders the SQL condition that a message row's JSON reports usage, the condition by which `IX_messages_chatId_teammateId_usage` indexes the
+   * closed messages; never a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -15610,6 +15621,22 @@ export declare class HistoryIndexesMigration extends SqlMigration {
 
   /**
    * Creates the indexes.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Leaves the open replies out of three of the history indexes, with `Resources.narrowHistoryIndexes`, so saving a reply's next step doesn't
+ * read through the whole reply for them.
+ */
+export declare class ClosedReplyIndexesMigration extends SqlMigration {
+  /**
+   * Uses the fixed closed reply indexes migration id.
+   */
+  public constructor();
+
+  /**
+   * Drops the three indexes and creates the narrower ones under the same names.
    */
   public override apply(builder: MigrationBuilder): void;
 }

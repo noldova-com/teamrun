@@ -1190,6 +1190,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Partial indexes hold the open replies, the messages with attachments, the replies that may have a sub-agent running, the pending approvals, and the approved questions whose answer hasn't reached its provider, so each stays as small as what it lists.
   A message whose JSON isn't valid counts as one with attachments, so the sweep of sent files fails on it and removes nothing, rather than remove a file that message names.
   The replies that report usage are indexed by chat, teammate and sequence, so each teammate's latest one in a chat is one lookup; the query compares with `+m.teammateId`, since SQLite skips an index on an expression when the other side has a column's type affinity.
+  `20261214100000_ClosedReplyIndexes` leaves the open replies out of the indexes of attachments, running sub-agents and usage, since each step of a reply saves the whole reply, and SQLite read through all of it for each of them.
+  A save of an open reply now decides by its status alone, and the save that ends a reply puts it into them.
+  Their queries read the open replies, one for each reply being written, through the index of open replies, and the closed messages through these indexes.
   `chatWakes` is indexed by chat.
   The query-plan test, `daily-paths.test.ts`, runs the everyday paths and fails on a statement that reads a growing table whole, other than through these small indexes or within a fixed number of rows.
 - `ChatFind` reads `chats` with a `LIKE` over each title, case-insensitively for ASCII, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.

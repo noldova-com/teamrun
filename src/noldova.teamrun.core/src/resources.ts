@@ -395,6 +395,20 @@ export class Resources {
     `CREATE INDEX IX_approvals_id_unsent ON approvals (id) WHERE ${Resources.isUnsentAnswer}`,
     "CREATE INDEX IX_chatWakes_chatId ON chatWakes (chatId)"
   ];
+  public static readonly closedReplyIndexesMigrationId: string = "20261214100000_ClosedReplyIndexes";
+  public static readonly isClosedMessage: string =
+    `status NOT IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
+  public static readonly narrowHistoryIndexes: readonly string[] = [
+    "DROP INDEX IX_messages_chatId_sequence_attachments",
+    "DROP INDEX IX_messages_chatId_sequence_runningSubAgents",
+    "DROP INDEX IX_messages_chatId_teammateId_usage",
+    "CREATE INDEX IX_messages_chatId_sequence_attachments ON messages (chatId, sequence) "
+      + `WHERE ${Resources.isClosedMessage} AND ${Resources.formatHasAttachments(null)}`,
+    "CREATE INDEX IX_messages_chatId_sequence_runningSubAgents ON messages (chatId, sequence) "
+      + `WHERE ${Resources.isClosedMessage} AND ${Resources.formatMayRunSubAgent(null)}`,
+    "CREATE INDEX IX_messages_chatId_teammateId_usage ON messages (chatId, json_extract(json, '$.teammateId'), sequence) "
+      + `WHERE ${Resources.isClosedMessage} AND ${Resources.formatHasUsage(null)}`
+  ];
   public static readonly owedReclaimsMigrationId: string = "20261213100000_OwedReclaims";
   public static readonly owedReclaimsTable: string = "owedReclaims";
   public static readonly workColumn: string = "work";
@@ -552,7 +566,8 @@ export class Resources {
   public static readonly selectChatAttachmentPaths: string =
     "SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE m.chatId = ?";
   public static readonly selectAttachmentPaths: string =
-    `SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE ${Resources.formatHasAttachments("m")}`;
+    [Resources.isClosedMessage, Resources.isOpenReply].map(t => "SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a "
+      + `WHERE ${t} AND ${Resources.formatHasAttachments("m")}`).join(" UNION ALL ");
   public static readonly selectMessageAttachment: string =
     "SELECT a.value AS json FROM messages m, json_each(m.json, '$.attachments') a "
     + "WHERE m.chatId = ? AND json_extract(a.value, '$.path') = ? LIMIT 1";
@@ -1137,9 +1152,10 @@ export class Resources {
   public static readonly selectOpenReplies: string =
     `SELECT json FROM messages WHERE ${Resources.isOpenReply} ORDER BY chatId, sequence`;
   public static readonly selectRepliesWithRunningSubAgents: string =
-    `SELECT json FROM messages m WHERE ${Resources.formatMayRunSubAgent("m")} AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
+    `SELECT m.json FROM (${[Resources.isClosedMessage, Resources.isOpenReply].map(t => `SELECT rowid AS foundRow FROM messages WHERE ${t} AND ${Resources.formatMayRunSubAgent(null)}`)
+      .join(" UNION ALL ")}) f CROSS JOIN messages m ON m.rowid = f.foundRow WHERE EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' AND json_extract(d.value, '$.payload.status') = '${SubAgentStatus.Running}') `
-    + "ORDER BY chatId, sequence";
+    + "ORDER BY m.chatId, m.sequence";
   public static readonly selectOpenReplyByChat: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectLastReply: string = "SELECT json FROM messages WHERE chatId = ? AND sequence < ? "
@@ -1161,8 +1177,10 @@ export class Resources {
     + "CROSS JOIN messages m ON m.rowid = l.lastRowid ORDER BY l.teammateId";
   public static readonly selectTeammateUsage: string =
     "SELECT r.id, r.chatId, m.teammateId, json_extract(r.json, '$.startedAt') AS startedAt, json_extract(r.json, '$.endedAt') AS endedAt, "
-    + "json_extract(r.json, '$.provenance.usage') AS usage FROM chatTeammates m JOIN messages r ON r.rowid = (SELECT u.rowid FROM messages u "
-    + `WHERE u.chatId = m.chatId AND json_extract(u.json, '$.teammateId') = +m.teammateId AND ${Resources.formatHasUsage("u")} ORDER BY u.sequence DESC LIMIT 1) `
+    + "json_extract(r.json, '$.provenance.usage') AS usage FROM chatTeammates m JOIN messages r ON r.rowid = (SELECT foundRow FROM ("
+    + [Resources.isClosedMessage, Resources.isOpenReply].map(t => "SELECT * FROM (SELECT u.rowid AS foundRow, u.sequence AS foundSequence FROM messages u "
+      + `WHERE ${t} AND u.chatId = m.chatId AND json_extract(u.json, '$.teammateId') = +m.teammateId AND ${Resources.formatHasUsage("u")} `
+      + "ORDER BY u.sequence DESC LIMIT 1)").join(" UNION ALL ") + ") ORDER BY foundSequence DESC LIMIT 1) "
     + "WHERE json_extract(r.json, '$.provenance.nativeSessionId') IS json_extract(m.json, '$.nativeSessionId') ORDER BY r.chatId, r.sequence";
   public static readonly selectTeammateChatFolders: string =
     "SELECT m.chatId, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
