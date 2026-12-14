@@ -121,6 +121,7 @@ import { ContextGaugeComponent } from "../context-gauge/context-gauge.component"
 import { ImageDialogComponent } from "../image-dialog/image-dialog.component";
 import { ProviderDialogComponent } from "../provider-dialog/provider-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { PersonFlagsComponent } from "../person-flags/person-flags.component";
 import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.component";
 
 @Component({
@@ -142,6 +143,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
     MenuTriggerDirective,
     SplitButtonComponent,
     TooltipDirective,
+    PersonFlagsComponent,
     WaitingMessagesComponent
   ],
   providers: [ChatStoreService.provider, ComposerDefaultService.provider, ComposerDraftService, KeptComposerDraftService, ImageViewerService.provider],

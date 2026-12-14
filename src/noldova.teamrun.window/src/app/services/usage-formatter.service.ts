@@ -100,6 +100,11 @@ export class UsageFormatterService {
     return Object.isNull(usage) || !usage.usedUp ? null : this.usedUpState(usage.usedUpUntil);
   }
 
+  public usedUpTimeOf(usage: PlanUsage | null): string | null {
+    const until = usage?.usedUpUntil ?? null;
+    return Object.isNull(until) || Date.parse(until) <= this.clock.now() ? null : this.usedUpResetOf(Date.parse(until));
+  }
+
   public usedUpNote(usage: PlanUsage | null): string | null {
     if (Object.isNull(usage) || !usage.usedUp)
       return null;

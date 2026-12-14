@@ -22,6 +22,7 @@ import { ImageOpenMode } from "./app/enums/image-open-mode";
 import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
+import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -1520,8 +1521,8 @@ export class Resources {
   public static readonly organizationChatButton: string = "Chat";
   public static readonly organizationChatIcon: IconName = "forum";
   public static readonly organizationStatusKeyLabel: string = "Status key";
-  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.Idle,
-    TeammateStatus.Stopped];
+  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.ForYou,
+    TeammateStatus.Idle, TeammateStatus.CannotWork, TeammateStatus.UsageLimit];
   public static readonly organizationDepartmentNameLabel: string = "Unit name";
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
@@ -1607,16 +1608,18 @@ export class Resources {
   public static readonly teammateStatusLabels: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "Working",
     [TeammateStatus.WaitingForYou]: "Waiting for you",
+    [TeammateStatus.ForYou]: "For you, no rush",
     [TeammateStatus.Idle]: "Idle",
-    [TeammateStatus.UsageLimit]: "Usage limit",
-    [TeammateStatus.Stopped]: "Stopped"
+    [TeammateStatus.CannotWork]: "Can't work",
+    [TeammateStatus.UsageLimit]: "Usage limit"
   };
   public static readonly teammateStatusTones: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "working",
     [TeammateStatus.WaitingForYou]: "waiting",
+    [TeammateStatus.ForYou]: "for-you",
     [TeammateStatus.Idle]: "idle",
-    [TeammateStatus.UsageLimit]: "waiting",
-    [TeammateStatus.Stopped]: "stopped"
+    [TeammateStatus.CannotWork]: "stopped",
+    [TeammateStatus.UsageLimit]: "stopped"
   };
   public static readonly teammatesHint: string = "Create and configure teammates here. Add them to a chat using its member strip or an @mention.";
   public static readonly defaultTeammateHint: string = "The provider, model and effort a new chat starts with. Chats you already have keep their own.";
@@ -1681,6 +1684,7 @@ export class Resources {
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
+  public static readonly answerFlagLabel: string = "Answer";
   public static readonly toolInstalledText: string = "Installed";
   public static readonly notAddedLabel: string = "Not added";
   public static readonly addFoundLabel: string = "Add";
@@ -2236,6 +2240,27 @@ export class Resources {
 
   public static formatMoveDown(entry: string): string {
     return `Move ${entry} down`;
+  }
+
+  public static formatMoreFlags(count: number): string {
+    return `${count} more`;
+  }
+
+  public static formatUsageLimitUntil(time: string): string {
+    return `Usage limit until ${time}`;
+  }
+
+  public static formatStopReason(reason: TeammateStopReason, provider: string): string {
+    switch (reason) {
+      case TeammateStopReason.ProviderDeleted:
+        return "Its provider was deleted";
+      case TeammateStopReason.ProviderTurnedOff:
+        return `${provider} is turned off`;
+      case TeammateStopReason.SignedOut:
+        return `${provider} is signed out`;
+      default:
+        return `TeamRun doesn't know ${provider}'s kind of provider`;
+    }
   }
 
   public static formatOrganizationHeadcount(teammates: number, departments: number): string {

@@ -6,8 +6,10 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (labelled()) {
-  <span [class]="dot()" aria-hidden="true"></span><span class="label">{{ label() }}</span>
-} @else {
-  <span [class]="dot()" role="img" [attr.aria-label]="label()"></span>
-}
+<span class="mark" [nolTooltip]="label()" [nolTooltipDescription]="note()" [nolTooltipDisabled]="!explains()" [nolTooltipSide]="labelled() ? below : beside" [nolTooltipBeside]="labelled() ? null : row">
+  @if (labelled()) {
+    <span [class]="dot()" aria-hidden="true"></span><span class="label">{{ label() }}</span>
+  } @else {
+    <span [class]="dot()" role="img" [attr.aria-label]="label()"></span>
+  }
+</span>
