@@ -1674,12 +1674,39 @@ describe("HistoryMessageComponent", () => {
     await click(toggle);
     expect([toggle.getAttribute("aria-expanded"), tooltip.isShown]).toEqual(["true", false]);
     tooltip.show();
-    expect([tooltip.isShown, toggle.textContent?.includes(long)]).toEqual([false, true]);
+    expect([tooltip.isShown, textOf(".activity-step-title")]).toEqual([false, long]);
 
     await click(toggle);
     tooltip.show();
     expect([toggle.getAttribute("aria-expanded"), tooltip.isShown]).toEqual(["false", true]);
     tooltip.hide();
+  });
+
+  it.each([
+    { name: "a long word", tool: "Bash", folded: "a".repeat(400), full: "a".repeat(400) },
+    { name: "a path its folded line shortens", tool: "Read", folded: `Read notes.md ${"and more ".repeat(20).trimEnd()}`,
+      full: `Read /work/trail-notes/documents/notes.md ${"and more ".repeat(20).trimEnd()}` }
+  ])("wraps an open running step's whole title, with $name, its glyph and state on the first line, and cuts it again once the line folds", async ({ tool, folded, full }) => {
+    element().style.width = "20rem";
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Command, "make", { tool, title: full })]));
+    await fixture.whenStable();
+    const isCut = (): boolean => one(".activity-step-title").scrollWidth > one(".activity-step-title").clientWidth;
+    const places = (): number[] => [".activity-step-glyph", ".step-live-state"].map(t => middleOf(box(t)) - box(".activity-step").top);
+    await frames(() => textOf(".activity-step-title") === folded);
+    const before = places();
+    const height = box(".activity-step").height;
+    expect(isCut()).toBe(true);
+
+    await click(one(".activity-step .step-live-toggle"));
+    expect([textOf(".activity-step-title"), isCut()]).toEqual([full, false]);
+    expect(box(".activity-step-title").height).toBeGreaterThan(1.5 * height);
+    expect(box(".activity-step").height).toBeCloseTo(box(".activity-step-title").height, 0);
+    for (const [index, place] of places().entries())
+      expect(Math.abs(place - Required.of(before[index]))).toBeLessThanOrEqual(1);
+
+    await click(one(".activity-step .step-live-toggle"));
+    expect([textOf(".activity-step-title"), isCut()]).toEqual([folded, true]);
+    expect(box(".activity-step").height).toBeCloseTo(height, 0);
   });
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("keeps the command behind the activity chevron in %s", async mode => {

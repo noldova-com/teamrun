@@ -377,11 +377,12 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 <ng-template #liveStep>
   @if (latestStep(); as step) {
-    <p class="activity-step" [class.listed]="listsLiveStep()">
+    <p class="activity-step" [class.listed]="listsLiveStep()" [class.open]="isLiveStepOpen()">
       @if (liveCardEntries().length > 0) {
         <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
           <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title" [nolTooltipDisabled]="isLiveStepOpen()">{{ stepTitleOf(step) }}</span>
+          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title"
+            [nolTooltipDisabled]="isLiveStepOpen()">{{ isLiveStepOpen() ? step.fullTitle : stepTitleOf(step) }}</span>
         </button>
       } @else {
         <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
