@@ -36,6 +36,18 @@ const stacks = async (pid, name) => {
   log(`stacks of ${pid} in ${result.took} ms as ${name}.txt ${result.failed ?? ""}`);
 };
 
+const serviceStacks = async index => {
+  const tasks = await run(path.join(system, "tasklist.exe"), ["/svc", "/fo", "csv", "/nh"], 60_000);
+  writeFileSync(path.join(out, `stall-${index}-tasks.txt`), `${tasks.took} ms ${tasks.failed ?? ""}\n${tasks.text}`);
+  const asked = await run(wevtutil, ["qe", "Windows PowerShell", "/c:1", "/rd:true", "/f:text"], 60_000);
+  log(`stall ${index}: the event log answered in ${asked.took} ms ${asked.failed ?? ""}`);
+  for (const service of ["EventLog", "CryptSvc", "Winmgmt", "gpsvc", "StateRepository", "ClipSVC", "Appinfo", "ProfSvc", "RpcSs", "DcomLaunch"]) {
+    const line = tasks.text.split(/\r?\n/u).find(t => new RegExp(`[",]${service}[",]`, "u").test(t));
+    if (line !== undefined)
+      await stacks(Number(line.split("\",\"")[1]), `stall-${index}-service-${service}`);
+  }
+};
+
 let stalls = 0;
 let open = 0;
 const load = async when => {
@@ -62,7 +74,8 @@ const probe = number => new Promise(resolve => {
       return;
     void load(`in stall ${index}`);
     void stacks(child.pid, `stall-${index}-first`);
-    void run(path.join(system, "tasklist.exe"), ["/svc"], 60_000).then(t => writeFileSync(path.join(out, `stall-${index}-tasks.txt`), `${t.took} ms ${t.failed ?? ""}\n${t.text}`));
+    if (index < 3)
+      void serviceStacks(index);
     setTimeout(() => { if (child.exitCode === null) void stacks(child.pid, `stall-${index}-later`); }, 20_000).unref();
   }, 5_000);
   child.on("error", error => { log(`probe ${number} failed: ${error.message}`); });
@@ -77,12 +90,6 @@ const probe = number => new Promise(resolve => {
 });
 
 log(`boot ${new Date(Date.now() - os.uptime() * 1000).toISOString()}, ${os.cpus().length} processors, cdb ${cdb}`);
-log(`auditing ${JSON.stringify(await run(path.join(system, "auditpol.exe"), ["/set", "/subcategory:{0CCE922B-69AE-11D9-BED3-505054503030}", "/success:enable"]))}`);
-const commandLine = await run(path.join(system, "reg.exe"), ["add", "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit", "/v",
-  "ProcessCreationIncludeCmdLine_Enabled", "/t", "REG_DWORD", "/d", "1", "/f"]);
-log(`command lines ${JSON.stringify(commandLine)}`);
-await run(path.join(system, "auditpol.exe"), ["/set", "/subcategory:{0CCE922C-69AE-11D9-BED3-505054503030}", "/success:enable"]);
-await run(wevtutil, ["sl", "Security", "/ms:536870912"]);
 const defender = await run(shell, ["-NoProfile", "-NonInteractive", "-Command",
   "Get-MpComputerStatus | Format-List AMRunningMode,AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignature*,AMEngineVersion,QuickScan*; Get-MpPreference | Format-List Disable*,ExclusionPath"]);
 log(`Defender\n${defender.text} ${defender.failed ?? ""}`);
@@ -93,17 +100,14 @@ if (cdb !== null) {
   healthy.kill();
 }
 
-const test = spawn(process.execPath, ["scripts/test.ts", "--skip-test-details", "--skip-coverage-details"], { stdio: "inherit" });
+const test = spawn(process.execPath, ["scripts/test.ts", "--skip-test-details", "--skip-coverage-details", ...process.argv.slice(2)], { stdio: "inherit" });
 let running = true;
 const ended = new Promise(resolve => { test.on("close", code => { running = false; resolve(code); }); });
 const times = [];
 let number = 0;
-let beat = 0;
 while (running) {
   if (open < 5)
     void probe(++number).then(t => times.push(t));
-  if (beat++ % 10 === 0)
-    void load("now");
   await Promise.race([pause(3_000), ended]);
 }
 log(`the tests ended with ${await ended}`);
@@ -113,7 +117,7 @@ for (let waited = 0; open > 0 && waited < 60; waited++)
 const ready = times.map(t => t[1] ?? t[2]).sort((a, b) => a - b);
 log(`${times.length} probes: median ${ready[ready.length >> 1]} ms, 95% ${ready[Math.floor(ready.length * 0.95)]} ms, longest ${ready.at(-1)} ms, ${stalls} over 5 s`);
 const since = Math.round((Date.now() - started) / 1000 + os.uptime()) * 1000;
-for (const name of ["Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-WMI-Activity/Operational", "System", "Application", "Microsoft-Windows-WindowsUpdateClient/Operational",
+for (const name of ["Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-WMI-Activity/Operational", "System", "Application", "Windows PowerShell", "Microsoft-Windows-WindowsUpdateClient/Operational",
   "Microsoft-Windows-TaskScheduler/Operational"]) {
   const events = await run(wevtutil, ["qe", name, `/q:*[System[TimeCreated[timediff(@SystemTime) <= ${since}]]]`, "/f:text", "/c:4000"], 120_000);
   writeFileSync(path.join(out, `events-${name.replaceAll(/[^A-Za-z]/gu, "-")}.txt`), events.text);
@@ -123,28 +127,3 @@ for (const name of ["Microsoft-Windows-Windows Defender/Operational", "Microsoft
     for (const event of found)
       log(`  ${/Date: (.+)/u.exec(event)?.[1]?.trim()} ${/Event ID: (.+)/u.exec(event)?.[1]?.trim()} ${/Description:\s*(.+)/u.exec(event)?.[1]?.trim()}`);
 }
-const audit = await run(wevtutil, ["qe", "Security", `/q:*[System[(EventID=4688 or EventID=4689) and TimeCreated[timediff(@SystemTime) <= ${since}]]]`, "/f:xml"], 300_000);
-const field = (event, name) => new RegExp(`Name=['"]${name}['"]>([^<]*)<`, "u").exec(event)?.[1] ?? "";
-const alive = new Map();
-let most = 0;
-const rows = [];
-for (const event of audit.text.split("<Event ").slice(1)) {
-  const at = Date.parse(/SystemTime=['"]([^'"]+)/u.exec(event)?.[1] ?? "");
-  const isStart = /<EventID[^>]*>4688</u.test(event);
-  const name = path.win32.basename(field(event, isStart ? "NewProcessName" : "ProcessName")).toLowerCase();
-  const id = Number(field(event, isStart ? "NewProcessId" : "ProcessId"));
-  if (isStart) {
-    alive.set(id, { at, name, parent: path.win32.basename(field(event, "ParentProcessName")), command: field(event, "CommandLine").slice(0, 160) });
-    most = Math.max(most, [...alive.values()].filter(t => t.name === "powershell.exe").length);
-  }
-  else {
-    const row = alive.get(id);
-    alive.delete(id);
-    if (row !== undefined)
-      rows.push({ ...row, id, took: at - row.at });
-  }
-}
-rows.sort((a, b) => a.at - b.at);
-writeFileSync(path.join(out, "processes.txt"), rows.map(t => `${new Date(t.at).toISOString()} ${t.took} ms ${t.name} ${t.id} from ${t.parent} ${t.command}`).join("\n"));
-const shells = rows.filter(t => t.name === "powershell.exe");
-log(`${rows.length} processes ran, ${shells.length} of them powershell.exe, at most ${most} at once ${audit.failed ?? ""}`);
