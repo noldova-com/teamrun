@@ -305,6 +305,11 @@ export class DatabaseContextTests {
 
     context.reclaimSpace();
     await context.whenReclaimedAsync();
+    for (let part = 0; part < 3; part++)
+      await DatabaseContextTests.indexAsync(connection, 1 + part * 10_000, 10_000);
+    await DatabaseContextTests.oweBothAsync(context);
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
     trap[Symbol.dispose]();
     const events = rests.events;
 
