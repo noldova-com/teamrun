@@ -9659,8 +9659,14 @@ export declare class TurnWake {
    * a session after a restart; such a turn doesn't go on the chain of the waiting reply's lead, so the lead is woken by the reply to its message.
    */
   public readonly precedesReply: boolean;
+  /**
+   * Whether the provider begins the turn only once its reply follows it (`WakeTurn.onFollowed`), as Codex does, so the reply waits for the
+   * chat's open replies to end. Any other turn is already running, so its reply starts at once beside them and shows each step as it happens.
+   */
+  public readonly waitsItsTurn: boolean;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
+    waitsItsTurn?: boolean);
 }
 
 /**
@@ -9689,7 +9695,7 @@ export declare class WakeReach {
 
 /**
  * Where a turn the provider began on its own reports. It keeps every report, approvals included, until its reply follows it, which happens
- * once the chat has no other reply open, and then passes them on in order.
+ * at once, or for a wake with `waitsItsTurn` once the chat has no other reply open, and then passes them on in order.
  */
 export declare class WakeTurn implements ITurnListener {
   /**

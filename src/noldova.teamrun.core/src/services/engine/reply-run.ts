@@ -700,7 +700,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     try {
-      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, !this.finished);
+      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, !this.finished || !wake.waitsItsTurn);
     }
     finally {
       this.owedWakes?.take(this.message.chatId, wake.taskId);
