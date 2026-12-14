@@ -122,6 +122,17 @@ describe("ApprovalPermission", () => {
         ...Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash")]);
   });
 
+  it("says that a request nested too deeply isn't shown whole, and nothing of it for any other", () => {
+    let input: JsonValue = {};
+    for (let level = 1; level < 62; level++)
+      input = { a: input };
+    const ask = (payload: JsonValue): string | null => ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Tool, "Deep", "Deep", payload,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null), "Alice", null, "Codex").details;
+
+    expect([ask({ input }), ask({ input: { a: 1 } })]).toEqual([
+      "Deep\nPart of this request is nested too deeply to show. If you approve, the tool gets all of it.\nKind: Deep", "Deep\nKind: Deep"]);
+  });
+
   it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {
     const command = `echo ${"a".repeat(600)}`;
     const cut = [new Approval("ap1", "m2", ApprovalKind.Command, "Bash", `Bash: ${command.slice(0, 493)}…`, { tool: "Bash", input: { command } },

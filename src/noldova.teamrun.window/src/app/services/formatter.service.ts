@@ -9,7 +9,7 @@
 import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
+import { DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
@@ -19,6 +19,7 @@ import { PageCardComponent } from "../components/pages/page-card/page-card.compo
 import { ReplyActivity } from "../enums/reply-activity";
 import { SegmentKind } from "../enums/segment-kind";
 import { StepCategory } from "../enums/step-category";
+import type { IStepCuts } from "../interfaces/i-step-cuts";
 import { ActivityEntry } from "../models/activity-entry";
 import { ActivityStep } from "../models/activity-step";
 import { BrowserStep } from "../models/browser-step";
@@ -39,6 +40,7 @@ import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
+  private readonly cutsHeld: WeakMap<MessageDetail, IStepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
@@ -492,8 +494,10 @@ export class FormatterService {
     const isDenied = FormatterService.isDenied(detail) || (!Object.isNull(entry.result) && FormatterService.isDenied(entry.result)) || browser?.isDenied === true;
     const payload = FormatterService.payloadOf(detail);
     const shell = FormatterService.shellOf(payload);
-    const input = shell ?? FormatterService.legacyInputOf(detail);
-    const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
+    const ownInput = shell ?? FormatterService.legacyInputOf(detail);
+    const input = this.isCut(entry, false) ? ToolCallInput.fromCode(FormatterService.withCutNote(ownInput?.text ?? null), ownInput?.language ?? null) : ownInput;
+    const ownBody = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
+    const body = this.isCut(entry, true) ? FormatterService.withCutNote(ownBody) : ownBody;
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail) || this.isErrorResult(detail);
     const isColored = !isFailed && body?.includes(Resources.terminalEscape) !== true;
@@ -536,7 +540,7 @@ export class FormatterService {
         message.id, clipped);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
-    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
+    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result), this.isCut(entry, true) ? Resources.stepCutNote : null].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
@@ -633,7 +637,9 @@ export class FormatterService {
     const category = this.categoryOf(detail);
     const agent = this.subAgentOf(detail);
     const status = Object.isNull(agent) ? this.callOf(entry, false, rootPath).status : Resources.subAgentStatuses[agent.status];
-    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category), this.bodyOf(entry, true),
+    const body = this.bodyOf(entry, true);
+    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category),
+      this.isCut(entry, false) || this.isCut(entry, true) ? FormatterService.withCutNote(body) : body,
       status === ToolCallStatus.Failed, status === ToolCallStatus.Denied);
   }
 
@@ -762,6 +768,22 @@ export class FormatterService {
       return plan;
     return new ReplyPlan(plan.steps.map(t => t.status === ReplyPlanStepStatus.InProgress ? new ReplyPlanStep(t.text, ReplyPlanStepStatus.Pending, null) : t),
       plan.explanation, plan.text, plan.rejected, plan.approved);
+  }
+
+  private isCut(entry: ActivityEntry, isOutput: boolean): boolean {
+    const cuts = this.cutsOf(entry.detail);
+    return isOutput ? cuts.output || (!Object.isNull(entry.result) && Object.values(this.cutsOf(entry.result)).includes(true)) : cuts.input;
+  }
+
+  private cutsOf(detail: MessageDetail): IStepCuts {
+    const held = this.cutsHeld.get(detail);
+    if (!Object.isUndefined(held))
+      return held;
+    const fields = Object.entries(FormatterService.payloadOf(detail) ?? {});
+    const isCutIn = (isOutput: boolean): boolean => fields.some(([key, value]) => Resources.stepOutputFields.includes(key) === isOutput && JsonDepth.isCut(value));
+    const cuts: IStepCuts = { input: isCutIn(false), output: isCutIn(true) };
+    this.cutsHeld.set(detail, cuts);
+    return cuts;
   }
 
   private isProse(detail: MessageDetail): boolean {
@@ -1030,6 +1052,10 @@ export class FormatterService {
 
   public static workedOf(message: Message, now: number): number {
     return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
+  }
+
+  private static withCutNote(text: string | null): string {
+    return Object.isNull(text) ? Resources.stepCutNote : `${text}${Resources.lineSeparator}${Resources.stepCutNote}`;
   }
 
   private static legacyInputOf(detail: MessageDetail): ToolCallInput | null {

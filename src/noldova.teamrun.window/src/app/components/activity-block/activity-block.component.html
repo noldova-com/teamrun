@@ -71,6 +71,11 @@ LICENSE file in the root directory of this source tree.
                 (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
             }
           </nol-tool-call>
+        } @else if (row.isUnreadable) {
+          <p class="step-unreadable nol-teamrun-note-line" role="note">
+            <span class="nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ resources.unreadableStepGlyph }}</span>
+            <span class="nol-teamrun-note-line-text">{{ row.text }}</span>
+          </p>
         } @else {
           <nol-markdown-view class="step-text" [text]="row.text" [mentions]="mentions()" [fileLinks]="true" [shellRuns]="shellRuns()"
             [shellRunOutputs]="runOutputsOf(row.key)" [shellRunStates]="runStatesOf(row.key)" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)"

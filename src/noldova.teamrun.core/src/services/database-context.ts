@@ -52,7 +52,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatFolders = new ChatFolders(dataDirectory);
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.instructionEdits = new InstructionEditStore(this);
-    this.messageTable = new MessageTable(this);
+    this.messageTable = new MessageTable(this, log);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
   }

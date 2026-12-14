@@ -11,21 +11,25 @@ import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { Message } from "@noldova/teamrun.protocol";
 
+import type { ILog } from "../../interfaces/i-log.js";
 import type { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { SavedReply } from "../../models/saved-reply.js";
 import { SteppedReply } from "../../models/stepped-reply.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { StoredMessageReader } from "./stored-message.reader.js";
 
 export class MessageTable {
+  public readonly reader: StoredMessageReader;
   private readonly context: DatabaseContext;
   private readonly saved: Map<string, SavedReply> = new Map();
   private readonly stepped: Map<string, SteppedReply> = new Map();
   private isRecovered: boolean = false;
 
-  public constructor(context: DatabaseContext) {
+  public constructor(context: DatabaseContext, log: ILog | null = null) {
     this.context = context;
+    this.reader = new StoredMessageReader(log);
   }
 
   public async queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]> {
@@ -112,8 +116,8 @@ export class MessageTable {
       return;
     for (const record of await transaction.queryAsync(reach.unjoined)) {
       const messageId = record.readString(Resources.idColumn);
-      await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId]));
-      await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [messageId]));
+      if (await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId])) > 0)
+        await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [messageId]));
     }
   }
 }

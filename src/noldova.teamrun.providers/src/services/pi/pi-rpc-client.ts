@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonDepth } from "@noldova/teamrun.protocol";
 
 import { PiRpcException } from "../../exceptions/pi-rpc.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -153,7 +154,7 @@ export class PiRpcClient {
   private receiveLine(line: string): void {
     let reader: JsonReader;
     try {
-      reader = JsonReader.parse(line);
+      reader = JsonDepth.parse(line);
     }
     catch {
       return;

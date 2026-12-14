@@ -2461,6 +2461,14 @@ export declare class Resources {
    */
   public static readonly messagePageLength: number;
   /**
+   * The most nested levels a step's or an approval's payload keeps, which leaves room for the levels of the messages that carry it.
+   */
+  public static readonly payloadMaximumDepth: number;
+  /** Holds, in the payload of a note that stands for an unreadable step or message, its saved JSON as text. */
+  public static readonly storedJsonField: string;
+  /** What stands where a value nests deeper than the levels kept. */
+  public static formatNestedTooDeep(levels: number): string;
+  /**
    * The protocol's frame cap, in characters.
    */
   public static readonly frameLength: number;
@@ -5794,6 +5802,9 @@ export declare class MessageDetail {
    * `MessageContentRead` or `MessageCutRead`.
    */
   public get isPartial(): boolean;
+
+  /** Whether the detail is the note that stands for a saved step or message TeamRun can't read. */
+  public get isUnreadable(): boolean;
 
   /**
    * Checks whether a step title simply repeats a command.
@@ -15872,6 +15883,35 @@ export declare class TeammateName {
    * The first letter of each of the name's first two words, in upper case: "CR" for "Code Reviewer", "A" for "Alice".
    */
   public static initials(name: string): string;
+}
+
+/**
+ * Keeps JSON within a number of nested levels, so a value a provider sent always reads again. An object counts as one level, and each
+ * object or array within it as one more.
+ */
+export declare class JsonDepth {
+  /**
+   * Tells whether a step's or an approval's payload had a part left out because it nested too deep.
+   */
+  public static isCut(payload: JsonValue): boolean;
+  /**
+   * Returns the value with each object or array beyond the levels replaced by a short text that says so; the same value when it nests no deeper.
+   * @param value The value.
+   * @param levels The most levels to keep.
+   */
+  public static limit(value: JsonValue, levels: number): JsonValue;
+  /**
+   * Checks a value as `JsonReader.toJsonValue` does, except that what nests deeper than `JsonReader.maximumDepth` is replaced, not refused.
+   */
+  public static read(value: unknown, path?: string): JsonValue;
+  /**
+   * Parses a JSON object as `JsonReader.parse` does, except that what nests deeper than `JsonReader.maximumDepth` is replaced, not refused.
+   */
+  public static parse(text: string, path?: string): JsonReader;
+  /**
+   * Parses any JSON value as `JsonReader.parseValue` does, except that what nests deeper than `JsonReader.maximumDepth` is replaced, not refused.
+   */
+  public static parseValue(text: string, path?: string): JsonValue;
 }
 
 /** The order every list of providers or teammates shows them in. */

@@ -255,6 +255,7 @@ export { StoppedCommands } from "../services/engine/stopped-commands.js";
 export { EventHub } from "../services/events/event-hub.js";
 export { MessagesService } from "../services/messages/messages.service.js";
 export { MessageTable } from "../services/messages/message-table.js";
+export { StoredMessageReader } from "../services/messages/stored-message.reader.js";
 export { MigrationCatalog } from "../services/migrations/migration-catalog.js";
 export { FolderProbe } from "../services/projects/folder-probe.js";
 export { ProjectActivity } from "../services/projects/project-activity.js";

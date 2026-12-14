@@ -13,6 +13,7 @@ import {
   ApprovalKind,
   ApprovalOutcome,
   ApprovalScope,
+  JsonDepth,
   type PermissionDetail,
   PermissionDetailKind,
   PermissionPayload,
@@ -55,7 +56,8 @@ export class ApprovalPermission {
     const subAgent = ApprovalPermission.subAgentOf(approval);
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
     const lines = [UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval)),
-      ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))]];
+      ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))],
+      ...JsonDepth.isCut(approval.payload) ? [Resources.approvalCutNote] : []];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
       details: ApprovalPermission.withNativeKind(lines, approval.nativeKind),

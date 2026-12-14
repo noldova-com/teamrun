@@ -56,6 +56,9 @@ describe("ActivityBlockComponent", () => {
     new MessageDetail(2, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t2" }, SampleData.timestamp),
     new MessageDetail(3, DetailKind.Note, "exit 2", { toolUseId: "t2", isError: true }, SampleData.timestamp)
   ]);
+  const unread = "TeamRun can't read this step. It kept the step's saved data.";
+  const unreadable: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+    ...message.details, new MessageDetail(2, DetailKind.Note, unread, { storedJson: "{}" }, SampleData.timestamp)]);
   const render = (expansion: ReplyExpansion, shown: Message = message, compact: boolean = false): ComponentFixture<ActivityBlockComponent> => {
     TestBed.configureTestingModule({ imports: [ActivityBlockComponent] });
     const fixture = TestBed.createComponent(ActivityBlockComponent);
@@ -120,6 +123,13 @@ describe("ActivityBlockComponent", () => {
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 1 command, read 1 file");
     expect([...element.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Ran a command", "Read .\\a.ts"]);
     expect([...element.querySelectorAll(".nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"))).toEqual(["false", null]);
+  });
+
+  it("shows a step TeamRun can't read as a line with the info icon and no state, in its place among the steps", () => {
+    const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
+
+    expect(rows.map(t => t.querySelectorAll("nol-tool-call").length)).toEqual([1, 1, 0]);
+    expect([...rows[2]?.querySelector(".step-unreadable")?.children ?? []].map(t => t.textContent)).toEqual(["info", unread]);
   });
 
   it("leaves out its summary when the line that opens it already shows one, and keeps its steps", () => {
@@ -838,6 +848,13 @@ describe("ActivityBlockComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("gives the line of a step TeamRun can't read the height of a closed step, so its text stands as far from the step above", () => {
+      const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
+
+      expect(box(rows[1]!).height).toBeGreaterThan(AppearanceFixture.measureLook("line-label"));
+      AppearanceFixture.expectPixels(box(rows[2]!).height, box(rows[1]!).height);
+    });
 
     it("stacks the compact rows space-1 apart with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the label type and commands in code type", async () => {
       const fixture = render(new ReplyExpansion(), steps, true);

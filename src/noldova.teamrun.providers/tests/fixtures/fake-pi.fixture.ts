@@ -258,6 +258,9 @@ export class FakePi {
       case "approved-tool":
         this.ask();
         return;
+      case "deep":
+        process.stdout.write(`{"type":"tool_execution_start","toolCallId":"deep","toolName":"deep","args":${"{\"a\":".repeat(99)}{}${"}".repeat(99)}}\n`);
+        break;
       case "extras":
         this.extras();
         break;

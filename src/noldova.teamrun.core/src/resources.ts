@@ -412,7 +412,8 @@ export class Resources {
     + "json((SELECT json_group_array(json(value) ORDER BY position) FROM (SELECT d.key AS position, d.value FROM json_each(messages.json, '$.details') d "
     + `WHERE NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage} AND s.position = d.key) `
     + `UNION ALL SELECT s.position, s.json ${Resources.stepsOfMessage} AND s.position > ${Resources.headerPosition})))), `
-    + `updatedAt = (SELECT max(s.updatedAt) ${Resources.stepsOfMessage}) WHERE id = ? AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+    + `updatedAt = (SELECT max(s.updatedAt) ${Resources.stepsOfMessage}) WHERE id = ? AND EXISTS (SELECT 1 ${Resources.stepsOfMessage}) `
+    + `AND json_valid(json) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage} AND NOT json_valid(s.json))`;
   public static readonly deleteOpenReplySteps: string = "DELETE FROM openReplySteps WHERE messageId = ?";
   public static readonly deleteOpenReplyStepsByChat: string = "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly deleteOpenReplyStepsFromSequence: string =
@@ -572,7 +573,7 @@ export class Resources {
   public static readonly hexEncoding: "hex" = "hex";
   public static readonly partialFileSuffix: string = ".partial";
   public static readonly selectChatAttachmentPaths: string =
-    "SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE m.chatId = ?";
+    "SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(iif(json_valid(m.json), m.json, '{}'), '$.attachments') a WHERE m.chatId = ?";
   public static readonly selectAttachmentPaths: string =
     `SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE ${Resources.formatHasAttachments("m")}`;
   public static readonly selectMessageAttachment: string =
@@ -1127,11 +1128,14 @@ export class Resources {
   public static readonly deleteMessagesByChat: string = "DELETE FROM messages WHERE chatId = ?";
   public static readonly deleteMessagesFromSequence: string = "DELETE FROM messages WHERE chatId = ? AND sequence >= ?";
   public static readonly selectApprovalsFromSequence: string =
-    "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
+    "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
   public static readonly deleteApprovalsFromSequence: string =
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
+  public static readonly storedWithoutId: string = "without an id";
+  public static readonly storedStepUnreadable: string = "TeamRun can't read this step. It kept the step's saved data.";
+  public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
     + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
@@ -1144,7 +1148,7 @@ export class Resources {
   public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')";
   public static readonly lengthColumn: string = "length";
-  public static readonly selectMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
+  public static readonly selectMessagesByChat: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
@@ -1162,11 +1166,12 @@ export class Resources {
     `SELECT json FROM messages m WHERE ${Resources.formatMayRunSubAgent("m")} AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' AND json_extract(d.value, '$.payload.status') = '${SubAgentStatus.Running}') `
     + "ORDER BY chatId, sequence";
+  public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply}`;
   public static readonly selectOpenReplyByChat: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectLastReply: string = "SELECT json FROM messages WHERE chatId = ? AND sequence < ? "
     + `AND json_extract(json, '$.author') = '${MessageAuthor.Provider}' AND json_extract(json, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
-  public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
+  public static readonly selectOpenReplyByMember: string = "SELECT id, json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
@@ -1210,7 +1215,7 @@ export class Resources {
     "INSERT INTO approvals (id, messageId, chatId, status, json, createdAt, updatedAt) VALUES (?, ?, (SELECT chatId FROM messages WHERE id = ?), ?, ?, ?, ?)";
   public static readonly selectApprovalById: string = "SELECT json FROM approvals WHERE id = ?";
   public static readonly selectApprovalsByChat: string =
-    "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
+    "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByChat: string =
     `SELECT json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
     + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
@@ -2794,6 +2799,10 @@ export class Resources {
 
   public static formatChatWakeSkipped(wakeId: string, reason: string): string {
     return `The chat wake ${wakeId} couldn't be read, so it was skipped: ${reason}`;
+  }
+
+  public static formatStoredMessageUnreadable(id: string, reason: string): string {
+    return `The saved message or approval ${id} couldn't be read whole, so TeamRun shows what it can: ${reason}`;
   }
 
   public static formatWaitingMessageSkipped(waitingId: string, reason: string): string {

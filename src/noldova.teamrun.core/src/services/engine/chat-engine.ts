@@ -723,6 +723,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           await this.approvals.updateAsync(approval, transaction);
         stopped.push(new StoppedReply(open, withoutSubAgents, message, cancelled));
       }
+      await this.messages.endUnreadAsync(transaction);
       return stopped;
     });
     for (const { open, withoutSubAgents, message, cancelled } of ended) {
