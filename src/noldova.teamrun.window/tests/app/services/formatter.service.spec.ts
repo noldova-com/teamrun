@@ -54,6 +54,7 @@ import { ChatThread } from "../../../src/app/models/chat-thread";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
 import { Resources } from "../../../src/resources";
+import { ChatDetails } from "../../../src/app/services/chat-details";
 import { FormatterService } from "../../../src/app/services/formatter.service";
 
 describe("FormatterService", () => {
@@ -1196,6 +1197,28 @@ describe("FormatterService", () => {
 
     expect([[helped, running, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
       .toEqual([[running, asking], [waiting], [helped], []]);
+  });
+
+  it("finds a last text that counts as empty, or, while the reply runs, could still become one", () => {
+    const context = SampleData.createContext();
+    ChatDetails.register(context);
+    context.changeSetting(Resources.emptyRepliesSetting, ["Nothing to do.", "."]);
+    const ends = (text: string, status: MessageStatus, before: readonly MessageDetail[] = []): number | null =>
+      formatter().emptyTextOf(reply([...before, detail(before.length, DetailKind.Text, text)], status))?.sequence ?? null;
+    const step = detail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "t1" });
+    const note = detail(0, DetailKind.Note, "The session was reset.");
+    const running = ["", "No", "Nothing to", "Nothing to do.", "Nothing to do. But", "No, the build failed"].map(t => ends(t, MessageStatus.Running));
+    const completed = ["", "No", "Nothing to do.", " . ", "Nothing to do. But"].map(t => ends(t, MessageStatus.Completed));
+    const kept = [MessageStatus.Pending, MessageStatus.AwaitingApproval, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted]
+      .map(t => ends(".", t));
+    const others = [ends(".", MessageStatus.Completed, [step]), ends(".", MessageStatus.Completed, [note]),
+      formatter().emptyTextOf(reply([detail(0, DetailKind.Text, "."), detail(1, DetailKind.Error, "It broke.")]))];
+    ChatDetails.release(context);
+
+    expect(running).toEqual([0, 0, 0, 0, null, null]);
+    expect(completed).toEqual([0, null, 0, 0, null]);
+    expect(kept).toEqual([null, null, null, null, null]);
+    expect(others).toEqual([1, null, null]);
   });
 
   it("says a working reply is thinking, timed from its start, until its first thought, step or text, and again while its provider says it thinks", () => {

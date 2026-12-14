@@ -265,7 +265,8 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.store.pendingApprovalsOf(this.message().id)
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
-  protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
+  protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? []
+    : this.formatter.segments(this.message()).filter(t => t.key !== this.emptyText()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
   private readonly returned: Signal<SentMessage | null> = computed(() => SentMessage.returnedBy(this.message()));
   protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => {
@@ -286,9 +287,12 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
-    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive() ? segments.length : segments.findLastIndex(t => t.kind === SegmentKind.Activity);
+    const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
+    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive() ? segments.length
+      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
 
-    return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
+    return new Set(segments.filter((t, index) => index < end && texts.includes(t)).map(t => t.key));
   });
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
     source: () => new ReplyFoldSource(this.message().id, new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
@@ -313,7 +317,8 @@ export class HistoryMessageComponent implements OnInit {
     if (Object.isNull(running) || running === this.message())
       return this.stepEntries();
 
-    return this.formatter.segments(running).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
+    const emptyText = this.emptyTextIn(running);
+    return this.formatter.segments(running).filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
       : this.fold().isLastTextOnly && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []);
   });
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
@@ -487,6 +492,10 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly continued: Signal<boolean> = computed(() => !Object.isNull(this.head()));
   private readonly place: Signal<SourcePlace | null> = computed(() => this.rows()?.placeOf(this.message()) ?? null);
   protected readonly isEmptyReply: Signal<boolean> = computed(() => this.rows()?.isEmptyReply(this.message()) === true);
+  private readonly emptyText: Signal<number | null> = computed(() => {
+    const message = this.message();
+    return this.isEmptyReply() || this.store.pendingApprovalsOf(message.id).length > 0 ? null : this.emptyTextIn(message);
+  });
   protected readonly isAfterSource: Signal<boolean> = computed(() => (this.place()?.lineCount ?? 0) > 0);
   protected readonly grouped: Signal<boolean> = computed(() => this.continued() || this.isEmptyReply() || this.joinsRun());
   private readonly runBefore: Signal<Message | null> = computed(() => {
@@ -566,7 +575,7 @@ export class HistoryMessageComponent implements OnInit {
 
     return followers.findLast(t => !this.formatter.isActive(t)) ?? head;
   });
-  protected readonly isBlank: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.continued() && this.isActive()
+  protected readonly isBlank: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.continued()
     && this.blocks().length === 0 && !this.hasOwnHeader());
   private readonly worksBelow: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.activeRows().length > 0);
   private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
@@ -600,7 +609,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
     const message = this.message();
-    if (this.isActive() || this.formatter.answers(message).length > 0)
+    const emptyText = this.emptyText();
+    if (this.isActive() || this.copiedOf(message).length > 0 || !Object.isNull(emptyText) && this.stepEntries().slice(-1).some(t => t.detail.kind === DetailKind.Reasoning))
       return null;
     const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false)?.title ?? null;
     return String.isNullOrWhitespace(title) ? null : title;
@@ -1140,6 +1150,10 @@ export class HistoryMessageComponent implements OnInit {
     });
   }
 
+  private emptyTextIn(message: Message): number | null {
+    return this.rows()?.leavesTextOut(message) === true ? this.formatter.emptyTextOf(message)?.sequence ?? null : null;
+  }
+
   private replyBlocks(): readonly MessageBlock[] {
     const segments = this.segments();
     const blocks: MessageBlock[] = [];
@@ -1249,7 +1263,8 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private copiedOf(message: Message): readonly MessageDetail[] {
-    return this.isPerson() ? message.details.filter(t => t.kind === DetailKind.Text) : this.formatter.answers(message);
+    const emptyText = this.emptyText();
+    return this.isPerson() ? message.details.filter(t => t.kind === DetailKind.Text) : this.formatter.answers(message).filter(t => t.sequence !== emptyText);
   }
 
   private copyTextOf(message: Message): string {

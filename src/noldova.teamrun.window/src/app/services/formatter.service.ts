@@ -34,6 +34,7 @@ import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
 import { ViewedImage } from "../models/viewed-image";
 import { Resources } from "../../resources";
+import { ChatDetails } from "./chat-details";
 import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
@@ -301,6 +302,15 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.workingTreeSource;
   }
 
+  public isUnseenNote(detail: MessageDetail): boolean {
+    return this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isWorkingTreeEvidence(detail);
+  }
+
+  private isWrittenNote(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
+      && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
+  }
+
   public changesNotesOf(message: Message): readonly string[] {
     return FormatterService.shownChangesNotes(message, false).map(t => t.text);
   }
@@ -342,6 +352,16 @@ export class FormatterService {
     const segments = this.segmentsOf(message);
     this.segmentsHeld.set(message, segments);
     return segments;
+  }
+
+  public emptyTextOf(message: Message): MessageDetail | null {
+    const last = this.answers(message).findLast(t => !t.isNested);
+    if (message.author !== MessageAuthor.Provider || last?.kind !== DetailKind.Text || last.isPartial)
+      return null;
+    const text = last.text.trim();
+    const isEmpty = message.status === MessageStatus.Completed ? ChatDetails.isEmptyText(text)
+      : message.status === MessageStatus.Running && ChatDetails.startsEmptyText(text);
+    return isEmpty && !message.details.some(t => this.isWrittenNote(t)) ? last : null;
   }
 
   public planOf(message: Message): ReplyPlan | null {

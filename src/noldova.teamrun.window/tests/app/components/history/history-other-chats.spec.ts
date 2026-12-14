@@ -15,6 +15,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -55,6 +56,163 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.view.settleAsync();
 
     expect([listed, feed.messageIds()]).toEqual([[["m1", "m2", "m3", "m5", "m6", "m7", "m10"], 1], ["m1", "m2", "m3", "m5", "m6", "m7", "m10"]]);
+  });
+
+  it.each([["no text", "", false], ["a period", ".", false], ["no text", "", true], ["a period", ".", true]])(
+    "turns a reply that only thought and has %s (\"%s\") into the check, which opens it with its thought, with only the last text shown %s", async (_, text, isLastTextOnly) => {
+      feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
+        .from("Bob", "One.", 1).thought(text, 1);
+      await feed.openAsync();
+      const folded = feed.outline();
+      await feed.clickAsync(".empty-reply");
+
+      expect(folded).toEqual(["From Bob | 12:01 PM | check"]);
+      await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
+      const row = Required.of(feed.all("nol-teamrun-history-message")[0]);
+      Required.of(row.querySelector<HTMLElement>(isLastTextOnly ? ".activity-toggle" : ".run-toggle")).click();
+      await Wait.until(() => expect(row.textContent).toContain("Nothing to answer here."), MarkdownWait.coldImport);
+    });
+
+  it.each([false, true])("leaves out a last text that counts as empty, and its space, under steps and a sent message, with only the last text shown %s", async isLastTextOnly => {
+    const endings = [".", "Done."];
+    const sent = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
+      SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], []).toJson()))];
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
+      .from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
+      .from("Bob", "Two.", 2).thought(".", 2, sent).from("Bob", "Three.", 3).thought("Done.", 3, sent);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Done."), MarkdownWait.coldImport);
+    const rows = feed.all("nol-teamrun-history-message");
+    const heights = rows.map(t => Required.of(t.querySelector(".nol-message-content")).getBoundingClientRect().height);
+
+    expect(feed.messageIds()).toEqual(["m1", "m3", "m5", "m7"]);
+    expect(feed.all(".empty-reply")).toHaveLength(0);
+    expect(rows.map(t => [...t.querySelectorAll(".nol-markdown-view")]
+      .map(u => u.textContent.trim()).filter(u => endings.includes(u)))).toEqual([["Done."], [], [], ["Done."]]);
+    expect(rows.map(t => t.querySelectorAll(".sent-line").length)).toEqual([1, 1, 1, 1]);
+    expect(Required.of(heights[2])).toBeLessThanOrEqual(Required.of(heights[1]) + 0.5);
+    expect(Required.of(rows[2]).textContent).not.toContain("Nothing to answer here.");
+  });
+
+  it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, with only the last text shown %s", async isLastTextOnly => {
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["Done.", "."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
+      .own("Is it done?", 0).thought("Done.", 0).own("And now?", 1).thought(".", 1, [step]).own("Sure?", 2);
+    await feed.openAsync();
+    await feed.putAsync(5, "m4", [SampleData.detail(0, DetailKind.Text, "Done.")], MessageStatus.Running, 2);
+    await Wait.until(() => expect(feed.outline().at(-1)).toBe(isLastTextOnly ? "Lead | 12:02 PM" : "Lead | 12:02 PM | Done."), MarkdownWait.coldImport);
+    await feed.putAsync(5, "m4", [SampleData.detail(0, DetailKind.Text, "Done.")], MessageStatus.Completed, 2);
+
+    await Wait.until(() => expect(feed.outline().filter(t => t.startsWith("Lead")))
+      .toEqual(["Lead | 12:00 PM | Done.", "Lead | 12:01 PM | .", "Lead | 12:02 PM | Done."]), MarkdownWait.coldImport);
+  });
+
+  it("keeps the answer to the person's own message in sight beside a listed last text, with only the last text shown", async () => {
+    const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .own("How is it?", 0).thought(".", 0, [SampleData.detail(0, DetailKind.Text, "Two tests fail."), step]);
+    await feed.openAsync();
+
+    await Wait.until(() => {
+      const texts = feed.all("[data-message-id=m1] .nol-markdown-view").map(t => t.textContent.trim());
+      expect(texts).toEqual(["Two tests fail.", "."]);
+    }, MarkdownWait.coldImport);
+  });
+
+  it.each([["a period", ".", false], ["no text", "", false], ["a period", ".", true], ["no text", "", true]])(
+    "shows the answer a reply wrote before its last step and %s (\"%s\") as its result, with only the last text shown %s", async (_, text, isLastTextOnly) => {
+      const first = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+      const step = new MessageDetail(2, DetailKind.Command, "> npm run note", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp);
+      feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
+        .from("Bob", "How is it?", 0).thought(text, 0, [first, SampleData.detail(1, DetailKind.Text, "Two tests fail."), step])
+        .own("Go.", 1).reply("Started.", 1)
+        .claudeWake(text, 2, [SampleData.detail(1, DetailKind.Text, "The build fails."), step]);
+      await feed.openAsync();
+
+      await Wait.until(() => expect(feed.outline()).toEqual(["From Bob | 12:00 PM", "Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.",
+        "Lead | 12:01 PM | Started.", "no name | no time | The build fails."]), MarkdownWait.coldImport);
+      expect(Required.of(feed.all("[data-message-id=m4] .nol-markdown-view")[0]).getBoundingClientRect().height).toBeGreaterThan(0);
+    });
+
+  it("shows a finished task's reply that ends on a step the same with a period and with no text, with only the last text shown", async () => {
+    const steps = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true).own("Go.", 0).reply("Started.", 0);
+    await feed.openAsync();
+    await feed.putAsync(2, "m1", steps, MessageStatus.Completed, 1);
+    await feed.putAsync(3, "m1", [...steps, SampleData.detail(2, DetailKind.Text, ".")], MessageStatus.Completed, 1);
+    const rows = ["m2", "m3"].map(t => Required.of(feed.all(`[data-message-id=${t}]`)[0]));
+
+    expect(Required.of(rows[0]).textContent.trim()).not.toBe("");
+    expect(Required.of(rows[1]).textContent).toBe(Required.of(rows[0]).textContent);
+    AppearanceFixture.expectPixels(Required.of(rows[1]).getBoundingClientRect().height, Required.of(rows[0]).getBoundingClientRect().height);
+  });
+
+  it.each([["no text", ""], ["a period", "."]])("shows no row for a finished task's reply that only thought and has %s, only the steps of one that ran some, and both with why it woke", async (_, text) => {
+    const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("Started.", 0).claudeWake(text, 1).claudeWake(text, 2, [step]);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline()).toEqual(["no name | no time | Go.", "Lead | 12:00 PM | Started.", "no name | no time"]),
+      MarkdownWait.coldImport);
+    const listed = [feed.messageIds(), feed.all("[data-message-id=m3] .run-toggle").length, feed.all(".empty-reply").length];
+    await feed.changeAsync(Resources.showWakeReasonSetting, true);
+    const explained = [feed.messageIds(),
+      feed.all("nol-teamrun-history-message").filter(t => t.textContent.includes("Started when a background task ended.")).length];
+    await feed.changeAsync(Resources.showWakeReasonSetting, false);
+    await feed.showAsync(2, text);
+
+    expect(listed).toEqual([["m0", "m1", "m3"], 1, 0]);
+    expect(explained).toEqual([["m0", "m1", "m2", "m3"], 2]);
+    await Wait.until(() => expect(feed.messageIds()).toEqual(["m0", "m1", "m2", "m3"]));
+  });
+
+  it("gives a finished task's reply with steps and an empty text no room with only the last text shown, and its steps once the line opens", async () => {
+    const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .own("Go.", 0).reply("Started.", 0).claudeWake(".", 1, [step]);
+    await feed.openAsync();
+    const row = Required.of(feed.all("[data-message-id=m2]")[0]);
+    const closed = row.getBoundingClientRect().height;
+    await feed.clickAsync("[data-message-id=m1] .activity-toggle");
+
+    expect(closed).toBe(0);
+    await Wait.until(() => expect(row.querySelector("nol-teamrun-activity-block")).not.toBeNull());
+    expect(row.getBoundingClientRect().height).toBeGreaterThan(0);
+  });
+
+  it.each<[string, (feed: OtherChatsFeed) => OtherChatsFeed, string, string, boolean]>([
+    ["a message's line", t => t.from("Bob", "Last.", 9).reply("", 9), "nol-teamrun-reply-line .sent-line", ".empty-reply, .sent-chevron", false],
+    ["a closed group's line", t => t.from("Bob", "One.", 8).from("Alice", "Last.", 9).reply("", 9),
+      "nol-teamrun-source-group-line .group-line", ".sent-chevron", false],
+    ["an open group's line", t => t.from("Bob", "One.", 8).from("Alice", "Last.", 9).reply("", 9),
+      "nol-teamrun-reply-line .sent-text", ".empty-reply, .sent-chevron", true],
+    ["a task's line", t => t.taskWake("", 9), ".wake-line", ".empty-reply, .wake-chevron", false],
+    ["a session reset's line", t => t.noted("sessionReset", "Reset.", 9), ".nol-teamrun-session-reset-line", ".nol-teamrun-session-reset-text", false],
+    ["a compacted session's line", t => t.noted("sessionCompacted", "Compacted.", 9), "nol-teamrun-session-compacted-line summary",
+      "nol-teamrun-session-compacted-line summary", false],
+    ["a settings line", t => t.noted("memberSettings", "Set.", 9), ".nol-teamrun-member-settings-line", ".nol-teamrun-member-settings-line", false]
+  ])("shows the whole buttons of %s when it's the last row, with a last reply's space under it", async (_, end, line, buttons, opensGroup) => {
+    feed = new OtherChatsFeed();
+    for (let minute = 0; minute < 8; minute++)
+      feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
+    end(feed);
+    await feed.openAsync();
+    await feed.scrollToEndAsync();
+    if (opensGroup) {
+      await feed.clickAsync(".group-line");
+      await feed.scrollToEndAsync();
+    }
+    const shown = feed.all(buttons);
+    const spaces = [feed.endSpace(line), feed.endSpace(buttons)];
+    feed.own("Next.", 10).reply("Done.", 10);
+    await feed.receiveAsync();
+    await feed.scrollToEndAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Done."), MarkdownWait.coldImport);
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(Required.of(spaces[1])).toBeGreaterThan(2);
+    const after = feed.endSpace("nol-teamrun-history-message .nol-message-content");
+    expect(Math.abs(Required.of(spaces[0]) - after), `the space under the line, ${spaces.join(" and ")} px, and under the reply, ${after} px`).toBeLessThan(6);
   });
 
   it("folds From lines in a row with their checks into one line, keeps the answered one above its reply, and opens to every text in order", async () => {
@@ -334,18 +492,19 @@ describe("HistoryComponent with messages from other chats", () => {
 
   it.each([
     ["an error", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Error, "The provider stopped.")], MessageStatus.Completed,
-      "The provider stopped."],
+      "The provider stopped.", true],
     ["a note", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Note, "The session was reset.")], MessageStatus.Completed,
-      "1 step"],
+      "1 step", true],
     ["a file change", [SampleData.detail(0, DetailKind.Text, "ok"), new MessageDetail(1, DetailKind.FileChange, "Edit: a.ts",
       { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)],
-    MessageStatus.Completed, "Edited 1 file+1-1"],
-    ["a failure", [SampleData.detail(0, DetailKind.Text, "ok")], MessageStatus.Failed, "Failed"]
-  ])("shows a reply whose only words are an empty text when it also has %s", async (_, details, status, shown) => {
+    MessageStatus.Completed, "Edited 1 file+1-1", false],
+    ["a failure", [SampleData.detail(0, DetailKind.Text, "ok")], MessageStatus.Failed, "Failed", true]
+  ])("shows a reply whose only words are an empty text when it also has %s", async (_, details, status, shown, isTextShown) => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1, status);
     await feed.openAsync();
 
     await Wait.until(() => expect(feed.all("[data-message-id=m1]")[0]?.textContent).toContain(shown), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.outline().at(-1)?.split(" | ").includes("ok")).toBe(isTextShown), MarkdownWait.coldImport);
     expect(feed.all(".empty-reply")).toHaveLength(0);
   });
 
@@ -357,6 +516,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.openAsync();
 
     await Wait.until(() => expect(feed.all("[data-message-id=m1]")[0]?.textContent).toContain("Approve"), MarkdownWait.coldImport);
+    expect(feed.outline().at(-1)?.split(" | ")).toContain("ok");
     expect(feed.all(".empty-reply")).toHaveLength(0);
   });
 
@@ -383,7 +543,26 @@ describe("HistoryComponent with messages from other chats", () => {
       "no name | no time | .", "From Alice | 12:05 PM"]), MarkdownWait.coldImport);
   });
 
-  it("shows and hides an empty reply inside an open group, whose lines sit close together only under a closed one", async () => {
+  it("sets a From line and a group's line as far under a folded To line, and a group's first line under its own, open or closed, as steps under their From line", async () => {
+    const sent = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
+      SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], []).toJson()))];
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "One.", 1).thought("", 1, sent).from("Bob", "Two.", 2).thought("", 2, sent)
+      .from("Bob", "Three.", 3).reply(".", 3).from("Alice", "Four.", 4).reply("Yes.", 4);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Yes."), MarkdownWait.coldImport);
+    const closed = feed.lineTopsOf(".sent-toggle");
+    const steps = Required.of(feed.lineTopsOf(".run-toggle")[1]) - Required.of(closed[2]);
+    await feed.clickAsync(".group-line");
+    const opened = feed.lineTopsOf(".sent-toggle");
+
+    expect([closed.length, opened.length]).toEqual([6, 7]);
+    for (const [above, below] of [[1, 2], [3, 4], [4, 5]] as const)
+      expect(Math.abs(Required.of(closed[below]) - Required.of(closed[above]) - steps)).toBeLessThan(0.5);
+    expect(Math.abs(Required.of(opened[5]) - Required.of(opened[4]) - steps)).toBeLessThan(0.5);
+    closed.slice(0, 5).forEach((t, index) => AppearanceFixture.expectPixels(Required.of(opened[index]), t));
+  });
+
+  it("shows and hides an empty reply inside an open group, whose lines sit close together only under a closed line", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1).reply(".", 1).woken(["Bob", "Alice"], 2).reply("Yes.", 2);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline()).toEqual(["3 messages from Bob, Alice · 12:01 PM–12:02 PM", "From Alice | 12:02 PM",
@@ -401,7 +580,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const shown = feed.outline();
     await feed.clickAsync(".empty-reply");
 
-    expect([underOpen, underClosed, underReply]).toEqual([[false, false, true], [true, true, true], [true, false, true]]);
+    expect([underOpen, underClosed, underReply]).toEqual([[false, false, true], [false, true, true], [false, false, true]]);
     expect(shown.slice(1, 3)).toEqual(["From Bob | 12:01 PM | check", "no name | no time | ."]);
     expect(feed.outline().slice(1, 4)).toEqual(["From Bob | 12:01 PM | check", "From Bob | 12:02 PM", "From Alice | 12:02 PM"]);
   });
