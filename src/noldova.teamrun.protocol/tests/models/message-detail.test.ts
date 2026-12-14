@@ -61,6 +61,33 @@ export class MessageDetailTests {
   }
 
   @TestMethod
+  @TestData(256, "$ npm test\n{0}", false)
+  @TestData(256, "$ npm test\n{0}\n(exit 0)", false)
+  @TestData(4000, "{0}", false)
+  @TestData(255, "$ npm test\n{0}", true)
+  @TestData(0, "$ npm test\n{0}", true)
+  @TestData(256, "npm test", true)
+  public holdsALongCommandOutputOnceWhenItsTextContainsIt(length: number, textFormat: string, hasOwnCopy: boolean): void {
+    const output = "ok 1 ✓\n".repeat(length).slice(0, length);
+    const json = {
+      sequence: 1, kind: "Command", text: textFormat.replace("{0}", output), payload: { shellCommand: "npm test", shellOutput: output, exitCode: 0 },
+      createdAt: "t"
+    };
+    const detail = MessageDetail.fromJson(json);
+    const held = Object.getOwnPropertyDescriptor(detail.payload, Resources.shellOutputField);
+
+    Assert.areEqual(hasOwnCopy, Object.isString(held?.value));
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(detail.toJson()));
+    Assert.areEqual(JSON.stringify(json.payload), JSON.stringify(structuredClone(detail.payload)));
+  }
+
+  @TestMethod
+  public leavesAPayloadWithoutItsOwnOutputAsItIs(): void {
+    for (const payload of [null, ["ok 1"], { output: "ok 1" }, { shellOutput: 1 }])
+      Assert.areEqual(JSON.stringify(payload), JSON.stringify(MessageDetail.fromJson({ sequence: 1, kind: "Command", text: "ok 1", payload, createdAt: "t" }).payload));
+  }
+
+  @TestMethod
   public rejectsInvalidValuesWithTheirPath(): void {
     const image = { sequence: 0, kind: "image", text: String.empty, payload: null, createdAt: "t" };
     const badKind = Assert.throws(() => MessageDetail.fromJson(image, "$.details.0"), JsonException);

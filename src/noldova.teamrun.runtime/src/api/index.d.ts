@@ -2458,10 +2458,11 @@ export declare class CommandStartTool implements IToolHandler {
   public constructor(moduleId: string, senders: ISenderTokens, commands: ISenderCommands);
 
   /**
-   * Starts the command under the turn's sender token once the person allows it: a High request with Allow once and Deny, naming the command,
-   * the folder's real path and what the command is for, which TeamRun asks in every mode, unrestricted ones included. Core then checks again
-   * that the turn runs, its mode isn't read-only and the folder is the same, right before it starts the command. A start Core would refuse
-   * raises no request. The call marks sending once the person allowed it.
+   * Starts the command under the turn's sender token. Where Core says the command needs the person's answer, it asks first, with a High
+   * request with Allow once and Deny that names the command, the folder's real path and what the command is for; in a mode that asks for
+   * nothing it starts without a request. Core then checks again that the turn runs, its mode isn't read-only, the folder is the same and a
+   * command that needed no answer still needs none, right before it starts the command. A start Core would refuse raises no request. The
+   * call marks sending right before the start.
    * @param call The call.
    * @returns The running task as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when

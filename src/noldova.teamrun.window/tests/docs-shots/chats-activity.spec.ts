@@ -91,12 +91,6 @@ describe("the chats page's docs shots of a reply's activity", () => {
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
   };
 
-  const framed = (): HTMLElement => {
-    const shown = Required.of(reply());
-    shown.scrollIntoView({ block: "end" });
-    return DocsShot.rowOf(shown);
-  };
-
   afterEach(() => {
     DocsShot.hideColumn();
     ChatDetails.release(context);
@@ -107,14 +101,16 @@ describe("the chats page's docs shots of a reply's activity", () => {
   it("shows the live step Running a command above Working for, in light and dark", async () => {
     await showAsync(running);
     await Wait.until(() => expect(texts(".activity-step-title")).toEqual(["Running a command"]), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("chats-activity-live", framed());
+    const framed = Required.of(reply());
+    await DocsShot.takeAsync("chats-activity-live", DocsShot.rowOf(framed), true);
   });
 
   it("shows the folded summary of two commands and one thought above the answer, in light and dark", async () => {
     await showAsync(done);
     await Wait.until(() => expect(texts(".run-toggle").join(" ")).toContain("Ran 2 commands, thought once"), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".nol-markdown-view").join(" ")).toContain("All three parser tests passed."), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("chats-activity-folded", framed());
+    const framed = Required.of(reply());
+    await DocsShot.takeAsync("chats-activity-folded", DocsShot.rowOf(framed), true);
   });
 
   it("opens the summary onto the thought, Check the working tree and Ran a command, in light and dark", async () => {
@@ -123,6 +119,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
     reply()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
     await Wait.until(() => expect(texts(".nol-tool-call-title")).toEqual(expect.arrayContaining(["Check the working tree", "Ran a command"])),
       MarkdownWait.coldImport);
-    await DocsShot.takeAsync("chats-activity-steps", framed());
+    const framed = Required.of(reply());
+    await DocsShot.takeAsync("chats-activity-steps", DocsShot.rowOf(framed), true);
   });
 });

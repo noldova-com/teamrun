@@ -14,6 +14,7 @@ export class Deadline {
   private readonly limit: number;
   private readonly elapsed: () => void;
   private wait: AbortController | null = null;
+  private hasEnded: boolean = false;
 
   public constructor(timer: ITimer, limit: number, elapsed: () => void) {
     this.timer = timer;
@@ -27,6 +28,8 @@ export class Deadline {
 
   public start(): void {
     this.stop();
+    if (this.hasEnded)
+      return;
     const wait = new AbortController();
     this.wait = wait;
     void this.timer.delayAsync(this.limit, wait.signal).then(() => {
@@ -45,5 +48,10 @@ export class Deadline {
   public stop(): void {
     this.wait?.abort();
     this.wait = null;
+  }
+
+  public end(): void {
+    this.hasEnded = true;
+    this.stop();
   }
 }
