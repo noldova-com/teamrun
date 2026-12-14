@@ -26,7 +26,10 @@ test("the person commits a staged file in the shown chat's repository through th
 
   await page.getByRole("treeitem", { name: /Site work/ }).first().click({ timeout: 60_000 });
   await TeamRunApp.showTabAsync(page, "Git");
-  await page.locator("nol-git-file-group .file", { hasText: "README.md" }).hover({ timeout: 60_000 });
+  const row = page.locator("nol-git-file-group .file", { hasText: "README.md" });
+  await row.hover({ timeout: 60_000 });
+  expect(await row.locator(".actions button").evaluateAll(t => t.map(u => u.getAttribute("aria-label"))), "a file row's buttons, with none for an inline diff")
+    .toEqual(["Discard changes to README.md", "Stage README.md"]);
   await page.getByRole("button", { name: "Stage README.md", exact: true }).click({ timeout: 60_000 });
   await page.getByRole("textbox", { name: "Commit message", exact: true }).fill(MESSAGE);
   await page.getByRole("button", { name: "Commit 1 file", exact: true }).click({ timeout: 60_000 });
