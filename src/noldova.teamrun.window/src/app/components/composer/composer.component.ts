@@ -607,8 +607,9 @@ export class ComposerComponent {
     });
     effect(() => {
       const arrival = this.arrival();
-      if (!Object.isNull(arrival) && !this.composing() && Object.isNull(this.editing()) && this.sendingId() !== this.conversationId())
-        untracked(() => this.receiveDraft(arrival));
+      const unread = untracked(this.unread);
+      if (!Object.isNull(arrival) && !Object.isNull(unread) && !this.composing() && Object.isNull(this.editing()) && this.sendingId() !== this.conversationId())
+        untracked(() => this.receiveDraft(arrival, unread));
     });
     effect(() => {
       const offer = store.rewoundDraft();
@@ -1238,10 +1239,7 @@ export class ComposerComponent {
     this.unread.set(new UnreadDraft(conversationId, this.value(), this.attachments()));
   }
 
-  private receiveDraft(arrival: DraftArrival): void {
-    const unread = this.unread();
-    if (Object.isNull(unread))
-      return;
+  private receiveDraft(arrival: DraftArrival, unread: UnreadDraft): void {
     const typed = unread.addedIn(this.value(), this.attachments());
     const draft = arrival.draft;
     const earlier = Object.isNull(draft) ? new ComposerDraft(unread.conversationId, String.empty, []) : ComposerDraft.of(draft);

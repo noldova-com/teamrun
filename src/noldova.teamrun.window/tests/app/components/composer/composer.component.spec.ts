@@ -3058,7 +3058,7 @@ describe("ComposerComponent", () => {
     expect(rows()).toHaveLength(1);
   });
 
-  it("leaves a file pasted while a send prepares its files to the box, which is read-only then, as it refuses a drag, attaching nothing", async () => {
+  it("leaves a file pasted while a send prepares its files to the box, which is read-only then, as it refuses a drag, and one picked then, attaching nothing", async () => {
     const held = new DeferredResponse();
     context.answer(MethodName.AttachmentPrepare, t => {
       const input = AttachmentInput.fromJson(t);
@@ -3074,6 +3074,7 @@ describe("ComposerComponent", () => {
 
     const paste = pasteOf([new File(["a"], "other.txt", { type: "text/plain" })]);
     box().dispatchEvent(paste);
+    await pick([new File(["b"], "picked.txt", { type: "text/plain" })]);
     await fixture.whenStable();
     const during = [paste.defaultPrevented, box().readOnly, rows().length, alert()];
     held.resolve(new MessageAttachment("notes.txt", "text/plain", 1, "D:/data/attachments/drafts/sent-notes.txt").toJson());
