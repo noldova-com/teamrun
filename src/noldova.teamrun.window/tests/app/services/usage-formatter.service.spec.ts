@@ -114,6 +114,47 @@ describe("UsageFormatterService", () => {
     expect(usage.statsOf(SampleData.userMessage, null)).toBeNull();
   });
 
+  it("adds up the replies under one header, with the last context, and lists each with its time, counts and cost", () => {
+    const usage = formatter();
+    const replies = [reply(new ReplyUsage(8_000, 600, 0.05, new ContextUsage(60_000, 200_000, null), 5_000, 1_000, 100)),
+      reply(new ReplyUsage(4_000, 300, 0.03, new ContextUsage(84_000, 200_000, null), 3_000, null, null))];
+    const stats = usage.groupStatsOf(replies, ["opus · high", "opus · high"]);
+
+    expect([stats?.note, rowsOf(stats)]).toEqual([null, ["Tokens in: 12,000", "  From cache: 8,000", "  Written to cache: 1,000", "  New: 3,000",
+      "Tokens out: 900", "  Reasoning: 100", "Cost: $0.08", "Context: 42% of 200,000 tokens", "Time worked: 2m 10s", "Model: opus · high"]]);
+    expect(stats?.replies.map(t => t.value)).toEqual(["8,000 tokens in · 600 tokens out · 1m 5s · $0.05", "4,000 tokens in · 300 tokens out · 1m 5s · $0.03"]);
+    expect(stats?.replies.map(t => t.label)).toEqual([1, 2].map(() => TestBed.inject(TimeFormatService).time(Date.parse(SampleData.timestamp))));
+  });
+
+  it("says how many replies a total comes from when some reported no cost or no tokens", () => {
+    const usage = formatter();
+    const stats = usage.groupStatsOf([reply(new ReplyUsage(8_000, 600, 0.05, null)), reply(new ReplyUsage(4_000, 300, null, null)), reply(null, null)], [null, null, null]);
+
+    expect([stats?.note, rowsOf(stats)]).toEqual([null, ["Tokens in: 12,000 from 2 of 3 replies", "Tokens out: 900 from 2 of 3 replies",
+      "Cost: $0.05 from 1 of 3 replies", "Time worked: 2m 10s"]]);
+    expect(stats?.replies.map(t => t.value)).toEqual(["8,000 tokens in · 600 tokens out · 1m 5s · $0.05", "4,000 tokens in · 300 tokens out · 1m 5s", "No token counts"]);
+  });
+
+  it("names each reply's model on its own line when the replies used different ones, and works out no new input across providers that count it differently", () => {
+    const usage = formatter();
+    const cached = new ReplyUsage(1_000, 10, null, null, 900);
+    const mixed = usage.groupStatsOf([ofKind("claude", cached), ofKind("grok", cached)], ["opus · high", null]);
+
+    expect(rowsOf(mixed)).toEqual(["Tokens in: 2,000", "  From cache: 1,800", "Tokens out: 20"]);
+    expect(mixed?.replies.map(t => t.value)).toEqual(["opus · high · 1,000 tokens in · 10 tokens out", "1,000 tokens in · 10 tokens out"]);
+    expect(rowsOf(usage.groupStatsOf([ofKind("claude", cached), ofKind("codex", cached), ofKind("grok", null)], [null, null, null])))
+      .toEqual(["Tokens in: 2,000 from 2 of 3 replies", "  From cache: 1,800", "  New: 200", "Tokens out: 20 from 2 of 3 replies"]);
+  });
+
+  it("says no reply under the header reported token counts, and shows no totals when none carries settings", () => {
+    const usage = formatter();
+
+    expect([usage.groupStatsOf([reply(null), reply(null)], [null, null])].map(t => [t?.note, rowsOf(t)]))
+      .toEqual([[Resources.noTokensReportedByAnyText, ["Time worked: 2m 10s"]]]);
+    expect(usage.groupStatsOf([SampleData.userMessage, SampleData.userMessage], [null, null])).toBeNull();
+    expect(rowsOf(usage.groupStatsOf([SampleData.userMessage, ofKind("claude", new ReplyUsage(10, null, null, null))], [null, null]))).toEqual(["Tokens in: 10 from 1 of 2 replies"]);
+  });
+
   it("lists the plan's windows in a fixed order with a time for a reset today and a date for a later one", () => {
     const usage = formatter();
     const windows = plan(

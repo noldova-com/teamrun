@@ -764,7 +764,9 @@ export class Resources {
   public static readonly costLabel: string = "Cost";
   public static readonly contextLabel: string = "Context";
   public static readonly timeWorkedLabel: string = "Time worked";
+  public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
+  public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
   public static readonly fullPercent: number = 100;
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
@@ -3161,6 +3163,14 @@ export class Resources {
 
   public static formatSentences(parts: readonly string[]): string {
     return parts.map(t => `${t}.`).join(" ");
+  }
+
+  public static formatReplyCount(count: number): string {
+    return `${count} replies`;
+  }
+
+  public static formatReportedShare(reported: number, total: number): string {
+    return ` from ${reported} of ${total} replies`;
   }
 
   public static formatWorkedFor(duration: string): string {

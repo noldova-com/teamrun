@@ -12,10 +12,12 @@ export class ReplyStats {
   public readonly label: string | null;
   public readonly note: string | null;
   public readonly rows: readonly ReplyStatRow[];
+  public readonly replies: readonly ReplyStatRow[];
 
-  public constructor(label: string | null, note: string | null, rows: readonly ReplyStatRow[]) {
+  public constructor(label: string | null, note: string | null, rows: readonly ReplyStatRow[], replies: readonly ReplyStatRow[] = []) {
     this.label = label;
     this.note = note;
     this.rows = rows;
+    this.replies = replies;
   }
 }

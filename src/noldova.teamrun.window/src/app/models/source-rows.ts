@@ -146,6 +146,10 @@ export class SourceRows {
     return !Object.isUndefined(before) && !this.isLineOpen(before.message, before.lineCount - 1) && !this.areRepliesOpen(before.message);
   }
 
+  public isSource(message: Message): boolean {
+    return !Object.isNull(this.memberOf(message));
+  }
+
   public emptyRepliesTo(message: Message): readonly Message[] {
     return this.arrangement().emptyRepliesTo(message.id);
   }

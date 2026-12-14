@@ -19,3 +19,14 @@ LICENSE file in the root directory of this source tree.
     }
   </dl>
 }
+@if (stats().replies.length > 0) {
+  <p class="stats-replies-title">{{ resources.formatReplyCount(stats().replies.length) }}</p>
+  <dl class="stats-replies">
+    @for (reply of stats().replies; track $index) {
+      <div class="stats-row">
+        <dt>{{ reply.label }}</dt>
+        <dd>{{ reply.value }}</dd>
+      </div>
+    }
+  </dl>
+}
