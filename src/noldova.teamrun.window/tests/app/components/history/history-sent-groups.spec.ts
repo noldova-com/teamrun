@@ -100,7 +100,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     Required.of(gaps[1]).forEach((t, index) => AppearanceFixture.expectPixels(t, Required.of(Required.of(gaps[0])[index])));
   });
 
-  it("joins replies that only send messages to the group, whose line counts, names and times what it hides, and shows all in order once open", async () => {
+  it("joins replies that only send messages to the group, whose line counts, names and times what it hides, and keeps saying so once it shows all in order", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).replyWith([...SendSteps.sent(0, "Dan"), ...SendSteps.sent(2, "Eve")], 1)
       .from("Alice", "Second.", 2).replyWith(SendSteps.sent(0, "Dan"), 2).from("Carol", "Third?", 3).reply("Yes.", 3);
     await feed.openAsync();
@@ -112,7 +112,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     const tight = feed.tightness();
     await feed.clickAsync(".group-line");
 
-    expect(opened).toEqual(["3 messages from Bob, Alice, Carol · 3 sent · 12:01 PM–12:03 PM", ["m1", "m3", "m5"], ["2 messages to Dan, Eve"], ["To Dan"]]);
+    expect(opened).toEqual(["2 messages from Bob, Alice · 3 sent · 12:01 PM–12:02 PM", ["m1", "m3", "m5"], ["2 messages to Dan, Eve"], ["To Dan"]]);
     expect(tight).toEqual([false, false, false]);
     expect(feed.outline()).toEqual(folded);
     await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);

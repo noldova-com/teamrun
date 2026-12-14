@@ -149,7 +149,7 @@ A reply with something to read ends the group, and the message it answers stays 
 A finished reply that only sent messages to other chats joins the group, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps and **To** lines, in its place.
 A reply that runs, waits for you or failed, that changed a file, or whose message wasn't sent, never goes into a group.
-A folded group counts, names and times only the messages it hides.
+The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
 When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.

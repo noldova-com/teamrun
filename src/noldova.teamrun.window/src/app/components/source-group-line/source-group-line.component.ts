@@ -29,7 +29,7 @@ export class SourceGroupLineComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly isOpen: Signal<boolean> = computed(() => this.rows().isOpen(this.run()));
-  private readonly tally: Signal<SourceTally> = computed(() => this.isOpen() ? this.run().all : this.run().hidden);
+  private readonly tally: Signal<SourceTally> = computed(() => this.run().tally);
   protected readonly label: Signal<string> = computed(() => Resources.formatGroupedMessages(this.tally().count, this.tally().names, this.tally().sentCount));
   protected readonly time: Signal<string> = computed(() =>
     Resources.formatGroupedTimes(this.times.time(this.tally().first.createdAt), this.times.time(this.tally().last.createdAt)));

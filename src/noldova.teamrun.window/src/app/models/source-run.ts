@@ -17,23 +17,23 @@ import { SourceTally } from "./source-tally";
 export class SourceRun {
   private readonly indexes: ReadonlyMap<string, number>;
 
-  public readonly all: SourceTally;
-  public readonly hidden: SourceTally;
+  public readonly lineCount: number;
+  public readonly tally: SourceTally;
   public readonly replies: readonly Message[];
   public readonly rows: readonly Message[];
 
   public constructor(public readonly members: readonly SourceMember[], replies: readonly SourceRow[], private readonly answered: SourceMember | null) {
     const lines = members.flatMap(t => t.received.replies.map(u => new SourceLine(t.message, u.name)));
     const last = lines.findLastIndex(t => t.message === answered?.message);
-    this.all = new SourceTally(lines, replies);
-    this.hidden = new SourceTally(lines.filter((_, index) => index !== last), replies);
+    this.lineCount = lines.length;
+    this.tally = new SourceTally(lines.filter((_, index) => index !== last), replies);
     this.replies = replies.map(t => t.message);
     this.rows = [...members.map(t => t.message), ...this.replies].sort((a, b) => a.sequence - b.sequence);
     this.indexes = new Map(members.map((t, index) => [t.message.id, index]));
   }
 
   public get id(): string {
-    return this.all.first.id;
+    return this.tally.first.id;
   }
 
   public get answeredId(): string | null {

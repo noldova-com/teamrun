@@ -240,7 +240,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await Wait.until(() => expect(feed.outline()).toEqual(one));
 
     expect([folded, opened]).toEqual(["false", ["true", top]]);
-    expect(open).toEqual(["3 messages from Bob, Alice · 12:02 PM–12:03 PM", "From Bob | 12:02 PM | check", "From Alice | 12:02 PM | check",
+    expect(open).toEqual(["2 messages from Bob, Alice · 12:02 PM", "From Bob | 12:02 PM | check", "From Alice | 12:02 PM | check",
       "From Bob | 12:03 PM", "Lead | 12:03 PM | Yes."]);
     expect([one[1], one[3]]).toEqual([open[1], open[3]]);
     expect(closed).toEqual(["2 messages from Bob, Alice · 12:02 PM", "From Bob | 12:03 PM", "Lead | 12:03 PM | Yes."]);
@@ -262,7 +262,7 @@ describe("HistoryComponent with messages from other chats", () => {
   it("starts groups and their messages open with Messages from other chats on Open, and a click still folds both", async () => {
     feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 2).from("Alice", "Second?", 2).reply("Yes.", 3);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob, Alice · 12:02 PM", "From Bob | 12:02 PM | First.",
+    await Wait.until(() => expect(feed.outline()).toEqual(["1 message from Bob · 12:02 PM", "From Bob | 12:02 PM | First.",
       "From Alice | 12:02 PM | Second?", "Lead | 12:03 PM | Yes."]), MarkdownWait.coldImport);
     await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
     const one = feed.outline();
@@ -272,7 +272,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.clickAsync(".group-line");
     await Wait.until(() => expect(feed.outline()).toEqual(one));
 
-    expect(one).toEqual(["2 messages from Bob, Alice · 12:02 PM", "From Bob | 12:02 PM", "From Alice | 12:02 PM | Second?", "Lead | 12:03 PM | Yes."]);
+    expect(one).toEqual(["1 message from Bob · 12:02 PM", "From Bob | 12:02 PM", "From Alice | 12:02 PM | Second?", "Lead | 12:03 PM | Yes."]);
     expect(closed).toEqual(["1 message from Bob · 12:02 PM", "From Alice | 12:02 PM", "Lead | 12:03 PM | Yes."]);
   });
 

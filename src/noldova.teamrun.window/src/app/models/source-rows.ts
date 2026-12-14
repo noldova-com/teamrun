@@ -87,7 +87,7 @@ export class SourceRows {
   public placeOf(message: Message): SourcePlace {
     const place = this.arrangement().placeOf(message.id);
     const run = ChatDetails.groupsOtherChats() ? this.arrangement().runBefore(message.id) : null;
-    return Object.isNull(run) || run.replies.length === 0 || this.isOpen(run) ? place : new SourcePlace(run.all.count, null);
+    return Object.isNull(run) || run.replies.length === 0 || this.isOpen(run) ? place : new SourcePlace(run.lineCount, null);
   }
 
   public isOpen(run: SourceRun): boolean {
