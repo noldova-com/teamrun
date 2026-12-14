@@ -2039,6 +2039,7 @@ describe("HistoryComponent", () => {
     });
 
     it("opens and flashes only the From line whose reply holds a search hit's words, among a wake's several replies, until the flash ends", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
         HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." },
@@ -2072,6 +2073,7 @@ describe("HistoryComponent", () => {
     });
 
     it("sets a wake's consecutive folded From lines a space-1 apart, and the line after an opened one a block gap below", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const messages = [
         new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null,
@@ -2579,6 +2581,7 @@ describe("HistoryComponent", () => {
     });
 
     it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
@@ -2628,6 +2631,7 @@ describe("HistoryComponent", () => {
     });
 
     it("keeps a chat's wake's notes under the From lines it brought back, and a reply from a deleted chat as a From line naming no chat", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";

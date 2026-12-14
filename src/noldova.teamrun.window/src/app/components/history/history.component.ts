@@ -27,10 +27,13 @@ import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
+import { SourceLabels } from "../../models/source-labels";
+import { SourceRows } from "../../models/source-rows";
 import { WakeReceived } from "../../models/wake-received";
 import { WakeReply } from "../../models/wake-reply";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
+import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
@@ -38,18 +41,21 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { MemberSettingsLineComponent } from "../member-settings-line/member-settings-line.component";
 import { ReplyLineComponent } from "../reply-line/reply-line.component";
 import { SessionCompactedLineComponent } from "../session-compacted-line/session-compacted-line.component";
 import { SessionResetLineComponent } from "../session-reset-line/session-reset-line.component";
+import { SourceGroupLineComponent } from "../source-group-line/source-group-line.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
-    SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective, WakeLineComponent],
+    SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
+    WakeLineComponent],
   providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
   styleUrls: ["../column.css", "./history.component.css"]
@@ -60,12 +66,14 @@ export class HistoryComponent implements IRowReveal {
   private readonly clock: ClockService = inject(ClockService);
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
+  private readonly formatter: FormatterService = inject(FormatterService);
   private readonly list: Signal<VirtualListComponent<Message> | undefined> = viewChild<VirtualListComponent<Message>>(VirtualListComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private stopFlash: (() => void) | null = null;
   private stopSave: (() => void) | null = null;
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
+  private isAtReveal: boolean = false;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
 
@@ -84,8 +92,9 @@ export class HistoryComponent implements IRowReveal {
     const id = this.flashId();
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;
   });
-  protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => !Object.isNull(FormatterService.steeredIntoOf(item))
-    || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
+  protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
+  protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => HistoryComponent.isTurnHidden(item)
+    || this.rows()?.hides(item) === true;
   protected readonly chatReplyOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
     return !Object.isNull(received) && received.isChatReply() ? received : HistoryComponent.startedElsewhereOf(item);
@@ -138,6 +147,29 @@ export class HistoryComponent implements IRowReveal {
       if (!Object.isUndefined(list) && !Object.isNull(focus) && focus.conversationId === this.chatId() && focus.sequence < count)
         untracked(() => this.reveal(list, focus));
     });
+    effect(() => {
+      const rows = this.rows();
+      if (Object.isNull(rows))
+        return;
+      ChatDetails.groupsOtherChats();
+      ChatDetails.otherChatsOpen();
+      rows.shape();
+      untracked(() => this.holdReader(rows));
+    });
+    effect(() => {
+      const id = this.flashRowId();
+      const source = this.source();
+      const rows = this.rows();
+      if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows) || !Object.isNull(this.flashStart()))
+        return;
+      source.revision();
+      const message = source.find(id);
+      if (!Object.isNull(message) && rows.isFolded(message))
+        untracked(() => {
+          rows.show(message);
+          this.list()?.reveal(message.sequence, VirtualListAlign.Start);
+        });
+    });
   }
 
   public revealPart(index: number, part: Element): void {
@@ -174,7 +206,6 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected startFlash(): void {
-    this.rowWait.abort();
     this.flashStart.set(new Date(this.clock.now()));
     this.stopFlash = this.clock.after(Resources.flashMilliseconds, () => this.endFlash());
   }
@@ -191,6 +222,7 @@ export class HistoryComponent implements IRowReveal {
   private reveal(list: VirtualListComponent<Message>, focus: MessageFocus): void {
     list.reveal(this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId)?.sequence ?? focus.sequence, VirtualListAlign.Start);
     this.endFlash();
+    this.isAtReveal = true;
     this.flashId.set(focus.messageId);
     this.flashesPlan.set(focus.isPlan);
     this.flashStep.set(focus.step);
@@ -198,8 +230,14 @@ export class HistoryComponent implements IRowReveal {
     this.flashChatId = focus.conversationId;
     this.rowWait = new AbortController();
     for (const type of Resources.viewMoveEvents)
-      this.host.addEventListener(type, () => this.endFlash(), { passive: true, signal: this.rowWait.signal });
+      this.host.addEventListener(type, () => this.leaveReveal(), { passive: true, signal: this.rowWait.signal });
     this.store.focusMessage(null);
+  }
+
+  private leaveReveal(): void {
+    this.isAtReveal = false;
+    if (Object.isNull(this.flashStart()))
+      this.endFlash();
   }
 
   private endFlash(): void {
@@ -208,6 +246,7 @@ export class HistoryComponent implements IRowReveal {
     this.stopFlash = null;
     this.rowWait.abort();
     this.flashChatId = null;
+    this.isAtReveal = false;
     this.flashId.set(null);
     this.flashesPlan.set(false);
     this.flashStep.set(null);
@@ -215,14 +254,56 @@ export class HistoryComponent implements IRowReveal {
     this.flashStart.set(null);
   }
 
+  private holdReader(rows: SourceRows): void {
+    const view = this.host.querySelector(Resources.listViewportSelector);
+    if (Object.isNull(view) || this.isAtReveal)
+      return;
+    const shown = view.getBoundingClientRect();
+    for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
+      const index = Number(row.getAttribute(Resources.listRowAttribute));
+      const message = rows.source.heldAt(index);
+      const part = Object.isNull(message) || this.isHidden(message) ? undefined
+        : HistoryComponent.partsInView(row, shown).find(t => HistoryComponent.staysShown(rows, message, t));
+      if (!Object.isUndefined(part)) {
+        this.holdPart(index, part);
+        return;
+      }
+    }
+  }
+
   private start(source: ConversationHistorySource): void {
+    const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
+      new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t));
+    this.rows.set(rows);
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
-    this.groups.set(new ReplyGroups(t => source.heldAt(t), source.revision, this.isHidden,
+    this.groups.set(new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || !Object.isNull(rows.emptyWakeOf(t)),
       t => Object.isNull(Resources.messageStatusLabels[t.status])));
     this.source.set(source);
+  }
+
+  private static staysShown(rows: SourceRows, message: Message, part: Element): boolean {
+    const line = part.closest<HTMLElement>(Resources.replyLineSelector);
+    if (Object.isNull(line))
+      return Object.isNull(part.closest(Resources.groupLineSelector)) || rows.runOf(message)?.id === message.id;
+    const index = Number(line.dataset[Resources.lineField]);
+    return rows.showsLine(message, index) && (Object.isNull(part.closest(Resources.sentTextSelector)) || rows.isLineOpen(message, index));
+  }
+
+  private static partsInView(row: Element, view: DOMRect): readonly Element[] {
+    const parts = [...row.querySelectorAll(Resources.innermostElementSelector)].filter(t => HistoryComponent.isInView(t, view));
+    return parts.length > 0 ? parts : [...row.querySelectorAll(Resources.anyElementSelector)].filter(t => HistoryComponent.isInView(t, view)).slice(-1);
+  }
+
+  private static isInView(element: Element, view: DOMRect): boolean {
+    const box = element.getBoundingClientRect();
+    return box.height > 0 && box.bottom >= view.top + 1 && box.top < view.bottom;
+  }
+
+  private static isTurnHidden(item: Message): boolean {
+    return !Object.isNull(FormatterService.steeredIntoOf(item)) || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
   }
 
   private static startedElsewhereOf(item: Message): WakeReceived | null {
