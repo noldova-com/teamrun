@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ContentClip, DetailKind, type MessageAttachment, MessageDetail, MessageSender, MessageStatus, SubAgent, SubAgentStatus
+  ContentClip, DetailKind, MessageAttachment, MessageDetail, MessageSender, MessageStatus, SubAgent, SubAgentStatus
 } from "@noldova/teamrun.protocol";
 
 import { SendingReplies } from "../../../src/app/models/sending-replies";
