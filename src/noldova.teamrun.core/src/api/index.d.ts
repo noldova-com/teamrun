@@ -5123,7 +5123,7 @@ export declare class Resources {
   public static readonly firstVacuumStepPages: number;
   /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
   public static readonly vacuumSpaceMargin: number;
-  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 1 second on the macOS test machine; a larger file is given back in steps. */
+  /** The most bytes in use a reclaim rewrites with one `VACUUM`, 0.7 seconds on a macOS arm64 test machine; a larger file is given back in steps. */
   public static readonly vacuumLiveBytesLimit: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
