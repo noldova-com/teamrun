@@ -722,6 +722,7 @@ export class PagesStoreTests {
   @TestData("<b style=\"--kept-image:none\">1</b>")
   @TestData("<style>.kept-image:hover { color: red }</style>")
   @TestData("<p>A read gives kept-image: and the picture's name.</p>")
+  @TestData("<code>&lt;img src=\"kept-image:\"&gt;</code><!-- <img src=\"kept-image:\"> --><a href=\"#kept-image:\">1</a>")
   public async keepsAPagesOwnNamesThatOnlyLookLikeAPictureText(html: string): Promise<void> {
     using pages = new PagesHarness();
     pages.file("a.html", html);
@@ -732,6 +733,35 @@ export class PagesStoreTests {
 
     Assert.areEqual(`${html} 1`, shown);
     Assert.areEqual(`${html}<p>2</p> 2`, await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  @TestData("<img src=\"&Tab;*\">", "kept-image:")
+  @TestData("<img src=\" kept-&#10;image:\">", "kept-image:")
+  @TestData("<img src=\"*\">", "KEPT-IMAGE:0123")
+  @TestData("<a href=\"&Tab;*\">1</a>", "kept-image:")
+  @TestData("<svg><image xlink:href=\"&Tab;*\"/></svg>", "kept-image:")
+  @TestData("<video src=\"*\"></video>", "kept-image:")
+  @TestData("<template><img src=\"*\"></template>", "kept-image:")
+  @TestData("<b style=\"background: url(&Tab;*)\">1</b>", "kept-image:")
+  @TestData("<style>.a { background: url(\"\\6b ept-image:\") }</style>", "kept-image:")
+  @TestData("<b>*</b>", "kept-image:0123456789abcdef")
+  @TestData("<b>*</b>", "kept-image:0123456789abcdef/a.png")
+  public async refusesACutPictureTextInAnAddressHoweverItIsWrittenOrWithItsIdAnywhere(html: string, cut: string): Promise<void> {
+    using pages = new PagesHarness();
+    const refusal = `Refused The page's current version keeps no picture ${cut}. Copy the text exactly as teamrun_read_page gives it, `
+      + "or show the page from a file that names the picture by its path.";
+    const page = html.replace("*", cut);
+    pages.file("a.html", "<p>1</p>");
+    pages.file("new.html", page);
+    const id = await pages.showAsync();
+
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.show, { path: "new.html", title: "N" }));
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.show, { path: "new.html", title: "N", page_id: id, base_version: 1 }));
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: page }, "Sol"));
+    Assert.areEqual(refusal,
+      await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [{ find: "<p>1</p>", replace: page }] }, "Sol"));
+    Assert.areEqual("<p>1</p> 1", await PagesStoreTests.currentAsync(pages, id));
   }
 
   @TestMethod
