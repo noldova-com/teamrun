@@ -39,17 +39,17 @@ test("closing a chat's tab lets go of its history while its composer still waits
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}${ANSWER}`);
   await expect(panel.getByText(ANSWER, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(panel.getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 60_000 });
-  const tracked = await panel.locator("nol-teamrun-history").evaluateAll(t => {
+  const tracked = await panel.locator("nol-teamrun-history").filter({ visible: true }).evaluateAll(t => {
     globalThis.closedHistories = t.map(u => new WeakRef(u));
     return t.length;
   });
-  expect(tracked).toBeGreaterThan(0);
+  expect(tracked).toBe(1);
 
   const asked = (): number => readFileSync(app.codexLog, "utf8").split(MODEL_LIST).length - 1;
   const before = asked();
-  await panel.locator(".nol-teamrun-composer-picker").click();
+  await panel.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
   writeFileSync(scene, JSON.stringify({ unanswered: ["model/list"] }));
-  await page.getByRole("menuitem", { name: "Refresh models", exact: true }).click();
+  await page.locator(".nol-teamrun-refresh-models").click();
   await expect.poll(asked, TeamRunApp.pollOf(10_000)).toBeGreaterThan(before);
   await page.keyboard.press("Escape");
   await RunningCommand.closeTabAsync(TeamRunApp.tabOf(page, TITLE), TITLE);
