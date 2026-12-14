@@ -10,7 +10,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailKind, EventName, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender, MessageStatus, MethodName, Teammate
+  Chat, ChatSearchHit, DetailKind, EventName, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender, MessageStatus, MethodName,
+  Teammate
 } from "@noldova/teamrun.protocol";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
