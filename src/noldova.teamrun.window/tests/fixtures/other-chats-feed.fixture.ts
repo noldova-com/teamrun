@@ -109,6 +109,14 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.Provider, [SampleData.detail(0, DetailKind.Text, text)], minute, name, null);
   }
 
+  public replyFor(text: string, minute: number, seconds: number): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, "m0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)],
+      SampleData.provenance, at, at, new Date(Date.parse(at) + seconds * 1_000).toISOString(), [], "lead", "Lead", [], null));
+    return this;
+  }
+
   public unasked(text: string, minute: number): this {
     const at = OtherChatsFeed.at(minute);
     const sequence = this.messages.length;

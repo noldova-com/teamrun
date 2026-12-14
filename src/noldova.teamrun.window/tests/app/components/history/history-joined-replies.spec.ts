@@ -16,6 +16,7 @@ import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { BackgroundCase } from "../../../fixtures/background-case.fixture";
+import { LineGap } from "../../../fixtures/line-gap.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -117,10 +118,9 @@ describe("HistoryComponent with replies joined under one header", () => {
     const place = (row: HTMLElement): Element | null => row.closest("[data-message-id]");
     const parts = feed.all("[data-message-id]:not([data-message-id=m0], [data-message-id=m6]) :is(.nol-message-author, .wake-line .fold-text, .run-text, .nol-markdown-paragraph)");
     const edges = parts.map(t => VisibleText.edgesOf(t));
-    const gaps = parts.slice(1).map((t, index) => ({
-      between: `${Required.of(parts[index]).className} to ${t.className}${place(t) === place(Required.of(parts[index])) ? "" : " of the next reply"}`,
-      size: Required.of(edges[index + 1]).capitals - Required.of(edges[index]).baseline
-    })).filter(t => t.between.includes("fold-text"));
+    const gaps = parts.slice(1).map((t, index) => new LineGap(
+      `${Required.of(parts[index]).className} to ${t.className}${place(t) === place(Required.of(parts[index])) ? "" : " of the next reply"}`,
+      Required.of(edges[index + 1]).capitals - Required.of(edges[index]).baseline)).filter(t => t.between.includes("fold-text"));
 
     expect(gaps.map(t => t.between)).toEqual(["nol-markdown-paragraph to fold-text of the next reply", "fold-text to nol-markdown-paragraph",
       "nol-markdown-paragraph to fold-text of the next reply", "fold-text to run-text", "nol-message-author to fold-text", "fold-text to nol-markdown-paragraph"]);
@@ -220,14 +220,15 @@ describe("HistoryComponent with replies joined under one header", () => {
     new BackgroundCase("adds up the work of each", [91, 141], Resources.formatDuration(50_000)),
     new BackgroundCase("counts work that ran at the same time once", [181, 191], Resources.formatDuration(130_000)),
     new BackgroundCase("counts work that ended before the earlier reply's once", [181, 151], Resources.formatDuration(120_000)),
+    new BackgroundCase("counts the work of a reply that ended before the one above it", [170, 151], Resources.formatDuration(30_000), [120, 1]),
     new BackgroundCase("says nothing while some still runs", [null, 141], null),
     new BackgroundCase("says nothing of work that ended with its reply", [61, 121], null)
-  ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown }) => {
+  ])("shows one time in background for the replies it counts, and $name", async ({ ends, shown, lasts }) => {
     const at = (seconds: number): string => new Date(Date.parse(feed.messageAt(0).createdAt) + seconds * 1_000).toISOString();
     const tasks = ends.map((end, index) => new BackgroundTask(`b${index}`, "c1", `m${index + 1}`, "codex", "npm test",
       Object.isNull(end) ? BackgroundTaskStatus.Running : BackgroundTaskStatus.Completed, Object.isNull(end) ? null : 0, at(60), Object.isNull(end) ? null : at(end), ""));
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
-    await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
+    await feed.replyFor(texts[0], 1, lasts[0]).replyFor(texts[1], 2, lasts[1]).openAsync();
     await openStatsAsync("m2");
     const row = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-row")].find(t => t.textContent.includes(Resources.timeInBackgroundLabel));
 
