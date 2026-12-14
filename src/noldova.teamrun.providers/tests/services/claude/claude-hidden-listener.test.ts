@@ -49,7 +49,7 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTaskStartedAsync(new TaskStart("task-3", "npm test", () => Promise.resolve()));
     hidden.onTaskOutput("task-1", `out ${key}`);
     await hidden.onTaskEndedAsync(new TaskEnd("task-1", BackgroundTaskStatus.Ended));
-    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`));
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`, false, true));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection, `reason ${key}`));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection));
     await hidden.onTitleAsync(`title ${key}`);
@@ -81,6 +81,7 @@ export class ClaudeHiddenListenerTests {
     Assert.areEqual(JSON.stringify([[`serve ${secret}`, `serve with ${secret}`], ["npm test", null]]),
       JSON.stringify(inner.taskStarts.map(t => [t.command, t.description])));
     Assert.isTrue(wake instanceof ClaudeHiddenWake);
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(inner.wakes.map(t => t.waitsItsTurn)));
     Assert.areEqual(JSON.stringify([`retry ${Resources.hiddenProcessSecret}`, null]), JSON.stringify(inner.retries.map(t => t?.reason ?? null)));
   }
 
