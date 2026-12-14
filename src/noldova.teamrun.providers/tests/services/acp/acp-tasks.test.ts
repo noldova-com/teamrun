@@ -15,7 +15,6 @@ import { AcpAdapter, AcpTasks, CommandRunner, type GrokAdapter, GrokAgent, GrokH
 
 import { FakeTaskTree } from "../../fixtures/fake-task-tree.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
-import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -281,8 +280,9 @@ export class AcpTasksTests {
     const environment = { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) };
     const profile = host.directory.resolve("profile");
     const adapter = new AcpAdapter(new GrokAgent(host.command, environment, profile), host.info, host.programs.wrap(new NodeProcessStarter(host.terminator)), host.timings,
-      host.timer, new GrokImageReader(new GrokHome(environment, profile)), null, new ProcessTree(process.platform, new CommandRunner(new NodeProcessStarter(host.terminator)),
-        process.env, Resources.processListTimeout, host.timer, host.timings.stopGrace), host.elapsedIdleTimer);
+      host.timer, new GrokImageReader(new GrokHome(environment, profile)), null,
+      new ProcessTree(process.platform, new CommandRunner(host.programs.wrap(host.starter)), process.env, Resources.processListTimeout, host.timer,
+        host.timings.stopGrace), host.elapsedIdleTimer);
     const turnTools = new TurnTools(toolHost, approvedTools, new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, "turn"));
     turnTools.markListed();
 
@@ -840,8 +840,8 @@ export class AcpTasksTests {
     const starter = new NodeProcessStarter(host.terminator);
     const listener = new TreeWatchingListener();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_TASK_OUTLIVES: "1" }, host.command, host.terminator, host.timings, starter,
-      new ProcessTree(process.platform, new CommandRunner(starter), process.env, Resources.processListTimeout, new TreeEndTimer(listener), host.timings.stopGrace),
-      host.answerTimer);
+      new ProcessTree(process.platform, new CommandRunner(starter), process.env, Resources.processListTimeout, new TreeEndTimer(listener),
+        host.timings.stopGrace));
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
     listener.tree = await AcpTasksTests.tree(host);
@@ -1104,7 +1104,7 @@ export class AcpTasksTests {
     };
     const listener = new RecordingTurnListener();
     const adapter = host.createAdapter(host.environment, host.command, host.terminator, new ProviderTimings(2000, 2000, 10_000, 2000, 100, 100, 150, 1, 100, 1, 10),
-      new NodeProcessStarter(host.terminator), processTree, new HeldDelayTimer(150));
+      new NodeProcessStarter(host.terminator), processTree, host.holding(150));
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
     await AcpTasksTests.tree(host);
@@ -1211,8 +1211,8 @@ export class AcpTasksTests {
   private static adapter(host: GrokTestHost, idleTimer: ITimer = host.elapsedIdleTimer, environment: NodeJS.ProcessEnv = host.environment,
     log: RecordingLog | null = null): GrokAdapter {
     return host.createAdapter(environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator),
-      new ProcessTree(process.platform, new CommandRunner(new NodeProcessStarter(host.terminator)), process.env, Resources.processListTimeout, host.timer,
-      host.timings.stopGrace), host.timer, log, idleTimer);
+      new ProcessTree(process.platform, new CommandRunner(host.programs.wrap(host.starter)), process.env, Resources.processListTimeout,
+      host.timer, host.timings.stopGrace), host.timer, log, idleTimer);
   }
 
   private static async tree(host: GrokTestHost): Promise<number[]> {

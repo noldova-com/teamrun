@@ -1193,7 +1193,7 @@ describe("FormatterService", () => {
     const start = Date.parse(SampleData.timestamp);
 
     expect(formatter().activityLabel(running, start + 12_000)).toBe(Resources.formatWorkingFor("12s"));
-    expect(formatter().activityLabel(reply([]), start)).toBe(Resources.formatWorkedFor("0s"));
+    expect(formatter().activityLabel(reply([]), start)).toBe(Resources.formatWorkedFor("1s"));
     expect([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval, MessageStatus.Completed].map(t => formatter().isActive(reply([], t))))
       .toEqual([true, true, true, false]);
   });
@@ -1253,7 +1253,7 @@ describe("FormatterService", () => {
       label([], MessageStatus.AwaitingApproval),
       label([], MessageStatus.Pending, ReplyActivity.Thinking),
       label([], MessageStatus.Completed, ReplyActivity.Thinking)
-    ]).toEqual(["Thinking… 12s", "Working for 12s", "Working for 12s", "Working for 12s", "Thinking… 12s", "Working for 12s", "Waiting for its turn", "Worked for 0s"]);
+    ]).toEqual(["Thinking… 12s", "Working for 12s", "Working for 12s", "Working for 12s", "Thinking… 12s", "Working for 12s", "Waiting for its turn", "Worked for 1s"]);
   });
 
   it("says a working reply is retrying with its attempt, maximum and reason unless it is stopping, and a reply that isn't working what it did", () => {
@@ -1264,7 +1264,7 @@ describe("FormatterService", () => {
 
     expect([label(MessageStatus.Running, null), label(MessageStatus.Running, ReplyActivity.Compacting), label(MessageStatus.Running, ReplyActivity.Stopping),
       label(MessageStatus.Completed, null)]).toEqual(["Retrying (3 of 10)… HTTP 429: rate limit", "Retrying (3 of 10)… HTTP 429: rate limit", "Stopping…",
-      "Worked for 0s"]);
+      "Worked for 1s"]);
   });
 
   it("says a working reply is saving a checkpoint, timed from its start, or stopping, and a reply that isn't working what it did", () => {
@@ -1279,8 +1279,8 @@ describe("FormatterService", () => {
       label(MessageStatus.AwaitingApproval, ReplyActivity.Stopping)
     ]).toEqual(["Saving a checkpoint… 12s", "Compacting context… 12s", "Stopping…", "Stopping…"]);
     expect(Object.values(ReplyActivity).map(t => [label(MessageStatus.Pending, t), label(MessageStatus.Completed, t), label(MessageStatus.Cancelled, t)]))
-      .toEqual([["Waiting for its turn", "Worked for 0s", "Worked for 0s"], ["Waiting for its turn", "Worked for 0s", "Worked for 0s"],
-        ["Waiting for its turn", "Worked for 0s", "Worked for 0s"], ["Waiting for its turn", "Worked for 0s", "Worked for 0s"]]);
+      .toEqual([["Waiting for its turn", "Worked for 1s", "Worked for 1s"], ["Waiting for its turn", "Worked for 1s", "Worked for 1s"],
+        ["Waiting for its turn", "Worked for 1s", "Worked for 1s"], ["Waiting for its turn", "Worked for 1s", "Worked for 1s"]]);
   });
 
   it("reads a thought's latest line as the first sentence of its last paragraph, without Markdown marks", () => {

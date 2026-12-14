@@ -20,7 +20,7 @@
   align-items: center;
   gap: var(--nol-space-1);
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -60,7 +60,7 @@
   color: var(--nol-text);
 }
 
-.wake-chat {
+.wake-chats .wake-chat {
   color: var(--nol-link);
 }
 

@@ -142,7 +142,8 @@ export class SendPlanner {
     const managerId = organization.managerOf(organizationChat.teammateId);
     const manager = teammates.find(t => t.id === managerId)?.name ?? Resources.organizationReportsToPerson;
     return {
-      [Resources.organizationRoleField]: Resources.formatOrganizationRole(place, manager, SendPlanner.reportsOf(organization, organizationChat.teammateId, teammates)),
+      [Resources.organizationRoleField]: Resources.formatOrganizationRole(place, manager, SendPlanner.reportsOf(organization, organizationChat.teammateId, teammates),
+        await this.context.instructionEdits.readTextsAsync(transaction)),
       [Resources.organizationRoleTeammateIdField]: organizationChat.teammateId
     };
   }

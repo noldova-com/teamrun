@@ -17,17 +17,15 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Resources as CoreResources, ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpValues, type TurnDetail, TurnOutcome,
   TurnRequest, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
+import { AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
   SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
-import { ElapsedDelayTimer } from "../../fixtures/elapsed-delay-timer.fixture.js";
 import { GrokModelStateRecording } from "../../fixtures/grok-model-state.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
-import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { IdleKeptTurn } from "../../fixtures/idle-kept-turn.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
@@ -647,6 +645,23 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async restartsAnApprovedPlanFirstTurnWithThePersonsEditOfThePlansApproval(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter();
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const edits = new Map<string, string>([[InstructionKey.PlanApproved, "Do the plan."]]);
+    const request = new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested.withPlanFirst(true), null, [], null, null, {}, false, null, [], null,
+      undefined, undefined, null, false, null, false, null, [], null, true, edits);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+
+    const turn = await adapter.runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} {"restarted":["Do the plan."],"sets":["mode=plan","mode=ask"]}`,
+      [turn.outcome, listener.texts.find(t => t.includes("\"restarted\""))].join(" "));
+  }
+
+  @TestMethod
   public async holdsASteerSentWhileAnApprovedPlanFirstTurnRestartsAndSendsItWithTheNewPromptOnceAskIsSet(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
@@ -902,8 +917,12 @@ export class GrokAdapterTests {
       new AccountCheckCase("BILLING", "hangNamespaced", [2]), new AccountCheckCase("BILLING", "hang", [2])]) {
       const timer = new ElapsedTurnsDelayTimer(timings.accountTimeout, [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout],
         ...accountCase.elapsed);
-      const check = await host.createAdapter({ ...host.environment, [`TEAMRUN_FAKE_ACP_${accountCase.read}`]: accountCase.mode }, host.command, host.terminator, timings,
-        undefined, undefined, timer).checkSignIn(provider);
+      const logged = GrokAdapterTests.usageRequestCount(host);
+      timer.beforeElapse = t => Wait.until(() => GrokAdapterTests.usageRequestCount(host) >= logged + t, "The agent did not log the request whose limit ends.",
+        20_000);
+      const adapter = host.createAdapter({ ...host.environment, [`TEAMRUN_FAKE_ACP_${accountCase.read}`]: accountCase.mode }, host.command,
+        host.terminator, timings, undefined, undefined, timer);
+      const check = await timer.raceAsync(adapter.checkSignIn(provider));
       checked.push([check.authStatus, check.identity?.email ?? "none", check.identity?.plan ?? "none",
         String(timer.requested.filter(t => t === timings.accountTimeout).length)].join(" "));
     }
@@ -1037,7 +1056,7 @@ export class GrokAdapterTests {
     await using host = new GrokTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(GrokAdapterTests.offeringHttp(host), host.command, host.terminator, host.timings, undefined, undefined,
-      new ElapsedDelayTimer(Resources.teamRunToolsWait), log);
+      host.elapsing(Resources.teamRunToolsWait), log);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], GrokAdapterTests.endpoint());
     const request = new TurnRequest(null, host.directory.path, "complete", new RequestedSettings("grok", null, null), null, [], null, null, {}, false, tools);
 
@@ -1051,7 +1070,7 @@ export class GrokAdapterTests {
   @TestMethod
   public async endsTheWaitForTeamRunsToolsWhenTheTurnFailsAfterTheWaitStarted(): Promise<void> {
     await using host = new GrokTestHost();
-    const timer = new HeldDelayTimer(host.timings.killWait, Resources.teamRunToolsWait);
+    const timer = host.holding(host.timings.killWait, Resources.teamRunToolsWait);
     const adapter = host.createAdapter({ ...GrokAdapterTests.offeringHttp(host), TEAMRUN_FAKE_ACP_SET_MODEL: "fail" }, host.command, host.terminator, host.timings,
       undefined, undefined, timer);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], GrokAdapterTests.endpoint());
@@ -1100,7 +1119,7 @@ export class GrokAdapterTests {
       JSON.stringify({ ts: "2999-01-01T00:00:00.000Z", msg: Resources.grokMcpBlockedMessage, ctx: { server: "teamrun", reason: "locked down by policy (requirements.toml)" } })
     ].join("\n"));
     const adapter = host.createAdapter(GrokAdapterTests.offeringHttp(host), host.command, host.terminator, host.timings, undefined, undefined,
-      new ElapsedDelayTimer(Resources.teamRunToolsWait), log);
+      host.elapsing(Resources.teamRunToolsWait), log);
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], GrokAdapterTests.endpoint());
     const request = new TurnRequest(null, host.directory.path, "complete", new RequestedSettings("grok", null, null), null, [], null, null, {}, false, tools);
 
@@ -1298,12 +1317,14 @@ export class GrokAdapterTests {
   @TestMethod
   public async givesUpOnACatalogGrokNeverAnswersAfterTheModelListTimeoutRatherThanTheRequestTimeout(): Promise<void> {
     await using host = new GrokTestHost();
-    const timings = new ProviderTimings(2000, 2000, 10_000, 600_000, 100, 100, 100, 5000, 100, 1, 10, Resources.wakeGrace, Resources.taskOutputFollowInterval,
-      Resources.accountTimeout, 100);
+    const timings = host.timings;
+    const timer = new ElapsedTurnsDelayTimer(timings.modelListTimeout,
+      [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout], 1);
+    timer.beforeElapse = () => Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0, "The agent did not log the model list's request.", 20_000);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_MODELS: "grok-4.6,grok-4.5", TEAMRUN_FAKE_ACP_MODEL_LIST: "hang" }, host.command,
-      host.terminator, timings);
+      host.terminator, timings, undefined, undefined, timer);
 
-    const list = await adapter.listModels(null);
+    const list = await timer.raceAsync(adapter.listModels(null));
 
     Assert.areEqual(0, list.models.length);
     Assert.isTrue(list.empty);
@@ -1748,6 +1769,11 @@ export class GrokAdapterTests {
   private static formatUsage(usage: ReplyUsage): string {
     const context = Object.isNull(usage.context) ? "none" : `${usage.context.usedTokens}/${usage.context.windowTokens}/${usage.context.compactAtTokens}`;
     return `${usage.inputTokens} ${usage.outputTokens} ${usage.costUsd} ${context}`;
+  }
+
+  private static usageRequestCount(host: GrokTestHost): number {
+    const file = host.directory.resolve("usage-requests.txt");
+    return existsSync(file) ? readFileSync(file, "utf8").split("\n").length - 1 : 0;
   }
 
   private static usageRequests(host: GrokTestHost): string {

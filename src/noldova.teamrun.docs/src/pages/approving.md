@@ -92,7 +92,7 @@ In that row, a link in a reply from another chat names the file in that chat's f
 ### When a reply ends
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
-**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context** and **Time worked**, and the model and effort.
+**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
@@ -228,12 +228,16 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
 
+Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
+Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
+When the last one ended just before you chose the count, the panel opens it under **Finished**.
+
 ![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
-Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 25s after this reply."
+Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.
 
-![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
+![A finished reply's stats, with Time in background 8m 25s](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.

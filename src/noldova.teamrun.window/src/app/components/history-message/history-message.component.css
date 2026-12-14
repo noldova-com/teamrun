@@ -18,11 +18,10 @@
 
 .hand-off-note,
 .wake-note,
-.resume-note,
-.background-ended-note {
+.resume-note {
   padding-inline-start: var(--nol-space-3);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
-  color: var(--nol-text-muted);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-teamrun-quiet, var(--nol-text-muted));
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
@@ -63,11 +62,12 @@
 
 .hand-off-note {
   margin: 0;
+  border-color: var(--nol-text-muted);
+  color: var(--nol-text-muted);
 }
 
 .wake-note,
-.resume-note,
-.background-ended-note {
+.resume-note {
   margin: 0;
 }
 
@@ -90,11 +90,73 @@
   font-family: var(--nol-font-mono);
 }
 
+.header-chip {
+  height: calc(var(--nol-chip) - var(--nol-space-half));
+  font-size: var(--nol-text-small);
+}
+
+.header-chip ::ng-deep .nol-chip-text {
+  line-height: var(--nol-line-panel);
+}
+
+.nol-teamrun-running-tasks {
+  position: relative;
+}
+
+.nol-teamrun-running-tasks ::ng-deep .nol-chip-text {
+  overflow: clip;
+  overflow-clip-margin: var(--nol-space-1);
+}
+
+.running-work {
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.running-work-separator {
+  white-space: pre;
+}
+
+.running-work:only-child::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--nol-border-width) * -1);
+  border-radius: var(--nol-radius-small);
+}
+
+.running-work:hover {
+  color: var(--nol-text);
+}
+
+.running-work:focus-visible,
+.running-work:only-child:focus-visible::after {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: var(--nol-border-width);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.running-work:only-child:focus-visible {
+  outline: none;
+}
+
+.running-work:only-child:focus-visible::after {
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
 .activity-toggle,
 .run-toggle,
 .activity-label {
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -129,6 +191,7 @@
   --nol-teamrun-sustain-note-line: calc(var(--nol-text-message) * var(--nol-line-message));
 
   gap: calc(var(--nol-space-1) * 1.5);
+  color: var(--nol-text-muted);
   font-size: var(--nol-text-message);
   line-height: var(--nol-teamrun-sustain-note-line);
 }
@@ -191,7 +254,7 @@
   gap: var(--nol-space-2);
   min-width: 0;
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -309,8 +372,9 @@
   margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-2));
 }
 
+:host ::ng-deep .nol-message-header .nol-message-time,
 span.sender-place {
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 @media (forced-colors: active) {
@@ -362,10 +426,6 @@ span.sender-place {
   translate: 0 -50%;
 }
 
-.background-ended-note {
-  text-box: trim-both text;
-}
-
 .reply-note-line.nol-teamrun-column {
   max-width: none;
   margin-inline: 0;
@@ -390,7 +450,7 @@ span.sender-place {
   justify-content: center;
   width: var(--nol-icon-button-target);
   gap: var(--nol-space-1);
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 .step-live-toggle {

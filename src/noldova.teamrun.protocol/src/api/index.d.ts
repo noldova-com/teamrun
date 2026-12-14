@@ -7388,6 +7388,8 @@ export declare enum InstructionKey {
   Background = "Background",
   /** Showing a page. */
   Pages = "Pages",
+  /** What showing a page must not do, sent right after that text; locked. */
+  PagesLimit = "PagesLimit",
   /** Who sent a message from another chat's teammate; locked. */
   FromOther = "FromOther",
   /** Who sent a message from another chat's default teammate; locked. */
@@ -7404,6 +7406,8 @@ export declare enum InstructionKey {
   CommandMessages = "CommandMessages",
   /** Sending to other chats from the command line. */
   CommandSend = "CommandSend",
+  /** How to hand a message to the command line, so that no shell reads it; locked. */
+  CommandSendInput = "CommandSendInput",
   /** Who sent a message from another chat's teammate, for the command line; locked. */
   CommandFromOther = "CommandFromOther",
   /** Who sent a message from another chat's default teammate, for the command line; locked. */
@@ -7412,6 +7416,8 @@ export declare enum InstructionKey {
   CommandTitles = "CommandTitles",
   /** The brief of TeamRun's explorer and helper sub-agents. */
   SubAgent = "SubAgent",
+  /** What a sub-agent may not do, sent right after its brief; locked. */
+  SubAgentLimits = "SubAgentLimits",
   /** The note that a sender waits for the reply. */
   Awaited = "Awaited",
   /** The note that earlier messages were left out. */
@@ -7429,7 +7435,143 @@ export declare enum InstructionKey {
   /** That the summary uses no tools; locked. */
   SummaryNoTools = "SummaryNoTools",
   /** The chat title prompt; locked. */
-  Title = "Title"
+  Title = "Title",
+  /** The note on background sub-agents for ACP agents, whose sub-agents end with the turn. */
+  SubAgentsAcp = "SubAgentsAcp",
+  /** The note on background sub-agents for Copilot, whose sub-agents keep the turn open. */
+  SubAgentsCopilot = "SubAgentsCopilot",
+  /** The prompt of a Codex turn that a background sub-agent's end wakes. */
+  CodexWake = "CodexWake",
+  /** The prompt of a Claude turn that a background task's end wakes. */
+  ClaudeTaskEnded = "ClaudeTaskEnded",
+  /** The role wrapper for providers that take the role inside the message. */
+  RolePrompt = "RolePrompt",
+  /** The role wrapper's line for a teammate with no role. */
+  RoleNone = "RoleNone",
+  /** The marker before a local model's summary of its session. */
+  LocalSummary = "LocalSummary",
+  /** The first line of a wake after work sent to another chat ended. */
+  WakeChat = "WakeChat",
+  /** The line before each reply in that wake. */
+  WakeReply = "WakeReply",
+  /** The line on a reply without text in that wake. */
+  WakeReplyEmpty = "WakeReplyEmpty",
+  /** The line on a reply that was cancelled, failed or was interrupted in that wake. */
+  WakeReplyUnfinished = "WakeReplyUnfinished",
+  /** The line on the hand-offs that ended there. */
+  WakeHandOffs = "WakeHandOffs",
+  /** The last line of that wake, on reading a message whole. */
+  WakeReadWhole = "WakeReadWhole",
+  /** The line on a chat deleted between the work's end and its wake. */
+  WakeChatDeletedSince = "WakeChatDeletedSince",
+  /** A sub-agent's end. */
+  WakeSubAgent = "WakeSubAgent",
+  /** A background command's end. */
+  WakeCommand = "WakeCommand",
+  /** Work sent to another chat lost to a restart; its first words are locked. */
+  WakeLost = "WakeLost",
+  /** Several pieces of work sent to one chat lost to a restart. */
+  WakeLostMany = "WakeLostMany",
+  /** Work sent to a chat that was deleted; its first words are locked. */
+  WakeChatDeleted = "WakeChatDeleted",
+  /** Several pieces of work sent to a chat that was deleted; its first words are locked. */
+  WakeChatDeletedMany = "WakeChatDeletedMany",
+  /** Work lost in several chats at once. */
+  WakesLost = "WakesLost",
+  /** A background command lost to a restart; its first words are locked. */
+  WakeCommandLost = "WakeCommandLost",
+  /** A sub-agent lost to a restart; its first words are locked. */
+  WakeSubAgentLost = "WakeSubAgentLost",
+  /** The session's own summary at the start of a handover. */
+  HandoverSummary = "HandoverSummary",
+  /** The line on the messages a handover leaves out. */
+  HandoverLeftOut = "HandoverLeftOut",
+  /** The mark where a handover cuts a summary. */
+  HandoverCut = "HandoverCut",
+  /** The mark where a handover cuts a tool result. */
+  HandoverResultCut = "HandoverResultCut",
+  /** The mark at the end of a sub-agent's result that was cut. */
+  SubAgentResultCut = "SubAgentResultCut",
+  /** The opening of a session after TeamRun's own compaction. */
+  Compacted = "Compacted",
+  /** The role line of a message from the Organization view; its first sentence is locked. */
+  OrganizationRole = "OrganizationRole",
+  /** The message TeamRun sends as the person when a plan is approved. */
+  PlanApproved = "PlanApproved",
+  /** The person's answer to a provider's question. */
+  QuestionReply = "QuestionReply",
+  /** The opening of the transcript for a teammate joining a chat. */
+  Joining = "Joining",
+  /** The opening of the messages a teammate catches up on. */
+  CatchingUp = "CatchingUp",
+  /** The labels before each message of a transcript; locked. */
+  TranscriptLabels = "TranscriptLabels",
+  /** The opening of a transcript that stands in for a lost session. */
+  Resumed = "Resumed",
+  /** The line before the person's message after that transcript. */
+  ResumedPerson = "ResumedPerson",
+  /** The line before a message from another chat after that transcript; locked. */
+  ResumedChat = "ResumedChat",
+  /** The note on a background command the person stopped; its first words are locked. */
+  Stopped = "Stopped",
+  /** The note on several background commands the person stopped; its first words are locked. */
+  StoppedMany = "StoppedMany",
+  /** The line before a message's attached files; locked. */
+  Attachments = "Attachments",
+  /** The line on images a model without images doesn't get. */
+  ImagesLeftOut = "ImagesLeftOut",
+  /** The sender line of a message from another chat's default teammate; locked. */
+  DefaultSender = "DefaultSender",
+  /** The sender line of a message from outside TeamRun; locked. */
+  OutsideSender = "OutsideSender",
+  /** The line telling a teammate its reply goes back to the outside session; locked. */
+  OutsideAnswer = "OutsideAnswer",
+  /** The line that marks where an outside message ends; locked. */
+  OutsideEnd = "OutsideEnd",
+  /** The sender line of a message from TeamRun itself; locked. */
+  TeamRunSender = "TeamRunSender",
+  /** The refusal of a changing tool in a read-only mode; locked. */
+  ReadOnlyRefused = "ReadOnlyRefused",
+  /** The refusal of a teammate's message that asks for an unrestricted mode; locked. */
+  UnrestrictedRefused = "UnrestrictedRefused",
+  /** The refusal of an MCP tool TeamRun doesn't let Claude use; locked. */
+  ClaudeMcpRefused = "ClaudeMcpRefused",
+  /** The refusal of a send as a teammate whose turn has ended; locked. */
+  SenderTurnEnded = "SenderTurnEnded",
+  /** The answer to a send the person refused; locked. */
+  SendNotAllowed = "SendNotAllowed",
+  /** The refusal of a message to a teammate who isn't the sender's report; locked. */
+  NotYourReport = "NotYourReport",
+  /** The refusal of a message to a report further down; locked. */
+  ReportThrough = "ReportThrough",
+  /** The refusal of settings outside the teammate's own chat; locked. */
+  MemberSettingsRefused = "MemberSettingsRefused",
+  /** The refusal of a session reset outside the teammate's own chat; locked. */
+  SessionResetRefused = "SessionResetRefused",
+  /** The answer to a panel call while the person types; locked. */
+  PanelRefused = "PanelRefused",
+  /** The refusal of a tool call whose token names no member of a chat; locked. */
+  McpTokenRefused = "McpTokenRefused",
+  /** The refusal of a tool call without a running turn; locked. */
+  McpNoRunningTurn = "McpNoRunningTurn",
+  /** The refusal of a tool call after the person stopped the turn; locked. */
+  McpTurnStopped = "McpTurnStopped",
+  /** Pi's refusal of a changing tool in its read-only mode; locked. */
+  PiReadOnly = "PiReadOnly",
+  /** Pi's answer to a tool the person refused; locked. */
+  PiRefused = "PiRefused",
+  /** The refusal of a sub-agent TeamRun doesn't know; locked. */
+  SubAgentUnavailable = "SubAgentUnavailable",
+  /** The refusal of an explorer on a provider without a read-only mode; locked. */
+  ExplorerUnavailable = "ExplorerUnavailable",
+  /** The refusal of an explorer's change; locked. */
+  ExplorerDenied = "ExplorerDenied",
+  /** The refusal of a sub-agent past the limit; locked. */
+  SubAgentLimit = "SubAgentLimit",
+  /** The refusal of a background command where none can start; locked. */
+  CommandsUnavailable = "CommandsUnavailable",
+  /** The refusal of a background command past the limit; locked. */
+  CommandLimit = "CommandLimit"
 }
 
 /**

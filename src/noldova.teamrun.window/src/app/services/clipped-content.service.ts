@@ -93,8 +93,7 @@ export class ClippedContentService {
   }
 
   public loadShown(holder: object, message: Message): void {
-    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind)
-      || t.clips.every(u => ClippedContentService.isImage(u.segments()))));
+    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || ClippedContentService.showsImage(t)));
     this.holders.set(holder, message.id);
     for (const detail of shown)
       void this.loadDetailAsync(message.id, detail);
@@ -200,7 +199,12 @@ export class ClippedContentService {
   private log(method: MethodName, path: string, error: unknown): void {
     const code = error instanceof RuntimeRequestException ? error.code : error instanceof Error ? error.name : Resources.failureWithoutError;
     const isOwnText = error instanceof ContentReadStalledException || (error instanceof RuntimeRequestException && code !== ErrorCode.Internal);
-    this.context.log(Resources.formatClippedContentUnread(method, path, code, isOwnText ? error.message : code));
+    try {
+      this.context.log(Resources.formatClippedContentUnread(method, path, code, isOwnText ? error.message : code));
+    }
+    catch {
+      return;
+    }
   }
 
   private kept(loaded: Map<string, LoadedDetail>, newest: string): ReadonlyMap<string, LoadedDetail> {
@@ -219,6 +223,11 @@ export class ClippedContentService {
 
   private static clipsOf(detail: MessageDetail): string {
     return JSON.stringify([...detail.clips, ...detail.cuts].map(t => t.toJson()));
+  }
+
+  private static showsImage(detail: MessageDetail): boolean {
+    const images = detail.clips.filter(t => ClippedContentService.isImage(t.segments()));
+    return detail.kind === DetailKind.Note ? images.length > 0 : images.length === detail.clips.length;
   }
 
   private static isImage(segments: readonly (string | number)[]): boolean {

@@ -186,9 +186,11 @@ export class OwnCompactions {
       if (Object.isNull(summary))
         return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionUnanswered);
       const adapter = this.registry.get(requested.kind);
-      if (!Object.isUndefined(adapter.compactSessionAsync))
-        await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary),
-          OwnCompactions.keptTokensOf(window)), limited);
+      if (!Object.isUndefined(adapter.compactSessionAsync)) {
+        const edits = await this.context.instructionEdits.readTextsAsync();
+        await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits),
+          OwnCompactions.keptTokensOf(window), edits), limited);
+      }
       return new SummaryPrompt(prompt.through, summary);
     }
     catch (error) {

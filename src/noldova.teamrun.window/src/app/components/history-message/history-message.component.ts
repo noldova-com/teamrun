@@ -110,6 +110,7 @@ import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import type { ReplyStats } from "../../models/reply-stats";
+import { RunningWork } from "../../models/running-work";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
@@ -456,7 +457,10 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly modelLine: Signal<string | null> = computed(() => this.formatter.modelLine(this.message(), this.store.kinds(), this.catalog()));
   protected readonly authorDescription: Signal<string | null> = computed(() => this.isPerson() ? null
     : this.formatter.authorDescription(this.message(), this.store.kinds(), this.catalog()));
-  protected readonly stats: Signal<ReplyStats | null> = computed(() => this.isPerson() || this.isActive() ? null : this.usage.statsOf(this.message(), this.modelLine()));
+  protected readonly stats: Signal<ReplyStats | null> = computed(() => {
+    const { endedAt } = this.message();
+    return this.isPerson() || Object.isNull(endedAt) ? null : this.usage.statsOf(this.message(), this.modelLine(), this.backgroundWorkAfter(Date.parse(endedAt)));
+  });
   protected readonly statsLabel: Signal<string | null> = computed(() => {
     const stats = this.stats();
     return Object.isNull(stats) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
@@ -468,24 +472,21 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
-  protected readonly runningTasksLabel: Signal<string | null> = computed(() => {
-    const message = this.message();
-    const members = this.isPerson() || this.continued() ? [] : [message, ...this.followers()];
+  private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
+    this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
+  protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => {
+    const members = this.workingMembers();
     const tasks = members.reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
     const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
-
-    return tasks + agents > 0 ? Resources.formatRunningWork(tasks, agents) : null;
-  });
-  protected readonly backgroundEnded: Signal<string | null> = computed(() => {
-    const message = this.message();
-    if (Object.isNull(message.endedAt) || this.isPerson())
-      return null;
-    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
-    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
-    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
-      return null;
-    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
-    return after >= Resources.backgroundEndedMinimum ? Resources.formatBackgroundEnded(Resources.formatDuration(after)) : null;
+    const running = Resources.formatRunningTasks(tasks);
+    const runningAgents = Resources.formatRunningAgents(agents);
+    return [
+      ...tasks === 0 ? [] : [new RunningWork(agents === 0 ? running : Resources.formatTaskCount(tasks),
+        Resources.formatRunningWorkName(running, Resources.backgroundTasksTitle), Resources.formatOpenPanel(Resources.backgroundTasksTitle),
+        Resources.backgroundTasksViewName)],
+      ...agents === 0 ? [] : [new RunningWork(runningAgents, Resources.formatRunningWorkName(runningAgents, Resources.subAgentsTitle),
+        Resources.formatOpenPanel(Resources.subAgentsTitle), Resources.subAgentsViewName)]
+    ];
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -516,7 +517,7 @@ export class HistoryMessageComponent implements OnInit {
       return null;
     return place.lineCount === 0 || place.lineCount === 1 && !this.isPerson() ? place.before : null;
   });
-  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || !Object.isNull(this.runningTasksLabel()) || this.isOutside());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.runningWork().length > 0 || this.isOutside());
   private readonly joinsRun: Signal<boolean> = computed(() => {
     const before = this.runBefore();
     return !Object.isNull(before) && !this.hasOwnHeader() && !before.details.some(t => this.formatter.isHandOffNote(t)) && !HistoryMessageComponent.endsAlone(before)
@@ -1092,6 +1093,12 @@ export class HistoryMessageComponent implements OnInit {
     ConversationActions.open(this.context, this.store, chat);
   }
 
+  protected openWork(work: RunningWork): void {
+    if (work.viewName === Resources.backgroundTasksViewName)
+      this.tasks.askFor(this.message().chatId, this.workingMembers().map(t => t.id));
+    this.context.showView(work.viewName);
+  }
+
   protected cancel(): void {
     for (const reply of this.stoppable())
       void this.store.cancel(reply.id);
@@ -1138,6 +1145,16 @@ export class HistoryMessageComponent implements OnInit {
     dialog.componentRef?.setInput("store", this.store);
     dialog.componentRef?.setInput("message", this.message());
     dialog.componentInstance?.closed.subscribe(() => dialog.close());
+  }
+
+  private backgroundWorkAfter(end: number): string | null {
+    const message = this.message();
+    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
+    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+      return null;
+    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - end;
+    return after >= Resources.backgroundEndedMinimum ? Resources.formatDuration(after) : null;
   }
 
   private movesCommandsOf(message: Message): boolean {
@@ -1225,11 +1242,10 @@ export class HistoryMessageComponent implements OnInit {
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
-    const ended = Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)];
     const returned = this.returned();
     if (!Object.isNull(returned))
       blocks.push(new MessageSlot(Resources.formatSentSlot(returned.sequence)));
-    return [...wake, ...resume, ...sustain, ...blocks, ...ended, ...runningFolded ? [...this.noteBlocks(), ...activity, ...steps, ...live] : []];
+    return [...wake, ...resume, ...sustain, ...blocks, ...runningFolded ? [...this.noteBlocks(), ...activity, ...steps, ...live] : []];
   }
 
   private linkedText(key: number, text: string): string {
