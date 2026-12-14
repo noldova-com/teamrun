@@ -14,9 +14,11 @@ import { StepPace } from "./step-pace.js";
 
 export class SearchIndexRebuild {
   private readonly connection: SqlConnection;
+  private readonly pace: StepPace;
 
-  public constructor(connection: SqlConnection) {
+  public constructor(connection: SqlConnection, pace: StepPace = new StepPace()) {
     this.connection = connection;
+    this.pace = pace;
   }
 
   public static async isOwedAsync(transaction: SqlTransaction): Promise<boolean> {
@@ -30,8 +32,9 @@ export class SearchIndexRebuild {
       const started = performance.now();
       if (!await this.connection.runInTransactionAsync(t => SearchIndexRebuild.stepAsync(t, budget)))
         return true;
-      bytes = StepPace.next(bytes, Resources.indexStepBytes, performance.now() - started);
-      await StepPace.yieldAsync();
+      const elapsed = performance.now() - started;
+      bytes = StepPace.next(bytes, Resources.firstIndexStepBytes, Resources.indexStepBytes, elapsed);
+      await this.pace.restAsync(elapsed, signal);
     }
     return false;
   }
