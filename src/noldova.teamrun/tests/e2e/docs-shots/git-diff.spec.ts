@@ -93,6 +93,9 @@ test("the git page's shot of the marked file: in both groups, its Changes row ma
   await expect(staged.locator("[aria-current='true']")).toHaveCount(0);
   await ChatDocks.collapseDockAsync(page, "Right");
   await page.mouse.move(0, 0);
+  await changed.locator(".name").blur();
+  await expect(changed.locator(".name")).not.toBeFocused();
+  await expect(changed.locator(".actions")).toBeHidden();
   await DocsShot.takeAsync(page, "git-marked-file");
   expect(app.unexpectedFailures).toEqual([]);
 });
