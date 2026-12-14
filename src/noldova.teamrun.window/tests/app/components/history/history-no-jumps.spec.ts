@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalStatus, DetailKind, EventName, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -96,6 +96,68 @@ describe("HistoryComponent with replies that change while a person reads", () =>
 
     expect(moments).toEqual([1, 2, 3].map(() => isUp ? ["read 0 px"] : ["line 0 px", "stop 0 px"]));
     expect(feed.messageIds().at(-1)).toBe("m18");
+  });
+
+  it.each([false, true].flatMap(isLastTextOnly => ["none", "waiting", "running empty", "running with a step", "ended empty", "ended with a text"]
+    .map((first): readonly [string, string, boolean] => [first, isLastTextOnly ? "only the last text" : "every step folded", isLastTextOnly]))
+  )("with the first wake %s and %s, keeps one line, one Stop and one running step in place through every state of a second wake, asking for a permission or not", async (first, _, isLastTextOnly) => {
+    const linting = new MessageDetail(1, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b3" }, SampleData.timestamp);
+    const states = new Map<string, readonly [readonly MessageDetail[], MessageStatus]>([
+      ["waiting", [[woke], MessageStatus.Pending]], ["running empty", [[woke], MessageStatus.Running]], ["running with a step", [[woke, linting], MessageStatus.Running]],
+      ["ended empty", [[woke], MessageStatus.Completed]],
+      ["ended with a text", [[woke, linting, SampleData.detail(2, DetailKind.Text, "The code is clean.")], MessageStatus.Completed]]
+    ]);
+    const asked = new Approval("ap1", "m17", ApprovalKind.Command, "exec", "npm test", null, SampleData.approval.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null);
+    const reply = [built, told, testing];
+    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).openAsync();
+    await feed.putAsync(17, "m16", reply, MessageStatus.Running, 9);
+    const before = states.get(first);
+    if (!Object.isUndefined(before))
+      await feed.putAsync(18, "m17", before[0], before[1], 9);
+    await feed.scrollToEndAsync();
+    const at = Object.isUndefined(before) ? 18 : 19;
+    const parts = [new WatchedPart("line", () => feed.all(".activity-text, .activity-label").at(-1)), new WatchedPart("stop", () => feed.all(".cancel").at(-1))];
+    const seen: string[] = [];
+    for (const [sequence, state] of [[at, "waiting"], [at, "running empty"], [at, "ended empty"], [at + 1, "waiting"], [at + 1, "running empty"],
+      [at + 1, "running with a step"], [at + 1, "ended with a text"]] as const) {
+      const [details, status] = Required.of(states.get(state));
+      const changes: readonly (readonly [string, () => Promise<void>])[] = [
+        [state, () => feed.putAsync(sequence, "m17", details, status, 9)],
+        [`${state}, asking`, () => {
+          feed.context.emit(EventName.ApprovalCreated, asked.toJson());
+          return feed.putAsync(17, "m16", reply, MessageStatus.AwaitingApproval, 9);
+        }],
+        [`${state}, answered`, () => {
+          feed.context.emit(EventName.ApprovalUpdated, asked.withDecision("yes", SampleData.timestamp).toJson());
+          return feed.putAsync(17, "m16", reply, MessageStatus.Running, 9);
+        }]
+      ];
+      for (const [name, change] of changes) {
+        const shifts = await PartShifts.duringAsync(feed.view, parts, change);
+        const marks = [".activity-dot", ".cancel", ".activity-text, .activity-label", ".activity-step"].map(t => feed.all(t).length);
+        const shown = [...shifts, ...marks, feed.messageIds().includes(`m${sequence}`) === state.endsWith("a step") || state.endsWith("a text")].join(" | ");
+        if (shown !== "line 0 px | stop 0 px | 1 | 1 | 1 | 1 | true")
+          seen.push(`${name}: ${shown}`);
+      }
+    }
+
+    expect(seen).toEqual([]);
+  });
+
+  it.each([["every step folded", false], ["only the last text", true]])("%s: the line's Stop stops every reply of the group that runs, and not one that waits", async (_, isLastTextOnly) => {
+    const linting = new MessageDetail(1, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b3" }, SampleData.timestamp);
+    feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
+    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).openAsync();
+    await feed.putAsync(17, "m16", [built, told, testing], MessageStatus.Running, 9);
+    await feed.putAsync(18, "m17", [woke, linting], MessageStatus.Running, 9);
+    await feed.putAsync(19, "m17", [woke], MessageStatus.Pending, 9);
+    await feed.scrollToEndAsync();
+    const stops = feed.all(".cancel").length;
+    await feed.clickAsync(".cancel");
+
+    expect(stops).toBe(1);
+    expect(feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId)).toEqual(["m17", "m18"]);
   });
 
   it("with only the last text shown, gives a wake's steps no room under the line, and keeps the line under the wake's text while the reply above runs", async () => {

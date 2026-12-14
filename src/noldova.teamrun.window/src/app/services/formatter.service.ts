@@ -99,6 +99,12 @@ export class FormatterService {
     return this.isActive(message) || message.details.some(t => this.subAgentOf(t)?.isRunning === true);
   }
 
+  public stoppableOf(members: readonly Message[]): readonly Message[] {
+    const active = members.filter(t => this.isActive(t));
+    const running = active.filter(t => !this.isWaitingForTurn(t));
+    return running.length > 0 ? running : active.length > 0 ? active : members.filter(t => this.canStop(t));
+  }
+
   public waitsOn(message: Message, askers: ReadonlySet<string | null> | null): boolean {
     return message.status === MessageStatus.AwaitingApproval || (!this.isActive(message) && !Object.isNull(askers));
   }

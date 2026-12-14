@@ -241,7 +241,7 @@ export class SourceRows {
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {
     return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && this.formatter.isActive(reply) && this.isSessionWake(reply)
-      && this.isQuietSoFar(reply) && Object.isNull(Resources.messageStatusLabels[shown.status])
+      && this.isQuietSoFar(reply) && (shown.status === MessageStatus.Completed || this.formatter.isActive(shown))
       && this.sessionStartOf(reply) === this.sessionStartOf(shown);
   }
 

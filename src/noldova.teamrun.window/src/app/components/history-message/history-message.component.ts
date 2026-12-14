@@ -254,17 +254,10 @@ export class HistoryMessageComponent implements OnInit {
     const head = this.head() ?? this.message();
     return this.formatter.liveOf(head, this.groups()?.workersAfter(head));
   });
-  protected readonly stoppable: Signal<Message | null> = computed(() => {
-    const own = this.message();
-    const live = this.groupLive();
-    if (this.hasWorkLine() && !Object.isNull(live))
-      return live;
-    return live?.id !== own.id && this.formatter.canStop(own) ? own : null;
-  });
-  protected readonly stopping: Signal<boolean> = computed(() => {
-    const stoppable = this.stoppable();
-    return !Object.isNull(stoppable) && this.store.isCancelling(stoppable.id);
-  });
+  private readonly stoppable: Signal<readonly Message[]> = computed(() =>
+    this.hasWorkLine() ? this.formatter.stoppableOf([this.lineHead(), ...this.lineFollowers()]) : []);
+  protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
+  protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
   protected readonly isAsking: Signal<boolean> = computed(() => this.formatter.waitsOn(this.message(), this.askers()) && this.store.isAsking(this.message().id));
   protected readonly askers: Signal<ReadonlySet<string | null> | null> = computed(() => {
     const pending = this.store.pendingApprovalsOf(this.message().id);
@@ -580,7 +573,7 @@ export class HistoryMessageComponent implements OnInit {
     return followers.findLast(t => !this.formatter.isActive(t)) ?? head;
   });
   protected readonly isBlank: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.continued()
-    && this.blocks().length === 0 && !this.hasOwnHeader() && Object.isNull(this.stoppable()));
+    && this.blocks().length === 0 && !this.hasOwnHeader());
   private readonly worksBelow: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.activeRows().length > 0);
   private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
     const head = this.lineHead();
@@ -589,7 +582,7 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(groups) ? this.followers() : groups.workersAfter(head);
   });
   protected readonly liveCardMessage: Signal<Message> = computed(() => this.isActive() ? this.message()
-    : [this.lineHead(), ...this.lineFollowers()].findLast(t => t.id !== this.message().id && this.formatter.isActive(t)) ?? this.message());
+    : this.activeRows().at(-1) ?? this.lineFollowers().findLast(t => this.formatter.isActive(t)) ?? this.message());
   private readonly runningMember: Signal<Message | null> = computed(() => {
     const running = this.liveCardMessage();
     return running === this.message() && !this.isActive() ? null : running;
@@ -1061,8 +1054,9 @@ export class HistoryMessageComponent implements OnInit {
     ConversationActions.open(this.context, this.store, chat);
   }
 
-  protected cancel(message: Message): void {
-    void this.store.cancel(message.id);
+  protected cancel(): void {
+    for (const reply of this.stoppable())
+      void this.store.cancel(reply.id);
   }
 
   protected offersModelChoice(segment: ReplySegment): boolean {
