@@ -409,6 +409,11 @@ export class Resources {
     + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1, position = 0 RETURNING generation AS count";
   public static readonly selectOwedIndex: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.indexWork}'`;
   public static readonly advanceIndex: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.indexWork}'`;
+  public static readonly selectMergeBegun: string = `SELECT position AS count FROM owedReclaims WHERE work = '${Resources.mergeWork}'`;
+  public static readonly recordMergeBegun: string = `UPDATE owedReclaims SET position = generation WHERE work = '${Resources.mergeWork}'`;
+  public static readonly forgetMerge: string = `DELETE FROM owedReclaims WHERE work = '${Resources.mergeWork}' AND generation = position`;
+  public static readonly restartMerge: string = `UPDATE owedReclaims SET position = 0 WHERE work = '${Resources.mergeWork}'`;
+  public static readonly countOwedMerges: string = `SELECT count(*) AS count FROM owedReclaims WHERE work = '${Resources.mergeWork}'`;
   public static readonly oweReclaims: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.mergeWork}', 1), ('${Resources.vacuumWork}', 1) `
     + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
   public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ? AND generation = ?";
@@ -1022,7 +1027,8 @@ export class Resources {
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
   public static readonly integerColumnType: string = "INTEGER";
-  public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
+  public static readonly beginMessageTextMerge: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
+  public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', 16)";
   public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
   public static readonly mergeStepLimit: number = 4096;
   public static readonly reclaimOwedFileName: string = "reclaim-owed";
@@ -1051,6 +1057,7 @@ export class Resources {
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
+  public static readonly reclaimRestLimit: number = 30_000;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";

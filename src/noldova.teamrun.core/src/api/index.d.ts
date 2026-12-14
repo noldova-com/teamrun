@@ -4086,6 +4086,16 @@ export declare class Resources {
   public static readonly selectOwedIndex: string;
   /** Records the last rowid a step of `SearchIndexRebuild` did. */
   public static readonly advanceIndex: string;
+  /** Reads the generation of `mergeWork` whose merge has begun as `countColumn`; 0 when none has. */
+  public static readonly selectMergeBegun: string;
+  /** Records that the merge of the generation now owed has begun, in the position of `mergeWork`. */
+  public static readonly recordMergeBegun: string;
+  /** Records `mergeWork` as done, only when nothing was owed again since its merge began. */
+  public static readonly forgetMerge: string;
+  /** Has the next step of an owed `mergeWork` begin a new merge. */
+  public static readonly restartMerge: string;
+  /** Counts the rows of `mergeWork`: 1 when it is owed, else 0. */
+  public static readonly countOwedMerges: string;
   /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
   public static readonly oweReclaims: string;
   /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
@@ -5082,8 +5092,14 @@ export declare class Resources {
    */
   public static readonly integerColumnType: string;
   /**
-   * One bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it merges
-   * every segment into one in steps, dropping the entries of deleted messages.
+   * The first bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it
+   * puts every segment there is into one merge, which drops the entries of deleted messages. Running it again would begin the merge again with
+   * the segments added since, so the steps after it are `mergeMessageTextStep`.
+   */
+  public static readonly beginMessageTextMerge: string;
+  /**
+   * One bounded step that goes on with the merge `beginMessageTextMerge` began, also after a restart: the same command with a positive budget,
+   * which leaves newer segments out of that merge, so it ends however many messages are added meanwhile.
    */
   public static readonly mergeMessageTextStep: string;
   /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
@@ -5160,6 +5176,11 @@ export declare class Resources {
    * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
    */
   public static readonly reclaimRestFactor: number;
+  /**
+   * The longest a reclaim rests after one step, in milliseconds: a computer that slept during a step counts the sleep as the step's time, and
+   * without a limit the reclaim would rest for several times as long as the sleep.
+   */
+  public static readonly reclaimRestLimit: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -9325,7 +9346,8 @@ export declare class StepPace {
   public static yieldAsync(): Promise<void>;
 
   /**
-   * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took.
+   * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
+   * `Resources.reclaimRestLimit`.
    * @param milliseconds How long the step took.
    * @param signal Ends the rest at once.
    * @returns A promise that resolves once the rest is over or the signal ended it.
@@ -10072,14 +10094,15 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public oweReclaimAsync(transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed.
-   * It reads each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes
-   * both, and `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the
-   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, resting after each with `StepPace.restAsync`, until a step does no
-   * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
-   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
-   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, no reply is open, and `VacuumRoom` finds
-   * room on the disks.
+   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed. It reads
+   * each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes both, and
+   * `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the `messageText`
+   * search index in steps, the first `Resources.beginMessageTextMerge` and each next one `Resources.mergeMessageTextStep`, also in a later
+   * reclaim, resting after each with `StepPace.restAsync`, until a step does no work or `Resources.mergeStepLimit` steps ran, so no index segment
+   * keeps a deleted message's entries; a delete since the merge began has one more reclaim merge again. Then it gives the free pages back with
+   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`, since
+   * the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, no reply is open, and `VacuumRoom` finds room on
+   * the disks.
    * It makes those checks and the `VACUUM` in one turn of the connection, so no other write on it runs in between: in the connection's
    * transaction it reads the pages, the free pages, the page size, the message rowid gaps and whether a reply is open with one
    * `Resources.selectVacuumInputs`, and

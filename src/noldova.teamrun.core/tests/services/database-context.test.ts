@@ -26,6 +26,7 @@ import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
+import { WorkingRests } from "../fixtures/working-rests.fixture.js";
 
 @TestClass
 export class DatabaseContextTests {
@@ -58,6 +59,11 @@ export class DatabaseContextTests {
 
   private static async owedAsync(connection: SqlConnection): Promise<string> {
     return (await connection.queryAsync(new SqlQuery(`${Resources.selectOwedReclaims} ORDER BY work`))).map(t => t.readString(Resources.workColumn)).join(",");
+  }
+
+  private static async indexAsync(connection: SqlConnection, first: number, count: number): Promise<void> {
+    await connection.executeAsync(new SqlQuery(`WITH RECURSIVE n(i) AS (SELECT ${first} UNION ALL SELECT i + 1 FROM n WHERE i < ${first + count - 1}) `
+      + "INSERT INTO messageText (rowid, text) SELECT i, 'entry word' || i || ' and other' || i * 7 || ' then more' || i * 13 FROM n"));
   }
 
   private static async countIndexedAsync(connection: SqlConnection): Promise<number> {
@@ -231,13 +237,13 @@ export class DatabaseContextTests {
     await using context = await DatabaseContext.openAsync(directory.path);
     const owed = join(directory.path, Resources.reclaimOwedFileName);
     writeFileSync(owed, "");
-    const execute = mock.method(context.database.connection, "executeAsync");
+    using trap = new StatementTrap(context.database.connection);
 
     context.reclaimOwedSpace();
     await context.whenReclaimedAsync();
 
     Assert.isFalse(existsSync(owed));
-    Assert.isTrue(execute.mock.calls.some(t => t.arguments[0].text === Resources.mergeMessageTextStep));
+    Assert.areEqual(1, trap.count(Resources.beginMessageTextMerge));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(context.database.connection));
   }
 
@@ -289,7 +295,7 @@ export class DatabaseContextTests {
       + "INSERT INTO messageText (rowid, text) SELECT i, 'stray entry ' || i FROM n"));
     await connection.queryAsync(new SqlQuery(Resources.oweIndex));
     await DatabaseContextTests.oweBothAsync(context);
-    const steps = new Map([[Resources.clearMessageTextRange, "index"], [Resources.mergeMessageTextStep, "merge"]]);
+    const steps = new Map([[Resources.clearMessageTextRange, "index"], [Resources.beginMessageTextMerge, "merge"], [Resources.mergeMessageTextStep, "merge"]]);
     const trap = new StatementTrap(connection, t => {
       const step = t.text.startsWith(DatabaseContextTests.VACUUM_STEP) ? "vacuum" : steps.get(t.text);
       if (!Object.isUndefined(step))
@@ -437,14 +443,14 @@ export class DatabaseContextTests {
     }
 
     await using context = await DatabaseContext.openAsync(directory.path);
-    const execute = mock.method(context.database.connection, "executeAsync");
+    using trap = new StatementTrap(context.database.connection);
     context.reclaimOwedSpace();
     await context.whenReclaimedAsync();
 
     Assert.isTrue(free > 0 && free < Resources.vacuumStepPages, String(free));
     Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(context.database.connection));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(context.database.connection));
-    Assert.isFalse(execute.mock.calls.some(t => t.arguments[0].text === Resources.mergeMessageTextStep));
+    Assert.areEqual(0, trap.count(Resources.beginMessageTextMerge));
   }
 
   @TestMethod
@@ -520,6 +526,7 @@ export class DatabaseContextTests {
       await using context = await DatabaseContext.openAsync(directory.path, log);
       const connection = context.database.connection;
       const execute = mock.method(connection, "executeAsync");
+      using trap = new StatementTrap(connection);
       context.reclaimSpace();
       await context.whenReclaimedAsync();
       Assert.areEqual(0, execute.mock.callCount());
@@ -528,7 +535,7 @@ export class DatabaseContextTests {
       context.reclaimSpace();
       await context.whenReclaimedAsync();
       Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
-      Assert.isTrue(execute.mock.calls.some(t => t.arguments[0].text === Resources.mergeMessageTextStep));
+      Assert.areEqual(1, trap.count(Resources.beginMessageTextMerge));
 
       const query = connection.queryAsync.bind(connection);
       const failing = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
@@ -541,11 +548,11 @@ export class DatabaseContextTests {
       await context.whenReclaimedAsync();
       failing.mock.restore();
       Assert.areEqual(Resources.vacuumWork, await DatabaseContextTests.owedAsync(connection));
-      execute.mock.resetCalls();
+      const merges = trap.count(Resources.beginMessageTextMerge);
       context.reclaimOwedSpace();
       await context.whenReclaimedAsync();
       Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
-      Assert.isFalse(execute.mock.calls.some(t => t.arguments[0].text === Resources.mergeMessageTextStep));
+      Assert.areEqual(merges, trap.count(Resources.beginMessageTextMerge));
 
       await DatabaseContextTests.oweBothAsync(context);
     }
@@ -619,19 +626,19 @@ export class DatabaseContextTests {
   public async keepsTheVacuumOwedTillTheSearchIndexMergeFinishesAndVacuumsAfterAMergeOwedAlone(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     let capped = "";
+    let steps = 0;
     {
-      await using context = await DatabaseContext.openAsync(directory.path);
+      await using context = await DatabaseContext.openAsync(directory.path, null, new RecordedRests());
       const connection = context.database.connection;
       await DatabaseContextTests.oweBothAsync(context);
-      const query = connection.queryAsync.bind(connection);
       let changes = 0;
-      const merging = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
+      using trap = new StatementTrap(connection, t => {
         changes += 2;
-        return query(statement.text === Resources.selectTotalChanges ? new SqlQuery(`SELECT ${changes} AS count`) : statement);
+        return t.text === Resources.selectTotalChanges ? new SqlQuery(`SELECT ${changes} AS count`) : t;
       });
       context.reclaimSpace();
       await context.whenReclaimedAsync();
-      merging.mock.restore();
+      steps = trap.count(Resources.beginMessageTextMerge) + trap.count(Resources.mergeMessageTextStep);
       capped = await DatabaseContextTests.owedAsync(connection);
     }
     await using reopened = await DatabaseContext.openAsync(directory.path);
@@ -644,9 +651,80 @@ export class DatabaseContextTests {
     reopened.reclaimOwedSpace();
     await reopened.whenReclaimedAsync();
 
+    Assert.areEqual(Resources.mergeStepLimit, steps);
     Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, capped);
     Assert.areEqual("", resumed);
     Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
+  public async endsTheSearchIndexMergeItBeganThoughMessagesAreAddedBetweenItsStepsAndGoesOnWithItAfterAReopen(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    let begun = 0;
+    {
+      const rests = new WorkingRests();
+      await using context = await DatabaseContext.openAsync(directory.path, null, rests);
+      const connection = context.database.connection;
+      for (let part = 0; part < 3; part++)
+        await DatabaseContextTests.indexAsync(connection, 1 + part * 10_000, 10_000);
+      await DatabaseContextTests.oweBothAsync(context);
+      const isPartway = Promise.withResolvers<undefined>();
+      using trap = new StatementTrap(connection, t => {
+        if (trap.count(Resources.mergeMessageTextStep) === 3)
+          isPartway.resolve(undefined);
+        return t;
+      });
+      context.reclaimSpace();
+      await isPartway.promise;
+      begun = trap.count(Resources.beginMessageTextMerge);
+    }
+    const rests = new WorkingRests();
+    await using reopened = await DatabaseContext.openAsync(directory.path, null, rests);
+    const connection = reopened.database.connection;
+    const partway = await DatabaseContextTests.owedAsync(connection);
+    let added = 0;
+    rests.work = () => DatabaseContextTests.indexAsync(connection, 100_001 + added++ * 20, 20);
+    using trap = new StatementTrap(connection);
+    reopened.reclaimOwedSpace();
+    await reopened.whenReclaimedAsync();
+    const steps = trap.count(Resources.mergeMessageTextStep);
+
+    Assert.areEqual(1, begun);
+    Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, partway);
+    Assert.areEqual(0, trap.count(Resources.beginMessageTextMerge));
+    Assert.isTrue(steps > 3 && steps < Resources.mergeStepLimit / 4, String(steps));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
+  public async mergesTheSearchIndexAgainWhenADeleteOwesItAfterTheMergeBeganOrTheIndexWasMadeAgain(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const rests = new WorkingRests();
+    await using context = await DatabaseContext.openAsync(directory.path, null, rests);
+    const connection = context.database.connection;
+    for (let part = 0; part < 3; part++)
+      await DatabaseContextTests.indexAsync(connection, 1 + part * 10_000, 10_000);
+    await DatabaseContextTests.oweBothAsync(context);
+    let turns = 0;
+    rests.work = async () => {
+      if (++turns === 2)
+        await connection.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.mergeWork]));
+    };
+    using trap = new StatementTrap(connection);
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    const again = trap.count(Resources.beginMessageTextMerge);
+    const owed = await DatabaseContextTests.owedAsync(connection);
+    await connection.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.mergeWork]));
+    await connection.executeAsync(new SqlQuery(Resources.recordMergeBegun));
+    await connection.queryAsync(new SqlQuery(Resources.oweIndex));
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+
+    Assert.areEqual("2 ", `${again} ${owed}`);
+    Assert.areEqual(3, trap.count(Resources.beginMessageTextMerge));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
   }
 
@@ -672,12 +750,12 @@ export class DatabaseContextTests {
     }
     await using reopened = await DatabaseContext.openAsync(directory.path);
     const owed = await DatabaseContextTests.owedAsync(reopened.database.connection);
-    const execute = mock.method(reopened.database.connection, "executeAsync");
+    using trap = new StatementTrap(reopened.database.connection);
     reopened.reclaimOwedSpace();
     await reopened.whenReclaimedAsync();
 
     Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, owed);
-    Assert.isTrue(execute.mock.calls.some(t => t.arguments[0].text === Resources.mergeMessageTextStep));
+    Assert.areEqual(1, trap.count(Resources.beginMessageTextMerge));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(reopened.database.connection));
   }
 
@@ -805,7 +883,7 @@ export class DatabaseContextTests {
 
     Assert.areEqual([Resources.indexWork, Resources.mergeWork, Resources.vacuumWork].join(","), owed);
     Assert.areEqual("0 0 1", `${trap.count(Resources.vacuumStatement)} ${free} ${kept}`);
-    Assert.areEqual(0, trap.count(Resources.mergeMessageTextStep));
+    Assert.areEqual(0, trap.count(Resources.beginMessageTextMerge));
     Assert.areEqual(0, await DatabaseContextTests.countIndexedAsync(connection));
     Assert.areEqual([Resources.formatMessageTextNotRemade("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
@@ -948,14 +1026,12 @@ export class DatabaseContextTests {
     const log = new RecordingLog();
     await using context = await DatabaseContext.openAsync(directory.path, log);
     const connection = context.database.connection;
-    const query = connection.queryAsync.bind(connection);
-    const empty = mock.method(connection, "queryAsync", async (statement: SqlQuery) =>
-      query(statement.text === Resources.selectOwedReclaims ? statement : new SqlQuery("SELECT 1 AS count WHERE 0")));
+    const empty = new StatementTrap(connection, t => t.text === Resources.selectTotalChanges ? new SqlQuery("SELECT 1 AS count WHERE 0") : t);
 
     await DatabaseContextTests.oweBothAsync(context);
     context.reclaimSpace();
     await context.whenReclaimedAsync();
-    empty.mock.restore();
+    empty[Symbol.dispose]();
 
     Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), log.lines.join("|"));
     Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, await DatabaseContextTests.owedAsync(connection));

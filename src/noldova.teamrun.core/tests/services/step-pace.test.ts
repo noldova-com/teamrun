@@ -40,6 +40,18 @@ export class StepPaceTests {
   }
 
   @TestMethod
+  public async restsNoLongerThanItsLimitAfterAStepTheComputerSleptIn(): Promise<void> {
+    const timer = new ManualTimer();
+
+    const resting = new StepPace(timer).restAsync(8 * 60 * 60 * 1_000, new AbortController().signal);
+    timer.advance(Resources.reclaimRestLimit);
+    await resting;
+
+    Assert.areEqual(0, timer.pending);
+    Assert.areEqual(30_000, Resources.reclaimRestLimit);
+  }
+
+  @TestMethod
   public async endsARestAtOnceWhenStoppedAndPassesOnATimersOwnFailure(): Promise<void> {
     const timer = new ManualTimer();
     const stop = new AbortController();

@@ -27,7 +27,7 @@ export class StepPace {
 
   public async restAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
     try {
-      await this.timer.delayAsync(Math.ceil(milliseconds * Resources.reclaimRestFactor), signal);
+      await this.timer.delayAsync(Math.min(Math.ceil(milliseconds * Resources.reclaimRestFactor), Resources.reclaimRestLimit), signal);
     }
     catch (error) {
       if (!signal.aborted)

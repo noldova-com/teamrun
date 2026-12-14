@@ -10,15 +10,17 @@ import type { ITimer } from "@noldova/teamrun.core";
 
 export class RecordedRests implements ITimer {
   public static readonly REST: string = "rest";
+  private static readonly TURNS: number = 4;
   public readonly events: string[] = [];
 
   public now(): number {
     return 0;
   }
 
-  public delayAsync(milliseconds: number): Promise<void> {
+  public async delayAsync(milliseconds: number): Promise<void> {
+    for (let turn = 0; turn < RecordedRests.TURNS; turn++)
+      await new Promise<void>(resolve => setImmediate(resolve));
     if (milliseconds > 0)
       this.events.push(RecordedRests.REST);
-    return new Promise<void>(resolve => setImmediate(resolve));
   }
 }
