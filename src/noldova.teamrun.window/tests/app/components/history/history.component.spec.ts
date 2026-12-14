@@ -8,6 +8,7 @@
 
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import type { JsonObject } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
@@ -1909,6 +1910,31 @@ describe("HistoryComponent", () => {
         .toEqual(["note", true]);
       expect(document.getElementById(Required.of(Required.of(line.closest("[role='article']")).getAttribute("aria-labelledby")))).toBe(text);
       expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);
+    });
+
+    it("draws a teammate's wait for the person, and a TeamRun note of a source it doesn't know, as muted note lines that label their rows, never as messages", async () => {
+      const at = SampleData.timestamp;
+      const note = (id: string, sequence: number, text: string, payload: JsonObject): Message => new Message(id, "c3", sequence, MessageAuthor.TeamRun, null,
+        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, at)], null, at, null, at);
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
+        note("n1", 1, "Bob waits for the person's answer in chat \"Second\" (c2); later replies there go ahead.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }),
+        note("n2", 2, "The lake detour is marked.", { source: "laterVersion" }),
+        new Message("r3", "c3", 3, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at)];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect([feed.element().querySelectorAll("nol-teamrun-waiting-line").length, rows.usageLines().length, rows.replyOf("Capped it.")])
+        .toEqual([1, 1, expect.anything()]));
+      await feed.settleAsync();
+      const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
+      const texts = [".nol-teamrun-waiting-text", ".nol-teamrun-usage-hand-off-text"].map(t => Required.of(feed.element().querySelector<HTMLElement>(t)));
+
+      expect(texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim().split(" · ")[0])).toEqual(["Bob waited for your answer in Second", "The lake detour is marked."]);
+      expect(texts.map(t => document.getElementById(Required.of(Required.of(t.closest("[role='article']")).getAttribute("aria-labelledby"))))).toEqual(texts);
+      for (const glyph of [".nol-teamrun-waiting-glyph", ".nol-teamrun-usage-hand-off-glyph"])
+        AppearanceFixture.expectPixels(Required.of(feed.element().querySelector(glyph)).getBoundingClientRect().left, reply.left);
+      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, feed.element().textContent?.includes("No text")]).toEqual([2, false]);
     });
 
     it("draws a chat's wake that brought a reply as a From line with its chat and no avatar, open to its text, and no wake row", async () => {

@@ -2058,6 +2058,12 @@ export declare class Resources {
    */
   public static readonly sessionResetSource: string;
   /**
+   * The wentAheadSource protocol value: the `source` of the note that tells a reply waits on the person while later replies in its chat go ahead.
+   * In a manager's chat it's TeamRun's own message, whose payload names the waiting reply by `messageId`, its chat by `chatId` and its teammate by
+   * `teammateName`; a note written before 0.0.27 names the chat alone.
+   */
+  public static readonly wentAheadSource: string;
+  /**
    * The sessionCompactedSource protocol value: the `source` of the note TeamRun writes when it compacts a teammate's session itself, as the chat's
    * divider after a turn or as the answer of the reply to `/compact`, whose payload names the teammate by `teammateId`, `null` for the chat's default
    * teammate, and `teammateName`, the last message and the time its summary covers by `throughSequence` and `throughAt`, and the summary by

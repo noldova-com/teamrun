@@ -29,6 +29,7 @@ import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
 import { SourceLabels } from "../../models/source-labels";
 import { SourceRows } from "../../models/source-rows";
+import { WaitingNote } from "../../models/waiting-note";
 import { WakeReceived } from "../../models/wake-received";
 import { WakeReply } from "../../models/wake-reply";
 import { Resources } from "../../../resources";
@@ -49,13 +50,14 @@ import { SessionCompactedLineComponent } from "../session-compacted-line/session
 import { SessionResetLineComponent } from "../session-reset-line/session-reset-line.component";
 import { SourceGroupLineComponent } from "../source-group-line/source-group-line.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
+import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
-    WakeLineComponent],
+    WaitingLineComponent, WakeLineComponent],
   providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
   styleUrls: ["../column.css", "./history.component.css"]
@@ -111,6 +113,8 @@ export class HistoryComponent implements IRowReveal {
   protected readonly memberSettingsOf: (item: Message) => MemberSettingsNote | null = (item: Message): MemberSettingsNote | null => MemberSettingsNote.of(item);
   protected readonly sessionCompactedOf: (item: Message) => SessionCompactedNote | null = (item: Message): SessionCompactedNote | null =>
     SessionCompactedNote.of(item);
+  protected readonly waitingOf: (item: Message) => WaitingNote | null = (item: Message): WaitingNote | null => WaitingNote.of(item);
+  protected readonly otherNoteOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.teamRunNoteOf(item);
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);
   protected readonly isBusy: Signal<boolean> = computed(() => this.store.isWorking(this.chatId()));

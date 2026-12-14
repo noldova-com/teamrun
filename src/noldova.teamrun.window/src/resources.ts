@@ -1041,6 +1041,8 @@ export class Resources {
   public static readonly handedOffField: string = "handedOff";
   public static readonly usageHandedOffGlyph: IconName = "arrow_forward";
   public static readonly usageStoppedGlyph: IconName = "info";
+  public static readonly waitingGlyph: IconName = "pan_tool";
+  public static readonly waitingChatGone: string = "a deleted chat";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly wakeSource: string = "wake";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -2553,6 +2555,14 @@ export class Resources {
 
   public static formatUseOwnSettings(teammate: string): string {
     return `Use ${teammate}'s own model and effort`;
+  }
+
+  public static formatWaitingLine(teammate: string, waiting: boolean): string {
+    return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
+  }
+
+  public static formatNoteLineTime(time: string): string {
+    return `\u00b7 ${time}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
