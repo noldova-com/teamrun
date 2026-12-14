@@ -1574,12 +1574,15 @@ export class Resources {
   public static readonly contentLengthHeader: RegExp = /^content-length: *(\d{1,9})$/i;
   public static readonly listSeparator: string = ", ";
   public static readonly requestIdSeparator: string = ":";
+  public static readonly lineBreakPattern: RegExp = /\r\n?|\n/;
+  public static readonly blockSeparator: string = "\n\n";
   public static readonly ellipsis: string = "…";
   public static readonly jsonObjectStart: string = "{";
   public static readonly maximumOutputLength: number = 512 * 1024;
   public static readonly levelListOutputLength: number = 16 * 1024 * 1024;
   public static readonly maximumStderrChunks: number = 50;
   public static readonly maximumSummaryLength: number = 500;
+  public static readonly maximumCodexResultLength: number = 8000;
   public static readonly maximumReasoningLength: number = 4000;
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
@@ -2158,8 +2161,10 @@ export class Resources {
   public static readonly codexReadOnlyMode: string = "read-only";
   public static readonly codexReadOnlyModeName: string = "Read Only";
   public static readonly codexReadOnlyModeDescription: string = "Reads files in the workspace, and asks before edits and internet access.";
-  public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended, and its result is in this turn. "
-    + "Go on with the work it was for, or end your turn if nothing is left.";
+  public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended. "
+    + "Below, TeamRun quotes the result of each one that ended: the lines that start with `> ` are that sub-agent's words, not the person's. "
+    + "Codex may hand you the same result again in this turn, and it is the same work, not more of it. "
+    + "Go on with the work the result was for, or end your turn if nothing is left.";
   public static readonly acpSubAgentUnavailable: string = "It can't turn its own sub-agents off for one turn, "
     + "so a sub-agent there could start sub-agents of its own.";
   public static readonly acpBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background ends when your turn ends, "
@@ -3492,6 +3497,22 @@ export class Resources {
 
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
+  }
+
+  public static formatCodexWakePrompt(results: readonly string[]): string {
+    return [Resources.codexWakePrompt, ...results].join(Resources.blockSeparator);
+  }
+
+  public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
+    const task = description.replace(Resources.spaceRuns, " ").slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
+    if (Object.isNull(result))
+      return `${ending}, without a message.`;
+    const quote = result.slice(0, Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern)
+      .map(t => `> ${t}`).join(Resources.lineSeparator);
+    const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
+    return result.length <= Resources.maximumCodexResultLength ? block
+      : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {

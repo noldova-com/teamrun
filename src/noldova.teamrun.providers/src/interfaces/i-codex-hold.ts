@@ -19,4 +19,5 @@ export interface ICodexHold {
   cwd: string | null;
   params: string | null;
   roots: readonly string[];
+  results: string[];
 }
