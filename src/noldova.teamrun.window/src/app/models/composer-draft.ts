@@ -7,9 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { type AttachmentInput, DraftSaveParams } from "@noldova/teamrun.protocol";
+import { type AttachmentInput, type Draft, DraftSaveParams } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../resources";
 import type { ComposerAttachment } from "./composer-attachment";
+import { SavedAttachment } from "./saved-attachment";
 
 export class ComposerDraft {
   public readonly conversationId: string;
@@ -24,6 +26,16 @@ export class ComposerDraft {
 
   public get isEmpty(): boolean {
     return String.isNullOrWhitespace(this.text) && this.attachments.length === 0;
+  }
+
+  public static join(stored: string, typed: string): string {
+    if (String.isNullOrWhitespace(typed))
+      return stored;
+    return String.isNullOrWhitespace(stored) ? typed : `${stored.trimEnd()}${Resources.paragraphSeparator}${typed}`;
+  }
+
+  public after(stored: Draft): ComposerDraft {
+    return new ComposerDraft(this.conversationId, ComposerDraft.join(stored.text, this.text), [...stored.attachments.map(t => new SavedAttachment(t)), ...this.attachments]);
   }
 
   public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number): Promise<DraftSaveParams> {

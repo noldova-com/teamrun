@@ -1477,6 +1477,7 @@ export class Resources {
   public static readonly whileReplyingSetting: string = "teamrun.whileReplying";
   public static readonly escapeKey: string = "Escape";
   public static readonly terminalEscape: string = "\u001b";
+  public static readonly keyUpEvent: string = "keyup";
   public static readonly arrowUpKey: string = "ArrowUp";
   public static readonly ctrlModifierKey: string = "Ctrl";
   public static readonly macModifierKey: string = "Cmd";

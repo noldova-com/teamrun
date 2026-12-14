@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AttachmentInput, MessageAttachment } from "@noldova/teamrun.protocol";
+import { AttachmentInput, Draft, MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { SavedAttachment } from "../../../src/app/models/saved-attachment";
@@ -18,6 +18,17 @@ describe("ComposerDraft", () => {
     expect(new ComposerDraft("c1", " \n\t", []).isEmpty).toBe(true);
     expect(new ComposerDraft("c1", "hi", []).isEmpty).toBe(false);
     expect(new ComposerDraft("c1", "", [saved]).isEmpty).toBe(false);
+  });
+
+  it("goes below a stored draft after one empty line, with the stored files first, and leaves out an empty side", () => {
+    const other = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/other.txt"));
+    const stored = (text: string): Draft => new Draft("c1", text, [new MessageAttachment("first.txt", "text/plain", 1, "D:/first.txt")], [], 2, "2026-12-14T00:00:00.000Z");
+    const after = (text: string, typed: string): string => new ComposerDraft("c1", typed, []).after(stored(text)).text;
+
+    const joined = new ComposerDraft("c1", "typed", [other]).after(stored("stored"));
+
+    expect([joined.conversationId, joined.text, joined.attachments.map(t => t.name)]).toEqual(["c1", "stored\n\ntyped", ["first.txt", "other.txt"]]);
+    expect([after("stored\n\n", " typed"), after("", "typed"), after("stored ", " \n")]).toEqual(["stored\n\n typed", "typed", "stored "]);
   });
 
   it("keeps its own copy of the files it was given", () => {

@@ -25,6 +25,10 @@ export class KeptComposerDraftService implements IComposerDrafts {
     return () => undefined;
   }
 
+  public onFound(): () => void {
+    return () => undefined;
+  }
+
   public schedule(draft: ComposerDraft): void {
     KeptComposerDraftService.write(new Map(KeptComposerDraftService.read()).set(draft.conversationId, draft.text));
   }

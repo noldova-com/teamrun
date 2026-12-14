@@ -13,6 +13,7 @@ import type { ComposerDraft } from "../models/composer-draft";
 export interface IComposerDrafts {
   restore(conversationId: string): Promise<Draft | null>;
   onStale(watcher: (conversationId: string) => void): () => void;
+  onFound(watcher: (stored: Draft) => void): () => void;
   schedule(draft: ComposerDraft): void;
   flush(): Promise<boolean>;
   save(): Promise<void>;

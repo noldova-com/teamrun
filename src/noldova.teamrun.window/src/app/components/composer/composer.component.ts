@@ -7,6 +7,7 @@
  */
 
 import {
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   PendingTasks,
@@ -178,6 +179,7 @@ export class ComposerComponent {
   private readonly gauge: Signal<ContextGaugeComponent | undefined> = viewChild(ContextGaugeComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly fitObserver: ResizeObserver = new ResizeObserver(() => this.refold());
   private wideInset: number = 0;
   private tightInset: number = 0;
@@ -207,6 +209,8 @@ export class ComposerComponent {
   private lastKept: ChatResponder | null | undefined = undefined;
   private restorations: number = 0;
   private shownConversationId: string = String.empty;
+  private arrivedText: string | null = null;
+  private isComposing: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
@@ -615,6 +619,12 @@ export class ComposerComponent {
       if (t === this.conversationId())
         void this.restore(t);
     });
+    const unwatchFound = this.drafts.onFound(t => {
+      if (t.chatId !== this.shownConversationId || this.restoring() || this.preparing() || !Object.isNull(this.editing()))
+        return;
+      this.arrive(t);
+      this.changed();
+    });
     const unwatchReplies = store.onReplyEnded(t => {
       if ((this.catalog().awaitsTurn || this.chosenDescriptor()?.followsOwnConfig === true) && t.provenance?.requested.kind === this.chosenKind() && t.provenance.providerId === this.chosenProvider())
         this.loadModels(true, true);
@@ -664,12 +674,12 @@ export class ComposerComponent {
       status?.release(this.conversationId());
       globalThis.removeEventListener("focus", refocused);
       this.restorations++;
-      removeSave();
       unwatchDeletions();
       unwatchStale();
+      unwatchFound();
       unwatchReplies();
       unwatchResync();
-      void this.drafts.flush();
+      void this.drafts.save().catch(() => undefined).finally(removeSave);
       for (const attachment of this.attachments())
         attachment.dispose();
     });
@@ -686,8 +696,6 @@ export class ComposerComponent {
     });
     effect(onCleanup => {
       const conversationId = this.conversationId();
-      if (this.restoring())
-        return;
       onCleanup(untracked(() => CommandTargetsService.of(this.context).provideComposer(conversationId, () => this.focusBox(), () => this.isFresh(conversationId),
         () => this.openSettings(), () => this.isTyping())));
     });
@@ -755,6 +763,8 @@ export class ComposerComponent {
   }
 
   protected onKeyDown(event: KeyboardEvent): void {
+    if (!event.isComposing)
+      this.endComposing();
     if (event.isComposing || this.box().nativeElement.getAttribute(Resources.expandedAttribute) === Resources.trueValue)
       return;
     if (event.key === Resources.arrowUpKey)
@@ -800,7 +810,7 @@ export class ComposerComponent {
 
   private editLastWaiting(event: KeyboardEvent): void {
     const last = this.store.waitingOf(this.conversationId()).at(-1);
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.text().length > 0 || this.attachments().length > 0 || Object.isUndefined(last)
+    if (this.restoring() || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.text().length > 0 || this.attachments().length > 0 || Object.isUndefined(last)
       || last.clips.length > 0)
       return;
     event.preventDefault();
@@ -916,6 +926,15 @@ export class ComposerComponent {
     this.attachments.update(t => t.filter(u => u !== attachment));
     this.attachmentError.set(null);
     this.changed();
+  }
+
+  protected startComposing(): void {
+    this.isComposing = true;
+  }
+
+  protected endComposing(): void {
+    this.isComposing = false;
+    this.showArrived();
   }
 
   protected edit(value: string): void {
@@ -1119,8 +1138,8 @@ export class ComposerComponent {
   }
 
   private isFresh(conversationId: string): boolean {
-    return new ComposerDraft(conversationId, this.value(), this.attachments()).isEmpty && this.store.isHistoryLoaded(conversationId)
-      && this.store.messageIndexOf(conversationId).length === 0;
+    return new ComposerDraft(conversationId, this.value(), this.attachments()).isEmpty
+      && (this.restoring() || this.store.isHistoryLoaded(conversationId) && this.store.messageIndexOf(conversationId).length === 0);
   }
 
   private refold(): void {
@@ -1178,8 +1197,10 @@ export class ComposerComponent {
   private changed(): void {
     if (!Object.isNull(this.editing()))
       return;
-    const draft = new ComposerDraft(this.shownConversationId, this.value(), this.attachments());
-    if (draft.isEmpty)
+    const arrived = this.arrivedText;
+    const text = Object.isNull(arrived) ? this.value() : ComposerDraft.join(arrived, this.value());
+    const draft = new ComposerDraft(this.shownConversationId, text, this.attachments());
+    if (draft.isEmpty && (!this.restoring() || !Object.isNull(arrived)))
       void this.drafts.discard(draft.conversationId);
     else
       this.drafts.schedule(draft);
@@ -1188,6 +1209,7 @@ export class ComposerComponent {
   private async restore(conversationId: string): Promise<void> {
     const restoration = ++this.restorations;
     this.restoring.set(true);
+    this.clear(conversationId);
     const done = this.tasks.add();
     try {
       let draft: Draft | null = null;
@@ -1202,25 +1224,57 @@ export class ComposerComponent {
       }
       if (restoration !== this.restorations)
         return;
-      this.show(conversationId, draft);
+      this.arrive(draft);
       this.attachmentError.update(t => failure ?? t);
-      this.restoring.set(false);
     }
     finally {
       done();
     }
   }
 
-  private show(conversationId: string, draft: Draft | null): void {
+  private clear(conversationId: string): void {
     this.shownConversationId = conversationId;
+    this.arrivedText = null;
     this.editingSignal.set(null);
     for (const attachment of this.attachments())
       attachment.dispose();
-    this.value.set(draft?.text ?? String.empty);
+    this.value.set(String.empty);
+    this.attachments.set([]);
+    this.attachmentError.set(null);
+  }
+
+  private arrive(draft: Draft | null): void {
+    const typed = new ComposerDraft(this.shownConversationId, this.value(), this.attachments());
     const attachments = draft?.attachments.map(t => new SavedAttachment(t)) ?? [];
-    this.attachments.set(attachments);
+    this.attachments.set([...attachments, ...typed.attachments]);
     this.showPreviews(attachments);
     this.attachmentError.set(Object.isNull(draft) || draft.missing.length === 0 ? null : Resources.formatDraftFilesMissing(draft.missing));
+    this.arrivedText = draft?.text ?? String.empty;
+    if (!typed.isEmpty)
+      this.changed();
+    if (!this.isComposing)
+      this.showArrived();
+  }
+
+  private showArrived(): void {
+    const arrived = this.arrivedText;
+    if (Object.isNull(arrived))
+      return;
+    const box = this.box().nativeElement;
+    const { selectionStart, selectionEnd, selectionDirection } = box;
+    const length = box.value.length;
+    const below = box.scrollHeight - box.clientHeight - box.scrollTop;
+    this.arrivedText = null;
+    this.value.set(ComposerDraft.join(arrived, this.value()));
+    this.restoring.set(false);
+    this.changes.detectChanges();
+    const added = box.value.length - length;
+    if (added === 0)
+      return;
+    box.setSelectionRange(Math.max(0, selectionStart + added), Math.max(0, selectionEnd + added), selectionDirection);
+    box.scrollTop = box.scrollHeight - box.clientHeight - below;
+    if (box.getAttribute(Resources.expandedAttribute) === Resources.trueValue)
+      box.dispatchEvent(new KeyboardEvent(Resources.keyUpEvent));
   }
 
   private receive(offer: RewoundDraft): void {
