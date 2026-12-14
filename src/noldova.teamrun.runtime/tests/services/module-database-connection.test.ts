@@ -24,6 +24,7 @@ import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { SeededChat } from "../fixtures/seeded-chat.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 
 @TestClass
 export class ModuleDatabaseConnectionTests {
@@ -90,7 +91,8 @@ export class ModuleDatabaseConnectionTests {
     const file = join(moduleFolder, Resources.formatDatabaseFileName("teamrun"));
     const log = new RecordingOutput();
     using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
-    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log,
+      new UnpausedTimer());
     context.reclaimSpace();
     await context.whenReclaimedAsync();
     const before = statSync(file).size;
@@ -119,7 +121,8 @@ export class ModuleDatabaseConnectionTests {
     const file = join(moduleFolder, Resources.formatDatabaseFileName("teamrun"));
     const log = new RecordingOutput();
     using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
-    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log,
+      new UnpausedTimer());
     const chats = new ChatsService(context);
     const messages = new MessagesService(context);
     const chat = await context.database.connection.runInTransactionAsync(async transaction => {
@@ -186,7 +189,8 @@ export class ModuleDatabaseConnectionTests {
     const shifted = CoreResources.indexMessageText.replace("SELECT m.rowid,", "SELECT m.rowid + 1,");
     const log = new RecordingOutput();
     using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
-    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log,
+      new UnpausedTimer());
     const connection = context.database.connection;
     await connection.runInTransactionAsync(async transaction => {
       await transaction.queryAsync(new SqlQuery(CoreResources.oweIndex));

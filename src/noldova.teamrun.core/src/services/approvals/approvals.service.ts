@@ -14,6 +14,8 @@ import { Approval, type ChatIdParams } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -57,7 +59,7 @@ export class ApprovalsService implements IApprovalsService {
     }
     const json = JSON.stringify(approval.toJson());
     const parameters = [approval.id, approval.messageId, approval.messageId, approval.status, json, approval.createdAt, approval.createdAt];
-    await transaction.executeAsync(new SqlQuery(Resources.insertApproval, parameters));
+    await this.context.messageTable.executeAsync(new MessageQuery(Resources.insertApproval, parameters, MessageReach.none), transaction);
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Insert, json, transaction);
   }
 

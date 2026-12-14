@@ -7,21 +7,29 @@
  */
 import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, type StartedProcess } from "@noldova/teamrun.providers";
 
+import { OpenPrograms } from "./open-programs.fixture.js";
+
 export class TrackedProcessStarter implements IProcessStarter {
   public readonly started: ProcessCommand[] = [];
   public readonly processes: StartedProcess[] = [];
   public readonly directories: (string | null)[] = [];
   public onServerStart: (() => void) | null = null;
+  private readonly open: OpenPrograms = new OpenPrograms();
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
     const started = this.inner.start(command, environment, directory);
+    this.open.add(started);
     this.started.push(command);
     this.processes.push(started);
     this.directories.push(directory);
     if (command.executable === process.execPath)
       this.onServerStart?.();
     return started;
+  }
+
+  public closedAsync(): Promise<void> {
+    return this.open.closedAsync();
   }
 
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
