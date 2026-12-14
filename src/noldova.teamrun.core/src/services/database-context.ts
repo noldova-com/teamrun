@@ -18,14 +18,18 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../interfaces/i-log.js";
+import type { ITimer } from "../interfaces/i-timer.js";
 import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
 import { ChatFolders } from "./chats/chat-folders.js";
 import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
 import { InstructionEditStore } from "./instructions/instruction-edit-store.js";
+import { MessageTable } from "./messages/message-table.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
+import { NodeTimer } from "./node-timer.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
+import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
@@ -34,8 +38,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatFolders: ChatFolders;
   public readonly chatScratch: ChatScratchFolders;
   public readonly instructionEdits: InstructionEditStore;
+  public readonly messageTable: MessageTable;
   private readonly log: ILog | null;
   private readonly owedFile: string;
+  private readonly pace: StepPace;
   private readonly reclaimStop: AbortController = new AbortController();
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
@@ -43,21 +49,23 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private isVacuumed: boolean = false;
   private isRenumbered: boolean = false;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null) {
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer) {
     super(options, MigrationCatalog.all);
 
     this.dataDirectory = dataDirectory;
     this.chatFolders = new ChatFolders(dataDirectory);
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.instructionEdits = new InstructionEditStore(this);
+    this.messageTable = new MessageTable(this);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
+    this.pace = new StepPace(timer);
   }
 
-  public static async openAsync(dataDirectory: string, log: ILog | null = null): Promise<DatabaseContext> {
+  public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer()): Promise<DatabaseContext> {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log);
+    const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log, timer);
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
@@ -69,10 +77,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
   }
 
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null = null): DatabaseContext {
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null = null,
+    timer: ITimer = new NodeTimer()): DatabaseContext {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    return new DatabaseContext(options, dataDirectory, log);
+    return new DatabaseContext(options, dataDirectory, log, timer);
   }
 
   public async recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void> {
@@ -126,7 +135,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
         return;
       await StepPace.yieldAsync();
       const isIndexed = !owed.has(Resources.indexWork) || await this.remakeSearchIndexAsync(signal);
-      const isMerged = isIndexed && await this.mergeOwedAsync(owed.get(Resources.mergeWork), signal);
+      const isMerged = isIndexed && await this.mergeOwedAsync(owed.has(Resources.mergeWork), signal);
       const vacuum = owed.get(Resources.vacuumWork);
       if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
@@ -159,9 +168,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private async remakeSearchIndexAsync(signal: AbortSignal): Promise<boolean> {
     try {
-      const isDone = await new SearchIndexRebuild(this.database.connection).runAsync(signal);
-      if (isDone)
+      const isDone = await new SearchIndexRebuild(this.database.connection, this.pace).runAsync(signal);
+      if (isDone) {
+        await this.database.connection.executeAsync(new SqlQuery(Resources.restartMerge));
         this.log?.write(Resources.messageTextRemade);
+      }
       return isDone;
     }
     catch (error) {
@@ -170,20 +181,23 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
   }
 
-  private async mergeOwedAsync(generation: number | undefined, signal: AbortSignal): Promise<boolean> {
-    if (Object.isUndefined(generation))
+  private async mergeOwedAsync(isOwed: boolean, signal: AbortSignal): Promise<boolean> {
+    if (!isOwed)
       return true;
     if (!await this.mergeAsync(signal))
       return false;
-    await this.forgetAsync(Resources.mergeWork, generation);
+    if (await this.database.connection.runInTransactionAsync(t => DatabaseContext.finishMergeAsync(t)))
+      this.isReclaimPending = true;
     return true;
   }
 
   private async mergeAsync(signal: AbortSignal): Promise<boolean> {
     for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted; step++) {
-      if (!await this.mergeStepAsync())
+      const started = performance.now();
+      const isWorking = await this.database.connection.runInTransactionAsync(t => DatabaseContext.mergeStepAsync(t));
+      await this.pace.restAsync(performance.now() - started, signal);
+      if (!isWorking)
         return true;
-      await StepPace.yieldAsync();
     }
     return false;
   }
@@ -196,8 +210,9 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
       const started = performance.now();
       await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
-      pages = StepPace.next(pages, Resources.vacuumStepPages, performance.now() - started);
-      await StepPace.yieldAsync();
+      const elapsed = performance.now() - started;
+      pages = StepPace.next(pages, Resources.firstVacuumStepPages, Resources.vacuumStepPages, elapsed);
+      await this.pace.restAsync(elapsed, signal);
     }
     return !signal.aborted;
   }
@@ -229,7 +244,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       throw new DataException(Resources.formatCountUnread(Resources.selectVacuumInputs));
     const pages = file.readInteger(Resources.pagesColumn);
     const free = file.readInteger(Resources.freeColumn);
-    if (signal.aborted || free * 2 <= pages)
+    if (signal.aborted || free * 2 <= pages || file.readInteger(Resources.openRepliesColumn) > 0)
       return false;
     const room = new VacuumRoom((pages - free) * file.readInteger(Resources.pageSizeColumn));
     if (!room.isWithinLimit)
@@ -283,10 +298,23 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     return checkpoint.readInteger(Resources.checkpointBusyColumn) === 0 && log >= 0 && log === checkpoint.readInteger(Resources.checkpointedColumn) ? log : null;
   }
 
-  private async mergeStepAsync(): Promise<boolean> {
-    const before = await DatabaseContext.readCountAsync(this.database.connection, Resources.selectTotalChanges);
-    await this.database.connection.executeAsync(new SqlQuery(Resources.mergeMessageTextStep));
-    return await DatabaseContext.readCountAsync(this.database.connection, Resources.selectTotalChanges) - before > 1;
+  private static async mergeStepAsync(transaction: SqlTransaction): Promise<boolean> {
+    const isBegun = await DatabaseContext.readCountAsync(transaction, Resources.selectMergeBegun) > 0;
+    if (!isBegun) {
+      await transaction.executeAsync(new SqlQuery(Resources.allowMergeOfTwo));
+      await transaction.executeAsync(new SqlQuery(Resources.recordMergeBegun));
+    }
+    await transaction.executeAsync(new SqlQuery(isBegun ? Resources.mergeMessageTextStep : Resources.beginMessageTextMerge));
+    const [index] = await transaction.queryAsync(new SqlQuery(Resources.selectMessageTextStructure));
+    if (Object.isUndefined(index))
+      throw new DataException(Resources.formatCountUnread(Resources.selectMessageTextStructure));
+    return SearchIndexStructure.isMerging(index.readString(Resources.structureColumn));
+  }
+
+  private static async finishMergeAsync(transaction: SqlTransaction): Promise<boolean> {
+    await transaction.executeAsync(new SqlQuery(Resources.forgetMerge));
+    await transaction.executeAsync(new SqlQuery(Resources.restartMerge));
+    return await DatabaseContext.readCountAsync(transaction, Resources.countOwedMerges) > 0;
   }
 
   private static async readCountAsync(source: SqlConnection | SqlTransaction, statement: string): Promise<number> {

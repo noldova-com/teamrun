@@ -9,6 +9,7 @@
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 
 import { LaunchStart } from "./launch-start.fixture.js";
+import { OpenPrograms } from "./open-programs.fixture.js";
 
 export class LaunchRecorder {
   public readonly starts: LaunchStart[] = [];
@@ -17,13 +18,19 @@ export class LaunchRecorder {
     this.starts.push(new LaunchStart(command, args, options));
     const child = (this.makers[this.starts.length - 1] ?? this.fallback)();
     this.children.push(child);
+    this.open.add(child);
     return child;
   };
+  private readonly open: OpenPrograms = new OpenPrograms();
   private readonly makers: readonly (() => ChildProcess)[];
   private readonly fallback: () => ChildProcess;
 
   public constructor(fallback: () => ChildProcess, makers: readonly (() => ChildProcess)[]) {
     this.fallback = fallback;
     this.makers = makers;
+  }
+
+  public closedAsync(): Promise<void> {
+    return this.open.closedAsync();
   }
 }

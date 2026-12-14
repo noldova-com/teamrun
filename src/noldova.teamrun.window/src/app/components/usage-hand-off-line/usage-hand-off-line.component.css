@@ -9,3 +9,7 @@
 :host {
   display: block;
 }
+
+.nol-teamrun-usage-hand-off-line {
+  color: var(--nol-text-muted);
+}

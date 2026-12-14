@@ -24,6 +24,8 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import { Guid } from "../../models/guid.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { FolderMarks } from "./folder-marks.js";
@@ -151,7 +153,7 @@ export class ProjectsService implements IProjectsService {
     const chats = await this.chats.listAsync(new ChatListParams(params.projectId), transaction);
     const deleted: (readonly [Chat, readonly string[]])[] = [];
     for (const chat of chats) {
-      const sent = await transaction.queryAsync(new SqlQuery(Resources.selectChatAttachmentPaths, [chat.id]));
+      const sent = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectChatAttachmentPaths, [chat.id], MessageReach.ofChat(chat.id)), transaction);
       deleted.push([chat, sent.map(t => t.readString(Resources.pathColumn))]);
       await this.chats.deleteAsync(new ChatIdParams(chat.id), transaction);
     }

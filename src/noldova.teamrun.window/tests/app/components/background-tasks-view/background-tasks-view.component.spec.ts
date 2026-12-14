@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal, type WritableSignal } from "@angular/core";
+import { getDebugNode, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -24,7 +24,7 @@ import {
   EventName,
   MethodName
 } from "@noldova/teamrun.protocol";
-import { ClipboardWriter, DefaultTheme, ThemeMode, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus } from "@noldova/ui.components.angular";
+import { ClipboardWriter, DefaultTheme, ThemeMode, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { BackgroundTasksViewComponent } from "../../../../src/app/components/background-tasks-view/background-tasks-view.component";
@@ -40,6 +40,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -1067,6 +1068,41 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     expect(row("File the browser issues").querySelector(".nol-tool-call-input")?.textContent).toContain("mk(){ printf");
     expect(row("npm run lint").querySelector(".nol-tool-call-input")).toBeNull();
+  });
+
+  it.each([
+    { name: "a task named by its command", title: `npm run build -- --project ${"a".repeat(80)}`, description: null },
+    { name: "a task named by what it is for", title: "File the browser issues", description: "File the browser issues" }
+  ])("closes the tooltip of $name as its row opens, shows none over the open row by pointer or keyboard, its name whole, and shows it again once the row folds", async ({ title, description }) => {
+    const command = `npm run build -- --project ${"a".repeat(80)}`;
+    tasks = [new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", command, BackgroundTaskStatus.Running, null, at(-3), null, "built\n", null, false, description)];
+    await create();
+    element().style.width = "16rem";
+    await settle();
+    const rowToggle = (): HTMLElement => one(".nol-tool-call-toggle", row(title));
+    const tooltip = (): TooltipDirective =>
+      Required.of(getDebugNode(Object.isNull(description) ? rowToggle() : row(title))).injector.get(TooltipDirective);
+    const shownText = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
+    await userEvent.hover(rowToggle());
+    await Wait.until(() => expect(shownText()).toBe(command));
+
+    rowToggle().click();
+    await settle();
+    expect([expandedOf(title), shownText(), row(title).textContent?.includes(command)]).toEqual(["true", null, true]);
+    tooltip().show();
+    expect([tooltip().isShown, shownText()]).toEqual([false, null]);
+    rowToggle().focus();
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    await settle();
+    expect([document.activeElement === rowToggle(), shownText()]).toEqual([true, null]);
+    await expect.element(page.getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.unhover(rowToggle());
+    rowToggle().click();
+    await settle();
+    expect(expandedOf(title)).toBe("false");
+    expect(await HoverTooltip.readAsync(rowToggle())).toBe(command);
   });
 
   it("stops a task through the runtime with no Cancel while it stops, then shows it Cancelled under Finished", async () => {

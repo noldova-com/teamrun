@@ -18,11 +18,10 @@
 
 .hand-off-note,
 .wake-note,
-.resume-note,
-.background-ended-note {
+.resume-note {
   padding-inline-start: var(--nol-space-3);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
-  color: var(--nol-text-muted);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-teamrun-quiet, var(--nol-text-muted));
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
@@ -63,11 +62,12 @@
 
 .hand-off-note {
   margin: 0;
+  border-color: var(--nol-text-muted);
+  color: var(--nol-text-muted);
 }
 
 .wake-note,
-.resume-note,
-.background-ended-note {
+.resume-note {
   margin: 0;
 }
 
@@ -156,7 +156,7 @@
 .run-toggle,
 .activity-label {
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -191,6 +191,7 @@
   --nol-teamrun-sustain-note-line: calc(var(--nol-text-message) * var(--nol-line-message));
 
   gap: calc(var(--nol-space-1) * 1.5);
+  color: var(--nol-text-muted);
   font-size: var(--nol-text-message);
   line-height: var(--nol-teamrun-sustain-note-line);
 }
@@ -253,7 +254,7 @@
   gap: var(--nol-space-2);
   min-width: 0;
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -371,8 +372,9 @@
   margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-2));
 }
 
+:host ::ng-deep .nol-message-header .nol-message-time,
 span.sender-place {
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 @media (forced-colors: active) {
@@ -424,10 +426,6 @@ span.sender-place {
   translate: 0 -50%;
 }
 
-.background-ended-note {
-  text-box: trim-both text;
-}
-
 .reply-note-line.nol-teamrun-column {
   max-width: none;
   margin-inline: 0;
@@ -452,7 +450,7 @@ span.sender-place {
   justify-content: center;
   width: var(--nol-icon-button-target);
   gap: var(--nol-space-1);
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 .step-live-toggle {
