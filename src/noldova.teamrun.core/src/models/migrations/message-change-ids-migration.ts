@@ -16,9 +16,6 @@ export class MessageChangeIdsMigration extends SqlMigration {
   }
 
   public override apply(builder: MigrationBuilder): void {
-    builder.executeSql(Resources.fastSecureDelete);
-    builder.executeSql(Resources.cutMessageChanges);
-    builder.executeSql(Resources.oweVacuum);
-    builder.executeSql(Resources.fullSecureDelete);
+    builder.executeSql(Resources.oweMessageChanges);
   }
 }

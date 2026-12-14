@@ -587,6 +587,8 @@ export class Resources {
   public static readonly selectUnjoinedRepliesByChat: string =
     `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
+  public static readonly selectUnjoinedRepliesByIds: string =
+    "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly upsertOpenReplyStep: string =
     "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
     + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -633,8 +635,18 @@ export class Resources {
     + `WHEN new.operation = '${ChangeOperation.Update}' BEGIN DELETE FROM __changes WHERE entity = new.entity AND entityId = new.entityId `
     + `AND operation = '${ChangeOperation.Update}' AND sequence < new.sequence; END`;
   public static readonly messageChangeIdsMigrationId: string = "20261214180000_MessageChangeIds";
-  public static readonly cutMessageChanges: string = `UPDATE __changes SET payload = json_object('id', entityId) WHERE entity = '${ChangeEntity.Message}' `
-    + `AND operation <> '${ChangeOperation.Delete}' AND EXISTS (SELECT 1 FROM messages WHERE id = __changes.entityId)`;
+  public static readonly changesWork: string = "changes";
+  public static readonly isMessageCopy: string = `entity = '${ChangeEntity.Message}' AND operation <> '${ChangeOperation.Delete}' AND payload <> json_object('id', entityId)`;
+  public static readonly oweMessageChanges: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.changesWork}', 1 `
+    + `WHERE EXISTS (SELECT 1 FROM __changes WHERE ${Resources.isMessageCopy})`;
+  public static readonly selectOwedMessageChanges: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.changesWork}'`;
+  public static readonly advanceMessageChanges: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.changesWork}'`;
+  public static readonly selectMessageChangeStepRows: string = "SELECT sequence AS id, octet_length(payload) "
+    + "+ coalesce((SELECT octet_length(json) FROM messages WHERE id = __changes.entityId), 0) AS bytes FROM __changes WHERE sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectCopiedMessages: string = "SELECT id, json FROM messages WHERE id IN "
+    + `(SELECT entityId FROM __changes WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy})`;
+  public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
+    + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -2205,6 +2217,14 @@ export class Resources {
 
   public static formatMessageTextNotRemade(reason: string): string {
     return `The search index couldn't be made again: ${reason}; search isn't ready until the next search, delete or start has the reclaim carry on.`;
+  }
+
+  public static formatMessageChangesNotCut(reason: string): string {
+    return `The change feed's copies of messages couldn't all be removed: ${reason}; the next delete or start carries on.`;
+  }
+
+  public static formatMessageChangesKept(count: number): string {
+    return `The change feed keeps its copies of ${count} messages, since the stored messages can't be read.`;
   }
 
   public static formatVacuumFailed(reason: string): string {

@@ -123,7 +123,7 @@ export class ProviderNamesMigrationTests {
     const changes = await current.database.changeFeed.readAfterAsync(0);
     Assert.areEqual("Provider,Message,Preference,Approval", changes.map(t => t.entity).join(","));
     Assert.areEqual(JSON.stringify(provider.toJson()), ProviderNamesMigrationTests.read(changes[0]?.payload ?? "", Provider));
-    Assert.areEqual(JSON.stringify({ id: "m1" }), changes[1]?.payload);
+    Assert.areEqual(JSON.stringify(message.toJson()), ProviderNamesMigrationTests.read(changes[1]?.payload ?? "", Message));
     Assert.areEqual(JSON.stringify(defaultTeammate.toJson()), ProviderNamesMigrationTests.read(changes[2]?.payload ?? "", DefaultTeammate));
     Assert.areEqual(JSON.stringify({ input: { provider: "theirs" }, provider: "theirs" }), changes[3]?.payload);
   }

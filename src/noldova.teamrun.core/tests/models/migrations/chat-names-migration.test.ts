@@ -155,7 +155,7 @@ export class ChatNamesMigrationTests {
     Assert.areEqual("Chat,ChatMember,Message,Approval", changes.map(t => t.entity).join(","));
     Assert.areEqual(JSON.stringify(chat.toJson()), ChatNamesMigrationTests.read(changes[0]?.payload ?? "", Chat));
     Assert.areEqual(JSON.stringify(member.toJson()), ChatNamesMigrationTests.read(changes[1]?.payload ?? "", ChatMember));
-    Assert.areEqual(JSON.stringify({ id: sent.id }), changes[2]?.payload);
+    Assert.areEqual(JSON.stringify(sent.toJson()), ChatNamesMigrationTests.read(changes[2]?.payload ?? "", Message));
     Assert.areEqual(JSON.stringify(ChatNamesMigrationTests.approvalPayload), changes[3]?.payload);
   }
 

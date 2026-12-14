@@ -49,4 +49,16 @@ export class MessageReachTests {
     Assert.areEqual(Resources.selectUnjoinedReplyById, reach.unjoined?.text);
     Assert.areEqual(messageId, reach.unjoined?.parameters.join());
   }
+
+  @TestMethod
+  @TestData("m1", true)
+  @TestData("m2", true)
+  @TestData("m3", false)
+  public someMessagesMeetOnlyThemselves(messageId: string, expected: boolean): void {
+    const reach = MessageReach.ofMessages(["m1", "m2"]);
+
+    Assert.areEqual(expected, reach.includes(new SteppedReply(messageId, "c1")));
+    Assert.areEqual(Resources.selectUnjoinedRepliesByIds, reach.unjoined?.text);
+    Assert.areEqual("[\"m1\",\"m2\"]", reach.unjoined?.parameters.join());
+  }
 }

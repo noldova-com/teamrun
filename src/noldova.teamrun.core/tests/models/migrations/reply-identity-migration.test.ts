@@ -66,7 +66,7 @@ export class ReplyIdentityMigrationTests {
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
     Assert.areEqual(JSON.stringify([sent, ReplyIdentityMigrationTests.reply("m2"), ReplyIdentityMigrationTests.reply("m3")]), JSON.stringify(stored));
-    Assert.areEqual(JSON.stringify([{ id: "m2" }, provider]), JSON.stringify(changes));
+    Assert.areEqual(JSON.stringify([ReplyIdentityMigrationTests.reply("m2"), provider]), JSON.stringify(changes));
     Assert.isFalse(JSON.stringify(stored).includes("person@example.com"));
   }
 

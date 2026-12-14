@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { DataRecord } from "@noldova/context.data";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { ArgumentException } from "@noldova/context.exceptions";
+import { JsonException, JsonReader } from "@noldova/context.json";
+import { Message } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../resources.js";
+import { SteppedWork } from "./stepped-work.js";
+
+export class MessageChangeCut extends SteppedWork {
+  private readonly unreadable: Set<string> = new Set();
+
+  public get unreadableCount(): number {
+    return this.unreadable.size;
+  }
+
+  public static isReadable(record: DataRecord): boolean {
+    try {
+      const message = Message.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+      return message.id === record.readString(Resources.idColumn);
+    }
+    catch (error) {
+      if (error instanceof JsonException || error instanceof ArgumentException)
+        return false;
+      throw error;
+    }
+  }
+
+  protected override async stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean> {
+    const [owed] = await transaction.queryAsync(new SqlQuery(Resources.selectOwedMessageChanges));
+    if (Object.isUndefined(owed))
+      return false;
+    const position = owed.readInteger(Resources.positionColumn);
+    const end = SteppedWork.endOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageChangeStepRows, [position, Resources.indexStepRows])), budget);
+    if (Object.isNull(end)) {
+      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.changesWork, owed.readInteger(Resources.generationColumn)]));
+      return false;
+    }
+    const held: string[] = [];
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectCopiedMessages, [position, end])))
+      if (MessageChangeCut.isReadable(record))
+        held.push(record.readString(Resources.idColumn));
+      else
+        this.unreadable.add(record.readString(Resources.idColumn));
+    if (held.length > 0) {
+      await transaction.executeAsync(new SqlQuery(Resources.cutMessageChanges, [position, end, JSON.stringify(held)]));
+      await transaction.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.vacuumWork]));
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.advanceMessageChanges, [end]));
+    return true;
+  }
+}

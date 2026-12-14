@@ -2115,8 +2115,9 @@ export interface IMessagesService {
 
   /**
    * Reads the changes after a sequence, each message's as the message is now: the feed keeps only a message's id, so its `Insert` and its
-   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes.
-   * A `Delete`, every other entity's change, and a message that is gone come as the feed holds them.
+   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes. Every save of a
+   * message, an open reply's too, moves its `Update` to the end of the feed, so a reader finds it after the last sequence it read.
+   * A `Delete`, every other entity's change, and a message that is gone or can't be read come as the feed holds them.
    * @param sequence The sequence to read after: `0` for the first change.
    * @param limit The most changes to read.
    * @param transaction The transaction to read in, or none.
@@ -4158,7 +4159,7 @@ export declare class Resources {
   public static readonly owedReclaimsMigrationId: string;
   /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
   public static readonly owedReclaimsTable: string;
-  /** The owed reclaims table's one column, the kind of work owed: `mergeWork`, `vacuumWork` or `indexWork`. */
+  /** The owed reclaims table's one column, the kind of work owed: `mergeWork`, `vacuumWork`, `indexWork` or `changesWork`. */
   public static readonly workColumn: string;
   /** The work of merging the `messageText` search index, owed after a delete that may have left a deleted message's entries in its segments. */
   public static readonly mergeWork: string;
@@ -4171,7 +4172,10 @@ export declare class Resources {
   public static readonly indexWork: string;
   /** The column of the generation a kind of owed work is at: 1 when first owed, one more each time it's owed again. */
   public static readonly generationColumn: string;
-  /** The column of the last rowid `SearchIndexRebuild` has done, on the `indexWork` row; 0 before its first step, and on the other rows. */
+  /**
+   * The column of the last rowid `SearchIndexRebuild` has done, on the `indexWork` row, or of the last sequence `MessageChangeCut` has done, on the
+   * `changesWork` row; 0 before its first step, and on the other rows.
+   */
   public static readonly positionColumn: string;
   /** Reads the kinds of reclaim work owed, each with its generation. */
   public static readonly selectOwedReclaims: string;
@@ -4227,6 +4231,8 @@ export declare class Resources {
   public static readonly selectUnjoinedRepliesByChat: string;
   /** Selects a message's id when it has rows in `openReplySteps`, by its id. */
   public static readonly selectUnjoinedReplyById: string;
+  /** The replies with rows in `openReplySteps` among a JSON array of ids. */
+  public static readonly selectUnjoinedRepliesByIds: string;
   /** Saves one row of `openReplySteps`, by position, JSON, time and message id; nothing when the message is gone. */
   public static readonly upsertOpenReplyStep: string;
   /**
@@ -4250,7 +4256,21 @@ export declare class Resources {
   public static readonly fastSecureDelete: string;
   /** The message change ids migration's fixed id: `20261214180000_MessageChangeIds`. */
   public static readonly messageChangeIdsMigrationId: string;
-  /** Cuts the payload of each message's `Insert` and `Update` change to the message's id, while the message is in `messages`; any other change stays as it is. */
+  /** The work of cutting the copies of messages an earlier version kept in the change feed, owed once by the message change ids migration and cleared by `MessageChangeCut`. */
+  public static readonly changesWork: string;
+  /** Whether a row of the change feed holds more of a message than its id: an `Insert` or an `Update` an earlier version wrote. */
+  public static readonly isMessageCopy: string;
+  /** Records `changesWork` as owed when the change feed holds a copy of a message. */
+  public static readonly oweMessageChanges: string;
+  /** Reads the generation and the position of the owed `changesWork`; no row when it isn't owed. */
+  public static readonly selectOwedMessageChanges: string;
+  /** Records the last sequence a step of `MessageChangeCut` did. */
+  public static readonly advanceMessageChanges: string;
+  /** Reads the next sequences of the change feed, each with the bytes of its payload and of its stored message: the sequence to read after and the most rows. */
+  public static readonly selectMessageChangeStepRows: string;
+  /** Reads the stored messages the change feed holds a copy of between two sequences, the first one excluded. */
+  public static readonly selectCopiedMessages: string;
+  /** Cuts the copies between two sequences, the first one excluded, of the messages in a JSON array of ids to the message's id. */
   public static readonly cutMessageChanges: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
   public static readonly fullSecureDelete: string;
@@ -4574,11 +4594,11 @@ export declare class Resources {
   public static readonly indexMessageTextRange: string;
   /** The column of `selectIndexStepRows` with the bytes of a row's JSON and entry. */
   public static readonly bytesColumn: string;
-  /** The most rows one step of `SearchIndexRebuild` does. */
+  /** The most rows one step of `SearchIndexRebuild` or `MessageChangeCut` does. */
   public static readonly indexStepRows: number;
-  /** The most bytes one step of `SearchIndexRebuild` does, unless its one row holds more. */
+  /** The most bytes one step of `SearchIndexRebuild` or `MessageChangeCut` does, unless its one row holds more. */
   public static readonly indexStepBytes: number;
-  /** The bytes the first step of a `SearchIndexRebuild` does, at most, before a step's time sizes the next. */
+  /** The bytes the first step of a `SearchIndexRebuild` or a `MessageChangeCut` does, at most, before a step's time sizes the next. */
   public static readonly firstIndexStepBytes: number;
   /**
    * Reads how many rowids below the largest one `messages` lacks; a `VACUUM` that renumbers rows packs them, so the count drops
@@ -7615,6 +7635,16 @@ export declare class Resources {
   public static formatMessageTextNotRemade(reason: string): string;
 
   /**
+   * The log's line for a cut of the change feed's copies of messages that failed, with how the database failed.
+   */
+  public static formatMessageChangesNotCut(reason: string): string;
+
+  /**
+   * The log's line for the copies of messages the change feed keeps, with how many messages couldn't be read.
+   */
+  public static formatMessageChangesKept(count: number): string;
+
+  /**
    * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
    * @param reason Why it failed.
    * @returns The line.
@@ -9485,16 +9515,46 @@ export declare class OutsideReply {
 }
 
 /**
- * Makes the `messageText` search index again after a `VACUUM` renumbered the messages it's keyed by, in bounded steps, so it never holds the
- * runtime's thread for the whole of it. `DatabaseContext`'s reclaim is the only caller, and runs one at a time.
+ * Background work on the database in bounded steps, so it never holds the runtime's thread for the whole of it. `DatabaseContext`'s reclaim is the
+ * only caller, and runs one at a time.
  */
-export declare class SearchIndexRebuild {
+export declare abstract class SteppedWork {
   /**
    * @param connection The database's connection.
    * @param pace Rests after each step; with Node's own timers by default.
    */
   public constructor(connection: SqlConnection, pace?: StepPace);
 
+  /**
+   * Takes steps until none is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread. The first
+   * step does `Resources.firstIndexStepBytes` at most, and each step's time sizes the next, up to `Resources.indexStepBytes`.
+   * @param signal Stops it before its next step, and ends a rest at once.
+   * @returns A promise of whether it's done, or false when the signal stopped it.
+   * @throws DataException when a step fails; the work stays owed from that step's first row.
+   */
+  public runAsync(signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Takes the next step, and records where it ended in the same transaction, so a crash, a quit or a failure carries on from there.
+   * @param transaction The step's transaction.
+   * @param budget The most bytes to do, unless one row holds more.
+   * @returns A promise of whether there was anything left to do.
+   */
+  protected abstract stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+
+  /**
+   * Finds where a step ends: the last row whose bytes still fit, and the first one whatever its size.
+   * @param rows The next rows, each with its id and its bytes.
+   * @param budget The most bytes to do.
+   * @returns The row's id, or null when no row is left.
+   */
+  protected static endOf(rows: readonly DataRecord[], budget: number): number | null;
+}
+
+/**
+ * Makes the `messageText` search index again after a `VACUUM` renumbered the messages it's keyed by.
+ */
+export declare class SearchIndexRebuild extends SteppedWork {
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
    * reads the index asks in the same transaction, so no `VACUUM` comes in between.
@@ -9504,16 +9564,36 @@ export declare class SearchIndexRebuild {
   public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
 
   /**
-   * Takes steps until no row is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread.
-   * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
-   * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
-   * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
-   * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
-   * @param signal Stops it before its next step, and ends a rest at once.
-   * @returns A promise of whether it's done, or false when the signal stopped it.
-   * @throws DataException when a step fails; the work stays owed from that step's first row.
+   * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
+   * removes their entries, makes them again from the settled messages and records the last rowid. The triggers on `messages` keep both the part
+   * that's done and the part that isn't right for a message saved, changed or deleted meanwhile. The step that finds no row left clears
+   * `Resources.indexWork`.
    */
-  public runAsync(signal: AbortSignal): Promise<boolean>;
+  protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+}
+
+/**
+ * Cuts the copies of messages an earlier version kept in the change feed to the message's id. A copy is cut only while `messages` holds that
+ * message and it can be read, so the only readable copy of a message is never lost.
+ */
+export declare class MessageChangeCut extends SteppedWork {
+  /** How many messages kept their copies in this run because the stored message can't be read. */
+  public get unreadableCount(): number;
+
+  /**
+   * Reads whether a stored message is one: its JSON decodes as a message with the row's id.
+   * @param record The message's id and JSON.
+   * @returns Whether it is.
+   */
+  public static isReadable(record: DataRecord): boolean;
+
+  /**
+   * Reads `Resources.selectOwedMessageChanges`, takes the next changes with `Resources.selectMessageChangeStepRows`, at least one and as many as
+   * its bytes allow, reads the stored messages they copy, cuts the copies of those that are readable, owes `Resources.vacuumWork` for the space
+   * and records the last sequence, all in one transaction, so a message changed or deleted between two steps is read as it is then. The step
+   * that finds no change left clears `Resources.changesWork`.
+   */
+  protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
 
 /**
@@ -10329,7 +10409,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * index again with `SearchIndexRebuild`, in steps with a rest after each, and logs `Resources.messageTextRemade`; nothing else makes
    * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
    * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
-   * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
+   * could renumber the messages under the part that's done; the free pages still go back in steps. Before it gives any page back, a reclaim that
+   * finds `Resources.changesWork` owed cuts the change feed's copies of messages with `MessageChangeCut`, in steps with a rest after each. One that
+   * fails is logged with `Resources.formatMessageChangesNotCut` and stays owed at the change it reached, and what it had cut is still given back;
+   * the messages that can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
    * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
@@ -11244,8 +11327,9 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Reads the changes after a sequence, each message's as the message is now: the feed keeps only a message's id, so its `Insert` and its
-   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes.
-   * A `Delete`, every other entity's change, and a message that is gone come as the feed holds them.
+   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes. Every save of a
+   * message, an open reply's too, moves its `Update` to the end of the feed, so a reader finds it after the last sequence it read.
+   * A `Delete`, every other entity's change, and a message that is gone or can't be read come as the feed holds them.
    * @param sequence The sequence to read after: `0` for the first change.
    * @param limit The most changes to read.
    * @param transaction The transaction to read in, or none.
@@ -15908,8 +15992,8 @@ export declare class OpenReplyStepsMigration extends SqlMigration {
 }
 
 /**
- * Cuts each message's copies in the change feed to its id, since `messages` holds it, and owes a vacuum for the space. A change whose message
- * is gone keeps its payload, and no message is read or changed.
+ * Owes the cut of each message's copies in the change feed, since `messages` holds the message: `MessageChangeCut` does it in the background, so a
+ * large database opens at once. It reads and changes no message.
  */
 export declare class MessageChangeIdsMigration extends SqlMigration {
   /**
@@ -15918,7 +16002,7 @@ export declare class MessageChangeIdsMigration extends SqlMigration {
   public constructor();
 
   /**
-   * Cuts the payloads with `secure_delete` at `FAST` for that update only.
+   * Records the work, when the feed holds a copy.
    */
   public override apply(builder: MigrationBuilder): void;
 }
@@ -15965,11 +16049,13 @@ export declare class MessageReach {
   public static readonly all: MessageReach;
   /** The query of the ids of the replies to write whole, or null for none. */
   public readonly unjoined: SqlQuery | null;
-  private constructor(unjoined: SqlQuery | null, messageId: string | null, chatId: string | null);
+  private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null);
   /** The open replies of one chat. */
   public static ofChat(chatId: string): MessageReach;
   /** One message. */
   public static ofMessage(messageId: string): MessageReach;
+  /** Some messages. */
+  public static ofMessages(messageIds: readonly string[]): MessageReach;
   /** Whether the statement can meet this reply. */
   public includes(reply: SteppedReply): boolean;
 }
@@ -16013,16 +16099,18 @@ export declare class MessageTable {
    * @returns The number of rows changed.
    */
   public executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number>;
-  /** Adds a message with its JSON. */
+  /** Adds a message with its JSON, and its `Insert` to the change feed. */
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
-   * Writes a message whole with its JSON and deletes its rows of `openReplySteps`.
+   * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
+   * change feed.
    * @returns Whether the message is still there.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
   /**
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
-   * last save here, and whole otherwise. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
+   * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    */
   public updateOpenAsync(message: Message): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */

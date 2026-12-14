@@ -28,6 +28,7 @@ import { MessageTable } from "./messages/message-table.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { NodeTimer } from "./node-timer.js";
 import { ProjectActivity } from "./projects/project-activity.js";
+import { MessageChangeCut } from "./message-change-cut.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
@@ -136,7 +137,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       await StepPace.yieldAsync();
       const isIndexed = !owed.has(Resources.indexWork) || await this.remakeSearchIndexAsync(signal);
       const isMerged = isIndexed && await this.mergeOwedAsync(owed.has(Resources.mergeWork), signal);
-      const vacuum = owed.get(Resources.vacuumWork);
+      const vacuum = (owed.has(Resources.changesWork) ? await this.cutMessageChangesAsync(signal) : owed).get(Resources.vacuumWork);
       if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
     }
@@ -179,6 +180,19 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       this.log?.write(Resources.formatMessageTextNotRemade(Resources.formatDatabaseFailure(error)));
       return false;
     }
+  }
+
+  private async cutMessageChangesAsync(signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+    const cut = new MessageChangeCut(this.database.connection, this.pace);
+    try {
+      await cut.runAsync(signal);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatMessageChangesNotCut(Resources.formatDatabaseFailure(error)));
+    }
+    if (cut.unreadableCount > 0)
+      this.log?.write(Resources.formatMessageChangesKept(cut.unreadableCount));
+    return this.readOwedAsync();
   }
 
   private async mergeOwedAsync(isOwed: boolean, signal: AbortSignal): Promise<boolean> {
