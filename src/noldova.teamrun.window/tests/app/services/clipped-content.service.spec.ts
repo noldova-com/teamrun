@@ -112,7 +112,8 @@ describe("ClippedContentService", () => {
 
     service.loadShown(service, text);
     await Wait.until(() => expect([service.stateOf("m1", [1]), log.mock.calls.length]).toEqual([ToolCallOutputState.Failed, 1]));
-    await new Promise(resolve => setTimeout(resolve, 50));
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     context.answer(MethodName.MessageContentRead, () => new ContentRange(output, output.length, true).toJson());
     await service.loadAsync(text, [1]);
 
