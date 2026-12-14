@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type DatabaseContext, Resources } from "@noldova/teamrun.core";
 import { InstructionKey, PersonFlag } from "@noldova/teamrun.protocol";
@@ -86,6 +87,8 @@ export class PersonFlagStoreTests {
   private static async openAsync(directory: TemporaryDataDirectory): Promise<DatabaseContext> {
     const context = await TestDatabase.openAsync(directory.path);
     await context.database.connection.runInTransactionAsync(async transaction => {
+      for (const chatId of ["c1", "c2"])
+        await transaction.executeAsync(new SqlQuery(Resources.insertChat, [chatId, null, "{}", "t", "t"]));
       for (const flag of [PersonFlagStoreTests.BOBS, PersonFlagStoreTests.ELSEWHERE, PersonFlagStoreTests.DEFAULTS, PersonFlagStoreTests.OTHER_DEFAULTS])
         await context.personFlags.addAsync(flag, transaction);
     });
