@@ -78,8 +78,9 @@ export class DraftMixer {
 
   private act(index: number): void {
     const view = this.views[index];
-    const isDiscard = document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.textContent?.trim() === Resources.discardDraftLabel;
-    const answer = document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${this.chance(2) && !isDiscard ? ".nol-teamrun-confirm" : ".nol-teamrun-cancel"}`);
+    const label = document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.textContent?.trim() ?? String.empty;
+    const canConfirm = label !== String.empty && label !== Resources.discardDraftLabel;
+    const answer = document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${this.chance(2) && canConfirm ? ".nol-teamrun-confirm" : ".nol-teamrun-cancel"}`);
     const choice = this.below(21);
     if (choice < 3)
       this.answerHeld();
