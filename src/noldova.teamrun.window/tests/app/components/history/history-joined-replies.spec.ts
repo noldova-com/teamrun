@@ -16,6 +16,7 @@ import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { BackgroundCase } from "../../../fixtures/background-case.fixture";
+import { LineGap } from "../../../fixtures/line-gap.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -117,10 +118,9 @@ describe("HistoryComponent with replies joined under one header", () => {
     const place = (row: HTMLElement): Element | null => row.closest("[data-message-id]");
     const parts = feed.all("[data-message-id]:not([data-message-id=m0], [data-message-id=m6]) :is(.nol-message-author, .wake-line .fold-text, .run-text, .nol-markdown-paragraph)");
     const edges = parts.map(t => VisibleText.edgesOf(t));
-    const gaps = parts.slice(1).map((t, index) => ({
-      between: `${Required.of(parts[index]).className} to ${t.className}${place(t) === place(Required.of(parts[index])) ? "" : " of the next reply"}`,
-      size: Required.of(edges[index + 1]).capitals - Required.of(edges[index]).baseline
-    })).filter(t => t.between.includes("fold-text"));
+    const gaps = parts.slice(1).map((t, index) => new LineGap(
+      `${Required.of(parts[index]).className} to ${t.className}${place(t) === place(Required.of(parts[index])) ? "" : " of the next reply"}`,
+      Required.of(edges[index + 1]).capitals - Required.of(edges[index]).baseline)).filter(t => t.between.includes("fold-text"));
 
     expect(gaps.map(t => t.between)).toEqual(["nol-markdown-paragraph to fold-text of the next reply", "fold-text to nol-markdown-paragraph",
       "nol-markdown-paragraph to fold-text of the next reply", "fold-text to run-text", "nol-message-author to fold-text", "fold-text to nol-markdown-paragraph"]);
