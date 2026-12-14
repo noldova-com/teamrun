@@ -198,6 +198,10 @@
   line-height: 1;
 }
 
+.activity-step.listed .step-live-end {
+  height: var(--nol-line-label);
+}
+
 .activity-step-title {
   min-width: 0;
   overflow: hidden;
@@ -389,6 +393,46 @@ span.sender-place {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
 
-:host ::ng-deep .nol-message-part:has(.sent-text) + .nol-message-part-attached {
-  margin-block-start: var(--nol-space-2);
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-block-gap);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: 0;
+}
+
+:host(.nol-teamrun-column.after-source) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-sender-gap);
+}
+
+:host(.nol-teamrun-column.empty-reply-shown) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-block: var(--nol-space-2);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation {
+  anchor-scope: --nol-teamrun-first-text;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-run:not(.nol-message-part-run ~ *) {
+  anchor-name: --nol-teamrun-first-text;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
+  position-anchor: --nol-teamrun-first-text;
+  top: anchor(top, var(--nol-message-block-gap));
+  justify-content: flex-end;
+  height: 1cap;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
+  flex: none;
+  text-box: trim-both cap alphabetic;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
+  opacity: 1;
+}
+
+:host(.nol-teamrun-column:is(.after-source, .empty-reply-shown)) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
+  display: none;
 }

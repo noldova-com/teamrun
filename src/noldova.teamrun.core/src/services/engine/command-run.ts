@@ -21,6 +21,7 @@ export class CommandRun {
   private tail: string = String.empty;
   private exit: CommandExit | null = null;
   private stopped: boolean = false;
+  private readonly launch: AbortController = new AbortController();
 
   public readonly key: string;
   public readonly turn: ReplyWork;
@@ -46,6 +47,10 @@ export class CommandRun {
 
   public get wasStopped(): boolean {
     return this.stopped;
+  }
+
+  public get launchSignal(): AbortSignal {
+    return this.launch.signal;
   }
 
   public get ended(): Promise<CommandExit> {
@@ -83,8 +88,10 @@ export class CommandRun {
       this.exit = exit;
       this.ending.resolve(exit);
     });
-    if (this.stopped)
-      void running.stopAsync();
+  }
+
+  public cancelLaunch(): void {
+    this.launch.abort();
   }
 
   public write(text: string): void {
@@ -95,6 +102,7 @@ export class CommandRun {
     if (!this.isRunning || this.stopped)
       return;
     this.stopped = true;
+    this.launch.abort();
     if (!Object.isNull(this.running))
       await this.running.stopAsync();
   }

@@ -103,7 +103,8 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       renameSync, settle, Resources.codexUnpackTimeout, Resources.releaseChannelTimeout, codexServerProgram);
     registry.register(new CodexAdapter(codexCommand, this.baseEnvironment, clientInfo, starter, timings, versionReader, undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateCodex(null)),
-      fromNpm(codexInstaller, ProviderResources.codexDisplayName, ProviderResources.codexNpmPackage), log, undefined, undefined, undefined, codexServerProgram),
+      fromNpm(codexInstaller, ProviderResources.codexDisplayName, ProviderResources.codexNpmPackage), log, undefined, undefined, undefined, codexServerProgram,
+      apiKeys),
       tool(ProviderResources.codexKindId, () => this.locator.locateCodex(null), ProviderResources.codexPosixInstallCommand, ProviderResources.codexWindowsInstallCommand,
         ProviderResources.codexSubscribeUrl, UpdateHints.unlessOwn(codexInstaller, null, hints(ProviderResources.codexNpmPackage, null, ProviderResources.updateAsInstalledHint))));
     const claudeInstaller = new ClaudeInstaller(() => this.locator.locateClaude(null), versionReader, this.baseEnvironment, ProviderResources.claudeReleaseChannel,
@@ -181,7 +182,8 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
     registry.register(new PiAdapter(ProviderKindRegistryFactory.toCommand(locatePi()), this.baseEnvironment,
       join(dataDirectory, ...Resources.piExtensionSegments), starter, runner, timings, versionReader,
       () => ProviderKindRegistryFactory.toCommand(locatePi()), undefined, undefined,
-      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage)),
+      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage),
+      apiKeys, join(dataDirectory, ...Resources.piKeySegments)),
       tool(ProviderResources.piKindId, locatePi, ProviderResources.piPosixInstallCommand, ProviderResources.piWindowsInstallCommand, null,
         hints(ProviderResources.piNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.piSelfUpdateCommand))));
     const locateMuse = (): LocatedExecutable | null => this.locator.locateMuse(null, this.baseEnvironment[ProviderResources.museInstallDirectoryVariable] ?? null);

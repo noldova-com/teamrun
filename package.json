@@ -1,6 +1,6 @@
 {
   "name": "@noldova/teamrun",
-  "version": "0.0.25",
+  "version": "0.0.26",
   "teamrun": {
     "protocolVersion": "0.2"
   },
@@ -20,6 +20,9 @@
     "build": "node scripts/installs/root-install.ts && node scripts/build.ts",
     "build:app": "node scripts/app.ts build",
     "build:docs": "npm run docs:build --workspace src/noldova.teamrun.docs",
+    "docs:shots": "npm run build && npm run install:app && npm run build:app && npm run docs:shots:window && npm run docs:shots:app",
+    "docs:shots:app": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/docs-shots.config.ts",
+    "docs:shots:window": "node --env-file=src/noldova.teamrun.window/tests/docs-shots.env scripts/test.ts --filter noldova.teamrun.window/tests/docs-shots/",
     "format:documents": "node scripts/format-documents.ts",
     "install:app": "node scripts/app.ts install",
     "install:root": "node scripts/installs/root-install.ts --with-scripts",
@@ -29,17 +32,19 @@
     "relock:app": "npm run install:root && npm run build && npm run lock:app",
     "profile": "node scripts/profile/profile.ts",
     "profile:read": "node scripts/profile/profile-read.ts",
+    "seed:large": "node scripts/app.ts seed-large",
     "seed:stress": "node scripts/app.ts seed-stress",
     "set-version": "node scripts/set-version.ts",
     "start": "node scripts/app.ts start",
     "test": "node scripts/test.ts",
     "test:angular": "node scripts/test.ts angular",
     "test:docs": "npm run docs:test --workspace src/noldova.teamrun.docs",
-    "test:e2e": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/playwright.config.ts"
+    "test:e2e": "node scripts/end-to-end-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.263",
     "@anthropic-ai/sdk": "0.127.0",
+    "@csstools/css-tokenizer": "4.0.3",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@noldova/checkpoints": "0.0.21",
     "@noldova/checkpoints.protocol": "0.0.21",
@@ -51,10 +56,11 @@
     "@noldova/context.exceptions": "0.0.20",
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
-    "@noldova/desktop.cli": "0.0.51",
-    "@noldova/desktop.protocol": "0.0.51",
-    "@noldova/desktop.runtime": "0.0.51",
-    "@noldova/terminal.protocol": "0.0.24"
+    "@noldova/desktop.cli": "0.0.53",
+    "@noldova/desktop.protocol": "0.0.53",
+    "@noldova/desktop.runtime": "0.0.53",
+    "@noldova/terminal.protocol": "0.0.24",
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "@noldova/computer-use": "0.0.3",

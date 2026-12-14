@@ -99,6 +99,7 @@ export { ReportTool } from "../services/report-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
 export { CommandMoveTool } from "../services/command-move-tool.js";
 export { ChatSettingsTool } from "../services/chat-settings-tool.js";
+export { CommandStartTool } from "../services/command-start-tool.js";
 export { SendTool } from "../services/send-tool.js";
 export { ServedCalls } from "../services/served-calls.js";
 export { SharedMcpOauth } from "../services/shared-mcp-oauth.js";

@@ -22,16 +22,18 @@ import { TeamRunCommand } from "./teamrun-command.js";
 export class ChatCommand extends TeamRunCommand {
   public readonly name: string = Resources.chatCommand;
   private readonly sender: SendCommand;
+  private readonly powerShell: boolean;
 
-  public constructor(client: RuntimeClient, sender: SendCommand) {
+  public constructor(client: RuntimeClient, sender: SendCommand, powerShell: boolean) {
     super(client);
     this.sender = sender;
+    this.powerShell = powerShell;
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
     const chatId = values.readText(Resources.chatIdValue);
     await this.client.requestAsync(MethodName.ChatListMembers, new ChatIdParams(chatId).toJson(), signal);
-    const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal));
+    const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal), this.powerShell);
     const hear = (payload: JsonValue): void => printer.take(Message.fromJson(payload));
     const listeners = [EventName.MessageCreated, EventName.MessageUpdated].map(t => console.onEvent(Resources.formatQualifiedName(t), hear));
     let result: CliCommandResult;

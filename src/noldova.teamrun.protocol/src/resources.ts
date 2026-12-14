@@ -333,6 +333,7 @@ export class Resources {
   public static readonly methodField: string = "method";
   public static readonly messageField: string = "message";
   public static readonly statusField: string = "status";
+  public static readonly completedStatus: string = "completed";
   public static readonly infoField: string = "info";
   public static readonly argumentsField: string = "arguments";
   public static readonly payloadPath: string = "$.payload";
@@ -343,6 +344,8 @@ export class Resources {
   public static readonly parentSequenceField: string = "parentSequence";
   public static readonly isBackgroundField: string = "isBackground";
   public static readonly isTeamRunField: string = "isTeamRun";
+  public static readonly teammateField: string = "teammate";
+  public static readonly cappedFromField: string = "cappedFrom";
   public static readonly toolUsesField: string = "toolUses";
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
@@ -827,7 +830,7 @@ export class Resources {
   public static readonly referenceField: string = "reference";
   public static readonly vendorField: string = "vendor";
   public static readonly apiKeyIdField: string = "apiKeyId";
-  public static readonly apiKeyVendorField: string = "apiKeyVendor";
+  public static readonly apiKeyVendorsField: string = "apiKeyVendors";
   public static readonly setField: string = "set";
   public static readonly onField: string = "on";
   public static readonly grantIdField: string = "grantId";
@@ -865,7 +868,7 @@ export class Resources {
   public static readonly invalidSharedMcpSetting: string = "A teammate's setting is AsProvider, On or Off.";
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
-  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
+  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic or OpenAI.";
   public static readonly instructionKeyField: string = "key";
   public static readonly whenField: string = "when";
   public static readonly defaultTextField: string = "defaultText";
@@ -927,7 +930,7 @@ export class Resources {
   }
 
   public static formatThousandTokens(thousands: number): string {
-    return `${Number(thousands.toFixed(1))}${Resources.thousandUnit}`;
+    return `${Number(thousands.toFixed(3))}${Resources.thousandUnit}`;
   }
 
   public static formatAbilityRefused(displayName: string, action: string, reason: string): string {

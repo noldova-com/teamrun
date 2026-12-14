@@ -257,6 +257,63 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async startsAndSavesMessagesWhileTheDiskIsStillTooFullToMakeTheSearchIndexAgainAndMakesItOnceThereIsRoom(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const registry = new ProviderKindRegistry();
+    registry.register(new ReportingAdapter());
+    const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const earlier = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await earlier.activateAsync(first);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const provider = await RuntimePartTests.providerIdAsync(first, ReportingAdapter.id, directory.path);
+    const alice = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider, Harness.Provider, null, null).toJson()));
+    await earlier.deactivateAsync();
+    const insert = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, 'Completed', ?, 't', 't')";
+    for (let i = 0; i < 200; i++) {
+      const text = `saved ${Array.from({ length: 1_000 }, (_, j) => (i * 7_919 + j * 104_729).toString(36)).join(" ")}`;
+      const message = new Message(`m${i}`, chat.id, i, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, text, null, "t")],
+        null, "t", null, "t");
+      database.run(insert, message.id, chat.id, i, JSON.stringify(message.toJson()));
+    }
+    const last = Number(database.read("SELECT max(rowid) AS last FROM messages")?.["last"]);
+    database.run("DELETE FROM messageText");
+    database.run("INSERT INTO messageText (rowid, text) VALUES (?, 'a stale entry')", last + 1);
+    database.readAll(Resources.oweIndex);
+    database.run(Resources.vacuumStatement);
+    const pages = Number(database.read("PRAGMA page_count")?.["page_count"]);
+    database.readAll(`PRAGMA max_page_count = ${pages + 100}`);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+
+    await part.activateAsync(context);
+    const started = Number(database.read(Resources.selectOwedIndex)?.["position"]);
+    const refused = await Assert.throwsAsync(() => RuntimePartTests.searchSavedAsync(context), MethodFailureException);
+    await context.whenLogged(Resources.formatMessageTextNotRemade("ERR_SQLITE_ERROR, database or disk is full"));
+    database.readAll(`PRAGMA max_page_count = ${Number(database.read("PRAGMA page_count")?.["page_count"]) + 100}`);
+    const ended = context.whenAwakeEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      new MessageSendParams(chat.id, `@Alice ${ReportingAdapter.task}`, null, null, [], [alice.id]).toJson(), ShellClients.mainProcess);
+    await ended;
+    const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, 199).toJson()));
+    database.readAll(`PRAGMA max_page_count = ${pages * 10}`);
+    const remade = context.whenLogged(Resources.messageTextRemade);
+    await Assert.throwsAsync(() => RuntimePartTests.searchSavedAsync(context), MethodFailureException);
+    await remade;
+    const found = JSON.stringify(await RuntimePartTests.searchSavedAsync(context));
+    await part.deactivateAsync();
+
+    Assert.areEqual(0, started);
+    Assert.isTrue(listed.includes(ReportingAdapter.task) && listed.includes(ReportingAdapter.answer), listed);
+    Assert.isTrue(refused.message.includes(Resources.searchNotReady), refused.message);
+    Assert.isTrue(found.includes("\"messageId\":\"m199\""), found);
+    Assert.areEqual(0, database.readAll(Resources.selectOwedReclaims).length);
+  }
+
+  @TestMethod
   public async servesTheChatEnginesMethodsAndEventsOverTheModulesDatabase(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -2276,7 +2333,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async runsABackgroundCommandWhereTheModeAllowsItLeavingTheAskToTheProviderAndRefusesItInAReadOnlyMode(): Promise<void> {
+  public async asksAHighCardBeforeEachBackgroundCommandWhereTheModeAllowsItAndRefusesItInAReadOnlyMode(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -2287,11 +2344,7 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
-    };
+    const asked = RuntimePartTests.allowsCards(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
 
@@ -2314,7 +2367,7 @@ export class RuntimePartTests {
     }
     const written = process.platform === "win32" ? "\"npm run build\"" : "npm run build";
     Assert.areEqual(2, context.requests.filter(t => t.arguments.at(-1) === written).length);
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(JSON.stringify(["teamrun.runInBackground", "teamrun.runInBackground"]), JSON.stringify(asked));
     Assert.isFalse(approved.includes("teamrun_run_in_background"));
   }
 
@@ -2337,6 +2390,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const trees: { chatId: string; taskId: string; pids: number[] }[] = [];
@@ -2400,6 +2454,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "lasting" }));
@@ -2452,6 +2507,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }));
@@ -2521,7 +2577,7 @@ export class RuntimePartTests {
   @TestData("antigravity", 2)
   @TestData("antigravity", 3)
   @TestData("antigravity", 4)
-  public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachModeWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
+  public async runsABackgroundCommandOnceItsCardIsAllowedInEachModeWakingTheChatOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
     using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
@@ -2540,9 +2596,13 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
     };
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
@@ -2573,7 +2633,7 @@ export class RuntimePartTests {
     Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
     Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
     Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(mode.readOnly ? "" : "teamrun.runInBackground", asked.join());
   }
 
   @TestMethod
@@ -2603,6 +2663,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, kind, directory.path);
       const mode = adapter.modes.find(t => !t.readOnly)?.id ?? null;
@@ -3102,6 +3163,25 @@ export class RuntimePartTests {
     return description.endsWith(`'s background task ${command} is running.`);
   }
 
+  private static allowsCards(context: RecordingPartContext): string[] {
+    const asked: string[] = [];
+    const published = context.onPublished;
+    context.onPublished = (name, payload) => {
+      published?.(name, payload);
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    return asked;
+  }
+
+  private static searchSavedAsync(context: RecordingPartContext): Promise<unknown> {
+    return RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
+  }
+
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {
     const handler = context.methods.get(method);
     if (handler === undefined)
@@ -3310,7 +3390,7 @@ class MentioningAdapter implements IProviderAdapter {
 
 class ServerPathAdapter extends MentioningAdapter {
   public override readonly descriptor: ProviderKind = new ProviderKind(MentioningAdapter.id, "Server path provider", true, false, null, null, false, null,
-    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, null, true);
+    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, [], true);
 }
 
 class ChangingAdapter implements IProviderAdapter {

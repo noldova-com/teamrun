@@ -48,12 +48,18 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
+- **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them.
+  Off, each message has its own line.
+- **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
+  A finished reply to a message from another chat whose whole text is one of them becomes a check on that message's line, as a reply with no text always does.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Show a message's footer**, **On hover** by default or **Always**, shows the footer line under each message, with how long a reply worked, Copy, the stats button and Rewind to here, only while you point at or focus the message, or always.
   A working reply's **Stop** shows either way.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
+
+![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
 
 ## Composer
 
@@ -123,13 +129,17 @@ For a project whose path is longer than 200 characters, Claude Code ends the fol
 
 ## API keys
 
-Open **Settings › API keys** to manage keys by vendor.
+Open **Settings › API keys** to manage keys by vendor, Anthropic or OpenAI.
 Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll recognise, enter the **Key** and choose **Add key**.
-For [Claude Code](providers.md#claude-code), choose Anthropic.
+For [Claude Code](providers.md#claude-code), choose Anthropic; for [Codex](providers.md#codex), OpenAI; [Pi](providers.md#pi) takes either.
 
 Above the form, the page lists each key by name with its value hidden and shows which providers use it.
 TeamRun keeps the value in your system's secret store.
 You can rename a key or remove it.
+A key saved under a vendor TeamRun no longer offers, such as Google, stays in the list as "Not used: TeamRun no longer offers this vendor", with only **Remove**, and no provider can use it.
+
+![Settings › API keys: an Anthropic key used by a provider, and a Google key marked as not used with only Remove](/screenshots/settings-api-keys-dropped.png)
+
 Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
 If your system's secret store is locked, removal is refused; unlock it and remove the key again.
 

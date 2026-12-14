@@ -188,7 +188,8 @@ export class FakeAcpAgent {
       }
       else if (value["id"] === "grok-plan-left" && !Object.isNull(this.planLeftPrompt)) {
         this.planLeftAnswer = value["result"] ?? value["error"] ?? null;
-        this.update({ sessionUpdate: "current_mode_update", currentModeId: "default" });
+        const reported = process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_MODE"] ?? "default";
+        this.update({ sessionUpdate: "current_mode_update", ...reported === "none" ? {} : { currentModeId: reported } });
         if (this.planLeftEndsFirst) {
           this.endPlanLeft(this.planLeftPrompt, "end_turn");
           return;
@@ -450,6 +451,10 @@ export class FakeAcpAgent {
         return;
       }
       if (process.env["TEAMRUN_FAKE_ACP_SET_MODE"] === "late" && !Object.isNull(this.wakeHeld)) { this.lateModeRefusal = id; return; }
+      if (process.env["TEAMRUN_FAKE_ACP_SET_MODE"] === "hold" && !Object.isNull(this.wakeHeld)) {
+        this.holdModeSwitch(id, params.readString("modeId"));
+        return;
+      }
       this.sets.push(`mode=${params.readString("modeId")}`);
       const setsFile = process.env["TEAMRUN_FAKE_ACP_SETS"];
       if (!Object.isUndefined(setsFile))
@@ -486,6 +491,10 @@ export class FakeAcpAgent {
         return;
       }
       if (prompt === "reject") { this.fail(id, "Prompt refused"); return; }
+      if (prompt === "exhausted") {
+        this.fail(id, "Internal error", -32603, { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" });
+        return;
+      }
       if (prompt.startsWith("refuse:")) {
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n\n${prompt.slice("refuse:".length)}` } });
         this.respond(id, { stopReason: "end_turn" });
@@ -1001,6 +1010,17 @@ export class FakeAcpAgent {
         toolCall: { toolCallId: "t2", kind: "execute", title: "Run wake command" }, options: [{ optionId: "yes", name: "Allow once", kind: "allow_once" }] } });
     else if (woken && Object.isNull(this.wakeHeld))
       this.replay([changed(completed, { stop_reason: reason })]);
+  }
+
+  private holdModeSwitch(id: number, modeId: string): void {
+    writeFileSync(join(process.cwd(), "mode-held.txt"), modeId);
+    const timer = setInterval(() => {
+      if (!existsSync(join(process.cwd(), "mode-released.txt")))
+        return;
+      clearInterval(timer);
+      this.sets.push(`mode=${modeId}`);
+      this.respond(id, {});
+    }, 20);
   }
 
   private endSubAgentOnSignal(): void {

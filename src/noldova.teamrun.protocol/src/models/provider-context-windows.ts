@@ -14,13 +14,15 @@ import { Resources } from "../resources.js";
 
 export class ProviderContextWindows {
   public readonly presets: readonly number[];
-  public readonly minimum: number;
-  public readonly maximum: number;
+  public readonly minimum: number | null;
+  public readonly maximum: number | null;
   public readonly reported: boolean;
 
-  public constructor(presets: readonly number[], minimum: number, maximum: number, reported: boolean) {
-    if (![minimum, maximum, ...presets].every(t => ProviderContextWindows.isSize(t)) || maximum < minimum || new Set(presets).size !== presets.length
-      || presets.some(t => t < minimum || t > maximum))
+  public constructor(presets: readonly number[], minimum: number | null, maximum: number | null, reported: boolean) {
+    const bounds = [minimum, maximum].filter((t): t is number => !Object.isNull(t));
+    const isOrdered = Object.isNull(minimum) || ProviderContextWindows.within(minimum, null, maximum);
+    if (![...bounds, ...presets].every(t => ProviderContextWindows.isSize(t)) || !isOrdered || new Set(presets).size !== presets.length
+      || presets.some(t => !ProviderContextWindows.within(t, minimum, maximum)))
       throw new ArgumentException(Resources.contextWindowsInvalid, Resources.contextWindowsField);
 
     this.presets = [...presets];
@@ -37,8 +39,8 @@ export class ProviderContextWindows {
     const presets = reader.readValue(Resources.presetsField);
     if (!Array.isArray(presets) || !presets.every(t => typeof t === "number"))
       throw new JsonException(Resources.contextWindowsInvalid, `${reader.path}.${Resources.presetsField}`);
-    return new ProviderContextWindows(presets as number[], reader.readInteger(Resources.minimumField), reader.readInteger(Resources.maximumField),
-      reader.readBoolean(Resources.reportedField));
+    return new ProviderContextWindows(presets as number[], reader.readNullableInteger(Resources.minimumField),
+      reader.readNullableInteger(Resources.maximumField), reader.readBoolean(Resources.reportedField));
   }
 
   public static isSize(tokens: number): boolean {
@@ -61,7 +63,11 @@ export class ProviderContextWindows {
   }
 
   public allows(tokens: number): boolean {
-    return ProviderContextWindows.isSize(tokens) && tokens >= this.minimum && tokens <= this.maximum;
+    return ProviderContextWindows.isSize(tokens) && ProviderContextWindows.within(tokens, this.minimum, this.maximum);
+  }
+
+  private static within(tokens: number, minimum: number | null, maximum: number | null): boolean {
+    return (Object.isNull(minimum) || tokens >= minimum) && (Object.isNull(maximum) || tokens <= maximum);
   }
 
   public toJson(): JsonObject {

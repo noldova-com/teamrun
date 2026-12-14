@@ -64,7 +64,7 @@ export class TeammateReplies {
     return new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, continued, turns);
   }
 
-  private async teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean,
+  public async teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean,
     transaction?: SqlTransaction): Promise<RequestedSettings> {
     const own = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.settings ?? null;
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside, transaction);

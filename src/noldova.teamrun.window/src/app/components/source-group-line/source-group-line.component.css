@@ -1,0 +1,38 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  padding-block-start: var(--nol-message-block-gap);
+}
+
+.group-line {
+  max-width: 100%;
+  min-height: var(--nol-pointer-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.group-line:hover :is(.sent-toggle, .sent-chevron) {
+  color: var(--nol-text);
+}
+
+.group-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .group-line {
+    color: ButtonText;
+  }
+}

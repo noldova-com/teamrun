@@ -1251,8 +1251,11 @@ export declare enum MethodName {
   /**
    * Starts a sub-agent for the running turn whose sender token it carries: a fresh turn of that turn's provider, model and mode,
    * in the chat's folder, with the brief as its prompt and none of TeamRun's tools; it shows as a running `SubAgent` row in the
-   * turn's reply, with its steps under the row. Refused when the turn has ended, when `agent` is not `helper`, or when the reply
-   * already runs four. Parameters: `SubAgentStartParams`. Result: the row's `SubAgent`, whose `toolUseId` is its id.
+   * turn's reply, with its steps under the row. With `teammate`, the named teammate of the chat runs it instead, on its own provider, model,
+   * role and memory, in its own mode or, when that is above the turn's, the highest of its provider's modes not above it, which the row names
+   * in `cappedFrom`. Refused when the turn has ended, when `agent` is not `helper`, or when the reply already runs four; with `teammate`, also
+   * when no teammate of the chat has that name, when it names the turn's own teammate, when its provider is off or signed out, or when its
+   * provider has no mode low enough. Parameters: `SubAgentStartParams`. Result: the row's `SubAgent`, whose `toolUseId` is its id.
    */
   SubAgentStart = "SubAgentStart",
   /**
@@ -2731,6 +2734,14 @@ export declare class Resources {
   public static readonly isBackgroundField: string;
   public static readonly isTeamRunField: string;
   /**
+   * Name of a sub-agent's field naming the teammate that runs it, and of the start parameter that names it: `teammate`.
+   */
+  public static readonly teammateField: string;
+  /**
+   * Name of a sub-agent's field naming the teammate's own mode when TeamRun ran it in a lower one: `cappedFrom`.
+   */
+  public static readonly cappedFromField: string;
+  /**
    * Name of a sub-agent's field counting its tool calls: `toolUses`.
    */
   public static readonly toolUsesField: string;
@@ -3122,6 +3133,10 @@ export declare class Resources {
    * Name of a status field: `status`.
    */
   public static readonly statusField: string;
+  /**
+   * The status a finished step's payload carries when it succeeded: `completed`.
+   */
+  public static readonly completedStatus: string;
   /**
    * Name of a reply's start timestamp field: `startedAt`.
    */
@@ -3875,8 +3890,8 @@ export declare class Resources {
   public static readonly vendorField: string;
   /** Name of the field naming an API key: `apiKeyId`. */
   public static readonly apiKeyIdField: string;
-  /** Name of a provider descriptor's field naming the vendor whose API key its tool takes: `apiKeyVendor`. */
-  public static readonly apiKeyVendorField: string;
+  /** Name of a provider descriptor's field listing the vendors whose API keys its tool takes: `apiKeyVendors`. */
+  public static readonly apiKeyVendorsField: string;
   public static readonly sharedMcpSignInReferencePattern: RegExp;
   public static readonly aboutField: string;
   public static readonly notCheckedField: string;
@@ -3955,7 +3970,7 @@ export declare class Resources {
   public static formatSharedMcpAccountAddress(account: string, origin: string): string;
   /** A context window's name in millions of tokens, such as `1M`. */
   public static formatMillionTokens(millions: number): string;
-  /** A context window's name in thousands of tokens, to a tenth, such as `200K`. */
+  /** A context window's exact name in thousands of tokens, such as `200K` or `2.048K`. */
   public static formatThousandTokens(thousands: number): string;
   /**
    * The sentence that says why a provider can't do something, such as `Cursor can't change effort: its models each have one fixed setting.`
@@ -4577,6 +4592,11 @@ export declare class BackgroundTask {
    * `BackgroundTaskRead` gives the whole command.
    */
   public readonly commandCut: boolean;
+  /**
+   * What the task is for, as the provider or the reply's step describes it, or `null` when it has
+   * no description apart from its command.
+   */
+  public readonly description: string | null;
 
   /**
    * Initializes the task.
@@ -4592,6 +4612,7 @@ export declare class BackgroundTask {
    * @param output The latest output, or `null` where it is left out.
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param commandCut Whether a list cut the command; `false` by default.
+   * @param description What the task is for, or `null`, the default; blank is `null`.
    * @throws ArgumentException when `id`, `chatId`, `messageId`, `kind`, `command` or
    * `startedAt` is blank, when a running task has an end time or an ended one has none, or when a
    * running task has an exit code.
@@ -4608,7 +4629,8 @@ export declare class BackgroundTask {
     endedAt: string | null,
     output: string | null,
     subAgentId?: string | null,
-    commandCut?: boolean);
+    commandCut?: boolean,
+    description?: string | null);
 
   /**
    * Whether the task still runs.
@@ -4619,7 +4641,7 @@ export declare class BackgroundTask {
    * Reads the task from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `chatId`, `messageId`,
    * `kind`, `command`, `status`, the nullable integer `exitCode`, `startedAt`, the nullable
-   * `endedAt`, and `output`, and optionally `subAgentId` and the boolean `commandCut`, `false` when missing.
+   * `endedAt`, and `output`, and optionally `subAgentId`, the boolean `commandCut`, `false` when missing, and the nullable `description`, `null` when missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The task.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -4630,7 +4652,7 @@ export declare class BackgroundTask {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `chatId`, `messageId`, `kind`, `command`, `status`,
-   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId` and `commandCut`.
+   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId`, `commandCut` and the nullable `description`.
    */
   public toJson(): JsonObject;
 
@@ -5843,6 +5865,18 @@ export declare class SubAgent {
    * Whether TeamRun itself runs it, as a helper an agent started through TeamRun's own tool, rather than its provider.
    */
   public readonly isTeamRun: boolean;
+  /**
+   * The name of the teammate that runs it, when an agent handed it to a teammate of its chat; `null` for any other sub-agent.
+   */
+  public readonly teammate: string | null;
+  /**
+   * The name of the mode it runs in, when TeamRun chose one for a teammate; `null` for any other sub-agent.
+   */
+  public readonly mode: string | null;
+  /**
+   * The name of the teammate's own mode when TeamRun ran it in a lower one, never above the starting agent's; `null` when it runs in its own.
+   */
+  public readonly cappedFrom: string | null;
 
   /**
    * Initializes the sub-agent.
@@ -5857,12 +5891,15 @@ export declare class SubAgent {
    * @param durationMs Its run time so far in milliseconds, a non-negative integer, or `null`, the default.
    * @param summary Its one-line summary; a blank one, or `null`, the default, is kept as `null`.
    * @param isTeamRun Whether TeamRun itself runs it; `false`, the default.
+   * @param teammate The name of the teammate that runs it; a blank one, or `null`, the default, is kept as `null`.
+   * @param mode The name of the mode it runs in; a blank one, or `null`, the default, is kept as `null`.
+   * @param cappedFrom The name of the teammate's own, higher mode; a blank one, or `null`, the default, is kept as `null`.
    * @throws ArgumentException when the description is blank; `ArgumentOutOfRangeException` when a count
    * is negative or not an integer.
    */
   public constructor(toolUseId: string | null, type: string | null, description: string, model: string | null, status: SubAgentStatus,
     isBackground: boolean, toolUses?: number | null, tokens?: number | null, durationMs?: number | null, summary?: string | null,
-    isTeamRun?: boolean);
+    isTeamRun?: boolean, teammate?: string | null, mode?: string | null, cappedFrom?: string | null);
 
   /**
    * Whether it still runs.
@@ -5872,7 +5909,8 @@ export declare class SubAgent {
   /**
    * Reads a sub-agent from untrusted JSON.
    * @param value The untrusted value, expected to carry `toolUseId`, `type`, `description`, `model`, `status`, `isBackground`, the
-   * nullable integers `toolUses`, `tokens` and `durationMs`, `summary`, and `isTeamRun`, `false` when absent.
+   * nullable integers `toolUses`, `tokens` and `durationMs`, `summary`, `isTeamRun`, `false` when absent, and the nullable `teammate`, `mode` and
+   * `cappedFrom`, each `null` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The sub-agent.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5889,7 +5927,7 @@ export declare class SubAgent {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with every field, `isTeamRun` only when it is `true`.
+   * @returns The object with every field, `isTeamRun` only when it is `true`, and `teammate`, `mode` and `cappedFrom` only when not `null`.
    */
   public toJson(): JsonObject;
 }
@@ -5907,7 +5945,8 @@ export declare class SubAgentStartParams {
   public readonly senderToken: string;
 
   /**
-   * Who runs it: `helper`, the parent's provider, model and mode.
+   * Who runs it: `helper`, the parent's provider, model and mode, or with `teammate` the named teammate; `explorer`, the parent's provider in its
+   * read-only mode.
    */
   public readonly agent: string;
 
@@ -5922,18 +5961,26 @@ export declare class SubAgentStartParams {
   public readonly brief: string;
 
   /**
+   * The name of a teammate of the chat that runs it as a helper, on its own provider, model and role, in a mode no higher than the parent's;
+   * `null` for the parent's own helper.
+   */
+  public readonly teammate: string | null;
+
+  /**
    * Initializes the parameters.
    * @param senderToken The sender token of the running turn that starts the sub-agent.
    * @param agent Who runs it.
    * @param description The row's title.
    * @param brief The whole task.
+   * @param teammate The name of the teammate that runs it; `null`, the default, for the parent's own helper.
    * @throws ArgumentException when a value is blank.
    */
-  public constructor(senderToken: string, agent: string, description: string, brief: string);
+  public constructor(senderToken: string, agent: string, description: string, brief: string, teammate?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `senderToken`, `agent`, `description` and `brief`.
+   * @param value The untrusted value, expected to carry `senderToken`, `agent`, `description` and `brief`, and the nullable `teammate`, `null`
+   * when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5943,7 +5990,7 @@ export declare class SubAgentStartParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `senderToken`, `agent`, `description` and `brief`.
+   * @returns The object with `senderToken`, `agent`, `description` and `brief`, and `teammate` only when not `null`.
    */
   public toJson(): JsonObject;
 }
@@ -7073,9 +7120,9 @@ export declare class ProviderKind {
   public readonly takesServerAddress: boolean;
 
   /**
-   * The vendor whose API key the kind's tool can run on, such as `Anthropic` for Claude, or `null` when it takes none.
+   * The vendors whose API keys the kind's tool can run on, such as `Anthropic` for Claude, and none when it takes no key.
    */
-  public readonly apiKeyVendor: ApiKeyVendor | null;
+  public readonly apiKeyVendors: readonly ApiKeyVendor[];
 
   /**
    * Initializes a provider descriptor.
@@ -7103,10 +7150,10 @@ export declare class ProviderKind {
    * @param reportsLimits Whether TeamRun reads the kind's usage limits; `false` by default.
    * @param carriesSessions Whether a session of the kind goes on under another of its accounts; `true` by default, until a check says otherwise.
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
-   * @param apiKeyVendor The vendor whose API key the kind's tool can run on; `null` by default.
+   * @param apiKeyVendors The vendors whose API keys the kind's tool can run on; none by default.
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
-   * `apiKeyVendor` isn't an `ApiKeyVendor`.
+   * one of `apiKeyVendors` isn't an `ApiKeyVendor`.
    */
   public constructor(
     id: string,
@@ -7127,7 +7174,7 @@ export declare class ProviderKind {
     reportsLimits?: boolean,
     carriesSessions?: boolean,
     sessionsChecked?: boolean,
-    apiKeyVendor?: ApiKeyVendor | null,
+    apiKeyVendors?: readonly ApiKeyVendor[],
     takesServerAddress?: boolean);
 
   /**
@@ -7171,7 +7218,7 @@ export declare class ProviderKind {
    * `takesServerAddress` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
-   * and `apiKeyVendor` (each `null` when absent).
+   * (each `null` when absent), and `apiKeyVendors` (none when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider descriptor.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -7184,7 +7231,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendor` and `takesServerAddress`.
+   * `apiKeyVendors` and `takesServerAddress`.
    */
   public toJson(): JsonObject;
 }
@@ -7193,10 +7240,8 @@ export declare class ProviderKind {
 export declare enum ApiKeyVendor {
   /** Anthropic, whose keys Claude Code takes. */
   Anthropic = "Anthropic",
-  /** OpenAI. */
-  OpenAI = "OpenAI",
-  /** Google. */
-  Google = "Google"
+  /** OpenAI, whose keys Codex takes. */
+  OpenAI = "OpenAI"
 }
 
 /**
@@ -7206,8 +7251,8 @@ export declare enum ApiKeyVendor {
 export declare class ApiKey {
   /** The key's id. */
   public readonly id: string;
-  /** Its vendor. */
-  public readonly vendor: ApiKeyVendor;
+  /** Its vendor, or null for a vendor TeamRun no longer offers; such a key is kept but not used. */
+  public readonly vendor: ApiKeyVendor | null;
   /** The name the person gave it. */
   public readonly label: string;
   /** When it was added. */
@@ -7215,9 +7260,11 @@ export declare class ApiKey {
   /** When it was last renamed, or added. */
   public readonly updatedAt: string;
   /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
-  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
-  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public constructor(id: string, vendor: ApiKeyVendor | null, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path; a vendor TeamRun no longer offers reads as null. */
   public static fromJson(value: unknown, path?: string): ApiKey;
+  /** The `ApiKeyVendor` of that name, or null for a missing name or one TeamRun no longer offers. */
+  public static vendorOf(name: string | null): ApiKeyVendor | null;
   /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
   public toJson(): JsonObject;
 }
@@ -8475,11 +8522,13 @@ export declare class LinkedFile {
   public readonly lines: string | null;
   /** When the file last changed, as an ISO 8601 time. */
   public readonly changedAt: string;
+  /** The file's absolute path, in the chat's main folder or, for a relative link the main folder doesn't have, in the extra folder that has it. */
+  public readonly path: string;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when the name, the time or given lines are blank.
+   * @throws ArgumentException when the name, the time, the path or given lines are blank.
    */
-  public constructor(name: string, folder: string, lines: string | null, changedAt: string);
+  public constructor(name: string, folder: string, lines: string | null, changedAt: string, path: string);
 
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): LinkedFile;
@@ -10115,19 +10164,25 @@ export declare class ChatSessionResetParams {
   public readonly teammateId: string | null;
   /** The token of the turn of the teammate that resets, or `null` for the person. */
   public readonly senderToken: string | null;
+  /**
+   * The native session the reset is meant for, or `null` for whatever session the teammate is in; Core refuses a reset whose session the teammate
+   * has since left, so an old failed reply's button can't end a newer session.
+   */
+  public readonly nativeSessionId: string | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The chat's id.
    * @param teammateId The teammate's id, or `null` for the chat's default teammate.
    * @param senderToken The resetting turn's token; `null` for the person by default.
-   * @throws ArgumentException when the chat id, a given teammate id or a given token is blank.
+   * @param nativeSessionId The session the reset is meant for; `null` for the current one by default.
+   * @throws ArgumentException when the chat id, a given teammate id, a given token or a given session id is blank.
    */
-  public constructor(chatId: string, teammateId: string | null, senderToken?: string | null);
+  public constructor(chatId: string, teammateId: string | null, senderToken?: string | null, nativeSessionId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, the nullable `teammateId` and an optional `senderToken`.
+   * @param value The untrusted value, expected to carry `chatId`, the nullable `teammateId`, and an optional `senderToken` and `nativeSessionId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid.
@@ -10136,7 +10191,7 @@ export declare class ChatSessionResetParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` when there is one.
+   * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` and `nativeSessionId` when there are ones.
    */
   public toJson(): JsonObject;
 }
@@ -13074,6 +13129,14 @@ export declare class WrittenImageReader {
    */
   public pathsOf(message: Message, rootPath: string): readonly string[];
   /**
+   * Lists the written image files a reply chose to show: those its own write tools wrote, leaving out files only TeamRun's compare of
+   * the folder found, such as a checkout's, a build's or a script's, and those of a write that was denied, failed or didn't finish.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @returns The paths, as the reply records them, in their first-seen order, each file once.
+   */
+  public shownPathsOf(message: Message, rootPath: string): readonly string[];
+  /**
    * Lists the image files a reply's tool steps name but its changes don't hold, when a note marks its evidence partial, so the reply can say
    * it may have written images it can't show.
    * @param message The recorded reply.
@@ -13649,7 +13712,8 @@ export declare class ProviderMcpServerList {
 
 /**
  * The context windows a provider lets a teammate choose for a model: its preset sizes, and the bounds any chosen size keeps to, in tokens.
- * Claude takes 100K up to the window the SDK reports for the model, or up to 1M until a reply reports one.
+ * A bound is set only when the provider reports it: with no reported maximum, any size is taken and the provider decides when a turn runs.
+ * Claude takes 100K up to the window the SDK reports for the model, with no maximum until a reply reports one.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -13657,22 +13721,22 @@ export declare class ProviderMcpServerList {
 export declare class ProviderContextWindows {
   /** The preset sizes offered by name, such as 200K, each within the bounds. */
   public readonly presets: readonly number[];
-  /** The smallest size a teammate can choose. */
-  public readonly minimum: number;
-  /** The largest size a teammate can choose. */
-  public readonly maximum: number;
-  /** Whether the model reported its own window, so `maximum` names it; until it has, `maximum` is the provider's ceiling. */
+  /** The smallest size a teammate can choose, or `null` for none. */
+  public readonly minimum: number | null;
+  /** The largest size a teammate can choose, or `null` when the provider reports none, so the provider decides. */
+  public readonly maximum: number | null;
+  /** Whether the model reported its own window, so `maximum` names it. */
   public readonly reported: boolean;
 
   /**
    * Initializes a model's context windows.
    * @param presets The preset sizes, in tokens.
-   * @param minimum The smallest size, in tokens.
-   * @param maximum The largest size, in tokens.
+   * @param minimum The smallest size, in tokens, or `null` for none.
+   * @param maximum The largest size, in tokens, or `null` for none.
    * @param reported Whether the model reported its own window.
    * @throws ArgumentException when a size isn't a positive whole number, the maximum is below the minimum, or a preset repeats or lies outside them.
    */
-  public constructor(presets: readonly number[], minimum: number, maximum: number, reported: boolean);
+  public constructor(presets: readonly number[], minimum: number | null, maximum: number | null, reported: boolean);
 
   /**
    * Reads a model's context windows from untrusted JSON.
@@ -13691,7 +13755,8 @@ export declare class ProviderContextWindows {
   public static isSize(tokens: number): boolean;
 
   /**
-   * Names a size the way the presets are named: whole millions as `1M`, anything else in thousands to a tenth, as `200K` or `150.5K`.
+   * Names a size exactly, the way the presets are named: whole millions as `1M`, anything else in thousands, as `200K` or `2.048K`, so `parse` reads
+   * the same size back.
    * @param tokens The size in tokens.
    * @returns The name.
    */
@@ -13705,7 +13770,7 @@ export declare class ProviderContextWindows {
   public static parse(text: string): number | null;
 
   /**
-   * Whether a teammate can choose a size: a size within the bounds.
+   * Whether a teammate can choose a size: a size within the bounds that are set.
    * @param tokens The size in tokens.
    * @returns Whether it is allowed.
    */
@@ -16114,7 +16179,11 @@ export declare enum ReplyAction {
   /**
    * The provider doesn't offer the model the reply asked for: open the teammate, or the composer's model menu, refresh the models, and choose one.
    */
-  ChooseModel = "ChooseModel"
+  ChooseModel = "ChooseModel",
+  /**
+   * The reply failed again in the session the teammate's last reply failed in: start a new session for that teammate in the chat.
+   */
+  NewSession = "NewSession"
 }
 
 /**

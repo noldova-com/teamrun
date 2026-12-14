@@ -14,13 +14,13 @@ import { FormatterService } from "../services/formatter.service";
 
 export class ReplyGroups {
   private readonly heldAt: (sequence: number) => Message | null;
-  private readonly revision: Signal<number>;
+  private readonly revision: Signal<unknown>;
   private readonly isHidden: (message: Message) => boolean;
   private readonly isPlain: (message: Message) => boolean;
   private readonly linked: Map<string, boolean> = new Map();
-  private seen: number = -1;
+  private seen: unknown = null;
 
-  public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<number>, isHidden: (message: Message) => boolean,
+  public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<unknown>, isHidden: (message: Message) => boolean,
     isPlain: (message: Message) => boolean) {
     this.heldAt = heldAt;
     this.revision = revision;
@@ -38,11 +38,6 @@ export class ReplyGroups {
     for (let row = this.shownAfter(message.sequence); !Object.isNull(row) && this.continues(row); row = this.shownAfter(row.sequence))
       followers.push(row);
     return followers;
-  }
-
-  public shownBeforeOf(message: Message): Message | null {
-    this.revision();
-    return this.shownBefore(message.sequence, null);
   }
 
   public headOf(message: Message): Message {

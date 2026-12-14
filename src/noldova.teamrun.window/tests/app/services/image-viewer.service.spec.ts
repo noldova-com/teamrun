@@ -75,6 +75,12 @@ describe("ImageViewerService", () => {
     expect((setting?.type as { readonly options: readonly { readonly value: string }[] }).options.map(t => t.value)).toEqual(Object.values(ImageOpenMode));
   });
 
+  it("knows no path it looked at for an image that failed to load outside a chat", () => {
+    const viewer = ImageViewerService.of(context);
+
+    expect(viewer.missedPathsOf(new ViewedImage("k", null, "lost.png", "image/png", null, null))).toEqual([]);
+  });
+
   it("opens images in a popup until the setting says Tab, and follows the setting as it changes", () => {
     const viewer = ImageViewerService.of(context);
 

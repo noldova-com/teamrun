@@ -10,11 +10,12 @@ import { Injectable, Injector, inject, signal, type WritableSignal } from "@angu
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { WindowPartTokens } from "@noldova/desktop.window";
-import { type ContentClip, ContentRange, CutRange, DetailKind, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { type ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
+import { ContentReadStalledException } from "../exceptions/content-read-stalled.exception";
 import { LoadedDetail } from "../models/loaded-detail";
 import { ShownMessage } from "../models/shown-message";
 
@@ -94,6 +95,8 @@ export class ClippedContentService {
     this.requested.set(key, clips);
     this.loadingSignal.update(t => new Set([...t, key]));
     this.failedSignal.update(t => new Set([...t].filter(u => u !== key)));
+    let method: MethodName = MethodName.MessageContentRead;
+    let path = String.empty;
     try {
       let item: JsonValue = { ...detail.toJson(), [ProtocolResources.clipsField]: [], [ProtocolResources.cutsField]: [] };
       let length = 0;
@@ -102,6 +105,8 @@ export class ClippedContentService {
       for (const cut of detail.cuts.toSorted((a, b) => a.path.length - b.path.length)) {
         if (read.some(t => cut.path.startsWith(t.path)))
           continue;
+        method = MethodName.MessageCutRead;
+        path = cut.path;
         const range = await this.readCutAsync(messageId, detail.sequence, cut);
         length += JSON.stringify(range.value).length;
         item = cut.filled(item, range.value);
@@ -109,6 +114,8 @@ export class ClippedContentService {
         ranged.push(...range.clips);
       }
       for (const clip of [...detail.clips.filter(t => !read.some(u => t.path.startsWith(u.path))), ...ranged]) {
+        method = MethodName.MessageContentRead;
+        path = clip.path;
         const value = await this.readAsync(messageId, detail.sequence, clip,
           ClippedContentService.isImage(clip.segments()) || detail.kind === DetailKind.FileChange ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
         length += value.length;
@@ -123,7 +130,8 @@ export class ClippedContentService {
         return this.kept(loaded.set(key, new LoadedDetail(messageId, clips, full, length)), key);
       });
     }
-    catch {
+    catch (error) {
+      this.log(method, path, error);
       if (this.requested.get(key) === clips)
         this.failedSignal.update(t => new Set([...t, key]));
     }
@@ -137,15 +145,15 @@ export class ClippedContentService {
     const ranges: CutRange[] = [];
     let offset = 0;
     for (;;) {
-      const range = CutRange.fromJson(await this.injector.get(WindowPartTokens.context).requestAsync(Resources.formatQualifiedName(MethodName.MessageCutRead),
-        new MessageContentReadParams(messageId, sequence, cut.path, offset).toJson()));
+      const range = CutRange.fromJson(await this.requestRangeAsync(MethodName.MessageCutRead,
+        new MessageContentReadParams(messageId, sequence, cut.path, offset)));
       ranges.push(range);
       if (range.isEnd)
         return new CutRange(Array.isArray(range.value) ? ranges.flatMap(t => Array.isArray(t.value) ? t.value : [])
           : Object.fromEntries(ranges.flatMap(t => Array.isArray(t.value) ? [] : Object.entries(t.value))), range.next, true,
           ranges.flatMap(t => t.clips));
       if (range.next <= offset)
-        throw new RangeError(Resources.formatContentReadStalled(cut.path, offset));
+        throw new ContentReadStalledException(cut.path, offset);
       offset = range.next;
     }
   }
@@ -154,17 +162,27 @@ export class ClippedContentService {
     const parts: string[] = [];
     let offset = 0;
     for (;;) {
-      const range = ContentRange.fromJson(await this.injector.get(WindowPartTokens.context).requestAsync(Resources.formatQualifiedName(MethodName.MessageContentRead),
-        new MessageContentReadParams(messageId, sequence, clip.path, offset).toJson()));
+      const range = ContentRange.fromJson(await this.requestRangeAsync(MethodName.MessageContentRead,
+        new MessageContentReadParams(messageId, sequence, clip.path, offset)));
       parts.push(range.text);
       if (range.isEnd)
         return parts.join(String.empty);
       if (range.next >= limit)
         return `${parts.join(String.empty).slice(0, limit)}\n${Resources.formatOutputShown(limit, clip.length)}`;
       if (range.next <= offset)
-        throw new RangeError(Resources.formatContentReadStalled(clip.path, offset));
+        throw new ContentReadStalledException(clip.path, offset);
       offset = range.next;
     }
+  }
+
+  private requestRangeAsync(method: MethodName, params: MessageContentReadParams): Promise<JsonValue> {
+    return this.injector.get(WindowPartTokens.context).requestAsync(Resources.formatQualifiedName(method), params.toJson());
+  }
+
+  private log(method: MethodName, path: string, error: unknown): void {
+    const code = error instanceof RuntimeRequestException ? error.code : error instanceof Error ? error.name : Resources.failureWithoutError;
+    const isOwnText = error instanceof ContentReadStalledException || (error instanceof RuntimeRequestException && code !== ErrorCode.Internal);
+    this.injector.get(WindowPartTokens.context).log(Resources.formatClippedContentUnread(method, path, code, isOwnText ? error.message : code));
   }
 
   private kept(loaded: Map<string, LoadedDetail>, newest: string): ReadonlyMap<string, LoadedDetail> {

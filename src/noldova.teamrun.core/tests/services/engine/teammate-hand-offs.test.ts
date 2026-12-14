@@ -1386,21 +1386,19 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
-  public async asksAgainWhenAHandedOffReplyContinuesAfterALimitOnAFallbackInAModeThatAllowsMore(): Promise<void> {
+  public async passesOverAFallbackWhoseOnlyModeAllowsMoreThanTheTeammatesOwnWhenAHandedOffReplyContinuesAfterALimit(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await TeammateHandOffsTests.continuedAsync(host, "ask", "ask");
+    const spare = host.registry.get("spare");
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
-    await host.until("the continuation's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
-      host.runs());
-
-    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
-    Assert.isDefined(card);
-    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "bypass"), card.summary);
-    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
     await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length);
+    Assert.isTrue(spare instanceof FakeProviderAdapter && spare.requests.length === 0);
     const last = (await TeammateHandOffsTests.chatAsync(host, chat.id)).filter(t => t.teammateId === bob.id).at(-1);
     Assert.isDefined(last);
-    Assert.isTrue(last.details.some(t => t.text === Resources.formatHandOffModeNotAllowed("Bob", "bypass", "Alice", "ask")));
+    const unkept = Resources.formatSustainEntryModeUnkept(Resources.formatStoppedAccount("Fake provider", "Spare"), "Bob");
+    Assert.isTrue(last.details.some(t => t.text.includes(unkept)));
   }
 
   @TestMethod

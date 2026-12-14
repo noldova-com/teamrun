@@ -84,6 +84,8 @@ export class TeamRunApp {
   private static readonly RUNTIME_ENTRY: string = "/desktop.runtime/services/runtime-entry.js";
   private static readonly DATA_ARGUMENT: string = "--data-dir";
   private static readonly SHELL_DATABASE: string = "desktop.sqlite";
+  private static readonly MODULE_DATABASE: string = path.join("modules", "teamrun", "teamrun.sqlite");
+  private static readonly DATABASE_TIMEOUT: number = 5_000;
   private static readonly ZOMBIE: string = "Z";
   private static readonly MAC_PROCESS_STATUS: string = "/bin/ps";
   private static readonly MAC_STATUS_ARGUMENTS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,lstart=,ucomm="];
@@ -389,13 +391,14 @@ export class TeamRunApp {
     return String(createRequire(path.join(TeamRunApp.APP_ROOT, "package.json"))("electron"));
   }
 
-  public async startAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = []): Promise<Page> {
+  public async startAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [], switches: readonly string[] = []): Promise<Page> {
     const environment = TeamRunApp.environmentOf(process.platform, process.env, { ...variables, [TeamRunApp.REGISTRY_LOG_VARIABLE]: this.registryLog }, this.home, this.bin,
       this.codexLog);
     const application = await _electron.launch({
       executablePath: TeamRunApp.electron,
-      args: [...[...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN, `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS,
-        ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [], ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : []],
+      args: [...[...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN, `--data-dir=${this.data}`, `--device-dir=${this.device}`,
+        ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
+        ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
       cwd: TeamRunApp.APP_ROOT,
       env: environment
     });
@@ -452,8 +455,9 @@ export class TeamRunApp {
     return content === wanted || (content < wanted && bound >= room);
   }
 
-  public async openChatAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = []): Promise<Page> {
-    const page = await this.startAsync(variables, preloads);
+  public async openChatAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [],
+    switches: readonly string[] = []): Promise<Page> {
+    const page = await this.startAsync(variables, preloads, switches);
     const providers = page.locator("nol-teamrun-providers-view");
     await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
     const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
@@ -524,6 +528,16 @@ export class TeamRunApp {
       const edited = edit(parsed);
       database.prepare("UPDATE window_states SET layout = ? WHERE device = ? AND window = ?").run(JSON.stringify(edited), device, shown);
       return edited;
+    }
+    finally {
+      database.close();
+    }
+  }
+
+  public oweSearchIndex(): void {
+    const database = new DatabaseSync(path.join(this.appData, TeamRunApp.MODULE_DATABASE), { timeout: TeamRunApp.DATABASE_TIMEOUT });
+    try {
+      database.exec("INSERT INTO owedReclaims (work, generation) VALUES ('index', 1)");
     }
     finally {
       database.close();

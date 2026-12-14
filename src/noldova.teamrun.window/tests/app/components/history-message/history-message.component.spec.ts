@@ -45,6 +45,7 @@ import {
   Message,
   LinkedFolderListParams,
   LinkedFile,
+  LinkedFileReadParams,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -110,6 +111,7 @@ import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { KeyboardFocus } from "../../../fixtures/keyboard-focus.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -136,6 +138,7 @@ import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StatRow } from "../../../fixtures/stat-row.fixture";
 import { StatusMark } from "../../../fixtures/status-mark.fixture";
 import { SteadyFrame } from "../../../fixtures/steady-frame.fixture";
+import { StepRows } from "../../../fixtures/step-rows.fixture";
 import { StepTextCase } from "../../../fixtures/step-text-case.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -552,7 +555,7 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")]).toEqual([2, null]);
   });
 
-  it("names a textless reply's only step under its Worked for line while the line is folded, and only in the opened list once it opens, and names none for a reply without steps, with only a reply's last text shown", async () => {
+  it("names a textless reply's only step under its Worked for line while the line is folded, and only in the opened list once it opens, and has no Worked for line for a reply without steps, with only a reply's last text shown", async () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     const stopped = "TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode";
     const outcome = (): string[] => [...element().querySelectorAll<HTMLElement>("p.activity-label")].filter(t => Object.isNull(t.closest(".activity-line")))
@@ -568,7 +571,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(outcome()).toEqual([stopped]));
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Interrupted, []));
-    expect([outcome(), Object.isNull(element().querySelector(".activity-line"))]).toEqual([[], false]);
+    expect([outcome(), Object.isNull(element().querySelector(".activity-line"))]).toEqual([[], true]);
   });
 
   it("shows every text of a finished reply in its place, folds each run of steps around them into its own closed line that opens to just that run, and lists the files it edited", async () => {
@@ -619,7 +622,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
   });
 
-  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, and shows no card when they are all it changed", async () => {
+  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, but an image among them, and shows no card when they are all it changed", async () => {
     const changed = (changes: readonly Record<string, string | boolean>[]): MessageDetail[] => [
       detail(0, DetailKind.Command, "> npx prettier -w src.ts > build.log", { tool: "Bash", writes: ["src.ts", "build.log"], unnamedWrites: ["."],
         outputWrites: ["build.log"] }),
@@ -642,12 +645,16 @@ describe("HistoryMessageComponent", () => {
     const withLog = await card();
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([{ ...source, commandOutput: false }, log])));
     const markedFalse = await card();
+    const plot = { path: "D:\\repo\\plot.png", kind: "add", diff: "", commandOutput: true };
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log, plot])));
+    const withPlot = [(await card())[1], element().querySelectorAll("nol-teamrun-image-preview").length];
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log])));
     await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
 
     const title = Resources.formatActivitySummary(TestBed.inject(FormatterService).fileChangeParts(["update"]));
     expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1-1"], ["src.ts"]]);
     expect([withLog, markedFalse]).toEqual([alone, alone]);
+    expect(withPlot).toEqual([["plot.png"], 0]);
     expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
   });
 
@@ -708,7 +715,7 @@ describe("HistoryMessageComponent", () => {
     expect(refused).toEqual([]);
   });
 
-  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and offers Retry when the read fails", async () => {
+  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and logs why and offers Retry when the read fails", async () => {
     const diff = "@@ -1 +1 @@\n-let a\n+let a;\n";
     const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["D:\\repo\\src.ts"], status: "completed", source: "workingTree",
       changes: [{ path: "D:\\repo\\src.ts", kind: "update", diff: diff.slice(0, 12) }] }, SampleData.timestamp, null,
@@ -725,6 +732,8 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe(Resources.clippedDiffsNote);
     });
+    expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, ContentClip.pathOf(["payload", "changes", 0, "diff"]),
+      ErrorCode.NotFound, "Gone.")]);
     await click(one(".clipped-retry"));
     await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.clips).toEqual([]));
     await show(TestBed.inject(ClippedContentService).withLoaded(reply));
@@ -772,7 +781,7 @@ describe("HistoryMessageComponent", () => {
       await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
       await Wait.until(() => expect(order()).toEqual(["Listed the folder"]));
       expect([blockTexts(), textOf(".activity-step-title")]).toEqual([[], "Now the edit."]);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(box("nol-teamrun-activity-block").bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
       expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
       const before = box("nol-teamrun-activity-block");
       const gapBefore = lineGap();
@@ -785,7 +794,7 @@ describe("HistoryMessageComponent", () => {
 
       expect([shownTexts(), textOf(".activity-step-title")]).toEqual([[], "Edited a.ts"]);
       expect(after.height).toBeGreaterThan(before.height);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(after.bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
       expect(card.bottom).toBeLessThanOrEqual(box(".activity-line").top + 0.5);
       AppearanceFixture.expectPixels(after.top - before.top, card.height + lineGap() - gapBefore);
 
@@ -794,7 +803,7 @@ describe("HistoryMessageComponent", () => {
       await frames(() => textOf(".activity-step-title") === "Done.");
       expect([shownTexts(), textOf(".activity-step-title")]).toEqual([[], "Done."]);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, after.top);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(box("nol-teamrun-activity-block").bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);
@@ -1277,6 +1286,32 @@ describe("HistoryMessageComponent", () => {
       finally {
         await EmulatedMediaFixture.resetAsync();
       }
+    });
+
+    it("draws the running step as the list's next row, in its size and at its gap, and leaves a step in its place as it ends, with only a reply's last text shown", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const test = detail(2, DetailKind.Command, "> npm test", { tool: "Bash", title: "Run the tests" });
+      const pwd = detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" });
+      const make = detail(4, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets" });
+      const rows = new StepRows(element);
+      render(running(ls));
+      await click(one(".activity-toggle"));
+      await frames(() => stepTitle() === "Listed the folder");
+      const first = rows.boxOf(StepRows.running);
+
+      await show(running(ls, test, pwd));
+      await frames(() => stepTitle() === "Check the working folder");
+      const [listed, tested, live] = [rows.boxOf(StepRows.listed), rows.boxOf(StepRows.listed, 1), rows.boxOf(StepRows.running)];
+      AppearanceFixture.expectPixels(listed.top, first.top);
+      expect(rows.lookOf(StepRows.running)).toEqual(rows.lookOf(StepRows.listed));
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(one(".step-title")).fontSize), parseFloat(getComputedStyle(one(".activity-toggle")).fontSize));
+      AppearanceFixture.expectPixels(live.top - tested.bottom, tested.top - listed.bottom);
+
+      await show(running(ls, test, pwd, make));
+      await frames(() => stepTitle() === "Build all targets");
+      const ended = rows.boxOf(StepRows.listed, 2);
+      AppearanceFixture.expectPixels(ended.top, live.top);
+      AppearanceFixture.expectPixels(ended.height, live.height);
     });
 
     it("offers no list while its only step runs, hides the line while the list is open and shows it again with the latest step when the list closes", async () => {
@@ -2621,7 +2656,7 @@ describe("HistoryMessageComponent", () => {
       new StatusMark(MessageStatus.Pending, null, null), new StatusMark(MessageStatus.AwaitingApproval, "Waiting for permission", false), new StatusMark(MessageStatus.Cancelled, "Cancelled", false),
       new StatusMark(MessageStatus.Interrupted, "Interrupted", false)
     ]);
-    expect(textOf(".activity-label")).toBe("Worked for 0s");
+    expect(element().querySelector(".activity-label")).toBeNull();
   });
 
   it("names the provider and its reset above the error of a reply that failed while its plan was used up, on its own line at the error's edge", async () => {
@@ -2684,6 +2719,54 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
     withdraw();
+  });
+
+  it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {
+    context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
+    const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession, nativeSessionId: "s1" });
+    const unnamed = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession });
+    const failed = (error: MessageDetail, teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
+      [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
+      Object.isNull(teammateId) ? null : "Alice");
+    render(failed(detail(1, DetailKind.Error, "The provider's turn failed: Internal error"), "alice"));
+    expect(element().querySelector(".start-new-session")).toBeNull();
+
+    await show(failed(again, "alice"));
+    expect(textOf(".start-new-session")).toBe(Resources.startNewSessionLabel);
+    expect(element().querySelector(".choose-model")).toBeNull();
+    expect(box(".start-new-session").left).toBeCloseTo(box(".reply-error-text").left, 1);
+    expect(box(".start-new-session").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
+    await click(element().querySelector(".start-new-session"));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice"]));
+    expect(SessionResets.sessionsOf(context)).toEqual(["s1"]);
+
+    await show(failed(unnamed, null));
+    await click(element().querySelector(".start-new-session"));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice", "c1/default"]));
+    expect(SessionResets.sessionsOf(context)).toEqual(["s1", null]);
+  });
+
+  it("hides Start a new session on a failed reply once a later reply, even one that recorded no session or model, or a reset follows it", async () => {
+    const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession, nativeSessionId: "s1" });
+    const failed = (teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
+      [again], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
+      Object.isNull(teammateId) ? null : "Alice");
+    render(failed("alice"));
+    expect(element().querySelector(".start-new-session")).not.toBeNull();
+
+    const unrecorded = new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
+    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Failed, [], unrecorded,
+      SampleData.timestamp, null, SampleData.timestamp, [], "alice", "Alice").toJson());
+    await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
+
+    await show(failed(null));
+    expect(element().querySelector(".start-new-session")).not.toBeNull();
+    context.emit(EventName.MessageCreated, new Message("m10", "c1", 10, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [SessionResets.note(SessionResets.payload({ teammateId: null }))], null, SampleData.timestamp, null, SampleData.timestamp).toJson());
+    await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
   });
 
   it("names a teammate's reply by the teammate and TeamRun's own messages as TeamRun", async () => {
@@ -2972,6 +3055,41 @@ describe("HistoryMessageComponent", () => {
     expect(shown()).not.toContain("c-gone");
   });
 
+  it("leaves Copy out of a reply with no text, as one that failed before it wrote anything, its footer and work line in place, stats closed up on its gap",
+    async () => {
+      const command = detail(0, DetailKind.Command, "> npm test\nok", { tool: "Bash" });
+      const replies = [
+        SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [command, detail(1, DetailKind.Text, "Done.")]),
+        SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [command])
+      ];
+      const copies: boolean[] = [];
+      const footers: number[][] = [];
+      const works: number[][] = [];
+      const firsts: number[][] = [];
+      const gaps: number[] = [];
+      for (const reply of replies) {
+        render(reply);
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const row = one("nol-message").getBoundingClientRect();
+        const footer = one(".nol-message-footer").getBoundingClientRect();
+        const work = one(".footer-work").getBoundingClientRect();
+        const first = one(".nol-message-footer button").getBoundingClientRect();
+        gaps.push(Number.parseFloat(getComputedStyle(one(".nol-message-actions")).marginInlineStart));
+        copies.push(element().querySelector(".nol-message-copy") !== null);
+        footers.push([footer.height, footer.left - row.left]);
+        works.push([work.left - footer.left, work.top - footer.top, work.width]);
+        firsts.push([first.left - footer.left, first.top - footer.top]);
+      }
+
+      expect(copies).toEqual([true, false]);
+      expect(one(".nol-message-footer button").classList.contains("stats-button")).toBe(true);
+      expect(footers[1]).toEqual(footers[0]);
+      expect(works[1]).toEqual(works[0]);
+      expect(firsts[1]).toEqual([(firsts[0]?.[0] ?? 0) - (gaps[0] ?? 0), firsts[0]?.[1]]);
+      expect([footers[0]?.[0], gaps[0]].map(t => (t ?? 0) > 0)).toEqual([true, true]);
+    });
+
   it("says a session that couldn't be resumed as a note about the chat, above the reply, and keeps it out of its Activity", async () => {
     const note = "The native session could not be resumed, so a fresh one was started: Invalid params";
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -3065,7 +3183,7 @@ describe("HistoryMessageComponent", () => {
     expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => t.querySelector(".nol-tool-call-title")?.textContent)).toEqual(["Listed the folder"]);
   });
 
-  it("ends a finished reply with a stats button that shows its tokens in and out, and drops the separate tokens and time line", async () => {
+  it("ends a finished reply with a stats button that shows its tokens in and out, and drops the separate tokens and time line and, with no steps, its Worked for line", async () => {
     render(measured(MessageStatus.Completed, everyFigure));
     await fixture.whenStable();
     const button = one(statsSelector);
@@ -3074,7 +3192,8 @@ describe("HistoryMessageComponent", () => {
       .toEqual(["260K in · 1.5K out", "Stats: 260K in · 1.5K out", "dialog", "false"]);
     expect(button.closest(".nol-message-footer-end")?.previousElementSibling?.classList).toContain("nol-message-actions");
     expect(element().querySelectorAll(".reply-stats, .nol-teamrun-reply-stats")).toHaveLength(0);
-    expect(textOf(".activity-label")).toBe("Worked for 1m 5s");
+    expect(element().querySelector(".activity-line")).toBeNull();
+    expect(statRows(await openStats())).toContainEqual(new StatRow("row", "Time worked", "1m 5s"));
   });
 
   it("lists every figure the provider reported in the panel, the cache and new input under tokens in and reasoning under tokens out", async () => {
@@ -3849,9 +3968,9 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
-    new RewindCase("a reply", SampleData.withStatus(SampleData.reply, MessageStatus.Completed)),
-    new RewindCase("TeamRun's own message", new Message("m7", "c1", 6, MessageAuthor.TeamRun, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
-      SampleData.timestamp))
+    new RewindCase("a reply", SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.")])),
+    new RewindCase("TeamRun's own message", new Message("m7", "c1", 6, MessageAuthor.TeamRun, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "Moved.")], null,
+      SampleData.timestamp, null, SampleData.timestamp))
   ])("offers no Rewind on $kind", ({ message }) => {
     render(message);
 
@@ -4654,30 +4773,47 @@ describe("HistoryMessageComponent", () => {
     expect(links()).toHaveLength(0);
   });
 
-  it("shows no image a finished reply's steps only name when it can't tell whether it wrote them, and says so under the reply", async () => {
+  it("shows inline no image a finished reply changed only through a command, such as a checkout, or only named, and keeps them in its files card", async () => {
     context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
-    const listed = [
-      detail(0, DetailKind.Command, "$ ls out", { tool: "Bash", toolUseId: "t1" }),
-      detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png\nD:\\repo\\out\\other.png", { toolUseId: "t1", isError: false }),
-      detail(2, DetailKind.Text, "Copied D:\\repo\\out\\third.png.")
+    const changes = [{ path: "D:\\repo\\clone\\icon.png", kind: "update", diff: "" }, { path: "D:\\repo\\clone\\logo.svg", kind: "add", diff: "" }];
+    const checkout = [
+      detail(0, DetailKind.Command, "$ git -C clone checkout main", { tool: "Bash", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "Copied D:\\repo\\out\\third.png.", { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.FileChange, "Changed files", { files: changes.map(t => t.path), status: "completed", source: "workingTree", changes }),
+      detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true }),
+      detail(4, DetailKind.Text, "Switched the clone to main.")
     ];
-    const partial = detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true });
-    const note = (): HTMLElement | null => element().querySelector(".unconfirmed-images-note");
 
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [...listed, partial]));
-    await frames(() => !Object.isNull(note()));
-    const partialShown = [element().querySelectorAll("nol-teamrun-image-preview").length, note()?.textContent?.trim()];
-    const one = [Required.of(listed[0]), detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png", { toolUseId: "t1", isError: false }), partial];
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, one));
-    await frames(() => note()?.textContent?.trim() === Resources.formatUnconfirmedImages(1));
-    const oneShown = note()?.textContent?.trim();
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, listed));
-    await frames(() => Object.isNull(note()));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, checkout));
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Switched the clone to main."), MarkdownWait.coldImport);
+    fixture.detectChanges();
 
-    expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
-      .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
+    expect([element().querySelector("nol-teamrun-edited-files") !== null, element().querySelectorAll("nol-teamrun-image-preview, .written-images").length,
+      context.count(MethodName.WrittenImageRead)]).toEqual([true, 0, 0]);
+  });
+
+  it("shows inline at most a few of the images a finished reply wrote with its own tools", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
+    const canvas = document.createElement("canvas");
+    canvas.width = 30;
+    canvas.height = 20;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const names = ["a", "b", "c", "d", "e", "f"].map(t => `${t}.svg`);
+    const wrote = names.map((t, i) => detail(i, DetailKind.FileChange, `Wrote ${t}`, { tool: "Write", input: { file_path: `D:\\repo\\out\\${t}`, content: "<svg/>" } }));
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, wrote));
+    await loads.settledAsync(Resources.maximumShownImages, "The shown images' loads");
+    fixture.detectChanges();
+
+    expect([...element().querySelectorAll(".written-images .nol-teamrun-image-frame")].map(t => t.getAttribute("aria-label")))
+      .toEqual(names.slice(0, Resources.maximumShownImages));
+    expect(context.count(MethodName.WrittenImageRead)).toBe(Resources.maximumShownImages);
   });
 
   it("shows a cut reply's answer, which it copies, under a line that reads its earlier steps until whole, and a working one as it streams", async () => {
@@ -5580,6 +5716,20 @@ describe("HistoryMessageComponent", () => {
       expectBoxes(boxes(), closed);
     });
 
+    it("says where Core looked in the chat's folders for a Markdown image none of them has, in place of its alt text, once its load fails", async () => {
+      context.refuse(MethodName.WrittenImageRead, ErrorCode.NotFound, "No image file.", "D:\\repo\\out\\chart.png", "C:\\data\\images\\chart.png");
+      context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      await store().selectConversation("c1");
+      const part = (selector: string): HTMLElement | null => element().querySelector<HTMLElement>(selector);
+
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Here is ![the chart](out/chart.png) inline.")]));
+
+      await Wait.until(() => expect(part(".nol-teamrun-image-failed")?.textContent?.trim())
+        .toBe(Resources.formatImageLoadFailedAt("chart.png", ["D:\\repo\\out\\chart.png"])), MarkdownWait.coldImport);
+      expect(part(".nol-teamrun-image-fallback")).toBeNull();
+    });
+
     it("sets a reply's Markdown image inline in its line, 0.75rem above and below, at its own size in a frame of the border's width, with its alt text in its place while it loads", async () => {
       const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
       const canvas = document.createElement("canvas");
@@ -5932,7 +6082,7 @@ describe("HistoryMessageComponent", () => {
       expect(opened.top - line().bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       AppearanceFixture.expectPixels(opened.left, start.left);
       expect([...one("nol-teamrun-activity-block").querySelectorAll(".step-title")].map(t => t.textContent?.trim())).toEqual(["Listed the folder"]);
-      expect(box(".activity-step").top).toBeGreaterThanOrEqual(opened.bottom - 0.5);
+      expect(new StepRows(element).isRunningUnderList()).toBe(true);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
       expect([...one("nol-teamrun-activity-block").querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim())).toEqual(["Listed the folder"]);
@@ -6676,7 +6826,8 @@ describe("HistoryMessageComponent", () => {
     it("opens no hover card from the chip of an item's or a file's link whose card shows under the message, and opens one from a chip in a longer reply",
       async () => {
       const hovered = "nol-link-reference-card:not(.nol-link-reference-card-in-message)";
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       render(reply(pullUrl));
       await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
       await Wait.until(() => expect(chips()).toHaveLength(1));
@@ -6749,7 +6900,8 @@ describe("HistoryMessageComponent", () => {
 
     it("draws a reply's link to a file in the chat's folder as its chip, shows its card under a reply that's only that link, opens the file from the card,"
       + " and shows the file's folder in the file manager from the card's place", async () => {
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
 
@@ -6767,7 +6919,8 @@ describe("HistoryMessageComponent", () => {
 
     it("opens a menu of Open and the system's folder item on a right-click on a file's chip or its card's place, and none on a web link's chip or"
       + " a plain link", async () => {
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
       await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
@@ -6792,7 +6945,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {
-      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       render(own("[the architecture](documents/ARCHITECTURE.md)"));
       await Wait.until(() => expect(element().textContent).toContain("the architecture"), MarkdownWait.coldImport);
       expect([chips(), element().querySelector(".link-card")]).toEqual([[], null]);

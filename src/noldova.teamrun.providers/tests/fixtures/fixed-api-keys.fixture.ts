@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { IProviderApiKeys, RemovedApiKeyDigest } from "@noldova/teamrun.core";
-import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, type Provider } from "@noldova/teamrun.protocol";
 
 export class FixedApiKeys implements IProviderApiKeys {
   public static readonly value: string = "placeholder-value-not-a-key";
@@ -34,8 +34,16 @@ export class FixedApiKeys implements IProviderApiKeys {
     return this.stored;
   }
 
+  public readCurrentAsync(provider: Provider): Promise<string | null> {
+    return provider.enabled ? this.readAsync(provider) : Promise.resolve(null);
+  }
+
   public readLabelAsync(provider: Provider): Promise<string | null> {
     return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : FixedApiKeys.label);
+  }
+
+  public readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null> {
+    return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : ApiKeyVendor.Anthropic);
   }
 
   public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {

@@ -8,7 +8,7 @@
 
 import fs, { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { mock } from "node:test";
 
 import { ChangeOperation } from "@noldova/context.data";
@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, ProfileSearch, Resources, SignInCheck } from "@noldova/teamrun.core";
+import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
   ChatMemberParams,
@@ -35,6 +35,7 @@ import {
   ProviderCreateParams,
   ProviderEnabledParams,
   ProviderIdParams,
+  ProviderIdentity,
   ProviderProfileDiscoverParams,
   ProviderSignIns,
   ProviderUpdateParams,
@@ -45,6 +46,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
@@ -548,7 +550,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async setsAServerAddressOnlyForAKindThatTakesOneAndClearsItWhenEmpty(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true));
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true));
     const provider = await host.createProviderAsync();
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       " http://127.0.0.1:11434/v1/ "));
@@ -610,10 +612,10 @@ export class ProvidersServiceTests {
     const checked = await host.providers.checkAsync(new ProviderIdParams(provider.id));
 
     const disabled = await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-1);
     const check = await ProvidersServiceTests.rejection(host.providers.checkAsync(new ProviderIdParams(provider.id)));
     const signIn = await ProvidersServiceTests.rejection(host.providers.signInAsync(new ProviderIdParams(provider.id)));
     const renamed = await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Personal", provider.profileDir));
-    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-2);
     const enabled = await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
 
     Assert.areEqual(JSON.stringify({ ...checked.toJson(), enabled: false }), JSON.stringify(disabled.toJson()));
@@ -704,7 +706,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async forgetsTheSessionsOfAProviderMovedToAnotherServer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
     host.registry.register(adapter);
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
@@ -727,7 +729,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async dropsACheckOfAServerAddressChangedWhileItRan(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
     host.registry.register(adapter);
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
@@ -1283,7 +1285,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async offersNoSignInOrSignOutToAProviderOnAModelServer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, null, true));
+    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, [], true));
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
     const params = new ProviderIdParams(served.id);
@@ -1379,6 +1381,27 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async releasesEachProviderOfARegisteredKindAtStartupAndLogsAFailureByItsKind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    await host.createProviderAsync();
+    const left = await host.createProviderAsync("leaving", "Leaving");
+    const released: string[] = [];
+    adapter.releaseProviderAsync = provider => {
+      released.push(provider.id);
+      return Promise.reject(Object.assign(new Error("Signed in as someone@example.com"), { code: "EPERM" }));
+    };
+
+    await host.providers.releaseAllAsync();
+    const unregistered = new ProvidersService(host.context, new ProviderKindRegistry(), host.chats, host.events, undefined, host.log);
+    await unregistered.releaseAllAsync();
+
+    Assert.areEqual(JSON.stringify([left.id]), JSON.stringify(released));
+    const ending = left.id.slice(-Resources.loggedIdLength);
+    Assert.areEqual(`Stopping the leaving programs of the provider ending in "${ending}" failed: Error EPERM.`, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async countsAFailedSignOutAsDoneWhenItsCheckReadsTheProviderSignedOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const adapter = ProvidersServiceTests.leaving(host);
@@ -1412,6 +1435,112 @@ export class ProvidersServiceTests {
     Assert.areEqual("The sign-out timed out.,Fixture check failed", failures.map(t => t instanceof Error ? t.message : null).join(","));
     Assert.areEqual(2, adapter.checkedProviders.length);
     Assert.areEqual(AuthStatus.Unknown, (await host.providers.findAsync(provider.id))?.authStatus);
+  }
+
+  @TestMethod
+  public async releasesAProvidersProgramsWhenItsKeyChangesItIsTurnedOffItsKeyedRouteMovesOrItIsDeletedAndLogsAFailedRelease(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const released: string[] = [];
+    adapter.releaseProviderAsync = provider => {
+      released.push(`${provider.apiKeyId}:${provider.enabled}:${basename(provider.profileDir)}`);
+      return Promise.resolve();
+    };
+    const provider = await host.createProviderAsync("leaving");
+    const moved = join(host.directory.path, "moved");
+
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Renamed", provider.profileDir));
+    await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Renamed", moved));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    adapter.releaseProviderAsync = () => Promise.reject(new TypeError("release failed"));
+    await host.providers.deleteAsync(new ProviderIdParams(provider.id));
+    const orphan = await host.createProviderAsync("leaving", "Orphan");
+    host.registry.unregister("leaving");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(orphan.id, false));
+
+    Assert.areEqual([`null:true:${basename(provider.profileDir)}`, `k1:true:${basename(provider.profileDir)}`, "k1:true:moved"].join(","), released.join(","));
+    Assert.isTrue(host.log.lines.includes(Resources.formatProviderReleaseFailed("leaving", provider.id, "TypeError")), JSON.stringify(host.log.lines));
+  }
+
+  @TestMethod
+  public async keepsTheNewKeysCheckWhenTheOldKeysCheckEndsAfterIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    const held = Promise.withResolvers<SignInCheck>();
+    adapter.signInCheck = held.promise;
+    const asked = ChangeSignal.next();
+    const old = host.providers.checkAsync(new ProviderIdParams(provider.id));
+    await asked;
+
+    await host.providers.setApiKeyAsync(provider.id, "k2");
+    adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("new@example.com", "plus"), "1.0.0", null);
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    held.resolve(new SignInCheck(AuthStatus.Error, new ProviderIdentity("old@example.com", "plus"), "1.0.0", "old key refused"));
+    await old;
+    const current = await host.providers.findAsync(provider.id);
+
+    Assert.areEqual("k2 LoggedIn new@example.com null", `${current?.apiKeyId} ${current?.authStatus} ${current?.identity?.email} ${current?.lastError}`);
+  }
+
+  @TestMethod
+  public async signsOutAKeyedProviderByItsOwnSignInWhileItsKeyStillSignsItIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    const keyless: (string | null)[] = [];
+    adapter.checkSignIn = checked => {
+      keyless.push(checked.apiKeyId);
+      return Promise.resolve(new SignInCheck(Object.isNull(checked.apiKeyId) ? AuthStatus.LoggedOut : AuthStatus.LoggedIn, null, null, null));
+    };
+
+    const signedOut = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    adapter.checkSignIn = checked => Object.isNull(checked.apiKeyId) ? Promise.reject(new TypeError("check failed"))
+      : Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const thrown = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+    adapter.checkSignIn = checked => Promise.resolve(Object.isNull(checked.apiKeyId) ? new SignInCheck(AuthStatus.Error, null, null, "profile unreadable")
+      : new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const unread = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+    const kept = await host.providers.findAsync(provider.id);
+    adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const refused = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+    const unverified = Resources.formatSignOutUnverified(provider.label);
+
+    Assert.areEqual(`${AuthStatus.LoggedIn} k1`, `${signedOut.authStatus} ${signedOut.apiKeyId}`);
+    Assert.areEqual(`${ErrorCode.Unavailable} ${unverified}|${ErrorCode.Unavailable} ${unverified}`,
+      `${thrown.info.name} ${thrown.message}|${unread.info.name} ${unread.message}`);
+    Assert.areEqual(`${AuthStatus.LoggedIn} k1 null`, `${kept?.authStatus} ${kept?.apiKeyId} ${kept?.lastError}`);
+    Assert.areEqual(JSON.stringify(["k1", null]), JSON.stringify(keyless));
+    Assert.areEqual(ErrorCode.Unavailable, refused.info.name);
+    Assert.areEqual(Resources.formatStillSignedIn(provider.label), refused.message);
+  }
+
+  @TestMethod
+  public async checksNoProfileOfAKeyedProviderDisabledWhileItSignsOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    const held = Promise.withResolvers<void>();
+    let keyless = 0;
+    adapter.signOutHold = held.promise;
+    adapter.checkSignIn = asked => {
+      keyless += Object.isNull(asked.apiKeyId) ? 1 : 0;
+      return Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    };
+
+    const signingOut = host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    held.resolve();
+    const signedOut = await signingOut;
+
+    Assert.isFalse(signedOut.enabled);
+    Assert.areEqual(0, keyless);
   }
 
   @TestMethod

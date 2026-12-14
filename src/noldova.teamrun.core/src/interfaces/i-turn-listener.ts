@@ -32,6 +32,8 @@ export interface ITurnListener {
   onObservedAsync(observed: ObservedSettings): Promise<void>;
   onUsageAsync(usage: ReplyUsage): Promise<void>;
   onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  onPlanLeftAsync(mode: string): Promise<void>;
+  onPlanReturned?(): void;
   onTaskStartedAsync(start: TaskStart): Promise<void>;
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
@@ -44,4 +46,6 @@ export interface ITurnListener {
   onCommandMovable?(command: MovableCommand): void;
   onCommandSettled?(toolUseId: string): void;
   onRetrying?(retry: TurnRetry | null): void;
+  onPlanLeavingAsync?(): Promise<boolean>;
+  onPlanLeft?(): void;
 }

@@ -49,9 +49,20 @@ Next to the picker, a gauge such as `Context 64%` shows how full the teammate's 
 
 In a teammate's dialog, **Context window** chooses when a long chat is summarised, on providers that let you choose:
 
-- **Claude Code:** 200K, 400K or 1M, or any size from 100K up to the model's window.
-- **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
+- **Claude Code:** 200K, 400K or 1M, or any size from 100K.
+  Once a reply has reported the model's window, that is the largest size; before that TeamRun sets no limit, and Claude Code lowers a size above what it takes.
+- **Codex:** 128K, 256K or 500K, the model's own window once a reply has reported it, or any size from 64K.
+  Codex names no limit to TeamRun, so Codex decides: it lowers a size above the model's maximum when it knows that maximum.
+  Otherwise it keeps the size, and a reply can fail once the chat grows past what the model takes.
+- **Local models:** any size the model server reports it can take, or any size from 2.048K when it reports none.
 - **Default** uses the model's own window.
+
+When the provider doesn't name a limit, TeamRun takes any size you type from the provider's minimum, and the hint under the size says so.
+
+![A custom context window, with a hint that names only the smallest size](/screenshots/messages-context-window.png)
+
+Other providers, such as GitHub Copilot, Grok and ACP agents, have no setting TeamRun could pass a window to, so their teammates' dialogs show no **Context window**.
+If the provider refuses the size when the teammate replies, the reply shows the provider's own error.
 
 For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
 If the reply still gets a smaller window, a note at the end of the reply tells you what limited it.
@@ -87,7 +98,7 @@ Select *the other chat* to go there.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
-![A reply from Bob from Second, under his avatar with the reply tag, the chevron and its time, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+![Bob's reply from Operations folded to its From Bob · Operations › line with its time, under the message that sent him the work and above Builder's answer to it](/screenshots/messages-reply-after-background.png)
 
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
@@ -97,7 +108,7 @@ Such a message or reply shows folded to that line, so a long report doesn't fill
 Click **›** or press Enter on it to read the message, and again to fold it.
 Select *its chat* to go there.
 The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
-For an organization chat, you might see **Bob · Operations ›**.
+For an organization chat, you might see **From Bob · Operations ›**.
 The person's own messages, and the replies written in this chat, always show in full.
 
 ![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
@@ -125,6 +136,27 @@ Click **›** or press Enter on it to open or fold a line.
 It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
+
+### Several messages from other chats
+
+Two or more **From** lines in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
+Click it to see every message with its text, in order, and again to fold them.
+A message you have open when another one joins it stays open, and the words you read stay where they are.
+A reply with something to read ends the group, and the message it answers stays in view above it.
+A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
+
+When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time.
+A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
+The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
+Point at the check to see who answered, when and how long it took, and select it to show the reply.
+A reply with steps, files or anything else besides its text always shows.
+
+![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
+
+When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
+They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
+
+**Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
 
 ## Write while a reply runs
 
@@ -171,6 +203,18 @@ Waiting messages stay through a restart.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, in its footer.
 
+## A reply's footer
+
+A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+**Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
+Its **Show stats** takes Copy's place, as it does on a reply still being written.
+
+![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
+
+When the teammate's next reply joins the same message, such as the note that its reply went to the message that was waiting, it starts below the footer's line with the same gap as between a reply's parts, so the footer's buttons never touch it.
+
+![A question, then Builder's reply with its footer, and Builder's next reply joined below it: the note that its reply went to the message that was waiting, a gap below the footer's Copy and Show stats](/screenshots/messages-footer-joined.png)
+
 ## Attach files
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
@@ -187,9 +231,9 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 ## Images in a chat
 
-An image you attach, or one a teammate's reply writes or links, shows in the message.
-A command that lists older screenshots in a folder doesn't add them to the reply.
-If TeamRun can't compare the folder after a reply, it shows only the images the reply names that changed after the turn began and adds a note about the others.
+An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
+Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
+A screenshot of a reply with its 4 pictures and the rest in its list of changed files follows with #1142.
 Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 

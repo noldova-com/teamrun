@@ -302,8 +302,21 @@ export class FormatterService {
   }
 
   public offersModelChoice(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.ChooseModel);
+  }
+
+  public offersNewSession(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  public failedSessionOf(detail: MessageDetail): string | null {
+    const session = FormatterService.payloadOf(detail)?.[ProtocolResources.nativeSessionIdField];
+    return Object.isString(session) ? session : null;
+  }
+
+  private static offers(detail: MessageDetail, action: ReplyAction): boolean {
     const payload = FormatterService.payloadOf(detail);
-    return !Object.isNull(payload) && payload[ProtocolResources.actionField] === ReplyAction.ChooseModel;
+    return !Object.isNull(payload) && payload[ProtocolResources.actionField] === action;
   }
 
   public usedUpUntilOf(detail: MessageDetail | null): string | null | undefined {
@@ -524,6 +537,7 @@ export class FormatterService {
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
+      ...Object.isNull(agent.mode) ? {} : { note: Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom) },
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...clips.length > 0 ? { outputState: Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(message.id, detail.sequence, clips.filter(t => t !== detail.sequence)) }
         : output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
@@ -964,7 +978,7 @@ export class FormatterService {
     return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
   }
 
-  private static workedOf(message: Message, now: number): number {
+  public static workedOf(message: Message, now: number): number {
     return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
   }
 

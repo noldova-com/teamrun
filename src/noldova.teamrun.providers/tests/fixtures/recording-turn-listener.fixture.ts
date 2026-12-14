@@ -30,6 +30,8 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly signals: (AbortSignal | undefined)[] = [];
   public readonly usages: ReplyUsage[] = [];
   public readonly planUsages: (readonly PlanWindow[])[] = [];
+  public readonly leftPlans: string[] = [];
+  public planReturns: number = 0;
   public readonly taskStarts: TaskStart[] = [];
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
@@ -44,8 +46,12 @@ export class RecordingTurnListener implements ITurnListener {
   public wakeTurn: WakeTurn | null = null;
   public readonly wakeTurns: WakeTurn[] = [];
   public heldWake: Promise<WakeTurn | null> | null = null;
+  public readonly wakeFailures: Error[] = [];
   public thinking: number = 0;
   public defaultDecision: string = "accept";
+  public leavesPlan: boolean = true;
+  public planLeavings: number = 0;
+  public planLefts: number = 0;
   public decisionFailure: Error | null = null;
   public heldDecision: Promise<string> | null = null;
   public readonly heldDecisions: Promise<string>[] = [];
@@ -107,6 +113,19 @@ export class RecordingTurnListener implements ITurnListener {
     this.retries.push(retry);
   }
 
+  public onPlanLeavingAsync(): Promise<boolean> {
+    this.planLeavings++;
+    return Promise.resolve(this.leavesPlan);
+  }
+
+  public onPlanReturned(): void {
+    this.planReturns += 1;
+  }
+
+  public onPlanLeft(): void {
+    this.planLefts++;
+  }
+
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     this.asks.push(ask);
     this.signals.push(signal);
@@ -148,6 +167,11 @@ export class RecordingTurnListener implements ITurnListener {
     return Promise.resolve();
   }
 
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    this.leftPlans.push(mode);
+    return Promise.resolve();
+  }
+
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.taskStarts.push(start);
     return Promise.resolve();
@@ -182,6 +206,9 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     this.wakes.push(wake);
+    const failure = this.wakeTurns.length === 0 ? this.wakeFailures.shift() : undefined;
+    if (!Object.isUndefined(failure))
+      return Promise.reject(failure);
     return this.heldWake ?? Promise.resolve(this.wakeTurns.shift() ?? this.wakeTurn);
   }
 

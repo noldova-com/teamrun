@@ -83,6 +83,7 @@ export interface IAcpAgent {
   readonly modelOption?: string | null;
   readonly speedOption?: AcpSpeedOption | null;
   isSignedOutRefusal?(code: number | null, message: string): boolean;
+  isUsageLimit?(code: number | null, message: string): boolean;
   readonly plans?: IAcpPlanReader | null;
   readonly toDoList?: IAcpToDoListReader | null;
   readonly permissionSwitch: AcpPermissionSwitch | null;

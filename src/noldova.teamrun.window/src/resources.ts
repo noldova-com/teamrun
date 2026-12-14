@@ -39,6 +39,7 @@ export class Resources {
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
@@ -66,6 +67,7 @@ export class Resources {
   public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
   public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
   public static readonly maximumDismissedCheckpointNotes: number = 200;
+  public static readonly maximumShownImages: number = 4;
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
@@ -194,6 +196,14 @@ export class Resources {
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
+  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
+  public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
+  public static readonly minimumGroupedMessages: number = 2;
+  public static readonly emptyReplyGlyph: IconName = "check";
+  public static readonly digitPattern: RegExp = /\d/gu;
+  public static readonly widestDigit: string = "0";
+  public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
@@ -238,6 +248,13 @@ export class Resources {
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
+  public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
+  public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
+  public static readonly sentTextSelector: string = ".sent-text";
+  public static readonly lineField: string = "line";
+  public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
@@ -680,10 +697,15 @@ export class Resources {
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly foldedRowEnd: string = "folded";
+  public static readonly lineRowEnd: string = "line";
+  public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
-  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly linkCardSlot: string = "linkCard";
@@ -773,6 +795,7 @@ export class Resources {
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
+  public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
   public static readonly teammateColorCount: number = 8;
@@ -881,6 +904,9 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly subAgentTeammateField: string = "subAgentTeammate";
+  public static readonly subAgentModeField: string = "subAgentMode";
+  public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -1047,6 +1073,8 @@ export class Resources {
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
+  public static readonly linkedPathTrailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly linkedPathLeadingSeparatorsPattern: RegExp = /^[\\/]+/u;
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffContextPrefix: string = " ";
@@ -1100,7 +1128,7 @@ export class Resources {
   public static readonly instructionDiscardLabel: string = "Discard";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1115,6 +1143,7 @@ export class Resources {
   public static readonly noApiKeys: string = "No API keys yet.";
   public static readonly readingApiKeys: string = "Reading the API keys…";
   public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly apiKeyVendorDropped: string = "Not used: TeamRun no longer offers this vendor";
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";
@@ -1201,6 +1230,9 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
+  public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
+  public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
+  public static readonly taskCommandLanguage: string = "shell";
   public static readonly noChangesText: string = "No files were edited in this chat.";
   public static readonly noFolderChangesText: string = "No files changed in this chat's folder.";
   public static readonly noActivityText: string = "No activity in this chat.";
@@ -1296,6 +1328,8 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
+  public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
+  public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
@@ -1874,9 +1908,14 @@ export class Resources {
   public static readonly serverAddressLabel: string = "Server address";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
+  public static readonly providerApiKeyHints: ReadonlyMap<string, string> = new Map([
+    ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+      + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
-    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. Leave it empty to use your Codex sign-in."]
+    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
+      + "Leave it empty to use your Codex sign-in or the API key under Signs in with."]
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
@@ -2070,12 +2109,6 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
-  public static formatUnconfirmedImages(count: number): string {
-    const one = count === 1;
-    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
-      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
-  }
-
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }
@@ -2170,6 +2203,10 @@ export class Resources {
 
   public static formatTeammateArtifact(kind: string, title: string): string {
     return `${kind}: ${title}`;
+  }
+
+  public static formatClippedContentUnread(method: string, path: string, code: string, error: string): string {
+    return `${method} couldn't read ${path} (${code}): ${error}`;
   }
 
   public static formatTeammateFolderUnread(folder: string, error: string): string {
@@ -2396,6 +2433,10 @@ export class Resources {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
 
+  public static formatPermissionDetailHeading(label: string): string {
+    return `${label}:`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }
@@ -2472,6 +2513,22 @@ export class Resources {
 
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
+  }
+
+  public static formatGroupedMessages(count: number, names: readonly string[]): string {
+    return `${count} messages from ${names.join(", ")}`;
+  }
+
+  public static formatGroupedTimes(start: string, end: string): string {
+    return `· ${start === end ? start : `${start}–${end}`}`;
+  }
+
+  public static formatEmptyReply(name: string, time: string, duration: string): string {
+    return `${name} · ${time} · ${duration}`;
+  }
+
+  public static formatEmptyReplyLabel(name: string, time: string): string {
+    return `${name} reply at ${time}`;
   }
 
   public static formatSentChat(title: string): string {
@@ -2662,6 +2719,10 @@ export class Resources {
     return `${name} could not be loaded.`;
   }
 
+  public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be loaded; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
   public static formatProfileFolderNotShown(reason: string): string {
     return `TeamRun couldn't show the profile folder. ${reason}`;
   }
@@ -2672,6 +2733,15 @@ export class Resources {
 
   public static formatLinkedFileFailed(name: string): string {
     return `${name} could not be opened or shown in its folder; it may have been moved or deleted.`;
+  }
+
+  public static formatLinkedFileFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be opened or shown in its folder; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
+  private static pathListOf(paths: readonly string[]): string {
+    const quoted = paths.map(t => `"${t}"`);
+    return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} and ${quoted.slice(-1).join(String.empty)}`;
   }
 
   public static formatLinkedFileRefused(name: string): string {
@@ -2802,7 +2872,13 @@ export class Resources {
     return `${label} (disabled)`;
   }
 
-  public static formatContextWindowBounds(minimum: string, maximum: string): string {
+  public static formatContextWindowBounds(minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(minimum) && Object.isNull(maximum))
+      return "Type any size, with K or M after it; the provider decides what it takes.";
+    if (Object.isNull(maximum))
+      return `Type a size of ${minimum} or more, with K or M after it.`;
+    if (Object.isNull(minimum))
+      return `Type a size up to ${maximum}, with K or M after it.`;
     return `Type a size from ${minimum} to ${maximum}, with K or M after it.`;
   }
 
@@ -3157,6 +3233,15 @@ export class Resources {
     return `${name} asks`;
   }
 
+  public static formatTeammateSubAgentAsks(teammate: string, description: string, mode: string, cappedFrom: string | null): string {
+    const asks = `${teammate}, a sub-agent working on ${description}, asks`;
+    return Object.isNull(cappedFrom) ? `${asks} in ${mode}.` : `${asks}. Capped at ${mode}, below its own mode, ${cappedFrom}.`;
+  }
+
+  public static formatSubAgentModeNote(mode: string, cappedFrom: string | null): string {
+    return Object.isNull(cappedFrom) ? mode : `Capped at ${mode}, below its own ${cappedFrom}`;
+  }
+
   public static formatOtherStepCount(count: number, alone: boolean): string {
     if (alone)
       return Resources.formatSteps(count);
@@ -3377,8 +3462,12 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderVendorApiKeyOption(label: string, vendor: string): string {
+    return `The ${vendor} API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(kind: string, vendors: readonly string[]): string {
+    return `${Resources.providerApiKeyHints.get(kind) ?? Resources.providerApiKeyReplacesSignIn} Add ${vendors.join(" or ")} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null, throughHelper: boolean = false, updates: boolean = false): string {

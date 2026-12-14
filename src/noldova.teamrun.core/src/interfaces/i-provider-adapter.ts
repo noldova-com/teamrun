@@ -33,6 +33,7 @@ export interface IProviderAdapter {
   readonly backgroundSubAgentsNote?: InstructionKey | null;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
+  readonly planExitKind?: string | null;
 
   checkSignIn(provider: Provider): Promise<SignInCheck>;
   checkFoundSignIn?(provider: Provider): Promise<SignInCheck>;
@@ -45,7 +46,7 @@ export interface IProviderAdapter {
   runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   readPlanUsage?(provider: Provider | null): Promise<PlanReading | null>;
   askIsolated?(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
-  plansFirst?(nativeSessionIds: readonly string[]): Promise<void>;
+  plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   sharedServerUnavailable?(server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null): SharedMcpRefusal | null;
   sharedServerNamespaceOf?(name: string): string;
   savedSecretsUnavailable?(server: SharedMcpServerDefinition): SharedMcpRefusal | null;
@@ -57,5 +58,6 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   compactsOwnSessionAt?(windowTokens: number): boolean;
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
+  releaseProviderAsync?(provider: Provider): Promise<void>;
   shutdown(): Promise<void>;
 }
