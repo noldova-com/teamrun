@@ -50,6 +50,14 @@ export class SourceRows {
     }
     return new SourceArrangement(rows);
   });
+  public readonly lastShownId: Signal<string | undefined> = computed(() => {
+    this.source.revision();
+    let sequence = this.source.length() - 1;
+    let message = this.source.heldAt(sequence);
+    while (!Object.isNull(message) && (this.isTurnHidden(message) || this.hides(message)))
+      message = this.source.heldAt(--sequence);
+    return message?.id;
+  });
   public readonly shape: Signal<string> = computed(() => this.arrangement().shape);
   public readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => {
     const labels = new Map<string, SourceLabel>();

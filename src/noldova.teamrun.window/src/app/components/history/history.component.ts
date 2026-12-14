@@ -113,14 +113,6 @@ export class HistoryComponent implements IRowReveal {
     SessionCompactedNote.of(item);
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);
-  protected readonly lastRowId: Signal<string | undefined> = computed(() => {
-    const source = this.source();
-    if (Object.isNull(source))
-      return undefined;
-    source.revision();
-    const { held } = source;
-    return held.at(-1)?.sequence === source.length() - 1 ? held.findLast(t => !this.isHidden(t))?.id : undefined;
-  });
   protected readonly isBusy: Signal<boolean> = computed(() => this.store.isWorking(this.chatId()));
   protected readonly offersFolder: Signal<boolean> = computed(() => this.store.loaded() && this.store.projects().length === 0
     && Object.isNull(this.store.conversation(this.chatId())?.attachedFolder ?? null));
