@@ -37,7 +37,7 @@
   border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
-  line-height: var(--nol-line-label);
+  line-height: var(--nol-line-message);
   overflow-wrap: anywhere;
   user-select: text;
 }

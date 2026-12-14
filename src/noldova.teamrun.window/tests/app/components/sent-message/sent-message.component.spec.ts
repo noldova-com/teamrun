@@ -66,6 +66,24 @@ describe("SentMessageComponent", () => {
     }
   });
 
+  it("sets an open text's paragraphs and lists 1.5 times their size high, a space-2 under its line, whose height stays", async () => {
+    const text = "It's ready.\n\nPlease check:\n\n1. The release.\n2. Its notes.";
+    part = await SentMessagePart.createAsync(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text));
+    const line = PartReads.one(part.root, ".sent-line");
+    const folded = line.getBoundingClientRect().height;
+    await part.toggleAsync();
+    const rows = (): HTMLElement[] => [...part.root.querySelectorAll<HTMLElement>(".sent-text p, .sent-text li")];
+    await Wait.until(() => expect(rows()).toHaveLength(4), MarkdownWait.coldImport);
+
+    for (const row of rows()) {
+      expect(getComputedStyle(row).fontSize).toBe(getComputedStyle(line).fontSize);
+      AppearanceFixture.expectPixels(row.getBoundingClientRect().height, 1.5 * Number.parseFloat(getComputedStyle(row).fontSize));
+    }
+    AppearanceFixture.expectPixels(line.getBoundingClientRect().height, folded);
+    AppearanceFixture.expectPixels(PartReads.one(part.root, ".sent-text").getBoundingClientRect().top - line.getBoundingClientRect().bottom,
+      AppearanceFixture.measureLook("space-2"));
+  });
+
   it("folds to its line, and opens and folds from its names with a click or Enter, or from its chevron", async () => {
     part = await SentMessagePart.createAsync(toFirst);
     const folded = [part.isOpen, part.root.querySelector(".sent-text")];
