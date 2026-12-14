@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { TestBed } from "@angular/core/testing";
 import {
   BackgroundTask, BackgroundTaskStatus, DetailKind, EventName, MessageDetail, MessageSender, MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
@@ -90,8 +91,9 @@ describe("HistoryComponent with messages sent to other chats", () => {
       const choices = new Map([...state.sentGroupChoices()].map(([sequence]): [number, boolean] => [sequence, false]));
       const read = vi.spyOn(choices, "get");
       state.sentGroupChoices.set(choices);
-      await Wait.until(() => expect(feed.all(groupToggle)[index]?.getAttribute("aria-expanded")).toBe("false"));
+      TestBed.tick();
       reads.push(read.mock.calls.length);
+      expect(feed.all(groupToggle)[index]?.getAttribute("aria-expanded")).toBe("false");
     }
 
     expect(reads).toEqual([10, 20]);
