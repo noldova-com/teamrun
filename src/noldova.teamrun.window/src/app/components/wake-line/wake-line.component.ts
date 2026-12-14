@@ -14,12 +14,14 @@ import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, typ
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { FileMenuComponent } from "../file-menu/file-menu.component";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
+import type { SourceRows } from "../../models/source-rows";
 import type { WakeChat } from "../../models/wake-chat";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -31,7 +33,7 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, MarkdownViewComponent],
+  imports: [EmptyReplyCheckComponent, FileMenuComponent, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "./wake-line.component.css"],
@@ -47,6 +49,7 @@ export class WakeLineComponent {
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly received: InputSignal<WakeReceived> = input.required<WakeReceived>();
   public readonly state: InputSignal<MessageControlState | null> = input<MessageControlState | null>(null);
+  public readonly checkRows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
   public readonly alone: InputSignal<boolean> = input<boolean>(false);
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 

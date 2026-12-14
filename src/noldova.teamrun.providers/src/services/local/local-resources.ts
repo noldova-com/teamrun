@@ -38,7 +38,6 @@ export class LocalResources {
   public static readonly windowsPlatform: string = "win32";
   public static readonly contextSize: number = 65536;
   public static readonly smallestWindow: number = 2048;
-  public static readonly largestWindow: number = 10_000_000;
   public static readonly windowPresets: readonly number[] = [8192, 16384, 32768, 65536, 131072, 262144];
   public static readonly checkTimeout: number = 5000;
   public static readonly leftoverTimeout: number = 15000;

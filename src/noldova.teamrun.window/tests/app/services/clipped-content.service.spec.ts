@@ -86,7 +86,7 @@ describe("ClippedContentService", () => {
     expect(Resources.formatOutputShown(8_388_608, 10_485_760)).toBe("Showing the first 8,388,608 of 10,485,760 characters.");
   });
 
-  it("says a clipped output is loading while it reads, and failed when a read fails or stops moving", async () => {
+  it("says a clipped output is loading while it reads, and failed and logged when a read fails or stops moving", async () => {
     const pending = new DeferredResponse();
     context.answer(MethodName.MessageContentRead, () => pending.promise);
 
@@ -98,10 +98,38 @@ describe("ClippedContentService", () => {
     context.answer(MethodName.MessageContentRead, () => new ContentRange("o", 0, false).toJson());
     await service.loadAsync(message, [1]);
 
+    const stalled = service.outputStateOf("m1", 1, []);
+    context.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Unexpected \"diff --git\" in JSON.", ErrorCode.Internal, "m1")));
+    await service.loadAsync(message, [1]);
+    context.answer(MethodName.MessageContentRead, () => Promise.reject("offline"));
+    await service.loadAsync(message, [1]);
+    const path = "$.\"payload\".\"output\"";
+
     expect(failed).toBe(ToolCallOutputState.Failed);
-    expect(service.outputStateOf("m1", 1, [])).toBe(ToolCallOutputState.Failed);
-    expect(context.count(MethodName.MessageContentRead)).toBe(2);
+    expect(stalled).toBe(ToolCallOutputState.Failed);
+    expect(context.count(MethodName.MessageContentRead)).toBe(4);
     expect(service.withLoaded(message)).toBe(message);
+    expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone."),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, "ContentReadStalledException", Resources.formatContentReadStalled(path, 0)),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.Internal, ErrorCode.Internal),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, Resources.failureWithoutError, Resources.failureWithoutError)]);
+  });
+
+  it("logs one line by its kind alone when Core's answer to a clip or a cut can't be used, since the error may quote the content", async () => {
+    const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"cells\"", 5)])]);
+    context.answer(MethodName.MessageContentRead, () => ({ text: "diff --git", next: "diff --git", isEnd: true }));
+    context.answer(MethodName.MessageCutRead, () => ({ value: ["diff --git"], next: "diff --git", isEnd: true }));
+
+    await service.loadAsync(message, [1]);
+    const clip = service.stateOf("m1", [1]);
+    await service.loadAsync(cut, [1]);
+
+    expect([clip, service.stateOf("m1", [1])]).toEqual([ToolCallOutputState.Failed, ToolCallOutputState.Failed]);
+    expect(context.lines.length).toBe(2);
+    expect(context.lines[0]).toContain(`${MethodName.MessageContentRead} couldn't read $."payload"."output" (`);
+    expect(context.lines[1]).toContain(`${MethodName.MessageCutRead} couldn't read $."payload"."cells" (`);
+    expect(context.lines.join()).not.toContain("diff --git");
   });
 
   it("loads on its own a clipped reply text or image, and leaves a clipped tool output for the reader to open", async () => {

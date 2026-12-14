@@ -8,6 +8,7 @@
 
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { mock } from "node:test";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
@@ -536,6 +537,38 @@ export class RequestDispatcherTests {
     Assert.isNull(renamed);
     Assert.isNull(deleted);
     Assert.areEqual(published, host.listener.count(EventName.OrganizationChanged));
+  }
+
+  @TestMethod
+  public async createsATeammateWithAnySizeAModelWithNoReportedMaximumTakesAndNamesOnlyItsMinimumBelowIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([128_000, 256_000, 500_000], 64_000, null, false),
+      "fake-large": new ProviderContextWindows([], 100_000, null, false) };
+    const create = async (name: string, model: string, window: number): Promise<string> =>
+      RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+        JsonReader.toJsonValue(new TeammateCreateParams(name, null, provider.id, Harness.Provider, model, null, null, null, window).toJson()))));
+    const outcomes = [await create("Ada", "fake-small", 400_000), await create("Bo", "fake-small", 900_000), await create("Cy", "fake-large", 5_000_000),
+      await create("Di", "fake-large", 99_999)];
+
+    Assert.areEqual(["ok", "ok", "ok", `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(99_999, "100K", null)}`].join("|"),
+      outcomes.join("|"));
+    Assert.areEqual("Ada 400000,Bo 900000,Cy 5000000", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.contextWindow)}`).join(","));
+  }
+
+  @TestMethod
+  public async createsATeammateWithAnySizeAModelWithNoReportedMinimumTakesAndNamesOnlyItsMaximumAboveIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([], null, 200_000, true) };
+    const create = async (name: string, window: number): Promise<string> =>
+      RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+        JsonReader.toJsonValue(new TeammateCreateParams(name, null, provider.id, Harness.Provider, "fake-small", null, null, null, window).toJson()))));
+    const outcomes = [await create("Ada", 1_000), await create("Bo", 200_001)];
+
+    Assert.areEqual(["ok", `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(200_001, null, "200K")}`].join("|"),
+      outcomes.join("|"));
+    Assert.areEqual("Ada 1000", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.contextWindow)}`).join(","));
   }
 
   @TestMethod
@@ -1168,7 +1201,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async readsAClippedValueThroughItsMethod(): Promise<void> {
+  public async readsAClippedValueThroughItsMethodAndLogsAFailedRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(await host.openProjectAsync());
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
@@ -1177,17 +1210,38 @@ export class RequestDispatcherTests {
 
     const read = await RequestDispatcherTests.succeed(host, MethodName.MessageContentRead,
       new MessageContentReadParams("reply", 0, "$.\"payload\".\"output\"", 5).toJson());
-    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageContentRead,
+    const log = new RecordingLog();
+    const logged = RequestDispatcherTests.cleaningDispatcher(host, RecordingEngine.of(host), log);
+    const missing = await logged.dispatch(new Request("r1", MethodName.MessageContentRead,
       new MessageContentReadParams("reply", 0, "$.\"payload\".\"other\"", 0).toJson()));
     const refused = await host.dispatcher.dispatch(new Request("r2", MethodName.MessageContentRead, { messageId: "reply", sequence: 0, path: "payload", offset: 0 }));
 
     Assert.areEqual(JSON.stringify({ text: "output", next: 11, isEnd: true }), JSON.stringify(read));
     Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
+    Assert.areEqual(Resources.formatContentReadFailed(MethodName.MessageContentRead, "$.\"payload\".\"other\"", ErrorCode.NotFound,
+      Resources.formatContentNotFound("reply", 0, "$.\"payload\".\"other\"")), log.lines.join(" | "));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
   }
 
   @TestMethod
-  public async readsACutArrayThroughItsMethod(): Promise<void> {
+  public async logsAReadThatFailsForAnotherReasonByItsKindAloneSinceItsMessageMayQuoteTheContent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const log = new RecordingLog();
+    const failing = mock.method(host.messages, "readContentAsync", () => Promise.reject(new SyntaxError("Unexpected \"diff --git\" in JSON.")));
+    const path = "$.\"payload\".\"output\"";
+
+    const logged = RequestDispatcherTests.cleaningDispatcher(host, RecordingEngine.of(host), log);
+    const failed = await logged.dispatch(new Request("r1", MethodName.MessageContentRead, new MessageContentReadParams("reply", 0, path, 0).toJson()));
+    const silent = await host.dispatcher.dispatch(new Request("r2", MethodName.MessageContentRead, new MessageContentReadParams("reply", 0, path, 0).toJson()));
+    failing.mock.restore();
+
+    Assert.areEqual(ErrorCode.Internal, failed.info?.name);
+    Assert.areEqual(ErrorCode.Internal, silent.info?.name);
+    Assert.areEqual(Resources.formatContentReadFailed(MethodName.MessageContentRead, path, ErrorCode.Internal, "SyntaxError"), log.lines.join(" | "));
+  }
+
+  @TestMethod
+  public async readsACutArrayThroughItsMethodAndLogsAFailedRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(await host.openProjectAsync());
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
@@ -1195,10 +1249,15 @@ export class RequestDispatcherTests {
       [new MessageDetail(0, DetailKind.Command, "$ run", { cells: [1, 2, 3] }, "t")], provenance, "t", "t", null));
 
     const read = await RequestDispatcherTests.succeed(host, MethodName.MessageCutRead, new MessageContentReadParams("reply", 0, "$.\"payload\".\"cells\"", 1).toJson());
-    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageCutRead, new MessageContentReadParams("reply", 0, "$.\"payload\".\"other\"", 0).toJson()));
+    const log = new RecordingLog();
+    const logged = RequestDispatcherTests.cleaningDispatcher(host, RecordingEngine.of(host), log);
+    const missing = await logged.dispatch(new Request("r1", MethodName.MessageCutRead,
+      new MessageContentReadParams("reply", 0, "$.\"payload\".\"other\"", 0).toJson()));
 
     Assert.areEqual(JSON.stringify({ value: [2, 3], next: 3, isEnd: true }), JSON.stringify(read));
     Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
+    Assert.areEqual(Resources.formatContentReadFailed(MethodName.MessageCutRead, "$.\"payload\".\"other\"", ErrorCode.NotFound,
+      Resources.formatCutNotFound("reply", 0, "$.\"payload\".\"other\"")), log.lines.join(" | "));
   }
 
   @TestMethod

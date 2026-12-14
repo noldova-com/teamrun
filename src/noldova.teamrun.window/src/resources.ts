@@ -39,6 +39,7 @@ export class Resources {
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
@@ -195,6 +196,14 @@ export class Resources {
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
+  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
+  public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
+  public static readonly minimumGroupedMessages: number = 2;
+  public static readonly emptyReplyGlyph: IconName = "check";
+  public static readonly digitPattern: RegExp = /\d/gu;
+  public static readonly widestDigit: string = "0";
+  public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
@@ -239,6 +248,13 @@ export class Resources {
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
+  public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
+  public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
+  public static readonly sentTextSelector: string = ".sent-text";
+  public static readonly lineField: string = "line";
+  public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
@@ -684,10 +700,12 @@ export class Resources {
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
-  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly linkCardSlot: string = "linkCard";
@@ -777,6 +795,7 @@ export class Resources {
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
+  public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
   public static readonly teammateColorCount: number = 8;
@@ -2186,6 +2205,10 @@ export class Resources {
     return `${kind}: ${title}`;
   }
 
+  public static formatClippedContentUnread(method: string, path: string, code: string, error: string): string {
+    return `${method} couldn't read ${path} (${code}): ${error}`;
+  }
+
   public static formatTeammateFolderUnread(folder: string, error: string): string {
     return `The teammate's pull requests leave out ${folder}, whose Git state couldn't be read: ${error}`;
   }
@@ -2490,6 +2513,22 @@ export class Resources {
 
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
+  }
+
+  public static formatGroupedMessages(count: number, names: readonly string[]): string {
+    return `${count} messages from ${names.join(", ")}`;
+  }
+
+  public static formatGroupedTimes(start: string, end: string): string {
+    return `· ${start === end ? start : `${start}–${end}`}`;
+  }
+
+  public static formatEmptyReply(name: string, time: string, duration: string): string {
+    return `${name} · ${time} · ${duration}`;
+  }
+
+  public static formatEmptyReplyLabel(name: string, time: string): string {
+    return `${name} reply at ${time}`;
   }
 
   public static formatSentChat(title: string): string {
@@ -2833,7 +2872,13 @@ export class Resources {
     return `${label} (disabled)`;
   }
 
-  public static formatContextWindowBounds(minimum: string, maximum: string): string {
+  public static formatContextWindowBounds(minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(minimum) && Object.isNull(maximum))
+      return "Type any size, with K or M after it; the provider decides what it takes.";
+    if (Object.isNull(maximum))
+      return `Type a size of ${minimum} or more, with K or M after it.`;
+    if (Object.isNull(minimum))
+      return `Type a size up to ${maximum}, with K or M after it.`;
     return `Type a size from ${minimum} to ${maximum}, with K or M after it.`;
   }
 

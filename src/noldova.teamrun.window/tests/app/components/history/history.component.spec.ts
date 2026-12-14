@@ -78,6 +78,7 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SteeredMessage } from "../../../fixtures/steered-message.fixture";
 import { StepLine } from "../../../fixtures/step-line.fixture";
+import { StepRows } from "../../../fixtures/step-rows.fixture";
 import { WakeChat } from "../../../fixtures/wake-chat.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
@@ -2039,6 +2040,7 @@ describe("HistoryComponent", () => {
     });
 
     it("opens and flashes only the From line whose reply holds a search hit's words, among a wake's several replies, until the flash ends", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
         HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." },
@@ -2072,6 +2074,7 @@ describe("HistoryComponent", () => {
     });
 
     it("sets a wake's consecutive folded From lines a space-1 apart, and the line after an opened one a block gap below", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const messages = [
         new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null,
@@ -2361,7 +2364,50 @@ describe("HistoryComponent", () => {
 
       rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
       await Wait.until(() => expect(rows.lastRow()?.querySelector("nol-teamrun-activity-block")).not.toBeNull());
-      expect(rows.replyOf("Started the build.")?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running.");
+      expect([rows.replyOf("Started the build.")?.querySelector(".activity-step"), rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()])
+        .toEqual([null, "The tests are running."]);
+    });
+
+    it.each([["after a reply with no steps", 0], ["after a reply with steps, before its own first one", 1]])(
+      "keeps the steps of a joined wake reply %s in order above its running one, each in its place as it ends, with only a reply's last text shown", async (_, earlier) => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.",
+        { source: "wake", description: "Run the tests" }, WakeChat.at(0));
+      const [testing, building, linting] = ["Run the tests", "Build the app", "Lint the code"]
+        .map((title, index) => new MessageDetail(index * 2 + 1, DetailKind.Command, `> ${title}`,
+          { tool: "Bash", title, toolUseId: `b${index}` }, WakeChat.at(110)));
+      const words = SampleData.detail(2, DetailKind.Text, "The tests are running.");
+      const started = earlier === 0 ? [woke, Required.of(testing), words] : [woke, words];
+      const [first, second] = [[...started, Required.of(building)], [...started, Required.of(building), Required.of(linting)]];
+      const before = Array.from({ length: earlier }, (_, index) => new MessageDetail(index, DetailKind.Command, "> npm ci",
+        { tool: "Bash", title: "Install the packages", toolUseId: "b9" }, WakeChat.at(10)));
+      const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, before),
+        WakeChat.woken(started)];
+      const steps = new StepRows(() => feed.element());
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+          ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".activity-step-title")?.textContent?.trim())
+        .toBe("The tests are running."));
+      rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step")).not.toBeNull());
+      await feed.settleAsync();
+      const places = [steps.runningPlace()];
+      const ended: number[] = [];
+      for (const [details, title] of [[first, "Build the app"], [second, "Lint the code"]] as const) {
+        context.emit(EventName.MessageUpdated, WakeChat.woken(details).toJson());
+        await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe(title));
+        await feed.settleAsync();
+        places.push(steps.runningPlace());
+        ended.push(steps.lastListedPlace());
+      }
+
+      expect(steps.titles()).toEqual([earlier === 0 ? "Run the tests" : "Install the packages", "The tests are running.", "Build the app", "Lint the code"]);
+      expect(steps.isRunningUnderList()).toBe(true);
+      ended.forEach((place, index) => AppearanceFixture.expectPixels(place, Required.of(places[index])));
     });
 
     it("opens the text a wake reply streams while the chat is open from its step line on the line of the message it continues, with only a reply's last text shown", async () => {
@@ -2410,7 +2456,7 @@ describe("HistoryComponent", () => {
       rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
 
       await Wait.until(() => expect(calls(rows.replyOf("Started the build."))).toBe(1));
-      expect([calls(rows.lastRow()), rows.replyOf("Started the build.")?.querySelector(".activity-step .step-live-toggle")?.getAttribute("aria-expanded")])
+      expect([calls(rows.lastRow()), rows.lastRow()?.querySelector(".activity-step .step-live-toggle")?.getAttribute("aria-expanded")])
         .toEqual([0, "false"]);
     });
 
@@ -2579,6 +2625,7 @@ describe("HistoryComponent", () => {
     });
 
     it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
@@ -2628,6 +2675,7 @@ describe("HistoryComponent", () => {
     });
 
     it("keeps a chat's wake's notes under the From lines it brought back, and a reply from a deleted chat as a From line naming no chat", async () => {
+      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";

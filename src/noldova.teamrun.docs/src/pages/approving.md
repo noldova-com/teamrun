@@ -22,6 +22,7 @@ By default it sits at the reply's end, under its newest text or step and just ab
 - **Waiting for its turn**, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
+  A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
 
 A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 
@@ -362,11 +363,19 @@ The teammate's session ends with it, and your next message starts the teammate a
 
 ## When a reply fails
 
-A failed reply shows its reason in the chat.
+A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
 
 - When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
+  Grok's answer that its usage balance is exhausted counts as a used-up plan too.
+  A reply stopped at a usage limit keeps what the provider said after the stopped line.
+- When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
+  **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
+  The button resets only the session that failed: it goes away once a later reply or a reset follows, so an old error can't end a newer session.
+
+![A failed reply whose error says it failed again in the session its last reply failed in, with Start a new session under it](/screenshots/approving-failed-again.png)
+
 - When the chat wasn't on screen, a notification tells you, with **Open chat**.
 
 More fixes are on [Troubleshooting](troubleshooting.md).

@@ -11,10 +11,62 @@
   padding-block-start: var(--nol-message-block-gap);
 }
 
+:host(.nol-teamrun-reply-line-grouped) {
+  padding-block-start: var(--nol-space-2);
+}
+
+:host(.nol-teamrun-reply-line-grouped.nol-teamrun-reply-line-tight) {
+  padding-block-start: var(--nol-space-1);
+}
+
+.reply-line {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content var(--nol-icon-button-target) minmax(0, 1fr);
+  column-gap: var(--nol-space-1);
+}
+
+.sender-label,
+.label-size {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: var(--nol-space-1);
+  min-width: 0;
+}
+
+.sender-label {
+  flex-wrap: wrap;
+}
+
+.label-size,
+.time-size {
+  height: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.chevron-size {
+  flex: none;
+  width: var(--nol-icon-button-target);
+  margin-inline-start: calc(var(--nol-teamrun-chevron-gap) - var(--nol-space-1) - var(--nol-teamrun-chevron-inset));
+}
+
+.label-size > [data-text]::before,
+.time-size::before {
+  content: attr(data-text);
+}
+
+.time-size,
 .reply-time {
-  margin-inline-start: var(--nol-space-1);
-  color: var(--nol-text-muted);
+  grid-area: 1 / 2;
+  justify-self: end;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reply-time {
+  color: var(--nol-text-muted);
 }
 
 .reply-outcome {

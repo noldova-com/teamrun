@@ -2961,16 +2961,13 @@ export declare class Resources {
    */
   public static readonly codexModelContextWindowSetting: string;
   /**
-   * The smallest context window TeamRun offers a Codex model, in tokens, since `model/list` names none: 64K.
+   * The smallest context window TeamRun takes for a Codex model, in tokens: 64K. Codex names no largest, so TeamRun sets none.
    */
   public static readonly codexContextWindowMinimum: number;
   /**
-   * The only context window offered, and the maximum, until a thread started without a window reports the model's own: 128K.
-   * Codex lowers a larger size to the model's maximum only when its model catalog names one, so a larger size waits for the model's window.
-   */
-  public static readonly codexUnreportedContextWindow: number;
-  /**
-   * The context windows offered by name, in tokens: 128K, 256K and 500K, each below the model's own window, which is offered last once reported.
+   * The context windows offered by name, in tokens: 128K, 256K and 500K, with the model's own window among them once a thread started without a
+   * window reports it. Codex's `model/list` names no window, so TeamRun sets no maximum and takes any size from the minimum; Codex lowers a size
+   * above the model's maximum to it when its own catalog names one.
    */
   public static readonly codexContextWindowPresets: readonly number[];
   /**
@@ -3533,10 +3530,9 @@ export declare class Resources {
   public static readonly claudeUtilizationField: string;
   public static readonly claudeResetsAtField: string;
   /**
-   * The sizes Claude Code's `autoCompactWindow` setting takes, in tokens: from 100K to 1M, which it caps at the model's window.
+   * The smallest size Claude Code's auto-compact window takes, in tokens: 100K. TeamRun sets no largest one: Claude Code caps a size at what it takes.
    */
   public static readonly claudeAutoCompactWindowMinimum: number;
-  public static readonly claudeAutoCompactWindowMaximum: number;
   /**
    * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
    * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
@@ -6210,6 +6206,7 @@ export declare class Resources {
   public static readonly grokShortHomeNameLength: number;
   public static readonly grokShortHomeHash: string;
   public static readonly grokShortHomeEncoding: "hex";
+  public static readonly grokUsageLimitPattern: RegExp;
   public static readonly grokImageNamePattern: RegExp;
   public static readonly pathSeparatorPattern: RegExp;
   public static readonly executableSuffixPattern: RegExp;
@@ -7916,6 +7913,15 @@ export declare class Resources {
   public static formatAcpDisconnected(stderr: string): string;
 
   /**
+   * Puts a JSON-RPC error code after an error's message, before the rest of its description.
+   * @param message The error's message.
+   * @param code The error code.
+   * @param rest The rest of the description after the message, such as `: ` and the reason its data gave.
+   * @returns The text.
+   */
+  public static formatCodedFailure(message: string, code: number, rest: string): string;
+
+  /**
    * Says a provider failed without saying why, with the JSON-RPC error code when there is one.
    * @param code The error code, or `null`.
    * @returns The text.
@@ -9296,8 +9302,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Lists the models Claude Code offers, with whether its account answer says it is signed in.
    * @param provider The provider, or `null` for the default profile.
    * @returns The models from `supportedModels()`, and the sign-in state from `accountInfo()`, read on its own: `null` when it fails or misses the timeout.
-   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or up to
-   * `Resources.claudeAutoCompactWindowMaximum` before one did, with the presets that fit; none when that window is below the minimum.
+   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
+   * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
 
@@ -9783,28 +9789,6 @@ export declare class ClaudeKeyHandoffs {
   public static readPolicyAsync(environment: NodeJS.ProcessEnv, script?: string): Promise<string>;
 
   /**
-   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
-   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
-   * @param managed The managed settings, each source's own.
-   * @returns The verdict.
-   */
-  public static verdictOf(managed: readonly Settings[]): string;
-
-  /**
-   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
-   * @param options What the SDK resolves; no user, project or local settings by default.
-   * @returns The managed settings, each source's own.
-   */
-  public static readManagedAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
-
-  /**
-   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
-   * @param settings The settings.
-   * @returns Whether they reroute the key.
-   */
-  public static reroutes(settings: Settings): boolean;
-
-  /**
    * Tells whether a Claude Code reads its key on file descriptor 3: never on Windows, and from `Resources.claudeKeyDescriptorVersion` on elsewhere.
    * @param platform The platform.
    * @param version Claude Code's version output; `null` when unread.
@@ -9918,14 +9902,42 @@ export declare class ApiKeyPrinter {
 }
 
 /**
+ * Claude Code's managed settings and whether they let TeamRun hand it a chosen API key. `read-claude-policy.js` loads it in a process of its own
+ * before every start with a key, so it imports only the Agent SDK and the few values it needs, never the package's `Resources`.
+ */
+export declare class ClaudeManagedPolicy {
+  /**
+   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
+   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
+   * @param managed The managed settings, each source's own.
+   * @returns The verdict.
+   */
+  public static verdictOf(managed: readonly Settings[]): string;
+
+  /**
+   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
+   * @param options What the SDK resolves; no user, project or local settings by default.
+   * @returns The managed settings, each source's own.
+   */
+  public static readAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
+
+  /**
+   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
+   * @param settings The settings.
+   * @returns Whether they reroute the key.
+   */
+  public static reroutes(settings: Settings): boolean;
+}
+
+/**
  * Claude Code's managed-settings check for a chosen API key, run as `read-claude-policy.js` in the environment Claude Code gets: it resolves the
- * managed settings through the Agent SDK, prints `ClaudeKeyHandoffs.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
+ * managed settings through the Agent SDK, prints `ClaudeManagedPolicy.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
  * can't be read.
  */
 export declare class ClaudePolicyReader {
   /**
    * @param host Its process; `process` by default.
-   * @param readManaged Reads the managed settings; `ClaudeKeyHandoffs.readManagedAsync` by default.
+   * @param readManaged Reads the managed settings; `ClaudeManagedPolicy.readAsync` by default.
    */
   public constructor(host?: IApiKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
 
@@ -12500,6 +12512,14 @@ export declare class FailureDescriber {
   public static describe(error: unknown): string;
 
   /**
+   * Describes a turn's failure as `describe` does, with the JSON-RPC code after the message of an `AcpRequestException` whose text doesn't
+   * hold it yet, such as `Internal error (code -32603): …`.
+   * @param error The thrown value.
+   * @returns The description.
+   */
+  public static describeTurn(error: unknown): string;
+
+  /**
    * Whether a thrown value is Core's refusal of a run that is no longer open: an error whose `info.name` is `Conflict`.
    * @param error The thrown value.
    * @returns Whether it refuses a closed run.
@@ -15042,6 +15062,11 @@ export interface IAcpAgent {
    */
   isSignedOutRefusal?(code: number | null, message: string): boolean;
   /**
+   * Whether a failed turn's error means the person's plan or balance with the provider is used up, such as Grok's `402 Payment Required`; the reply then
+   * ends with the usage-limit note and the plan's usage is read again for its reset. Absent when the agent's errors don't say so.
+   */
+  isUsageLimit?(code: number | null, message: string): boolean;
+  /**
    * The config option apart from the `mode` option that turns one of the listed modes on, such as Copilot's `allow_all`; a turn turns it on when
    * that mode is the one chosen, and off when another is and the session starts with it on. `null` when the agent has none.
    */
@@ -16416,6 +16441,8 @@ export declare class GrokAgent implements IAcpAgent {
   public formatUnsupported(version: string | null): string | null;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
+  /** Whether Grok's error is its `status 402` or `usage balance exhausted` answer, `Resources.grokUsageLimitPattern`, whatever its code. */
+  public isUsageLimit(code: number | null, message: string): boolean;
 }
 
 /**

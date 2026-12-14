@@ -53,6 +53,36 @@ export class SessionResetsTests {
   }
 
   @TestMethod
+  public async refusesAResetMeantForASessionItsTeammateHasSinceLeftSoAnOldFailedReplyCannotEndANewerOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const group = await host.createChatAsync();
+    const solo = await host.createChatAsync();
+    const alice = await SessionResetsTests.teammateAsync(host, "Alice");
+    await SessionResetsTests.askAsync(host, group.id, "@Alice write the release notes", alice);
+    await SessionResetsTests.sendAsync(host, solo.id, "Write the summary", "fake", (await host.providerOfAsync()).id);
+    const sessionOf = async (chatId: string): Promise<string> =>
+      String((await SessionResetsTests.chatAsync(host, chatId)).findLast(t => t.author === MessageAuthor.Provider)?.provenance?.nativeSessionId);
+    const [aliceSession, soloSession] = [await sessionOf(group.id), await sessionOf(solo.id)];
+    const reset = async (chatId: string, teammateId: string | null, session: string): Promise<string> =>
+      String((await SessionResetsTests.dispatchAsync(host, new ChatSessionResetParams(chatId, teammateId, null, session))).info?.name ?? "reset");
+
+    const gone = [await reset(group.id, alice.id, "session-gone"), await reset(solo.id, null, "session-gone")];
+    const kept = `${String((await host.chats.findMemberAsync(new ChatMemberParams(group.id, alice.id)))?.nativeSessionId)},`
+      + String((await host.chats.findAsync(solo.id))?.sessionReset);
+    const current = [await reset(group.id, alice.id, aliceSession), await reset(solo.id, null, soloSession)];
+    const twice = [await reset(group.id, alice.id, aliceSession), await reset(solo.id, null, soloSession)];
+    await SessionResetsTests.askAsync(host, group.id, "@Alice plan the migration", alice);
+    const newer = await reset(group.id, alice.id, aliceSession);
+
+    Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, gone.join(","));
+    Assert.areEqual(`${aliceSession},false`, kept);
+    Assert.areEqual("reset,reset", current.join(","));
+    Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, twice.join(","));
+    Assert.areNotEqual(aliceSession, await sessionOf(group.id));
+    Assert.areEqual(ErrorCode.Conflict, newer);
+  }
+
+  @TestMethod
   public async keepsTheDefaultTeammatesResetWhenAnotherLandsWhileItsFreshTurnRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
