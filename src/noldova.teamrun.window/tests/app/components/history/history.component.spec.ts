@@ -30,6 +30,7 @@ import {
   MessagePage,
   MessagePageParams,
   MessageDelivery,
+  MessageIdParams,
   MessageSendParams,
   MessageSender,
   MessageStatus,
@@ -2542,6 +2543,50 @@ describe("HistoryComponent", () => {
       rows.replyOf("The tests are running.")?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
       await Wait.until(() => expect(rows.replyOf("The tests are running.")?.querySelector("nol-teamrun-activity-block")).not.toBeNull());
       expect(rows.replyOf("Started the build.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
+    });
+
+    it.each([
+      { name: "default fold, an empty wake joined", isLastTextOnly: false, running: "r1", row: 2 },
+      { name: "last text only, an empty wake joined", isLastTextOnly: true, running: "r1", row: 1 },
+      { name: "default fold, the wake runs", isLastTextOnly: false, running: "w2", row: 2 },
+      { name: "last text only, the wake runs", isLastTextOnly: true, running: "w2", row: 1 }
+    ])("$name: keeps the dot, Working for and Stop on one line of a running group, stops the reply that runs, and ends with one Worked for", async group => {
+      context.changeSetting(Resources.showLastTextOnlySetting, group.isLastTextOnly);
+      const isHeadRunning = group.running === "r1";
+      const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, WakeChat.at(1));
+      const building = new MessageDetail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "b1" }, WakeChat.at(1));
+      const testing = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, WakeChat.at(110));
+      const head = WakeChat.reply("r1", 1, "q0", "Started the build.", 0, isHeadRunning ? null : 60, [building]);
+      const wake = isHeadRunning
+        ? new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [woke], SampleData.provenance, WakeChat.at(1), WakeChat.at(1), WakeChat.at(1.2))
+        : WakeChat.woken([woke, testing]);
+      const running = isHeadRunning ? head : wake;
+      const ended = new Message(running.id, "c3", running.sequence, MessageAuthor.Provider, running.inReplyTo, MessageStatus.Completed, running.details,
+        SampleData.provenance, running.createdAt, running.startedAt, WakeChat.at(130));
+      const stopping = new DeferredResponse();
+      const worked = isHeadRunning ? "2m 10s" : "1m 30s";
+      context
+        .answer(MethodName.MessageCancel, () => stopping.promise)
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
+          ? new MessagePage([WakeChat.asked("q0", 0, "Build and test it.", 0), head, wake], false, false, 3).toJson() : listed.pageOf(t));
+      clock.advance(130_000);
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.workLines()).toHaveLength(3));
+      await feed.settleAsync();
+
+      expect(rows.workLines()).toEqual(ReplyRows.workLineAt(group.row, 3, Resources.formatWorkingFor(worked), true));
+      const [line, stop] = [".activity-line", ".cancel"].map(t => Required.of(feed.element().querySelector<HTMLElement>(t)));
+      const [lineBounds, stopBounds] = [Required.of(line).getBoundingClientRect(), Required.of(stop).getBoundingClientRect()];
+      expect([stopBounds.top < lineBounds.bottom, stopBounds.bottom > lineBounds.top]).toEqual([true, true]);
+
+      Required.of(stop).click();
+      await Wait.until(() => expect(rows.workLines()).toEqual(ReplyRows.workLineAt(group.row, 3, Resources.stoppingLabel, true)));
+      expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(group.running).toJson());
+      stopping.resolve(ended.toJson());
+
+      await Wait.until(() => expect(rows.workLines()).toEqual(ReplyRows.workLineAt(group.row, 3, Resources.formatWorkedFor(worked), false)));
     });
 
     it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(

@@ -38,9 +38,9 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
       [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
   }
-  @if (canStop() && !stopsOnWorkLine()) {
+  @if (!stopsOnWorkLine() && stoppable(); as stopped) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
-      [nolTooltip]="resources.cancelReplyLabel" [nolTooltipSide]="below" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()"></button>
+      [nolTooltip]="resources.cancelReplyLabel" [nolTooltipSide]="below" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel(stopped)"></button>
   }
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
@@ -158,9 +158,9 @@ LICENSE file in the root directory of this source tree.
         } @else {
           <p class="activity-label">{{ activityLabel() }}</p>
         }
-        @if (canStop() && stopsOnWorkLine()) {
+        @if (stopsOnWorkLine() && stoppable(); as stopped) {
           <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
-            [nolTooltip]="resources.cancelReplyLabel" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()"></button>
+            [nolTooltip]="resources.cancelReplyLabel" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel(stopped)"></button>
         }
       </div>
     }
