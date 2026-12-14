@@ -62,6 +62,8 @@
 
 .hand-off-note {
   margin: 0;
+  border-color: var(--nol-text-muted);
+  color: var(--nol-text-muted);
 }
 
 .wake-note,
