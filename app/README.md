@@ -42,3 +42,19 @@ The chat goes into a project of its own, `modules/teamrun/stress-chat` in the da
 Each pair is a person's message and its finished reply, two minutes apart, from 25 scenarios repeated in order: short and very tall replies, Markdown, code in several languages and with long lines, images (opaque, transparent, wide and 4K) as attachments and as files a reply wrote, file changes for Changes, steps for Worked for, a failed and a cancelled reply, mentions, Unicode and a showcase of them all.
 Each person's message carries a unique token, `TURN-00001` to `TURN-05000`, to search for, and the first one says what the chat holds.
 The content is synthetic: the images and files are generated, no provider, provider session or teammate is attached, and the mentioned names, @Atlas and @Nova, are not live teammates, so they show like a former teammate's.
+
+## A large database
+
+To try the app, or measure it, on a database as large as years of use leave, write a synthetic one into an empty development data folder, from the repository's root, after the build:
+
+```bash
+npm run seed:large -- --gigabytes 10
+```
+
+It takes the same data folder as the stress chat does, with the same refusals, and also refuses a folder that already has a TeamRun database, or a disk without room for the size and a tenth more.
+The chats it writes first take about 1 GB, so that's the smallest database it writes, and the room it needs, whatever smaller size you give.
+TeamRun's own services first write 16 chats in five projects: ten of 40 messages, five of 500 and one of 10,000.
+Their replies hold steps, file reads, command output, file changes with diffs of up to 24,000 lines, every 25th reply 300 commands, and the chats hold approvals, background tasks with the wakes that waited for them, attached images, a page and the change history each write leaves.
+Then it copies those chats' rows in SQL, each copy under ids and a day of its own, until the database has the size; the chat of 10,000 messages is copied once every hundred rounds.
+Each person's message names its chat's mark, the last 12 characters of the chat's id, so a search for a mark finds one chat among all of them.
+Delete the data folder when you're done with it.

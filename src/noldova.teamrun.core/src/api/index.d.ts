@@ -5155,6 +5155,18 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
+  /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
+  public static readonly selectAttachmentPaths: string;
+  /** Selects the approved questions whose answer hasn't reached its provider, by id. */
+  public static readonly selectUnsentAnswers: string;
+  /** Selects each teammate's latest reply that reports usage in each chat, while that reply is in the teammate's current session there. */
+  public static readonly selectTeammateUsage: string;
+  /** Inserts a wake: its id, chat, state, JSON and the time it changed. */
+  public static readonly insertChatWake: string;
+  /** Saves a background task over any earlier row: its id, chat, JSON without the output, and the output. */
+  public static readonly saveBackgroundTask: string;
+  /** Deletes a chat's wakes. Its one parameter is the chat's id. */
+  public static readonly deleteChatWakes: string;
   /**
    * Selects every reply still pending, running, or awaiting an approval, oldest first.
    */

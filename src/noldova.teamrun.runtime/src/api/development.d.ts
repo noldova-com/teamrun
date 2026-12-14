@@ -6,11 +6,231 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { SQLInputValue, SQLOutputValue, StatementResultingChanges } from "node:sqlite";
 import type { Writable } from "node:stream";
 
-import type { DataDirectory } from "@noldova/desktop.runtime";
+import type { DataDirectory, IModuleDatabase } from "@noldova/desktop.runtime";
 import type { TurnDetail } from "@noldova/teamrun.core";
 import type { AttachmentInput, Message, MessageAttachment, MessageStatus, Project } from "@noldova/teamrun.protocol";
+
+/**
+ * A statement the module's database ran, with the path that ran it first.
+ */
+export declare class RecordedStatement {
+  /**
+   * What the person did when it first ran, such as opening a chat.
+   */
+  public readonly path: string;
+
+  /**
+   * The statement's SQL.
+   */
+  public readonly text: string;
+
+  /**
+   * Initializes the statement.
+   * @param path What the person did when it first ran.
+   * @param text The statement's SQL.
+   */
+  public constructor(path: string, text: string);
+}
+
+/**
+ * A step of a statement's query plan that reads a whole large table, or a whole index of it.
+ */
+export declare class FullScan {
+  /**
+   * The statement.
+   */
+  public readonly statement: RecordedStatement;
+
+  /**
+   * The table it reads whole.
+   */
+  public readonly table: string;
+
+  /**
+   * The step, as SQLite words it.
+   */
+  public readonly step: string;
+
+  /**
+   * Initializes the scan.
+   * @param statement The statement.
+   * @param table The table it reads whole.
+   * @param step The step, as SQLite words it.
+   */
+  public constructor(statement: RecordedStatement, table: string, step: string);
+
+  /**
+   * Names the path, the table, the step and the statement.
+   * @returns The text, on two lines.
+   */
+  public toString(): string;
+}
+
+/**
+ * A module database that records each distinct statement it passes on to another.
+ */
+export declare class StatementRecorder implements IModuleDatabase {
+  /**
+   * Initializes the recorder.
+   * @param database The database that runs the statements.
+   */
+  public constructor(database: IModuleDatabase);
+
+  /**
+   * The distinct statements so far, in the order they first ran, each with the path that ran it first.
+   */
+  public get statements(): readonly RecordedStatement[];
+
+  /**
+   * Names the path that the statements from here on belong to.
+   * @param name What the person does, such as opening a chat.
+   */
+  public startPath(name: string): void;
+
+  /** @inheritdoc */
+  public read(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue> | undefined;
+
+  /** @inheritdoc */
+  public readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[];
+
+  /** @inheritdoc */
+  public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
+
+  /** @inheritdoc */
+  public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
+
+  /** @inheritdoc */
+  public reclaimSpaceAsync(): Promise<void>;
+}
+
+/**
+ * Finds the statements that read a whole large table, from their query plans, so a small database shows them as well as a large one.
+ */
+export declare class QueryPlanCheck {
+  /**
+   * Initializes the check.
+   * @param database A database with the module's tables and indexes, which explains the statements without running them.
+   */
+  public constructor(database: IModuleDatabase);
+
+  /**
+   * Reads each statement's query plan. A scan that a full-text match or a row's id narrows is not a full scan; a scan of an index is one,
+   * since the index grows with its table, and so is an index SQLite builds for the one statement. So is a search that nothing narrows, or
+   * only one end of a range of row ids does, since such a range can hold every row. What a statement's triggers run isn't in its plan, so it
+   * isn't checked.
+   * @param statements The statements; one that SQLite doesn't plan, such as a `PRAGMA`, is left out.
+   * @returns Each step that reads a whole large table, in the statements' order.
+   * @throws Error when the database can't explain a statement.
+   */
+  public findFullScans(statements: readonly RecordedStatement[]): readonly FullScan[];
+}
+
+/**
+ * The query plan check's canonical values.
+ */
+export declare class QueryPlanResources {
+  public static readonly largeTables: readonly string[];
+  public static readonly plannedPattern: RegExp;
+  public static readonly scanPattern: RegExp;
+  public static readonly builtIndexPattern: RegExp;
+  public static readonly wholeSearchPattern: RegExp;
+  public static readonly detailColumn: string;
+
+  /**
+   * Asks for a statement's query plan.
+   * @param statement The statement.
+   * @returns The statement that explains it.
+   */
+  public static formatExplain(statement: string): string;
+
+  /**
+   * Finds a table's name in a statement, with the word after it, which may be its alias.
+   * @param table The table.
+   * @returns The pattern, whose first group is the word after the name.
+   */
+  public static formatNamePattern(table: string): RegExp;
+}
+
+/**
+ * One shape of the large database's chats: how many, how long and how often their copies come.
+ */
+export declare class LargeChatShape {
+  /**
+   * How many chats of the shape TeamRun's services write, and how many each round that copies them adds.
+   */
+  public readonly chats: number;
+
+  /**
+   * How many pairs of a person's message and its reply each chat has.
+   */
+  public readonly pairs: number;
+
+  /**
+   * Which rounds copy them: 1 for each round, 100 for every hundredth.
+   */
+  public readonly interval: number;
+
+  /**
+   * Initializes the shape.
+   * @param chats How many chats.
+   * @param pairs How many pairs each has.
+   * @param interval Which rounds copy them.
+   */
+  public constructor(chats: number, pairs: number, interval: number);
+}
+
+/**
+ * The development command that writes a large synthetic database into a development data folder.
+ */
+export declare class LargeDatabaseCommand {
+  /**
+   * Initializes the command.
+   * @param appFolder The app's folder: its `package.json` names the data folder's variable and the installed app's data folder, and its
+   * `_build/data` is the development data folder when the variable is not set.
+   * @param environment The environment, which may name the data folder.
+   * @param homeFolder The person's home folder, where the installed app keeps its data.
+   * @param output Where the command writes how far it is, what it did or why it refused.
+   * @param shapes The chats to write and copy; a mix of short, long and very long ones when left out.
+   */
+  public constructor(appFolder: string, environment: NodeJS.ProcessEnv, homeFolder: string, output: Writable, shapes?: readonly LargeChatShape[]);
+
+  /**
+   * Writes the database.
+   * @param commandArguments `--gigabytes` and the size, such as `10` or `2.5`.
+   * @returns 0 when it wrote the database; 1 when the variable names a relative folder or the installed app's, TeamRun is running on the
+   * folder, the folder already has a TeamRun database or the disk has no room; 2 for other arguments, after the usage.
+   * @throws Error, as a rejection, when the folder, the app's `package.json` or the module's database can't be read or written.
+   */
+  public runAsync(commandArguments: readonly string[]): Promise<number>;
+}
+
+/**
+ * Writes a synthetic database of a given size, shaped like a long-lived install, into a data folder.
+ */
+export declare class LargeDatabaseSeeder {
+  /**
+   * Initializes the seeder.
+   * @param directory The data folder.
+   * @param output Where the progress, the module database's diagnostics and the services' logs go.
+   * @param shapes The chats to write and copy; a mix of short, long and very long ones when left out.
+   */
+  public constructor(directory: DataDirectory, output: Writable, shapes?: readonly LargeChatShape[]);
+
+  /**
+   * Takes the folder as Noldova Desktop's runtime does and migrates the module's database as the app does. It writes each shape's chats through
+   * TeamRun's services, with their replies' steps, tool output, file changes and long diffs, approvals, background tasks and their wakes, attachments, a page and
+   * change history,
+   * then copies their rows in SQL, under new ids and earlier days, in rounds of one transaction each, until the database has the size.
+   * The database's own triggers index each copy for search.
+   * @param bytes The size, which the last round passes.
+   * @throws RuntimePartException, as a rejection, when TeamRun is running on the folder, the folder already has a TeamRun database or the disk
+   * has no room for the size, or for the chats it writes first when they take more, and a tenth more.
+   */
+  public seedAsync(bytes: number): Promise<void>;
+}
 
 /**
  * One of the images the stress chat's project holds and its person's messages attach.

@@ -32,6 +32,7 @@
     "relock:app": "npm run install:root && npm run build && npm run lock:app",
     "profile": "node scripts/profile/profile.ts",
     "profile:read": "node scripts/profile/profile-read.ts",
+    "seed:large": "node scripts/app.ts seed-large",
     "seed:stress": "node scripts/app.ts seed-stress",
     "set-version": "node scripts/set-version.ts",
     "start": "node scripts/app.ts start",
