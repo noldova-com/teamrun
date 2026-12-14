@@ -218,12 +218,16 @@ export class ProjectsViewComponent {
     return this.flags.ofChat(chatId).length > 0;
   }
 
+  protected hasFlag(teammateId: string): boolean {
+    return this.flags.ofTeammate(teammateId).length > 0;
+  }
+
   protected isForYou(teammateId: string): boolean {
     return this.statuses.statusOf(teammateId)() === TeammateStatus.ForYou;
   }
 
   protected showFlagOf(teammateId: string): Promise<void> {
-    return this.showNewestAsync(this.isForYou(teammateId) ? this.flags.ofTeammate(teammateId) : []);
+    return this.showNewestAsync(this.flags.ofTeammate(teammateId));
   }
 
   protected showFlagIn(chatId: string): Promise<void> {

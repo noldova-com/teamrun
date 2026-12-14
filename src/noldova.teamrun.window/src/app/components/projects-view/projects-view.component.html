@@ -209,8 +209,8 @@ LICENSE file in the root directory of this source tree.
     [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2" [treeMovable]="true"
     [attr.aria-keyshortcuts]="moveShortcuts" [nolTooltip]="placeOf(organizationId, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
     (activated)="openTeammate(organizationId, teammate)" (moved)="moveTeammate(organizationId, parentKey, group, teammate, $event)">
-    <span class="nol-teamrun-twistie" [class.nol-teamrun-flag]="isForYou(teammate.id)" (click)="showFlagOf(teammate.id)"><nol-teamrun-teammate-status
-      [teammateId]="teammate.id" [labelled]="false" /></span>
+    <span class="nol-teamrun-twistie" [class.nol-teamrun-flag]="isForYou(teammate.id)"
+      (click)="isForYou(teammate.id) ? showFlagOf(teammate.id) : null"><nol-teamrun-teammate-status [teammateId]="teammate.id" [labelled]="false" /></span>
     <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="openTeammate(organizationId, teammate)">{{ teammate.name }}</span>
     <nol-teamrun-chat-pull-request-icons [chatIds]="chatIdsUnderTeammate(organizationId, teammate.id)" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
@@ -219,7 +219,7 @@ LICENSE file in the root directory of this source tree.
       @let projectId = teammateProjectOf(organizationId, teammate);
       @let folder = teammateFolderOf(organizationId, teammate);
       <nol-menu>
-        @if (isForYou(teammate.id)) {
+        @if (hasFlag(teammate.id)) {
           <button nol-menu-item [icon]="resources.showFlagIcon" [label]="resources.showFlagLabel" (triggered)="showFlagOf(teammate.id)"></button>
         }
         <button nol-menu-item [icon]="resources.moveToProjectIcon"

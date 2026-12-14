@@ -197,6 +197,13 @@ describe("TeammateStatusStoreService", () => {
     const flagged = [...statuses(), store.statusOf("offline")(), store.isWorking("alice")];
     context.emit(EventName.MessageCreated, reply("r1", "c1", "alice", MessageStatus.Running).toJson());
     const working = [...statuses(), store.isWorking("alice")];
+    context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
+    const usedUp = statuses();
+    context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut).toJson());
+    const signedOut = statuses();
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn).toJson());
+    const back = statuses();
     context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.AwaitingApproval).toJson());
     const waiting = statuses();
     context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.Completed).toJson());
@@ -205,6 +212,8 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
     SampleFlags.emitIn(context, "c2");
 
+    expect([usedUp, signedOut, back]).toEqual([[TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.CannotWork, TeammateStatus.CannotWork],
+      [TeammateStatus.ForYou, TeammateStatus.Idle]]);
     expect([flagged, working, waiting, limited, statuses()]).toEqual([
       [TeammateStatus.ForYou, TeammateStatus.Idle, TeammateStatus.CannotWork, false], [TeammateStatus.ForYou, TeammateStatus.Idle, true],
       [TeammateStatus.WaitingForYou, TeammateStatus.Idle], [TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.Idle, TeammateStatus.Idle]]);
