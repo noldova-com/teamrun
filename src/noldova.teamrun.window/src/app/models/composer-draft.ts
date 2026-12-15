@@ -73,7 +73,8 @@ export class ComposerDraft {
     if (index < 0)
       return ComposerDraft.join(this.text, added.join(Resources.lineSeparator).replace(Resources.leadingLineSeparators, String.empty));
     lines.splice(index, removed.length, ...added);
-    return lines.join(Resources.lineSeparator);
+    const text = lines.join(Resources.lineSeparator);
+    return added.every(t => String.isNullOrWhitespace(t)) ? text.trimEnd() : text;
   }
 
   public emptied(): ComposerDraft {

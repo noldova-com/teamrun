@@ -33,6 +33,14 @@ describe("ComposerDraft", () => {
     expect([after("stored\n\n", " typed"), after("", "typed"), after("stored ", " \n")]).toEqual(["stored\n\n typed", "typed", "stored "]);
   });
 
+  it("leaves no blank lines at the end when the part a box showed is cleared there, and keeps what is written in its place as it is", () => {
+    const content = new ComposerDraft("c1", "hello\n\ntyped", []);
+    const shown = new ComposerDraft("c1", "typed", []);
+    const after = (text: string): string => content.merged(shown, new ComposerDraft("c1", text, [])).text;
+
+    expect([after(""), after("typed more "), after("other")]).toEqual(["hello", "hello\n\ntyped more ", "hello\n\nother"]);
+  });
+
   it("lets its files go, and empties for the same chat", () => {
     const attachment = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/other.txt"));
     const dispose = vi.spyOn(attachment, "dispose");
