@@ -125,6 +125,29 @@ export class PagePingTests {
   }
 
   @TestMethod
+  public async neitherCoversNorUncoversAViewWhosePingFailsForAnotherReason(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    const id = await harness.showAsync();
+    const serving = new PagesServing();
+    serving.views = [PagesServing.viewOf("v1", id)];
+    serving.webViews.relay.answer("sendAsync", () => Promise.reject(new Error("The relay closed")));
+    const timer = new ManualTimer();
+    await harness.pages.serveAsync(serving, timer);
+    serving.load("v1", false);
+    try {
+      await PagePingTests.roundAsync(timer);
+      await PagePingTests.roundAsync(timer);
+
+      Assert.isTrue(serving.webViews.relay.callsOf("sendAsync").length > 0);
+      Assert.areEqual("0,0", [serving.publishedOf("teamrun.pageStopped").length, serving.publishedOf("teamrun.pageAnswered").length].join(","));
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
   public async logsAListingThatFailsOrAStoppedPageItCantFindAndPingsAgainNextRound(): Promise<void> {
     using harness = new PagesHarness();
     harness.file("a.html", "<p>a</p>");
