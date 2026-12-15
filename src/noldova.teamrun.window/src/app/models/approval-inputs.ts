@@ -25,7 +25,7 @@ export class ApprovalInputs {
   private readonly tool: JsonValue;
   private readonly isTyping: boolean;
 
-  public constructor(approval: Approval, summary: string, holdsTerminal: boolean) {
+  public constructor(approval: Approval, summary: string) {
     const payload = approval.payload;
     const request = ApprovalInputs.isObject(payload) ? payload : {};
     const toolCall = ApprovalInputs.objectIn(request, Resources.approvalToolCallField);
@@ -43,8 +43,7 @@ export class ApprovalInputs {
 
     this.isTyping = Object.hasOwn(inputs, Resources.approvalTerminalIdField);
     const isDescribed = Object.keys(inputs).length > 0;
-    const known = [...Resources.approvalKnownFields, ...holdsTerminal ? Resources.approvalTerminalFields : [],
-      ...Object.keys(toolCall).length > 0 ? [Resources.approvalToolCallField] : []];
+    const known = [...Resources.approvalKnownFields, ...Object.keys(toolCall).length > 0 ? [Resources.approvalToolCallField] : []];
     const names = Object.entries(Resources.approvalNameLabels).map(([key, label]) => this.nameOf(key, label, request[key]));
     const call = Object.entries(toolCall).filter(([key, value]) => !Resources.approvalCallFields.includes(key)
       && !(key === Resources.approvalCallArgumentsField && ApprovalInputs.isSame(value, toolCall[Resources.approvalRawInputField]))
@@ -53,9 +52,9 @@ export class ApprovalInputs {
     const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key));
     this.details = [
       ...names,
-      ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => known.includes(key) ? null : this.detailOf(key, label, labelled[key] ?? null)),
+      ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => this.detailOf(key, label, labelled[key] ?? null)),
       ...ApprovalInputs.changesOf(request[Resources.approvalChangesField]),
-      ...this.contentOf(toolCall[Resources.approvalCallContentField], ApprovalInputs.textsIn(inputs)),
+      ...this.contentOf(toolCall[Resources.approvalCallContentField], inputs),
       ...[...Object.entries(ApprovalInputs.objectIn(request, Resources.approvalOtherFieldsField)), ...others, ...call]
         .map(([key, value]) => ApprovalInputs.isNetworkOnly(key, value)
           ? new ApprovalDetail(Resources.approvalFurtherPermissionsLabel, Resources.approvalNetworkAccess) : this.detailOf(key, key, value)),
@@ -123,18 +122,18 @@ export class ApprovalInputs {
       || Resources.approvalRawCommandFields.includes(key) && this.heading === value && this.tool !== value);
   }
 
-  private contentOf(content: JsonValue | undefined, told: readonly string[]): readonly ApprovalDetail[] {
+  private contentOf(content: JsonValue | undefined, inputs: JsonObject): readonly ApprovalDetail[] {
     const listed: readonly JsonValue[] = Array.isArray(content) ? content : Object.isNullOrUndefined(content) ? [] : [content];
     return listed.flatMap(t => {
-      const change = ApprovalInputs.contentChangeOf(t, told);
+      const change = ApprovalInputs.contentChangeOf(t, inputs);
       if (!Object.isNull(change))
         return ApprovalInputs.changesOf(change);
       const text = ApprovalInputs.isObject(t) ? ApprovalInputs.objectIn(t, Resources.approvalCallContentField)[Resources.approvalContentTextField] ?? t : t;
-      return Object.isString(text) && (text === this.heading || told.includes(text)) ? [] : [new ApprovalDetail(Resources.approvalCallContentField, text)];
+      return text === this.heading ? [] : [new ApprovalDetail(Resources.approvalCallContentField, text)];
     });
   }
 
-  private static contentChangeOf(content: JsonValue, told: readonly string[]): readonly JsonValue[] | null {
+  private static contentChangeOf(content: JsonValue, inputs: JsonObject): readonly JsonValue[] | null {
     if (!ApprovalInputs.isObject(content) || content[Resources.approvalContentTypeField] !== Resources.approvalContentDiffType)
       return null;
     const path = content[Resources.approvalPathField];
@@ -142,9 +141,9 @@ export class ApprovalInputs {
     const after = content[Resources.approvalContentNewTextField];
     if (!Object.isString(path) || !Object.isString(before) || !Object.isString(after))
       return null;
-    const isNew = before === String.empty;
-    if ([path, after, ...isNew ? [] : [before]].every(t => told.includes(t)))
+    if (ApprovalInputs.holdsEdit(inputs, path, before, after))
       return [];
+    const isNew = before === String.empty;
     const diff = isNew ? after : [...ApprovalInputs.marked(before, Resources.diffRemovedPrefix), ...ApprovalInputs.marked(after, Resources.diffAddedPrefix)]
       .join(Resources.lineBreak);
     return [{
@@ -158,8 +157,24 @@ export class ApprovalInputs {
     return text === String.empty ? [] : text.split(Resources.lineBreak).map(t => `${mark}${t}`);
   }
 
-  private static textsIn(value: JsonValue): readonly string[] {
-    return Object.isString(value) ? [value] : Object.isObject(value) ? Object.values(value).flatMap(t => ApprovalInputs.textsIn(t)) : [];
+  private static holdsEdit(value: JsonValue, path: string, before: string, after: string): boolean {
+    if (!Object.isObject(value))
+      return false;
+    if (Object.values(value).some(t => ApprovalInputs.holdsEdit(t, path, before, after)))
+      return true;
+    return ApprovalInputs.isOnly(value, Resources.approvalEditPathNames, path) && ApprovalInputs.isOnly(value, Resources.approvalEditNewNames, after)
+      && (ApprovalInputs.isOnly(value, Resources.approvalEditOldNames, before)
+        || before === String.empty && ApprovalInputs.valuesOf(value, Resources.approvalEditOldNames).length === 0);
+  }
+
+  private static isOnly(edit: object, names: readonly string[], text: string): boolean {
+    const values = ApprovalInputs.valuesOf(edit, names);
+    return values.length === 1 && values[0] === text;
+  }
+
+  private static valuesOf(edit: object, names: readonly string[]): readonly unknown[] {
+    return Object.entries(edit).filter(([key]) => names.includes(key.replaceAll(Resources.approvalFieldSeparators, String.empty).toLowerCase()))
+      .map(([, value]) => value);
   }
 
   private static wordedOf(heading: string): string {

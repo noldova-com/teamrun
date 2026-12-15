@@ -203,6 +203,14 @@ export class WaitingLineComponent {
     return `${this.toggleId(row)}${Resources.answerLineWordsSuffix}`;
   }
 
+  protected shownFolderOf(row: AnswerLineRow): string | null {
+    return this.isOpen(row) ? null : row.folder;
+  }
+
+  protected folderId(row: AnswerLineRow): string {
+    return `${this.toggleId(row)}${Resources.answerLineFolderSuffix}`;
+  }
+
   protected cardId(row: AnswerLineRow): string {
     return `${this.toggleId(row)}${Resources.answerLineCardSuffix}`;
   }
@@ -230,7 +238,7 @@ export class WaitingLineComponent {
     if (Object.isNull(held) || !this.allowsOnLine(held) || Object.isNull(held.allow))
       return;
     const words = this.wordsOf(held);
-    if (Object.isNull(words) || WaitingLineComponent.isCut(words))
+    if (Object.isNull(words) || this.isCut(held, words))
       this.cutWidths.update(t => new Map(t).set(held.approval.id, this.host.clientWidth));
     else
       this.send(held, held.allow.id, null);
@@ -339,8 +347,9 @@ export class WaitingLineComponent {
     return this.host.querySelector<HTMLElement>(`#${CSS.escape(this.wordsId(row))}`);
   }
 
-  private static isCut(words: HTMLElement): boolean {
-    return words.scrollWidth > words.clientWidth;
+  private isCut(row: AnswerLineRow, words: HTMLElement): boolean {
+    const folder = this.host.querySelector<HTMLElement>(`#${CSS.escape(this.folderId(row))}`);
+    return [words, folder].some(t => !Object.isNull(t) && t.scrollWidth > t.clientWidth);
   }
 
   private isToday(at: string): boolean {
@@ -350,7 +359,7 @@ export class WaitingLineComponent {
   private measure(width: number, first: AnswerLineRow | null, cut: ReadonlyMap<string, number>): void {
     const next = new Map([...cut].filter(([, at]) => width <= at));
     const words = Object.isNull(first) ? null : this.wordsOf(first);
-    if (!Object.isNull(first) && !Object.isNull(words) && !next.has(first.approval.id) && WaitingLineComponent.isCut(words))
+    if (!Object.isNull(first) && !Object.isNull(words) && !next.has(first.approval.id) && this.isCut(first, words))
       next.set(first.approval.id, width);
     this.measuredId.set(Object.isNull(first) || Object.isNull(words) ? null : first.approval.id);
     if (next.size !== cut.size || [...next].some(([id, at]) => cut.get(id) !== at))

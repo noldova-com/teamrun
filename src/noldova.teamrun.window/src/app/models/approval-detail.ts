@@ -24,10 +24,10 @@ export class ApprovalDetail {
     const hasLines = raw.includes(Resources.lineBreak);
     const isPadded = (isFile ? raw.trimEnd() : raw.trim()) !== raw;
     const isQuoted = !hasLines && (isPadded || String.isNullOrEmpty(raw));
-    const isBlock = hasLines || isBelow || isFile && !isPadded && raw.trimStart() !== raw;
+    const hasOwnQuotes = raw.startsWith(Resources.quotationMark) && raw.endsWith(Resources.quotationMark);
+    const isBlock = !isQuoted && (hasLines || isBelow || hasOwnQuotes || isFile && raw.trimStart() !== raw);
     const shown = isQuoted ? Resources.formatQuoted(raw) : raw;
-    const text = isFile ? UnseenCharacters.escapeFileText(shown)
-      : Object.isString(value) ? UnseenCharacters.escapeExactly(shown) : UnseenCharacters.escape(shown);
+    const text = isFile ? UnseenCharacters.escapeFileText(shown) : UnseenCharacters.escape(shown);
     this.text = isBlock ? [Resources.formatPermissionDetailHeading(shownName), ApprovalDetail.marked(text)].join(Resources.lineBreak)
       : Resources.formatPermissionDetail(shownName, text);
   }

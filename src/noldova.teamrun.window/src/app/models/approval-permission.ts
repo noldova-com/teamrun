@@ -58,7 +58,7 @@ export class ApprovalPermission {
     const subAgent = ApprovalPermission.subAgentOf(approval);
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
     const summary = ApprovalPermission.shownSummaryOf(approval);
-    const inputs = new ApprovalInputs(approval, summary, summary === ApprovalPermission.terminalLineOf(approval));
+    const inputs = new ApprovalInputs(approval, summary);
     const heading = UnseenCharacters.escape(inputs.title);
     const lines = [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading,
       ...Object.isNull(reason) ? [] : [ApprovalPermission.textOf(new PermissionDetail(Resources.askReasonLabel, PermissionDetailKind.Text, reason))],
@@ -78,14 +78,16 @@ export class ApprovalPermission {
     });
   }
 
-  public static lineOf(approval: Approval, chatFolder: string | null): string | null {
-    const isCodexCommand = approval.nativeKind === Resources.approvalCodexCommandKind;
-    const folder = isCodexCommand && ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalCwdField] ?? null : null;
-    if (!Object.isNull(folder) && (!Object.isString(folder) || Object.isNull(chatFolder)) || isCodexCommand && Resources.folderInCommand.test(approval.summary))
-      return null;
-    const line = Object.isNull(folder) || folder === chatFolder ? approval.summary : Resources.formatApprovalTerminalLine(approval.summary, folder, []);
-    const isShown = !line.includes(Resources.lineBreak) && UnseenCharacters.escape(line) === line && line.trim() === line;
-    return approval.isSummaryWhole && isShown && Resources.answerLineKinds.includes(approval.kind) ? line : null;
+  public static lineOf(approval: Approval): string | null {
+    const folder = ApprovalPermission.runFolderOf(approval);
+    const isFolderPlain = Object.isNull(folder) || Object.isString(folder) && ApprovalPermission.isPlain(folder);
+    const line = ApprovalPermission.terminalCommandOf(approval) ?? approval.summary;
+    return approval.isSummaryWhole && isFolderPlain && ApprovalPermission.isPlain(line) && Resources.answerLineKinds.includes(approval.kind) ? line : null;
+  }
+
+  public static folderOf(approval: Approval, chatFolder: string | null): string | null {
+    const folder = ApprovalPermission.runFolderOf(approval);
+    return Object.isString(folder) && folder !== chatFolder ? UnseenCharacters.escapeName(folder) : null;
   }
 
   public static isCut(approval: Approval): boolean {
@@ -160,27 +162,30 @@ export class ApprovalPermission {
   }
 
   private static shownSummaryOf(approval: Approval): string {
-    if (!approval.summary.endsWith(Resources.ellipsis))
-      return approval.summary;
-    const terminal = ApprovalPermission.terminalLineOf(approval);
+    const terminal = ApprovalPermission.terminalCommandOf(approval);
     if (!Object.isNull(terminal))
       return terminal;
+    if (!approval.summary.endsWith(Resources.ellipsis))
+      return approval.summary;
     const command = ApprovalPermission.commandOf(approval.payload);
     return Object.isNull(command) ? approval.summary : command;
   }
 
-  private static terminalLineOf(approval: Approval): string | null {
+  private static terminalCommandOf(approval: Approval): string | null {
     const payload = approval.payload;
     if (approval.nativeKind !== Resources.approvalTerminalNativeKind || !ApprovalPermission.isJsonObject(payload))
       return null;
     const command = payload[Resources.approvalCommandField];
-    const folder = payload[Resources.approvalCwdField];
-    const variables = payload[Resources.approvalEnvField];
-    if (!Object.isString(command) || !Object.isString(folder))
-      return null;
-    const assignments = ApprovalPermission.isJsonObject(variables)
-      ? Object.entries(variables).map(([name, value]) => Resources.formatApprovalTerminalVariable(name, String(value))) : [];
-    return Resources.formatApprovalTerminalLine(command, folder, assignments);
+    return Object.isString(command) && Object.isString(payload[Resources.approvalCwdField]) ? command : null;
+  }
+
+  private static runFolderOf(approval: Approval): JsonValue {
+    const isCommand = approval.nativeKind === Resources.approvalCodexCommandKind || !Object.isNull(ApprovalPermission.terminalCommandOf(approval));
+    return isCommand && ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalCwdField] ?? null : null;
+  }
+
+  private static isPlain(text: string): boolean {
+    return !text.includes(Resources.lineBreak) && UnseenCharacters.escape(text) === text && text.trim() === text;
   }
 
   private static commandOf(payload: JsonValue): string | null {

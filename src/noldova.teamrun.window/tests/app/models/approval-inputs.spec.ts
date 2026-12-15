@@ -24,16 +24,31 @@ describe("ApprovalInputs", () => {
       "run_in_background: false"]);
   });
 
+  it("tells a tab in a command from the code the command holds itself, for Claude Code and Codex, and keeps a command's backslashes", () => {
+    const commands = ["cat a\\tb", "cat a\tb", "cat a\\u{0009}b", "cd C:\\repos\\temp"];
+    const shown = ["cat a\\tb", "cat a\\u{0009}b", "cat a\\\\u{0009}b", "cd C:\\repos\\temp"];
+
+    expect(commands.map(t => linesOf("Bash", `Bash: ${t}`, { tool: "Bash", input: { command: t } }))).toEqual(shown.map(t => [`Bash: ${t}`]));
+    expect(commands.map(t => linesOf("commandExecution", t, { command: t }, ApprovalKind.Command)[0])).toEqual(shown);
+  });
+
+  it("tells a deletion from a replacement with two quote characters", () => {
+    const asked = (text: string): readonly string[] => linesOf("Edit", "Edit: /w/a.ts",
+      { tool: "Edit", input: { file_path: "/w/a.ts", old_string: "a", new_string: text } }, ApprovalKind.FileChange).slice(2);
+
+    expect([asked(""), asked("\"\"")]).toEqual([["New text: \"\""], ["New text:", "\u2502 \"\""]]);
+  });
+
   it("shows every line of a Claude Code edit, each set apart, so none reads as another input", () => {
     expect(linesOf("Edit", "Edit: /w/a.ts", { tool: "Edit", input: { file_path: "/w/a.ts", old_string: "a\n  b", new_string: "a\nFolder: /safe\n" } }))
       .toEqual(["Edit: /w/a.ts", "Old text:", "\u2502 a", "\u2502   b", "New text:", "\u2502 a", "\u2502 Folder: /safe", "\u2502 "]);
   });
 
-  it("shows the text a TeamRun tool types through Claude Code, whose summary names only its inputs, with hidden characters by name", () => {
+  it("shows the text a TeamRun tool types through Claude Code, whose summary names only its inputs, with hidden characters by their codes", () => {
     const typed = (keys: string): readonly string[] => linesOf("mcp__teamrun__terminal_write", "mcp__teamrun__terminal_write (terminal_id, keys)",
       { tool: "mcp__teamrun__terminal_write", input: { terminal_id: "t1", keys } });
 
-    expect(typed("rm\u202E -r\tnotes")).toEqual(["Send keys to a terminal", "Terminal: t1", "Text: rm\\u{202E} -r\\tnotes",
+    expect(typed("rm\u202E -r\tnotes")).toEqual(["Send keys to a terminal", "Terminal: t1", "Text: rm\\u{202E} -r\\u{0009}notes",
       "Kind: mcp__teamrun__terminal_write"]);
     expect(typed("Send keys to a terminal")[2]).toBe("Text: Send keys to a terminal");
     expect(linesOf("mcp__teamrun__computer_key", "mcp__teamrun__computer_key (keys)", { tool: "mcp__teamrun__computer_key", input: { keys: "Tab" } })[1])
@@ -111,14 +126,14 @@ describe("ApprovalInputs", () => {
       .toEqual(["Write", "content: [\"a\"]", "terminal_id: 2", "keys: 3"]);
   });
 
-  it("indents a file's lines by their tabs, and names a tab anywhere else", () => {
+  it("indents a file's lines by their tabs, and shows a tab anywhere else by its code", () => {
     const input = { path: "a.ts", oldText: "\treturn a;", newText: "\tif (a)\r\n\t\treturn\ta;\n\t", content: "\ta\t" };
 
     expect(linesOf("edit", "edit: a.ts", { tool: "edit", input }, ApprovalKind.FileChange)).toEqual(["Edit: a.ts", "Old text:", "\u2502 \treturn a;",
       "New text:", "\u2502 \tif (a)", "\u2502 \t\treturn\ta;", "\u2502 \t", "Content: \"\ta\t\""]);
-    expect(linesOf("save", "save", { tool: "save", input: { content: "\ta\n\tb" } })).toEqual(["Save", "Content:", "\u2502 \\ta", "\u2502 \\tb"]);
+    expect(linesOf("save", "save", { tool: "save", input: { content: "\ta\n\tb" } })).toEqual(["Save", "Content:", "\u2502 \\u{0009}a", "\u2502 \\u{0009}b"]);
     expect(linesOf("type", "type", { tool: "type", input: { text: "\tls\n\tcd" } }, ApprovalKind.FileChange))
-      .toEqual(["Type", "Text:", "\u2502 \\tls", "\u2502 \\tcd"]);
+      .toEqual(["Type", "Text:", "\u2502 \\u{0009}ls", "\u2502 \\u{0009}cd"]);
   });
 
   it("indents a diff's lines after their marks, and puts a file Codex adds on lines of its own", () => {
@@ -128,7 +143,7 @@ describe("ApprovalInputs", () => {
     expect(linesOf("fileChange", "Apply file changes", { changes }, ApprovalKind.FileChange)).toEqual(["Apply file changes", "Edit /w/a.ts:",
       "\u2502 @@ -1 +1 @@", "\u2502  \tkept", "\u2502 -\told\tone", "\u2502 +\t\tnew", "\u2502 +\t", "Add /w/b.ts:", "\u2502 one",
       "Add /w/c.ts:", "\u2502 +\ta",
-      "Add /w/d.ts:", "\u2502 \"\""]);
+      "Add /w/d.ts: \"\""]);
   });
 
   it("names the provider's own kind only when the card doesn't already say it", () => {
@@ -150,7 +165,7 @@ describe("ApprovalInputs", () => {
 
   it("shows each input of a Pi or model server tool, quoting what would look empty or lose its spaces", () => {
     expect(linesOf("write", "write: a.txt", { tool: "write", input: { path: "a.txt", content: " two  words ", mode: "", "": 1, "a\nb": null } }))
-      .toEqual(["Write: a.txt", "Content: \" two  words \"", "mode: \"\"", "\"\": 1", "a\\nb: null"]);
+      .toEqual(["Write: a.txt", "Content: \" two  words \"", "mode: \"\"", "\"\": 1", "a\\u{000A}b: null"]);
     expect(linesOf("run", "run", { tool: "run", input: ["a", "b"] })).toEqual(["Run", "Input: [\"a\",\"b\"]"]);
   });
 
@@ -168,29 +183,34 @@ describe("ApprovalInputs", () => {
     expect(linesOf("edit", "Edit", { ...envelope, toolCall: { title: 7 } })).toEqual(["Edit", "title: 7", "Kind: edit"]);
   });
 
-  it("leaves out an ACP agent's diff only when its raw input holds the same file and text", () => {
+  it("leaves out an ACP agent's diff only when one edit of its raw input has its file, old and new text, each in its own place", () => {
     const asked = (rawInput: JsonValue, ...content: readonly JsonValue[]): readonly string[] => linesOf("edit", "Edit a.ts",
       { sessionId: "s1", options: [], toolCall: { toolCallId: "t1", title: "Edit a.ts", kind: "edit", rawInput, content: [...content] } });
     const diff = { type: "diff", path: "/w/a.ts", oldText: "one\n\ttwo", newText: "one\n\tthree" };
     const lines = ["Edit /w/a.ts:", "\u2502 -one", "\u2502 -\ttwo", "\u2502 +one", "\u2502 +\tthree"];
 
-    expect(asked({ edits: [{ file: "/w/a.ts", from: diff.oldText, to: diff.newText }] }, diff))
-      .toEqual(["Edit a.ts", `edits: ${JSON.stringify([{ file: "/w/a.ts", from: diff.oldText, to: diff.newText }])}`, "Kind: edit"]);
-    expect([{ file: "/w/a.ts" }, { file: "/w/a.ts", to: diff.newText }, { file: "/w/a.ts", from: diff.oldText }]
-      .map(t => asked(t, diff).slice(1, 6))).toEqual([lines, lines, lines]);
-    expect(asked({ file: "/w/b.ts", from: diff.oldText, to: diff.newText }, diff).slice(1, 6)).toEqual(lines);
+    const edit = { file_path: "/w/a.ts", old_string: diff.oldText, new_string: diff.newText };
+    expect(asked({ edits: [edit] }, diff)).toEqual(["Edit a.ts", `edits: ${JSON.stringify([edit])}`, "Kind: edit"]);
+    expect(asked({ path: "/w/a.ts", oldText: diff.oldText, newText: diff.newText }, diff)).not.toContain("Edit /w/a.ts:");
+    expect([{ file: "/w/a.ts" }, { file: "/w/a.ts", newText: diff.newText }, { file: "/w/a.ts", oldText: diff.oldText }, { ...edit, file_path: "/w/b.ts" },
+      { ...edit, old_string: diff.newText, new_string: diff.oldText }, { ...edit, content: "other" }, { ...edit, path: "/w/b.ts" },
+      { file: "/w/a.ts", from: diff.oldText, to: diff.newText }, { path: "/w/a.ts", edits: [{ oldText: diff.oldText, newText: diff.newText }] }]
+      .map(t => asked(t, diff).slice(1, 6))).toEqual([lines, lines, lines, lines, lines, lines, lines, lines, lines]);
+    expect(asked({ edits: [{ path: "a.ts", oldText: "one", newText: "two" }, { path: "b.ts", oldText: "two", newText: "three" }] },
+      { type: "diff", path: "a.ts", oldText: "two", newText: "three" }).slice(1, 4)).toEqual(["Edit a.ts:", "\u2502 -two", "\u2502 +three"]);
     expect(asked(null, diff)).toEqual(["Edit a.ts", ...lines, "Kind: edit"]);
   });
 
   it("shows an ACP agent's new file whole, a text it removes, and other content it sends beside its raw input", () => {
     const asked = (...content: readonly JsonValue[]): readonly string[] => linesOf("edit", "Edit a.ts",
-      { toolCall: { title: "Edit a.ts", rawInput: { path: "/w/a.ts", note: "b" }, content: [...content] } }).slice(1, -3);
+      { toolCall: { title: "Edit a.ts", rawInput: { path: "/w/a.ts", content: "b" }, content: [...content] } }).slice(1, -3);
 
     expect(asked({ type: "diff", path: "/w/c.ts", oldText: null, newText: "\tb" })).toEqual(["Add /w/c.ts:", "\u2502 \tb"]);
     expect(asked({ type: "diff", path: "/w/a.ts", newText: "b" })).toEqual([]);
+    expect(asked({ type: "diff", path: "/w/a.ts", oldText: "a", newText: "b" })).toEqual(["Edit /w/a.ts:", "\u2502 -a", "\u2502 +b"]);
     expect(asked({ type: "diff", path: "/w/a.ts", oldText: "b", newText: "" })).toEqual(["Edit /w/a.ts:", "\u2502 -b"]);
     expect(asked({ type: "content", content: { type: "text", text: "Why" } }, { type: "content", content: { type: "text", text: "b" } },
-      { type: "content", content: { type: "text", text: "Edit a.ts" } })).toEqual(["content: Why"]);
+      { type: "content", content: { type: "text", text: "Edit a.ts" } })).toEqual(["content: Why", "content: b"]);
     expect(asked({ type: "terminal", terminalId: "t1" }, "x", { type: "diff" }, { type: "diff", path: "a" },
       { type: "diff", path: "a", oldText: 1, newText: "c" }))
       .toEqual(["content: {\"type\":\"terminal\",\"terminalId\":\"t1\"}", "content: x", "content: {\"type\":\"diff\"}",
@@ -214,9 +234,10 @@ describe("ApprovalInputs", () => {
     expect(linesOf("plan", "The plan", { toolCallId: "tc-1", plan: "Do it" })).toEqual(["The plan", "plan: Do it", "Kind: plan"]);
   });
 
-  it("doesn't repeat an ACP terminal's command, folder and variables the summary holds whole, and bars a command of several lines", () => {
-    expect(linesOf("execute", "npm test in /w with CI=1", { command: "npm test", cwd: "/w", env: { CI: "1" } })).toEqual(["npm test in /w with CI=1"]);
-    expect(linesOf("execute", "npm test in /w", { command: "npm\ntest", cwd: "/w" })).toEqual(["npm test in /w", "Folder: /w", "command:", "\u2502 npm", "\u2502 test"]);
+  it("shows an ACP terminal's command once, with its folder and variables on lines of their own, and bars a command of several lines", () => {
+    expect(linesOf("execute", "npm test in /w with CI=1", { command: "npm test", cwd: "/w", env: { CI: "1" } }))
+      .toEqual(["npm test", "Folder: /w", "env: {\"CI\":\"1\"}"]);
+    expect(linesOf("execute", "npm test in /w", { command: "npm\ntest", cwd: "/w" })).toEqual(["\u2502 npm", "\u2502 test", "Folder: /w"]);
     expect(linesOf("Bash", "Bash: a\nReason: safe", { tool: "Bash", input: { command: "a\nReason: safe" } })).toEqual(["\u2502 Bash: a", "\u2502 Reason: safe"]);
   });
 });

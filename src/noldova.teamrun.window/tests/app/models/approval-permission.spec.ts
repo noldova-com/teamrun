@@ -157,7 +157,7 @@ describe("ApprovalPermission", () => {
     expect(ApprovalPermission.toRequest(whole, "Alice", null, "Codex").details).toBe("Bash: ls\ncommand: ls -la");
   });
 
-  it("shows a cut terminal card's whole command, its folder and its variables from its input, and falls back as before without them", () => {
+  it("shows a terminal card's whole command, with its folder and its variables on lines of their own, and falls back as before without them", () => {
     const command = `node -e ${"a".repeat(600)}`;
     const payloads: readonly JsonValue[] = [{ command, cwd: "/w", env: { NODE_OPTIONS: "--require=./x.js", PATH: "/tmp" } }, { command, cwd: "/w" },
       { command }, null];
@@ -165,7 +165,7 @@ describe("ApprovalPermission", () => {
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null));
 
     expect(cards.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Agent").details)).toEqual([
-      `${command} in /w with NODE_OPTIONS=--require=./x.js, PATH=/tmp`, `${command} in /w`,
+      `${command}\nFolder: /w\nenv: {\"NODE_OPTIONS\":\"--require=./x.js\",\"PATH\":\"/tmp\"}`, `${command}\nFolder: /w`,
       `${command}`, `${command.slice(0, 499)}…`]);
   });
 
@@ -331,7 +331,8 @@ describe("ApprovalPermission", () => {
       String.fromCodePoint(0xe0041), String.fromCodePoint(0x200f)].join(String.empty);
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Command", PermissionDetailKind.Code, value)]), "Alice", null, "Codex");
 
-    expect(request.details).toBe("Command:\n\u2502 git commit -m \"a\\tb\"\\u{202E}exe.txt\\u{2066}C:\\x\n\u2502 2nd\\u{0000}\n\u2502 3rd\\u{E0041}\\u{200F}");
+    expect(request.details).toBe("Command:\n\u2502 git commit -m \"a\\u{0009}b\"\\u{202E}exe.txt\\u{2066}C:\\x\n" +
+      "\u2502 2nd\\u{0000}\n\u2502 3rd\\u{E0041}\\u{200F}");
   });
 
   it("escapes a lone carriage return, the line and paragraph separators and next line in every kind of detail, and shows visible text outside ASCII as it is", () => {
@@ -340,7 +341,7 @@ describe("ApprovalPermission", () => {
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Chat", PermissionDetailKind.Text, separated),
       new PermissionDetail("Command", PermissionDetailKind.Code, visible)]), "Alice", null, "Codex");
 
-    expect(request.details).toBe(`Chat: a\\rb\\u{2028}c\\u{2029}d\\u{0085}e\nCommand: ${visible}`);
+    expect(request.details).toBe(`Chat: a\\u{000D}b\\u{2028}c\\u{2029}d\\u{0085}e\nCommand: ${visible}`);
   });
 
   it("marks a high-risk permission request by its risk alone, with no description line, and shows no details when it has none", () => {
@@ -375,17 +376,38 @@ describe("ApprovalPermission", () => {
       asked("npm test\nnpm run lint"), asked("npm test\rnpm run lint"), asked(`npm ${flip}test`), asked("rm -r notes\\ "), asked(" npm test"),
       asked("Delete the chat", true, ApprovalKind.Permission)];
 
-    expect(shown.map(t => ApprovalPermission.lineOf(t, "/w"))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
-    expect(hidden.map(t => ApprovalPermission.lineOf(t, "/w"))).toEqual(hidden.map(() => null));
+    expect(shown.map(t => ApprovalPermission.lineOf(t))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
+    expect(hidden.map(t => ApprovalPermission.lineOf(t))).toEqual(hidden.map(() => null));
   });
 
-  it("gives no line to a Codex command whose own text could read as another command and its folder", () => {
-    const line = (command: string, cwd: string | null): string | null => ApprovalPermission.lineOf(new Approval("ap1", "m2", ApprovalKind.Command,
-      "commandExecution", `Run command: ${command}`, { command, cwd }, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null,
-      [], null, true), "/work");
+  it("never joins a command's folder to its words, so no command's text reads as another command in another folder", () => {
+    const asked = (command: string, cwd: string): Approval => new Approval("ap1", "m2", ApprovalKind.Command, "commandExecution",
+      `Run command: ${command}`, { command, cwd }, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, true);
+    const approvals = [asked("rm -rf .", "/tmp/scratch"), asked("rm -rf . in /tmp/scratch", "/work"), asked("rm -rf . in  /tmp/scratch", "/work")];
 
-    expect([line("ls", "/tmp"), line("ls in /tmp", "/work"), line("ls in ~/a", null), line("ls in D:\\a", "/work"), line("echo in short", "/work")])
-      .toEqual(["Run command: ls in /tmp", null, null, null, "Run command: echo in short"]);
+    expect(approvals.map(t => [ApprovalPermission.lineOf(t), ApprovalPermission.folderOf(t, "/work")])).toEqual([
+      ["Run command: rm -rf .", "/tmp/scratch"], ["Run command: rm -rf . in /tmp/scratch", null], ["Run command: rm -rf . in  /tmp/scratch", null]]);
+  });
+
+  it("heads Claude Code's and Codex's cards with the command as written, only a hidden character by its code", () => {
+    const commands = ["printf '\\t\t'", "cd C:\\repos\\temp", "grep \"\\t\" a.txt", "printf '\\u{0009}\t'", "printf '\\n\\r\r'"];
+    const shown = ["printf '\\t\\u{0009}'", "cd C:\\repos\\temp", "grep \"\\t\" a.txt", "printf '\\\\u{0009}\\u{0009}'", "printf '\\n\\r\\u{000D}'"];
+    const headings = (nativeKind: string, prefix: string, payloadOf: (command: string) => JsonValue): readonly unknown[] => commands.map(t =>
+      ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Command, nativeKind, `${prefix}${t}`, payloadOf(t), SampleData.approval.options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null), "Alice", null, "Agent").details);
+
+    expect(headings("Bash", "Bash: ", t => ({ tool: "Bash", input: { command: t } }))).toEqual(shown.map(t => `Bash: ${t}`));
+    expect(headings("commandExecution", "Run command: ", t => ({ command: t, cwd: null }))).toEqual(shown.map(t => `Run command: ${t}`));
+  });
+
+  it("sets every line of a command of several lines apart with a bar, so none reads as the card's own folder", () => {
+    const command = "ls\nFolder: /x";
+    const asked = (nativeKind: string, summary: string): string | null => ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Command,
+      nativeKind, summary, { command, cwd: "/w" }, SampleData.approval.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null), "Alice", null, "Agent").details;
+
+    expect([asked("commandExecution", `Run command: ${command}`), asked("execute", `${command} in /w`)])
+      .toEqual(["│ Run command: ls\n│ Folder: /x\nFolder: /w", "│ ls\n│ Folder: /x\nFolder: /w"]);
   });
 
   it("says when a Codex file change names no files, and nothing of it when it does or for another request", () => {

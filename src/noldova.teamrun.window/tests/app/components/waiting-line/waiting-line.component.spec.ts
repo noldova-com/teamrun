@@ -115,11 +115,13 @@ describe("WaitingLineComponent", () => {
     const chats = SampleData.attachedChats;
     const run = (cwd: string): Approval => ask("a1", ApprovalKind.Command, "Run command: npm test", { command: "npm test", cwd, reason: "To check" });
     const shown: unknown[] = [];
+    const folders: (string | undefined)[] = [];
     for (const cwd of ["/data/chats/c6", "/data"]) {
       part = await WaitingLinePart.createAsync(new WaitingNote("c6", "m2", "Bob", at), [run(cwd)], chats);
       await part.showAsync(1);
       await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
       shown.push(PartReads.text(part.root, ".nol-teamrun-answer-words"));
+      folders.push(PartReads.text(part.root, ".nol-teamrun-answer-folder-path"));
       PartReads.one(part.root, ".nol-teamrun-answer-toggle").click();
       await part.fixture.whenStable();
       shown.push(PartReads.text(part.root, "nol-permission-card")?.includes(`Folder: ${cwd}\nReason: To check`));
@@ -128,7 +130,8 @@ describe("WaitingLineComponent", () => {
     }
     part = await WaitingLinePart.createAsync(note, [run("/data")]);
 
-    expect(shown).toEqual(["Run command: npm test", true, "Run command: npm test in /data", true]);
+    expect(shown).toEqual(["Run command: npm test", true, "Run command: npm test", true]);
+    expect(folders).toEqual([undefined, "/data"]);
   });
 
   it("reads a request's cut input once its card opens, and says until then that a part isn't shown", async () => {
@@ -252,15 +255,24 @@ describe("WaitingLineComponent", () => {
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
-    await widen(320);
+    await widen(180);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
-    await widen(330);
+    await widen(190);
     const slightlyWider = part.buttonsOf(0);
     await widen(900);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
 
     expect([wide, slightlyWider, wordsOf(0)]).toEqual([["Allow", "Deny"], [Resources.answerLineReview, "Deny"],
-      `${Resources.answerLineClosedGlyph} Run a command npm run docs:build in /work/trail-notes`]);
+      `${Resources.answerLineClosedGlyph} Run a command npm run docs:build ${Resources.answerLineFolderGlyph} Folder /work/trail-notes`]);
+  });
+
+  it("shows Review when the line cuts only the folder", async () => {
+    part = await WaitingLinePart.createAsync(note, [ask("t", ApprovalKind.Command, "ls", { command: "ls", cwd: `/work/${"trail-notes/".repeat(40)}a` },
+      options, at, Resources.approvalTerminalNativeKind)]);
+    await widen(900);
+    await part.showAsync(1);
+
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
   });
 
   it("measures the line again when its card closes, so Allow doesn't come back on a line that got too narrow meanwhile", async () => {

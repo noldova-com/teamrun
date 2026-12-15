@@ -686,11 +686,9 @@ export class Resources {
   public static readonly unseenCharacters: RegExp =
     new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
   public static readonly tabCharacter: string = "\t";
-  public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
+  public static readonly quotationMark: string = "\"";
   public static readonly literalCodes: RegExp = new RegExp(`\\\\+(?=u\\{[0-9A-F]{4,6}\\}|${Resources.unseenCharacters.source})`, "gu");
-  public static readonly literalNames: RegExp = new RegExp(`\\\\+(?=[tr])|${Resources.literalCodes.source}`, "gu");
-  public static readonly literalLineBreaks: RegExp = /\\+(?=[n\n])/gu;
-  public static readonly windowsPath: RegExp = /^(?:[A-Za-z]:[\\\t\r]|\\\\[^\\rtu])[^\n]*$/u;
+  public static readonly backslashesBeforeLineBreak: RegExp = /\\+(?=\n)/gu;
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -1037,7 +1035,7 @@ export class Resources {
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalPartialNote: string = "Part of this request isn't shown here. If you allow it, the tool gets all of it.";
-  public static readonly approvalLineBreakText: string = "\\n";
+  public static readonly approvalLineBreakText: string = "\\u{000A}";
   public static readonly approvalInputField: string = "input";
   public static readonly approvalInputLabel: string = "Input";
   public static readonly approvalToolField: string = "tool";
@@ -1051,11 +1049,9 @@ export class Resources {
   public static readonly approvalUnnamedProvider: string = "The provider";
   public static readonly approvalSummaryPrefixes: ReadonlyMap<string, string> =
     new Map([["command", "Run command: "], ["reason", "Apply file changes: "]]);
-  public static readonly folderInCommand: RegExp = / in (?:[/\\~]|[A-Za-z]:[/\\])/u;
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
   public static readonly approvalCwdField: string = "cwd";
-  public static readonly approvalEnvField: string = "env";
   public static readonly approvalBashTool: string = "Bash";
   public static readonly approvalDescriptionField: string = "description";
   public static readonly approvalChangesField: string = "changes";
@@ -1104,6 +1100,10 @@ export class Resources {
   public static readonly approvalContentDiffType: string = "diff";
   public static readonly approvalContentTextField: string = "text";
   public static readonly approvalContentOldTextField: string = "oldText";
+  public static readonly approvalEditPathNames: readonly string[] = ["path", "filepath", "file"];
+  public static readonly approvalEditOldNames: readonly string[] = ["oldtext", "oldstring", "oldstr"];
+  public static readonly approvalEditNewNames: readonly string[] = ["newtext", "newstring", "newstr", "content", "contents"];
+  public static readonly approvalFieldSeparators: RegExp = /[_-]/gu;
   public static readonly approvalContentNewTextField: string = "newText";
   public static readonly approvalUpdateChangeKind: string = "update";
   public static readonly approvalKnownFields: readonly string[] = [...Object.keys(Resources.approvalNameLabels), Resources.approvalInputField,
@@ -1111,7 +1111,6 @@ export class Resources {
     Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options",
     ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
-  public static readonly approvalTerminalFields: readonly string[] = [Resources.approvalCommandField, Resources.approvalCwdField, Resources.approvalEnvField];
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = "\n\n";
@@ -1264,6 +1263,9 @@ export class Resources {
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
+  public static readonly answerLineFolderGlyph: IconName = "folder";
+  public static readonly answerLineFolder: string = "Folder";
+  public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
   public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
     [PermissionRisk.Low]: "info",
@@ -2741,14 +2743,6 @@ export class Resources {
 
   public static formatQuoted(text: string): string {
     return `"${text}"`;
-  }
-
-  public static formatApprovalTerminalLine(command: string, folder: string, assignments: readonly string[]): string {
-    return assignments.length === 0 ? `${command} in ${folder}` : `${command} in ${folder} with ${assignments.join(", ")}`;
-  }
-
-  public static formatApprovalTerminalVariable(name: string, value: string): string {
-    return `${name}=${value}`;
   }
 
   public static formatAcpListOld(failure: string): string {

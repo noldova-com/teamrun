@@ -52,15 +52,23 @@ describe("AnswerLineRow", () => {
       ["allow", null, false], ["allow", "npm run build", false], ["allow", null, false]]);
   });
 
-  it("names a Codex command's folder on the line only when it isn't the chat's own, and can't allow there when it isn't known which the chat's is", () => {
+  it("names a Codex command's folder apart from its line unless it's the chat's own, and can't allow in one it can't show as it is", () => {
     const asked = (cwd: JsonValue, chatFolder: string | null): AnswerLineRow => new AnswerLineRow(ask("a1", ApprovalKind.Command, "Run command: npm test",
       { command: "npm test", cwd, reason: null }), chatFolder);
     const rows = [asked("/w", "/w"), asked("/w/site", "/w"), asked("/w/", "/w"), asked("/W", "/w"), asked(null, null), asked("/w", null), asked(["/w"], "/w"),
       asked("/w\u202E", "/w"), asked("/w ", "/w")];
 
-    expect(rows.map(t => [t.line, t.canAllow])).toEqual([["Run command: npm test", true], ["Run command: npm test in /w/site", true],
-      ["Run command: npm test in /w/", true], ["Run command: npm test in /W", true], ["Run command: npm test", true], [null, false], [null, false],
-      [null, false], [null, false]]);
+    const line = "Run command: npm test";
+    expect(rows.map(t => [t.line, t.folder, t.canAllow])).toEqual([[line, null, true], [line, "/w/site", true], [line, "/w/", true], [line, "/W", true],
+      [line, null, true], [line, "/w", true], [null, null, false], [null, "/w\\u{202E}", false], [null, "/w ", false]]);
+  });
+
+  it("keeps an ACP terminal's folder apart from its command", () => {
+    const asked = (command: string): AnswerLineRow => new AnswerLineRow(new Approval("a1", "m2", ApprovalKind.Command, "execute",
+      `${command} in /tmp`, { command, cwd: "/tmp" }, options, ApprovalStatus.Pending, null, at, null, [], null, true), "/w");
+    const rows = [asked("ls"), asked("rm -rf . in  /w")];
+
+    expect(rows.map(t => [t.words, t.folder, t.canAllow])).toEqual([["ls", "/tmp", true], ["rm -rf . in  /w", "/tmp", true]]);
   });
 
   it("never allows on the line a request with a part nested too deeply to show, however short its words are", () => {
