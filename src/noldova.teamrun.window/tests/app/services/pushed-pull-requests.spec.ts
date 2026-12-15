@@ -38,6 +38,7 @@ describe("PushedPullRequests", () => {
 
   const headOf = (number: number, name: string): HostPullRequestHead => new HostPullRequestHead(new HostReference("git-github", "noldova-com", "app", number),
     `Change ${number}`, `https://github.com/noldova-com/app/pull/${number}`, name, "main");
+  const fullList = (): HostPullRequestHeads => new HostPullRequestHeads(Array.from({ length: 100 }, (_, index) => headOf(index + 1, `b${index + 1}`)), true);
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
 
   beforeEach(() => {
@@ -83,7 +84,7 @@ describe("PushedPullRequests", () => {
   });
 
   it("asks by branch for the pushes left when the host has more than it listed, and sends only the open ones, then waits half an hour after a reply but not after a push", async () => {
-    answer = new HostPullRequestHeads(Array.from({ length: 100 }, (_, index) => headOf(index + 1, `b${index + 1}`)), true);
+    answer = fullList();
 
     await pushed.startAsync();
 
@@ -168,7 +169,7 @@ describe("PushedPullRequests", () => {
   });
 
   it("sends nothing more when none of the pushes left has an open pull request", async () => {
-    answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "two"), headOf(3, "three")], true);
+    answer = fullList();
     context.answerModule(branch, () => new BranchPullRequest(null, []).toJson());
 
     await pushed.startAsync();
