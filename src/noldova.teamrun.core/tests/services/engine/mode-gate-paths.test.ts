@@ -1031,6 +1031,32 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async withdrawsABackgroundCommandsWaitingCardAndStartsNothingOnceTheModeTurnsReadOnly(own: boolean): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    host.allowsCommands = false;
+    const { chat, work, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    const reply = own ? await ModeGatePathsTests.holdOwnReplyAsync(host, chat, work) : await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const starting = Assert.throwsAsync(() => host.engine.startCommandAsync(ModeGatePathsTests.commandOf(host)), ServiceException);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+
+    if (own)
+      await ModeGatePathsTests.readOnlyAsync(host, chat, work);
+    else
+      await host.dispatcher.dispatch(new Request("lower", MethodName.ChatSetMemberMode, new ChatMemberModeParams(chat.id, bob.id, "read").toJson()));
+    const refused = await starting;
+    const withdrawn = await host.approvals.findAsync(card.id);
+    await host.engine.cancelAsync(new MessageIdParams(reply)).catch(() => null);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.commandStartAction, card.nativeKind);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${Resources.denyOptionId}`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.areEqual(ErrorCode.Unauthorized, refused.info.name);
+    Assert.areEqual(0, host.commands.started.length);
+  }
+
+  @TestMethod
   public async startsNoBackgroundCommandWhenTheTeammatesModeIsLoweredAfterItsModeWasRead(): Promise<void> {
     await using host = await ModeGatePathsTests.toolsHostAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
@@ -1184,12 +1210,16 @@ export class ModeGatePathsTests {
 
   private static async holdOwnAsync(host: CoreHost): Promise<{ chat: Chat; work: Provider; reply: string }> {
     const { chat, work } = await ModeGatePathsTests.arrangeAsync(host);
+    return { chat, work, reply: await ModeGatePathsTests.holdOwnReplyAsync(host, chat, work) };
+  }
+
+  private static async holdOwnReplyAsync(host: CoreHost, chat: Chat, work: Provider): Promise<string> {
     host.adapter.holdUntilAbort = true;
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "tidy the notes", new RequestedSettings("fake", null, null, null, "edit"), work.id));
     await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
     const reply = sent.replies[0];
     Assert.isDefined(reply);
-    return { chat, work, reply: reply.id };
+    return reply.id;
   }
 
   private static async onlyCardAsync(host: CoreHost, chat: Chat): Promise<Approval> {
