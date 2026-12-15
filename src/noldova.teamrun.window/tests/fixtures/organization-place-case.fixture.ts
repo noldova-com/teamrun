@@ -6,21 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { SentRecipient } from "../../src/app/models/sent-recipient";
+
 export class OrganizationPlaceCase {
   public readonly shown: string;
   public readonly chatId: string;
   public readonly teammateId: string | null;
-  public readonly names: readonly string[];
-  public readonly teammateIds: readonly string[];
+  public readonly recipients: readonly SentRecipient[];
   public readonly label: string;
 
-  public constructor(shown: string, chatId: string, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
-    label: string) {
+  public constructor(shown: string, chatId: string, teammateId: string | null, recipients: readonly SentRecipient[], label: string) {
     this.shown = shown;
     this.chatId = chatId;
     this.teammateId = teammateId;
-    this.names = names;
-    this.teammateIds = teammateIds;
+    this.recipients = recipients;
     this.label = label;
   }
 }

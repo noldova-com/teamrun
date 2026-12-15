@@ -677,9 +677,8 @@ export class FormatterService {
     if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
       return null;
     const step = this.stepOf(entry, rootPath, roster);
-    const call = this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster)[0]!;
-    return new ActivityStep(step.sequence, call.title, step.category, step.glyph, step.body, step.isFailed, step.isDenied,
-      this.stepTitle(entry, rootPath, call.status, roster));
+    return this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster).map(t => new ActivityStep(step.sequence, t.title,
+      step.category, step.glyph, step.body, step.isFailed, step.isDenied, this.stepTitle(entry, rootPath, t.status, roster))).at(0) ?? null;
   }
 
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {
@@ -941,9 +940,12 @@ export class FormatterService {
     if (Object.isString(served))
       return served;
     const tool = payload?.[Resources.toolField];
-    if (!Object.isString(tool))
+    if (!Object.isString(tool) || Resources.terminalStepTools.includes(tool))
       return null;
-    return payload?.[Resources.mcpServerField] === ProtocolResources.mcpServerName ? tool : Resources.ownToolPattern.exec(tool)?.[1] ?? null;
+    const server = payload?.[Resources.mcpServerField];
+    if (Object.isString(server))
+      return server === ProtocolResources.mcpServerName ? tool : null;
+    return Resources.ownToolPattern.exec(tool)?.[1] ?? null;
   }
 
   private isUnderway(entry: ActivityEntry, last: number | undefined): boolean {
