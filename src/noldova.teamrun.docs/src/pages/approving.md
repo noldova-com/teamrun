@@ -107,6 +107,8 @@ A chat with no replies yet shows "No activity in this chat."
 
 The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
+![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed](/screenshots/approving-edited-files.png)
+
 ## Plans and Plan first
 
 ### The plan

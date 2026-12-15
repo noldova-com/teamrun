@@ -21,11 +21,17 @@ import {
   ChatMemberParams,
   ChatMoveParams,
   ChatRewindParams,
+  type ChatRewindScope,
+  DetailKind,
   ErrorCode,
   EventName,
   Harness,
+  Message,
+  MessageAuthor,
+  MessageDetail,
   MessageListParams,
   MessageSendParams,
+  MessageStatus,
   MethodName,
   ProjectIdParams,
   Request,
@@ -211,7 +217,7 @@ export class KeptSessionsTests {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events);
     const scope = async (from: ChatEngine, messageId: string, restoreFiles: boolean): Promise<string> =>
-      String((await from.rewindScopeAsync(new ChatRewindParams(chat.id, messageId, restoreFiles))).wholeFolderReason);
+      KeptSessionsTests.scopeText(await from.rewindScopeAsync(new ChatRewindParams(chat.id, messageId, restoreFiles)));
 
     const answers = [await scope(host.engine, first.sent.id, true), await scope(host.engine, first.sent.id, false), await scope(engine, first.sent.id, true),
       await scope(host.engine, second.sent.id, true)];
@@ -222,9 +228,53 @@ export class KeptSessionsTests {
     const refused = await engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
     Assert.areEqual(["A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it "
-      + "removes, undoing every change since then, your own included.", "null", "null", "null", "null"].join("|"), answers.join("|"));
+      + "removes, undoing every change since then, your own included. 2", "null 2", "null 2", "null 1", "null 0"].join("|"), answers.join("|"));
     Assert.areEqual(`${ErrorCode.NotFound} ${ErrorCode.NotFound}`, `${unknown.info.name} ${foreign.info.name}`);
     Assert.areEqual(`null ${Resources.noCheckpointRefusal}`, `${refused.restoredFiles} ${refused.restoreRefusal}`);
+  }
+
+  @TestMethod
+  public async countsOnlyTheRepliesTheChatShowsWhenAWakesReplySaysNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(first.replies, 0);
+    const wake = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, "t");
+    const texts = [null, ".", "The tests pass."];
+    for (const [index, text] of texts.entries())
+      await host.messages.insertAsync(new Message(`w${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
+        Object.isNull(text) ? [wake] : [wake, new MessageDetail(1, DetailKind.Text, text, null, "t")], reply.provenance, "t", "t", "t"));
+    const counts: (number | null)[] = [];
+    for (const emptyTexts of [null, [], ["."]])
+      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, emptyTexts))).replies);
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
+
+    Assert.areEqual("4,3,2", counts.join());
+    Assert.areEqual([first.sent.id, reply.id, "w0", "w1", "w2"].join(), rewound.removedMessageIds.join());
+  }
+
+  @TestMethod
+  public async countsAWakesReplyThatSaysNothingWhenTheChatShowsAQuestionOrASteeredMessageWithIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(first.replies, 0);
+    const details = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, "t"),
+      new MessageDetail(1, DetailKind.Text, ".", null, "t")];
+    for (const index of [0, 1, 2])
+      await host.messages.insertAsync(new Message(`w${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
+        details, reply.provenance, "t", "t", "t"));
+    const counts: (number | null)[] = [];
+    for (const asking of [[], ["w1"], ["w0", "w1", "w2"]])
+      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
+    await host.messages.insertAsync(new Message("s1", chat.id, reply.sequence + 4, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Wait for Bob.", { steeredInto: "w2" }, "t")], null, "t", null, "t"));
+    for (const asking of [[], ["w1"], ["w1", "w2"]])
+      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
+
+    Assert.areEqual("1,2,4,2,3,3", counts.join());
   }
 
   @TestMethod
@@ -571,6 +621,10 @@ export class KeptSessionsTests {
     Assert.isTrue(Listed.at(host.adapter.requests, 5).prompt.includes("User: @Alice @Bob first"));
     await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
     await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
+  }
+
+  private static scopeText(scope: ChatRewindScope): string {
+    return `${scope.wholeFolderReason} ${scope.replies}`;
   }
 
   private static deletedChats(host: CoreHost): readonly string[] {

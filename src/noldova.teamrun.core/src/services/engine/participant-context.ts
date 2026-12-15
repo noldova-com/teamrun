@@ -346,7 +346,7 @@ export class ParticipantContext {
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
   }
 
-  private static steeredIntoOf(message: Message): string | null {
+  public static steeredIntoOf(message: Message): string | null {
     const into = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.steeredIntoField)).find(t => Object.isString(t));
     return Object.isString(into) ? into : null;
   }
