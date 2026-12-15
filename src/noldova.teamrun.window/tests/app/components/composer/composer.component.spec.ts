@@ -2138,6 +2138,64 @@ describe("ComposerComponent", () => {
         expect([undone, sent()[0]?.text]).toEqual(["", `${quote}Yes, release it.`]);
       });
 
+      it("still reaches the teammate who raised the flag when typing replaces an answer that names them", async () => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Alice go ahead."));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const suggested = box().value;
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([suggested, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([`${quote}@Alice go ahead.`, `${quote}Tomorrow.`, ["alice"]]);
+      });
+
+      it("adds no name for a flag of the default teammate while a named one answers the chat, as the engine gives it the answer", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Bob can do it.", null));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
+      });
+
+      it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
+        await click(button("answer"));
+        const suggested = box().value;
+        box().select();
+        document.execCommand("delete");
+        await fixture.whenStable();
+        document.execCommand("insertText", false, suggested);
+        await fixture.whenStable();
+        box().setSelectionRange(0, 0);
+        document.execCommand("insertText", false, "More.\n\n");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual([""]));
+        expect([typed, sent()[0]?.text]).toEqual([`More.\n\n${suggested}`, suggested]);
+      });
+
+      it("goes above a code block that isn't finished also when the teammate who raised the flag answers the chat", async () => {
+        await answerAs("Alice");
+        await type("```\nnpm test");
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f7"]));
+        expect([chosen, sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["Yes, release it.", `> ${release.line}\n\nYes, release it.\n\n\`\`\`\nnpm test`, []]);
+      });
+
       it.each([
         new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
         new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
@@ -3891,6 +3949,22 @@ describe("ComposerComponent", () => {
 
       expect([answersOf(MethodName.WaitingMessageAdd), answersOf(MethodName.WaitingMessageEdit), context.count(MethodName.PersonFlagDone)])
         .toEqual([["f1", ""], ["f1", ""], 0]);
+    });
+
+    it("names the teammate who raised a flag in a waiting message that goes to another one, also while the first answers the chat", async () => {
+      new TeammateFixture(context);
+      const flag = SampleFlags.of("f1", "Which branch?");
+      await running();
+      await write("@Alice over to you");
+      await Wait.until(() => expect(buttonLabel()?.startsWith("@Alice ")).toBe(true));
+      SampleFlags.emitIn(context, "c1", flag);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "From main.", SampleData.provenance.requested, "a1", [], [],
+        "bob"), SampleData.timestamp));
+
+      await key("ArrowUp");
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+
+      expect(box().value).toBe(`> ${flag.line}\n\n@Alice\n\nFrom main.`);
     });
 
     it("forgets the flags of a waiting message once its edit is cancelled, so the same quote pasted later answers none", async () => {

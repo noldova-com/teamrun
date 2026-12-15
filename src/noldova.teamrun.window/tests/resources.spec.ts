@@ -162,7 +162,7 @@ describe("Resources", () => {
   it("quotes a flag in its answer, before the name of who is asked on a line of its own and what is already written", () => {
     const flag = new PersonFlag("f1", "c1", "alice", "m1", 1, "Which branch?", "2026-12-14T08:00:00.000Z");
 
-    expect(Resources.formatNamedFlagQuote(flag, "Alice")).toBe("@Alice\n\n> Which branch?\n\n");
+    expect([Resources.formatNamedFlagQuote(flag, "Alice"), Resources.formatNamedFlagQuote(flag, undefined)]).toEqual(["@Alice\n\n> Which branch?\n\n", "> Which branch?\n\n"]);
     expect([Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], undefined, ""), Resources.formatFlagAnswer(["> First?", Resources.formatFlagQuote(flag)], "Alice", "main")])
       .toEqual(["> Which branch?\n\n", "> First?\n\n> Which branch?\n\n@Alice\n\nmain"]);
   });

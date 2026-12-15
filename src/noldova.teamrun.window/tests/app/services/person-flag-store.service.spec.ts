@@ -119,6 +119,24 @@ describe("PersonFlagStoreService", () => {
       .toEqual([[], [], ["f1"], [["f1", "f4", "f2"], ["f2"], ["f2", "f1"], ["f2", "f1", "f4"]], ["f2"], []]);
   });
 
+  it("takes up again no flag whose quote was pasted by hand when another edit is undone, whether the edit is told before or with the undo", async () => {
+    const quote = `> ${branch.line}`;
+    const store = await listen(branch);
+    const after = (...texts: readonly string[]): readonly string[] => {
+      store.forgetAnswered("c1");
+      store.answer(branch, "");
+      for (const text of texts)
+        store.keepAnswered("c1", text);
+      store.takeUp("c1", quote);
+      return ids(store.answeredIn("c1", quote));
+    };
+
+    store.takeUp("c9", "");
+    expect([after(quote, "", quote, `More\n${quote}`), after(quote, "", quote, `More\n${quote}`, quote), after(quote, ""), after(quote, "", quote)])
+      .toEqual([[], [], ["f1"], ["f1"]]);
+    expect(store.answeredIn("c9", quote)).toEqual([]);
+  });
+
   it("gives a teammate's flags over all chats and a chat's flags of all teammates, and none without a chat", async () => {
     const store = await listen(branch, price, other);
 

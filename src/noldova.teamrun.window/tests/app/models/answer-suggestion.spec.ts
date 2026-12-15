@@ -27,4 +27,19 @@ describe("AnswerSuggestion", () => {
       ["@Alice\n\n> Release today?\n\nYes.", 0, "@Alice\n\n> Release today?\n\nYes.", "Yes."]
     ]);
   });
+
+  it("leaves the name out above a draft too when nobody needs it", () => {
+    expect(partsOf(AnswerSuggestion.above("```\nnpm test", flag, undefined, "Yes.")))
+      .toEqual(["> Release today?\n\nYes.\n\n```\nnpm test", 0, "> Release today?\n\nYes.\n\n", "Yes."]);
+  });
+
+  it("gives the text that's left when the answer is replaced", () => {
+    expect([AnswerSuggestion.under("Draft", flag, "Alice", "Yes.").rest, AnswerSuggestion.above("`Draft", flag, "Alice", "Yes.").rest])
+      .toEqual(["Draft\n\n> Release today?\n\n@Alice\n\n", "@Alice\n\n> Release today?\n\n\n\n`Draft"]);
+  });
+
+  it("knows a draft that ends in code that isn't finished", () => {
+    expect(["", "Draft @end", "```\nnpm test\n```", "Run `npm test`", "```\nnpm test", "~~~\nnpm test", "Run `npm test", "```\n@end"].map(t => AnswerSuggestion.endsInCode(t)))
+      .toEqual([false, false, false, false, true, true, true, true]);
+  });
 });

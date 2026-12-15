@@ -379,8 +379,14 @@ export class SendPlanner {
     const addressed = new Set(Object.isNull(sender) ? params.mentionedTeammateIds
       : MentionResolver.resolveAddressed(params.text, available).map(t => t.teammateId));
     const called = mentions.filter(t => addressed.has(t.id) && t.id !== sender?.teammateId);
+    const askers = Object.isNull(sender)
+      ? new Set((await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction)).map(t => t.teammateId)) : new Set<string | null>();
+    for (const id of askers)
+      if (!Object.isNull(id) && !called.some(t => t.id === id))
+        called.push(await this.requireTeammateAsync(id, transaction));
     const responderId = params.responderTeammateId ?? fixedTo;
-    const responder = called.length > 0 || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId, transaction);
+    const answersDefault = askers.has(null) && !Object.isNull(params.requested);
+    const responder = called.length > 0 || answersDefault || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId, transaction);
     const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;
     if (called.length === 0 && !Object.isNull(responder) && !answersItself
       && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, responder.id), transaction)))
@@ -390,7 +396,8 @@ export class SendPlanner {
     const choice = usable?.responder ?? null;
     const replier = called.length > 0 || answersItself ? null : byChoice ? usable?.teammate ?? null : responder;
     const participants: readonly Teammate[] = called.length > 0 ? called : Object.isNull(replier) ? [] : [replier];
-    const defaultReplies = called.length === 0 && !answersItself && (byChoice ? !Object.isNull(usable) && Object.isNull(usable.teammate) : Object.isNull(responder));
+    const defaultReplies = answersDefault
+      || (called.length === 0 && !answersItself && (byChoice ? !Object.isNull(usable) && Object.isNull(usable.teammate) : Object.isNull(responder)));
     const defaultReply = defaultReplies ? choice?.requested ?? params.requested : null;
     const providerId = Object.isNull(choice) ? params.providerId : choice.providerId;
     if (Object.isNull(sender) && Object.isNull(providerId) && !Object.isNull(defaultReply))

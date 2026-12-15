@@ -245,40 +245,114 @@ export class PersonFlagsServiceTests {
   }
 
   @TestMethod
-  public async endsOnlyTheAnsweredFlagsOfTheTeammatesThatGetTheMessageSentQueuedOrSteered(): Promise<void> {
+  public async givesAnAnswerToTheTeammatesThatRaisedItsFlagsNamedOrNotSentQueuedOrSteeredAndEndsThoseFlagsAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const [alice, bob, carol] = [await PersonFlagsServiceTests.teammateAsync(host, "Alice"), await PersonFlagsServiceTests.teammateAsync(host, "Bob"),
+      await PersonFlagsServiceTests.teammateAsync(host, "Carol")];
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Alice look", alice);
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Bob look", bob);
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Carol look", carol);
+    const [fromAlice, fromBob] = [await PersonFlagsServiceTests.replyAsync(host, chat, 0), await PersonFlagsServiceTests.replyAsync(host, chat, 1)];
+    const [a1, b1, a2, b2, a3, b3] = [await host.personFlags.addAsync(fromAlice, "A1"), await host.personFlags.addAsync(fromBob, "B1"),
+      await host.personFlags.addAsync(fromAlice, "A2"), await host.personFlags.addAsync(fromBob, "B2"), await host.personFlags.addAsync(fromAlice, "A3"),
+      await host.personFlags.addAsync(fromBob, "B3")];
+    const held = Promise.withResolvers<void>();
+    const steers: string[] = [];
+    host.adapter.holdTurn = () => {
+      if (host.adapter.requests.length !== 8)
+        return Promise.resolve();
+      host.adapter.lastListener?.onSteerable?.(t => {
+        steers.push(t.text.split("\n")[0] ?? String.empty);
+        return Promise.resolve(true);
+      });
+      return held.promise;
+    };
+    const open: string[] = [];
+
+    for (const answer of [PersonFlagsServiceTests.answerOf(chat, carol, "Yes", a1, b1),
+      new MessageSendParams(chat.id, "@Carol yes", null, null, [], [carol.id], null, null, false, [a2.id])]) {
+      await host.engine.sendAsync(answer);
+      await host.engine.waitForIdle();
+      open.push(await PersonFlagsServiceTests.linesAsync(host));
+    }
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob work", null, null, [], [bob.id]));
+    await host.adapter.requested(8);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, bob, "Both", a3, b2), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, bob, "Bob's", b3), MessageDelivery.Steer));
+    await host.until("the steered answer", async () => await PersonFlagsServiceTests.linesAsync(host) === "B2,A3", host.runs());
+    held.resolve();
+    await host.adapter.requested(10);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("A2,B2,A3,B3|B2,A3,B3|", [...open, await PersonFlagsServiceTests.linesAsync(host)].join("|"));
+    Assert.areEqual("Bob's", steers.join("|"));
+    Assert.areEqual("Alice|Bob|Carol|Alice,Bob|Carol,Alice|Bob|Bob,Alice", (await PersonFlagsServiceTests.repliersAsync(host, chat, alice, bob, carol)));
+  }
+
+  @TestMethod
+  public async givesAnAnswerToTheDefaultTeammatesFlagToThatTeammateWhoeverAnswersTheChatAndToTheNamedOnesToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await PersonFlagsServiceTests.teammateAsync(host, "Alice");
+    const providerId = (await host.providerOfAsync()).id;
+    await PersonFlagsServiceTests.askDefaultAsync(host, chat, "Look");
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Alice look", alice);
+    const reply = await PersonFlagsServiceTests.replyAsync(host, chat, 0);
+    const [first, second, third] = [await host.personFlags.addAsync(reply, "First"), await host.personFlags.addAsync(reply, "Second"),
+      await host.personFlags.addAsync(reply, "Third")];
+    const open: string[] = [];
+    const requested = new RequestedSettings("fake", null, null);
+
+    for (const answer of [new MessageSendParams(chat.id, "Yes", requested, providerId, [], [], alice.id, null, false, [first.id]),
+      new MessageSendParams(chat.id, "@Alice yes", requested, providerId, [], [alice.id], alice.id, null, false, [second.id]),
+      PersonFlagsServiceTests.answerOf(chat, alice, "Yes", third)]) {
+      await host.engine.sendAsync(answer);
+      await host.engine.waitForIdle();
+      open.push(await PersonFlagsServiceTests.linesAsync(host));
+    }
+
+    Assert.areEqual("default|Alice|default|Alice,default|Alice", await PersonFlagsServiceTests.repliersAsync(host, chat, alice));
+    Assert.areEqual("Second,Third|Third|Third", open.join("|"));
+  }
+
+  @TestMethod
+  public async keepsAnAnswerOutOfTheRunningTurnOfATeammateWhenAnotherOneRaisedTheFlag(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const [alice, bob] = [await PersonFlagsServiceTests.teammateAsync(host, "Alice"), await PersonFlagsServiceTests.teammateAsync(host, "Bob")];
-    await PersonFlagsServiceTests.askAsync(host, chat, "@Alice look", alice);
+    const providerId = (await host.providerOfAsync()).id;
+    await PersonFlagsServiceTests.askDefaultAsync(host, chat, "Look");
     await PersonFlagsServiceTests.askAsync(host, chat, "@Bob look", bob);
-    const [fromAlice, fromBob] = [await PersonFlagsServiceTests.replyAsync(host, chat, 0), await PersonFlagsServiceTests.replyAsync(host, chat, 1)];
-    const [a1, b1, a2, b2, a3] = [await host.personFlags.addAsync(fromAlice, "A1"), await host.personFlags.addAsync(fromBob, "B1"),
-      await host.personFlags.addAsync(fromAlice, "A2"), await host.personFlags.addAsync(fromBob, "B2"), await host.personFlags.addAsync(fromAlice, "A3")];
+    const [mine, his] = [await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, chat, 0), "Default's"),
+      await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, chat, 1), "Bob's")];
     const held = Promise.withResolvers<void>();
+    const steers: string[] = [];
     host.adapter.holdTurn = () => {
-      if (host.adapter.requests.length !== 4)
+      if (host.adapter.requests.length !== 3)
         return Promise.resolve();
-      host.adapter.lastListener?.onSteerable?.(() => Promise.resolve(true));
+      host.adapter.lastListener?.onSteerable?.(t => {
+        steers.push(t.text);
+        return Promise.resolve(true);
+      });
       return held.promise;
     };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice work", null, null, [], [alice.id]));
+    await host.adapter.requested(3);
 
-    await host.engine.sendAsync(PersonFlagsServiceTests.answerOf(chat, alice, "Both, to Alice", a1, b1));
-    await host.engine.waitForIdle();
-    const sent = await PersonFlagsServiceTests.linesAsync(host);
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob work", null, null, [], [bob.id]));
-    await host.adapter.requested(4);
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, bob, "Both, to Bob", a2, b1), MessageDelivery.Steer));
-    await host.until("the steered answer", async () => await PersonFlagsServiceTests.linesAsync(host) === "A2,B2,A3", host.runs());
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(PersonFlagsServiceTests.answerOf(chat, alice, "Both, queued", a2, b2),
-      MessageDelivery.Queue));
+    for (const answer of [new MessageSendParams(chat.id, "Yes", new RequestedSettings("fake", null, null), providerId, [], [], alice.id, null, false, [mine.id]),
+      new MessageSendParams(chat.id, "@Alice @Bob yes", null, null, [], [alice.id, bob.id], null, null, false, [his.id]),
+      new MessageSendParams(chat.id, "Go on", null, null, [], [], alice.id)])
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(answer, MessageDelivery.Steer));
+    await host.until("the steer", () => steers.length > 0, host.runs());
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.message.text).join("|");
     held.resolve();
-    await host.adapter.requested(5);
-    await host.engine.waitForIdle();
-    const queued = await PersonFlagsServiceTests.linesAsync(host);
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob", null, null, [], [alice.id, bob.id], null, null, false, [a3.id, b2.id]));
+    await host.adapter.requested(6);
     await host.engine.waitForIdle();
 
-    Assert.areEqual("B1,A2,B2,A3|B2,A3|", [sent, queued, await PersonFlagsServiceTests.linesAsync(host)].join("|"));
+    Assert.areEqual("Go on", steers.join("|"));
+    Assert.areEqual("Yes|@Alice @Bob yes", waiting);
+    Assert.areEqual(String.empty, await PersonFlagsServiceTests.linesAsync(host));
   }
 
   @TestMethod
@@ -314,6 +388,16 @@ export class PersonFlagsServiceTests {
 
   private static async linesAsync(host: CoreHost): Promise<string> {
     return (await host.personFlags.listAsync()).map(t => t.line).join(",");
+  }
+
+  private static async repliersAsync(host: CoreHost, chat: Chat, ...teammates: readonly Teammate[]): Promise<string> {
+    const turns: string[][] = [];
+    for (const message of await host.messages.listAsync(new MessageListParams(chat.id, null)))
+      if (message.author === MessageAuthor.User)
+        turns.push([]);
+      else
+        turns.at(-1)?.push(teammates.find(t => t.id === message.teammateId)?.name ?? "default");
+    return turns.filter(t => t.length > 0).map(t => t.join(",")).join("|");
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate): Promise<void> {

@@ -821,12 +821,13 @@ export class ComposerComponent {
   }
 
   private suggestionOf(flag: PersonFlag, answer: string, draft: string): AnswerSuggestion {
-    const unnamed = AnswerSuggestion.under(draft, flag, undefined, answer);
-    const name = this.flaggerToNameIn(unnamed.text, flag);
-    if (Object.isUndefined(name))
+    const name = this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
+    const unnamed = AnswerSuggestion.endsInCode(draft) ? AnswerSuggestion.above(draft, flag, undefined, answer)
+      : AnswerSuggestion.under(draft, flag, undefined, answer);
+    if (Object.isUndefined(name) || this.reachesWithAndWithoutAnswer(flag, unnamed))
       return unnamed;
     const named = AnswerSuggestion.under(draft, flag, name, answer);
-    return this.reaches(flag, named.text) ? named : AnswerSuggestion.above(draft, flag, name, answer);
+    return this.reachesWithAndWithoutAnswer(flag, named) ? named : AnswerSuggestion.above(draft, flag, name, answer);
   }
 
   private suggest(suggestion: AnswerSuggestion): void {
@@ -855,9 +856,17 @@ export class ComposerComponent {
     return height;
   }
 
+  private reachesWithAndWithoutAnswer(flag: PersonFlag, suggestion: AnswerSuggestion): boolean {
+    return this.reaches(flag, suggestion.text) && this.reaches(flag, suggestion.rest);
+  }
+
   private reaches(flag: PersonFlag, text: string): boolean {
+    if (Object.isNull(flag.teammateId))
+      return true;
     const named = MentionResolver.resolve(text, this.teammateMentions());
-    return named.length === 0 ? flag.teammateId === this.activeResponderId() : named.some(t => t.teammateId === flag.teammateId);
+    const editing = this.editing();
+    const responderId = Object.isNull(editing) ? this.activeResponderId() : editing.message.responderTeammateId;
+    return named.length === 0 ? flag.teammateId === responderId : named.some(t => t.teammateId === flag.teammateId);
   }
 
   private flaggerToNameIn(text: string, flag: PersonFlag): string | undefined {

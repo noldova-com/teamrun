@@ -1864,6 +1864,7 @@ export class Resources {
   public static readonly keyUpEvent: string = "keyup";
   public static readonly textAreaTag: "textarea" = "textarea";
   public static readonly scopeAttributePrefix: string = "_ngcontent";
+  public static readonly codeProbeName: string = "end";
   public static readonly historyInputTypes: readonly string[] = ["historyUndo", "historyRedo"];
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
@@ -2443,8 +2444,8 @@ export class Resources {
     return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
   }
 
-  public static formatNamedFlagQuote(flag: PersonFlag, name: string): string {
-    return [Resources.formatMention(name), Resources.formatFlagQuote(flag), String.empty].join(Resources.paragraphSeparator);
+  public static formatNamedFlagQuote(flag: PersonFlag, name: string | undefined): string {
+    return [...Object.isUndefined(name) ? [] : [Resources.formatMention(name)], Resources.formatFlagQuote(flag), String.empty].join(Resources.paragraphSeparator);
   }
 
   public static formatSuggestedAnswerStart(draft: string, flag: PersonFlag, name: string | undefined): string {

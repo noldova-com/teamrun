@@ -11,7 +11,7 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment, MessageAuthor,
-  MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, Resources as ProtocolResources, TeammateMention, WaitingMessage,
+  MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, TeammateMention, WaitingMessage,
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -337,12 +337,14 @@ export class WaitingSends {
 
   private async steerWaitingAsync(chatId: string): Promise<void> {
     const waiting = await this.listShownAsync(chatId);
+    const answered = await this.context.personFlags.answeredAsync(chatId,
+      waiting.filter(t => t.delivery === MessageDelivery.Steer).flatMap(t => t.message.answeredFlagIds));
     const group = this.findGroup(chatId);
     if (this.steering.has(chatId) || Object.isNull(group) || this.untaken.get(chatId) === group)
       return;
     for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure) && !t.fromOutside))
       for (const [item, run] of this.state.replyRuns)
-        if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message)) {
+        if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message, answered)) {
           this.steering.add(chatId);
           this.track(chatId, this.steerNextAsync(steered, item.message, run, group));
           return;
@@ -372,7 +374,8 @@ export class WaitingSends {
   private async markSteeredAsync(listed: WaitingMessage, reply: Message, transaction: SqlTransaction): Promise<WaitingMessage | null> {
     const found = await this.waiting.findAsync(listed.id, transaction);
     if (Object.isNull(found) || found.delivery !== MessageDelivery.Steer || !Object.isNull(found.failure) || found.fromOutside
-      || !WaitingSends.steersInto(found.message, reply))
+      || !WaitingSends.steersInto(found.message, reply,
+        await this.context.personFlags.answeredAsync(found.chatId, found.message.answeredFlagIds, transaction)))
       return null;
     await this.waiting.updateAsync(found.withFailure(Resources.steerUncertain), transaction);
     return found;
@@ -467,7 +470,9 @@ export class WaitingSends {
     });
   }
 
-  private static steersInto(message: MessageSendParams, reply: Message): boolean {
+  private static steersInto(message: MessageSendParams, reply: Message, answered: readonly PersonFlag[]): boolean {
+    if (answered.some(t => message.answeredFlagIds.includes(t.id) && t.teammateId !== reply.teammateId))
+      return false;
     const named = Object.isNull(message.responderTeammateId) ? message.mentionedTeammateIds : [...message.mentionedTeammateIds, message.responderTeammateId];
     return named.length === 0 || (!Object.isNull(reply.teammateId) && named.includes(reply.teammateId));
   }

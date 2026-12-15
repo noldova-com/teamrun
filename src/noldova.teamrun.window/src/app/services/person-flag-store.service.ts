@@ -24,6 +24,8 @@ export class PersonFlagStoreService {
   private readonly releases: readonly (() => void)[];
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
   private readonly takenOut: Map<string, readonly PersonFlag[]> = new Map();
+  private readonly texts: Map<string, string> = new Map();
+  private readonly earlierTexts: Map<string, string> = new Map();
   private version: number = 0;
   private reading: boolean = false;
 
@@ -81,6 +83,11 @@ export class PersonFlagStoreService {
   }
 
   public keepAnswered(chatId: string, text: string): void {
+    const last = this.texts.get(chatId) ?? String.empty;
+    if (last !== text) {
+      this.earlierTexts.set(chatId, last);
+      this.texts.set(chatId, text);
+    }
     const answered = this.answered.get(chatId);
     if (Object.isUndefined(answered))
       return;
@@ -92,9 +99,11 @@ export class PersonFlagStoreService {
 
   public takeUp(chatId: string, text: string): void {
     this.keepAnswered(chatId, text);
+    const before = this.earlierTexts.get(chatId) ?? String.empty;
     let answered = this.answeredIn(chatId, text);
     const open = this.ofChat(chatId).map(t => t.id);
-    for (const flag of (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.id))) {
+    for (const flag of (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.id)
+      && PersonFlagStoreService.countQuotes(t, text) > PersonFlagStoreService.countQuotes(t, before))) {
       const more = [...answered, flag];
       if (PersonFlagStoreService.quotedIn(more, text).length === more.length)
         answered = more;
@@ -114,8 +123,11 @@ export class PersonFlagStoreService {
   }
 
   private static quotedIn(flags: readonly PersonFlag[], text: string): readonly PersonFlag[] {
-    const lines = text.split(Resources.lineSeparator);
-    return flags.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= flags.filter(u => u.line === t.line).length);
+    return flags.filter(t => PersonFlagStoreService.countQuotes(t, text) >= flags.filter(u => u.line === t.line).length);
+  }
+
+  private static countQuotes(flag: PersonFlag, text: string): number {
+    return text.split(Resources.lineSeparator).filter(t => t === Resources.formatFlagQuote(flag)).length;
   }
 
   private keep(chatId: string, answered: readonly PersonFlag[]): void {
