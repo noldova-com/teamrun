@@ -327,12 +327,14 @@ export class ReplyOrderTests {
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", requested, providerId), MessageDelivery.Queue));
     await chat.goOnAsync();
     const during = chat.order().join();
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(home.id))).messages.map(t => t.message.text).join();
     const [ask] = await host.approvals.listPendingAsync(reply.id);
     Assert.isDefined(ask);
     await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
     const order = await chat.endsAsync(2);
 
     Assert.areEqual("first", during);
+    Assert.areEqual("#next", waiting);
     Assert.areEqual("first,next", order);
     Assert.areEqual(chat.ada.id, reply.teammateId);
   }
