@@ -733,6 +733,8 @@ export class Resources {
   public static readonly keepPlanningLabel: string = "Keep planning";
   public static readonly acpJsonRpcVersion: string = "2.0";
   public static readonly acpMaximumPending: number = 128;
+  public static readonly acpLateStepTitle: string = "An earlier step";
+  public static readonly acpLateStepFields: readonly string[] = ["sessionUpdate", "toolCallId", "status", "kind"];
   public static readonly acpMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly rpcMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly acpKillWait: number = 5000;
@@ -2017,8 +2019,9 @@ export class Resources {
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
   public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
-  public static readonly codexCommandRequestFields: readonly string[] =
-    ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "command", "commandActions", "availableDecisions"];
+  public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
+  public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
+  public static readonly codexOtherFieldsField: string = "otherFields";
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";

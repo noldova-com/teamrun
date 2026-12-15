@@ -300,6 +300,33 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async hidesTheStepOfATypingCallTeamRunServedThoughTheAgentDoesntNameItAndShowsAnothersOnceItCompleted(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const tokens = new SessionTokens();
+    tokens.open("turn", "c1/t1");
+    const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [],
+      new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, "turn"));
+    const request = new TurnRequest(null, host.directory.path, "typing calls", new RequestedSettings("grok", null, null), null,
+      [], null, null, {}, false, tools);
+
+    const running = AcpAdapterTests.adapter(host, [], AcpAdapterTests.http).runTurn(request, listener, new AbortController().signal);
+    await Wait.until(() => listener.details.length === 2, "The agent's calls were not shown.");
+    const held = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
+    tools.noteCall("browser_type", { reference: "e1", text: "hunter2" });
+    writeFileSync(join(host.directory.path, "typing-released.txt"), "");
+    const result = await running;
+
+    const own = JSON.stringify(listener.details.filter(t => t.providerItemId === "fake-acp-tool-e1").map(t => [t.text, t.payload]));
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
+    Assert.isFalse(held.includes("hunter2"), held);
+    Assert.isFalse(own.includes("hunter2"), own);
+    Assert.areEqual("browser_type|teamrun__browser_type|teamrun__browser_type",
+      listener.details.filter(t => t.providerItemId === "fake-acp-tool-e1").map(t => t.text).join("|"));
+    Assert.areEqual("browser_type|Types hunter2", listener.details.filter(t => t.providerItemId === "fake-acp-tool-e2").map(t => t.text).join("|"));
+  }
+
+  @TestMethod
   public async startsANewProcessForTheChatsNextTurnWhenTheServedToolsChangedSinceTheKeptSessionListedThem(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [], { agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }, {}, host.idleTimer);

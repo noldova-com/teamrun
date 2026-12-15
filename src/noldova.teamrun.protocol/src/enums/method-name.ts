@@ -139,6 +139,7 @@ export enum MethodName {
   RunningRepliesStop = "RunningRepliesStop",
   ApprovalList = "ApprovalList",
   ApprovalListPending = "ApprovalListPending",
+  ApprovalContentRead = "ApprovalContentRead",
   ApprovalDecide = "ApprovalDecide",
   PlanUsageList = "PlanUsageList",
   PlanUsageRead = "PlanUsageRead",

@@ -4268,7 +4268,17 @@ describe("ChatStoreService", () => {
       const reported: string[] = [];
 
       expect(await store.discoverProfiles(t => reported.push(t), ["codex"])).toEqual([found]);
-      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"] }, []]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: true }, []]);
+    });
+
+    it("asks for the folders alone, without their sign-ins", async () => {
+      const found = new DiscoveredProfile("codex", "D:\\profiles\\codex-home", "codex-home", false, AuthStatus.Unknown);
+      context.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([found]).toJson());
+      await store.initialize();
+      const reported: string[] = [];
+
+      expect(await store.discoverProfiles(t => reported.push(t), ["codex"], false)).toEqual([found]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: false }, []]);
     });
 
     it("answers no folders and reports the reason when the search fails", async () => {

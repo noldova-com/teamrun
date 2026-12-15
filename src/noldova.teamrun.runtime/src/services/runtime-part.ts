@@ -46,6 +46,7 @@ import {
   FolderCheckTimings,
   FolderProbe,
   type ILog,
+  type ITimer,
   MessagesService,
   PlanUsageService,
   ProjectsService,
@@ -162,6 +163,7 @@ export class RuntimePart implements IRuntimePart {
   private engine: ChatEngine | null = null;
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
+  private readonly databaseTimer: ITimer;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -182,11 +184,13 @@ export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
-    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t)) {
+    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
+    databaseTimer: ITimer = new NodeTimer()) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
     this.endpoints = endpoints;
+    this.databaseTimer = databaseTimer;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -265,7 +269,7 @@ export class RuntimePart implements IRuntimePart {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
-    const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
+    const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);

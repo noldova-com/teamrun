@@ -3905,6 +3905,10 @@ export declare class Resources {
   public static readonly keepPlanningLabel: string;
   public static readonly acpJsonRpcVersion: string;
   public static readonly acpMaximumPending: number;
+  /** The title of a step whose first updates the turn dropped, so that it can't tell whether the step types text. */
+  public static readonly acpLateStepTitle: string;
+  /** The fields such a step keeps. */
+  public static readonly acpLateStepFields: readonly string[];
   public static readonly acpMaximumBufferedCharacters: number;
   public static readonly rpcMaximumBufferedCharacters: number;
   public static readonly acpKillWait: number;
@@ -6403,6 +6407,14 @@ export declare class Resources {
    * The fields of an ACP permission request's tool call that its command's summary holds or that say nothing of the command.
    */
   public static readonly acpCommandCallFields: readonly string[];
+  /**
+   * The fields of any Codex request that say nothing of what it asks for, such as its thread and its time.
+   */
+  public static readonly codexRequestFields: readonly string[];
+  /**
+   * The field of a Codex request's payload that holds the request's fields TeamRun has no name for.
+   */
+  public static readonly codexOtherFieldsField: string;
   /**
    * The fields of a Codex command request that its summary holds or that say nothing of the command. Any other field with a value, such as
    * `cwd` or `reason`, leaves the summary short of the whole request.
@@ -11721,10 +11733,43 @@ export declare class CodexLogin implements INotificationHandler, IExitHandler {
   public handleExitAsync(): Promise<void>;
 }
 
+/** What a Codex file change item does to one file. */
+export declare class CodexFileChange {
+  public readonly path: string;
+  /** Codex's kind, such as `add`, or `move` for an update that also moves the file. */
+  public readonly kind: string;
+  /** Where the file goes, or `null` when it stays. */
+  public readonly movePath: string | null;
+  /** The diff, or `null` when Codex gives none. */
+  public readonly diff: string | null;
+
+  public constructor(path: string, kind: string, movePath: string | null, diff: string | null);
+
+  /** The path, with the new one for a moved file. */
+  public get name(): string;
+
+  /**
+   * Reads one change of an item.
+   * @throws JsonException when it has no path.
+   */
+  public static fromReader(change: JsonReader): CodexFileChange;
+
+  /** The change as a request's card reads it: `path`, which is the name, `kind` and `diff`. */
+  public toJson(): JsonObject;
+}
+
 /**
  * Converts Codex thread items into turn details.
  */
 export declare class CodexItemReader {
+  /**
+   * Reads what a file change item does to each of its files.
+   * @param item The item.
+   * @returns For each file its `path`, with its new path for a moved one, its `kind` and its `diff`, `null` when Codex gives none.
+   * @throws JsonException when the item has no changes, or a change no path.
+   */
+  public static changesOf(item: JsonReader): readonly JsonObject[];
+
   /**
    * Reads a started item; only command executions are reported, as the command under the item's own id, so the completed item
    * replaces it in place.
@@ -12227,6 +12272,18 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @throws UnsupportedServerRequestException for any other method.
    */
   public ask(method: string, params: JsonReader, signal: AbortSignal, subAgent: string | null): Promise<JsonValue>;
+
+  /**
+   * Keeps what a started file change item does to its files, the turn's own or a sub-agent's, for the request that asks about it. Any other item is ignored.
+   * @param item The item.
+   */
+  public keepFileChange(item: JsonReader): void;
+
+  /**
+   * Forgets the files of an item that has ended.
+   * @param item The item.
+   */
+  public dropFileChange(item: JsonReader): void;
 
   /**
    * Whether the person denied an approval for the item, the turn's own or a sub-agent's.
@@ -12918,8 +12975,14 @@ export interface ITypedTool {
   /** Whether the input has the tool's fields and no others, each of its type. */
   isWhole(input: JsonObject): boolean;
 
+  /** Whether the input has at least the fields the tool requires, of any type, and may hold typed text. */
+  isFitting(input: JsonObject): boolean;
+
   /** Whether a whole input types any text. */
   isTyping(input: JsonObject): boolean;
+
+  /** Whether an input, also one that isn't whole, may hold typed text: it has the typed field, or a field the tool doesn't have. */
+  mayCarry(input: JsonObject): boolean;
 
   /** The input with `••••••••` in place of the typed text. */
   hide(input: JsonObject): JsonObject;
@@ -12947,7 +13010,11 @@ export declare class TypedTool implements ITypedTool {
 
   public isWhole(input: JsonObject): boolean;
 
+  public isFitting(input: JsonObject): boolean;
+
   public isTyping(): boolean;
+
+  public mayCarry(input: JsonObject): boolean;
 
   public hide(input: JsonObject): JsonObject;
 
@@ -12997,7 +13064,11 @@ export declare class TypedBatchTool implements ITypedTool {
 
   public isWhole(input: JsonObject): boolean;
 
+  public isFitting(input: JsonObject): boolean;
+
   public isTyping(input: JsonObject): boolean;
+
+  public mayCarry(input: JsonObject): boolean;
 
   public hide(input: JsonObject): JsonObject;
 
@@ -13053,6 +13124,25 @@ export declare class TypedCallReader {
   public static nameIn(text: string): string | null;
 
   /**
+   * The typing tool of TeamRun's whose required fields an input has at least, whatever the call is named and whatever other fields it has.
+   * @param input The input, an object or a text of JSON.
+   * @returns The tool's name, or `null`, also for a `computer_batch` that types nothing.
+   */
+  public static nameFitting(input: JsonValue): string | null;
+
+  /** Whether an input has the fields of the typing tool named and no others, each of its type. */
+  public static isWhole(name: string, input: JsonObject): boolean;
+
+  /**
+   * Whether a call's input may hold typed text, also when it isn't whole.
+   * @param name The typing tool's name.
+   */
+  public static mayCarry(name: string, input: JsonObject): boolean;
+
+  /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
+  public static parsed(input: JsonValue): JsonValue;
+
+  /**
    * What to keep of a call's output. Any other call's stays as it came. A call of one of `Resources.typedWordedTools` keeps none of its result,
    * only TeamRun's own words for whether the text was typed. A `browser_type` keeps that it failed, or its output, but when its input
    * wasn't the tool's only TeamRun's words.
@@ -13083,16 +13173,80 @@ export declare class AcpTypedCall {
   public readonly text: string | null;
   /** Whether it is a `browser_type` whose input isn't the tool's, so that its step pairs with no record. */
   public readonly isUnread: boolean;
+  /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
+  public readonly isTyped: boolean;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
    * @param mcp The MCP tool the agent says the call is for, or `null`.
    * @param known The call as kept before, whose title names the tool when a later title doesn't.
    * @param isDenied Whether the call was denied, which its step then says.
+   * @param readsFields Whether `terminal_id` and `keys` alone name a `terminal_write`; `true` by default.
    */
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean, readsFields?: boolean): AcpTypedCall;
+
+  /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
+  public static late(tool: JsonObject): AcpTypedCall;
+}
+
+/** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
+export declare class AcpHeldCall {
+  /** The step's id in its turn. */
+  public readonly id: string;
+  /** The call's merged updates as they came. */
+  public readonly tool: JsonObject;
+  /** The typing tool whose fields the input has, or `null` for a step that stays readable until TeamRun serves its call. */
+  public readonly name: string | null;
+
+  public constructor(id: string, tool: JsonObject, name: string | null);
+}
+
+/**
+ * Tells which of a turn's ACP tool calls typed through TeamRun's own tools when the agent doesn't name the tool. TeamRun serves those tools, so
+ * a step whose input is that of a call it served is that call. Until a call arrives, a step with at least a typing tool's required fields is on
+ * hold, its text hidden. A hold ends in one of three ways: TeamRun serves the call, and the step is named after it; the step completes without
+ * one, and it's given back once as it came; or it stays hidden, when it fails, is denied, is dropped at the limit or the turn ends. Everything is
+ * kept in memory for the turn, up to `Resources.acpMaximumPending` each.
+ */
+export declare class AcpServedCalls {
+  /** Starts holding steps, since the turn's agent can reach TeamRun's tools. Without it every call is read as `AcpTypedCall` does. */
+  public expect(): void;
+
+  /** Also says that each served call is noted from now on, so a completed step without one belongs to another server. */
+  public follow(): void;
+
+  /**
+   * Notes a call TeamRun serves; any tool but the typing ones is ignored, and so is an input that holds no typed text, such as `{}`.
+   * @param name The tool.
+   * @param input The call's whole input.
+   * @returns The steps that are this call, held or still open and readable, to be read again.
+   */
+  public note(name: string, input: JsonObject): readonly AcpHeldCall[];
+
+  /** The updates of a step on hold as they came, or `undefined`. */
+  public heldOf(id: string): JsonObject | undefined;
+
+  /**
+   * Reads a step's call for the step that is stored.
+   * @param id The step's id.
+   * @param tool The call's merged updates, those of `heldOf` included.
+   * @param mcp The MCP tool the agent says the call is for, or `null`.
+   * @param known The call as kept before.
+   * @param isDenied Whether the call was denied; then it stays hidden.
+   * @param isActive Whether the turn runs; a step that ends after it stays hidden.
+   */
+  public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
+
+  /** Reads a request's call for a note, holding nothing. */
+  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+
+  /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
+  public forget(id: string): void;
+
+  /** Drops everything that is kept; each step on hold stays hidden, and so does a later update of a step nothing is known about. */
+  public clear(): void;
 }
 
 /**
@@ -19865,6 +20019,18 @@ export declare class AcpTurn implements IAcpClientListener {
    * blank for a resumed one.
    */
   public beginAsync(sessionId: string, resumed: boolean, observed: ObservedSettings, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null): Promise<void>;
+
+  /**
+   * Says that the agent can reach TeamRun's tools though their calls aren't followed yet, as at a wake's start, so a step that may be one of
+   * the typing tools' is hidden.
+   */
+  public expectCalls(): void;
+
+  /**
+   * Follows the calls TeamRun serves in the turn, so a step of a typing tool is hidden whatever the agent calls it (`AcpServedCalls`).
+   * @param tools The turn's tools.
+   */
+  public followCalls(tools: TurnTools): void;
 
   /**
    * Keeps the turn going past its prompt's next `cancelled` answer, which the adapter asks for when it cancels an approved plan's turn to

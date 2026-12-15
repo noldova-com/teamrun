@@ -371,21 +371,26 @@ export class AcpAdapter implements IProviderAdapter {
       !Object.isUndefined(this.readOnlyModeOf(policy)),
       this.agent.toolGate ?? null, request.scratchDirectory, this.planMode);
     const turn = createTurn(listener, signal);
+    if (!Object.isNull(request.tools))
+      turn.followCalls(request.tools);
     const sender = SenderEnvironment.read(request.environment);
     const commands = new AcpCommands();
     const terminals = this.agent.runsTerminals === true ? new AcpTerminals(listener, this.descriptor.displayName, this.starter, this.timer, request.workingDirectory,
       () => ({ ...launchEnvironment, ...request.environment }), this.originOf(request.provider), this.processTree, process.platform) : null;
     const channel = new AcpChannel(turn, this.agent.followsTasks ? listener : null, this.timer, this.timings.wakeGrace, async (t, u) => {
+      const policy = AcpAdapter.wakePolicyOf(asked, t);
+      const planned = this.plannedOf(policy);
+      const woken = createTurn(t, u, policy, planned);
+      if (!Object.isNull(request.tools))
+        woken.expectCalls();
       await t.onToolsAsync(v => {
+        woken.followCalls(v);
         adopt(v);
         return Promise.resolve();
       });
       if (!Object.isNull(sender))
         t.adoptSender(sender);
-      const policy = AcpAdapter.wakePolicyOf(asked, t);
-      const planned = this.plannedOf(policy);
       await this.noteWakeModeAsync(client, planned, t);
-      const woken = createTurn(t, u, policy, planned);
       const unchecked = hooked ? undefined : this.readOnlyModeOf(planned);
       woken.switchingMode(this.keepsLaunchMode(request, planned)
         ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))

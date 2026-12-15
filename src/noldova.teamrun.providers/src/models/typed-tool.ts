@@ -43,8 +43,16 @@ export class TypedTool implements ITypedTool {
       || this.texts.includes(field) && Object.isString(value) || this.flags.includes(field) && Object.isBoolean(value));
   }
 
+  public isFitting(input: JsonObject): boolean {
+    return Object.hasOwn(input, this.target) && Object.hasOwn(input, this.typed);
+  }
+
   public isTyping(): boolean {
     return true;
+  }
+
+  public mayCarry(input: JsonObject): boolean {
+    return Object.keys(input).some(t => t !== this.target && !this.texts.includes(t) && !this.flags.includes(t));
   }
 
   public hide(input: JsonObject): JsonObject {
