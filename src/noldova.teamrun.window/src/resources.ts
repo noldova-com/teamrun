@@ -229,6 +229,8 @@ export class Resources {
   public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
   public static readonly datePatternQuote: string = "'";
   public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
+  public static readonly dayPeriodToken: string = "a";
+  public static readonly timeRangeMark: string = "–";
   public static readonly timeTokens: readonly string[] = ["HH", "H", "hh", "h", "mm", "ss", "a"];
   public static readonly shortWeekdayToken: string = "EEE";
   public static readonly newTerminalsSetting: string = "teamrun.newTerminals";
@@ -2773,8 +2775,8 @@ export class Resources {
     return names.length < 2 ? names.join(String.empty) : `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join(String.empty)}`;
   }
 
-  public static formatGroupedTimes(start: string, end: string): string {
-    return `· ${start === end ? start : `${start}–${end}`}`;
+  public static formatGroupedTimes(times: string): string {
+    return `· ${times}`;
   }
 
   public static formatEmptyReply(name: string, time: string, duration: string): string {

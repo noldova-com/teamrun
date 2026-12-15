@@ -177,7 +177,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
     await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
-    expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | check",
+    expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01–12:02 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | check",
       "From Carol | 12:02 PM | Third."]);
     await feed.clickAsync(toggle);
     await Wait.until(() => expect(feed.outline().slice(1, 3)).toEqual(["From Bob | 12:01 PM | First.", "From Alice | 12:01 PM | check"]));
@@ -198,8 +198,8 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     shown.push(feed.outline());
     await feed.finishAsync("m2", "");
 
-    expect([...shown, feed.outline()]).toEqual([["2 messages from Bob, Alice · 12:01 PM"], ["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"],
-      ["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"]]);
+    expect([...shown, feed.outline()]).toEqual([["2 messages from Bob, Alice · 12:01 PM"], ["3 messages from Bob, Alice, Carol · 12:01–12:02 PM"],
+      ["3 messages from Bob, Alice, Carol · 12:01–12:02 PM"]]);
     await feed.clickAsync(".group-line");
     expect(feed.all(".empty-reply")).toHaveLength(1);
   });

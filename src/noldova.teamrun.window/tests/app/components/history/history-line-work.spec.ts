@@ -30,7 +30,7 @@ import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 describe("HistoryComponent with the work of replies to other chats on their line", () => {
   const words = ".work-words";
   const stop = ".work-stop";
-  const group = "2 messages from Bob, Alice · 12:01 PM–12:02 PM";
+  const group = "2 messages from Bob, Alice · 12:01–12:02 PM";
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
@@ -60,8 +60,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
     });
 
     expect(shifts).toEqual(["line 0 px", "end 0 px", "answer 0 px"]);
-    expect([shown[0], shown[1], shown[9]]).toEqual(["From Bob | 12:10 PM", "2 messages from Bob, Carol · 2 sent · 12:10 PM–12:11 PM",
-      "10 messages from Bob, Carol · 10 sent · 12:10 PM–12:19 PM"]);
+    expect([shown[0], shown[1], shown[9]]).toEqual(["From Bob | 12:10 PM", "2 messages from Bob, Carol · 2 sent · 12:10–12:11 PM",
+      "10 messages from Bob, Carol · 10 sent · 12:10–12:19 PM"]);
   });
 
   it("says what the newest reply does on the line, and what still runs after it", async () => {
@@ -165,7 +165,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     const returned = feed.outline();
     await feed.reopenAsync();
 
-    expect([rows, ended, returned]).toEqual([[[], [], []], [group], ["2 messages from Bob, Alice · 1 sent · 12:01 PM–12:02 PM"]]);
+    expect([rows, ended, returned]).toEqual([[[], [], []], [group], ["2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM"]]);
     expect(feed.outline()).toEqual(returned);
   });
 
@@ -241,15 +241,15 @@ describe("HistoryComponent with the work of replies to other chats on their line
     }
 
     expect(rows).toEqual([["Thinking…"], ["Running a command…"], ["m3"]]);
-    expect(feed.outline()[0]).toBe("2 messages from Bob, Alice · 1 sent · 12:01 PM–12:02 PM");
+    expect(feed.outline()[0]).toBe("2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM");
   });
 
-  it.each([["keeps", "", []], ["shows", "Passed.", ["m4"]]])("%s the reply to a finished task with the text \"%s\"", async (_, text, shown) => {
+  it.each([["keeps", "", "12:03", []], ["shows", "Passed.", "12:02", ["m4"]]])("%s the reply to a finished task with the text \"%s\"", async (_, text, end, shown) => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(LineSteps.all, 2).taskWake(text, 3, "m2", LineSteps.ran);
     await feed.openAsync();
 
     expect(feed.messageIds()).toEqual(shown);
-    expect(feed.outline()[0]).toContain("2 messages from Bob, Alice · 1 sent · 12:01 PM");
+    expect(feed.outline()[0]).toBe(`2 messages from Bob, Alice · 1 sent · 12:01–${end} PM`);
   });
 
   it("keeps a finished task's reply on the line when the page starts at it, before and after the earlier page comes", async () => {
@@ -287,7 +287,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(before).toEqual(cut > 3 ? [] : [replies[1]]);
     expect(feed.messageIds().filter(t => replies.includes(String(t)))).toEqual([replies[1]]);
     expect(feed.outline().filter(t => /^(From|\d+ messages? from) /.test(t)))
-      .toEqual(["1 message from Bob · 1 sent · 12:01 PM", "From Alice | 12:02 PM", "2 messages from Bob, Alice · 12:03 PM–12:04 PM"]);
+      .toEqual(["1 message from Bob · 1 sent · 12:01 PM", "From Alice | 12:02 PM", "2 messages from Bob, Alice · 12:03–12:04 PM"]);
   });
 
   describe.each([12, 13, 18])("with Message text size %d", size => {

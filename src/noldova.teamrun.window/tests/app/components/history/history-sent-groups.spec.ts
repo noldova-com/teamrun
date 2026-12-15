@@ -157,7 +157,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).replyWith([...SendSteps.sent(0, "Dan"), ...SendSteps.sent(2, "Eve")], 1)
       .from("Alice", "Second.", 2).replyWith(SendSteps.sent(0, "Dan"), 2).from("Carol", "Third?", 3).reply("Yes.", 3);
     await feed.openAsync();
-    const folded = ["2 messages from Bob, Alice · 3 sent · 12:01 PM–12:02 PM", "From Carol | 12:03 PM", "Lead | 12:03 PM | Yes."];
+    const folded = ["2 messages from Bob, Alice · 3 sent · 12:01–12:02 PM", "From Carol | 12:03 PM", "Lead | 12:03 PM | Yes."];
     await Wait.until(() => expect(feed.outline()).toEqual(folded), MarkdownWait.coldImport);
     await feed.clickAsync(".group-line");
     const opened = [feed.outline()[0], feed.messageIds(), feed.all(groupToggle).map(t => t.textContent.trim()),
@@ -165,7 +165,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     const tight = feed.tightness();
     await feed.clickAsync(".group-line");
 
-    expect(opened).toEqual(["2 messages from Bob, Alice · 3 sent · 12:01 PM–12:02 PM", ["m1", "m3", "m5"], ["2 messages to Dan, Eve"], ["To Dan"]]);
+    expect(opened).toEqual(["2 messages from Bob, Alice · 3 sent · 12:01–12:02 PM", ["m1", "m3", "m5"], ["2 messages to Dan, Eve"], ["To Dan"]]);
     expect(tight).toEqual([false, false, false]);
     expect(feed.outline()).toEqual(folded);
     await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
@@ -200,7 +200,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(SendSteps.sent(0, "Dan"), 2).claudeWake("The tests pass.", 3);
     await feed.openAsync();
 
-    const group = "2 messages from Bob, Alice · 1 sent · 12:01 PM–12:02 PM";
+    const group = "2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM";
     await Wait.until(() => expect(feed.outline()).toEqual([group, "Lead | 12:03 PM | The tests pass."]), MarkdownWait.coldImport);
     feed.release();
     TestBed.resetTestingModule();

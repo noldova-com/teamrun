@@ -39,7 +39,7 @@ export class SourceGroupLineComponent {
   protected readonly leastWidth: Signal<number> = computed(() => this.count().length + this.sent().length + Resources.leastGroupedName);
   protected readonly working: Signal<readonly Message[]> = computed(() => this.rows().workingIn(this.run()));
   protected readonly time: Signal<string> = computed(() =>
-    Resources.formatGroupedTimes(this.times.time(this.tally().first.createdAt), this.times.time(this.tally().last.createdAt)));
+    Resources.formatGroupedTimes(this.times.timeRange(this.tally().first.createdAt, this.tally().last.createdAt)));
   protected readonly label: Signal<string> = computed(() => `${this.count()}${this.names()}${this.sent()} ${this.time()}`);
 
   protected toggle(): void {

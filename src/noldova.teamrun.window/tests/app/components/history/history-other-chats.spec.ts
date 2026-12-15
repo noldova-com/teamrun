@@ -309,21 +309,21 @@ describe("HistoryComponent with messages from other chats", () => {
     feed.reply(".", 2);
     await feed.receiveAsync();
     await feed.clickAsync(".empty-reply");
-    const open = ["2 messages from Bob, Alice · 12:01 PM–12:02 PM", "From Bob | 12:01 PM | First.", "From Alice | 12:02 PM | check", "no name | no time | ."];
+    const open = ["2 messages from Bob, Alice · 12:01–12:02 PM", "From Bob | 12:01 PM | First.", "From Alice | 12:02 PM | check", "no name | no time | ."];
     await Wait.until(() => expect(feed.outline()).toEqual(open));
     await feed.clickAsync(".group-line");
     const closed = feed.outline();
     await feed.clickAsync(".group-line");
     await Wait.until(() => expect(feed.outline()).toEqual(open));
 
-    expect(closed).toEqual(["2 messages from Bob, Alice · 12:01 PM–12:02 PM"]);
+    expect(closed).toEqual(["2 messages from Bob, Alice · 12:01–12:02 PM"]);
   });
 
   it("splits groups at a reply, folds one with no answer whole, and draws every line with grouping off", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline()).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM | Yes.",
-      "2 messages from Bob, Alice · 12:03 PM–12:04 PM"]), MarkdownWait.coldImport);
+      "2 messages from Bob, Alice · 12:03–12:04 PM"]), MarkdownWait.coldImport);
     feed.set(Resources.groupOtherChatMessagesSetting, false);
     await feed.view.settleAsync();
 
@@ -493,7 +493,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.openAsync();
     const at = feed.messageAt(0).createdAt;
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "ok", at, 1), "ok");
-    await Wait.until(() => expect(feed.outline().slice(0, 4)).toEqual(["2 messages from Bob, Alice · 12:01 PM–12:02 PM", "From Bob | 12:01 PM | check",
+    await Wait.until(() => expect(feed.outline().slice(0, 4)).toEqual(["2 messages from Bob, Alice · 12:01–12:02 PM", "From Bob | 12:01 PM | check",
       "no name | no time | ok", "From Alice | 12:02 PM"]), MarkdownWait.coldImport);
     await feed.clickAsync(".group-line");
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m0", "First word.", at, 0), "first word");
@@ -677,8 +677,8 @@ describe("HistoryComponent with messages from other chats", () => {
     feed.from("Alice", "Fifth.", 5);
     await feed.receiveAsync();
 
-    expect(opened).toEqual(["2 messages from Bob, Alice · 12:01 PM–12:02 PM", "From Bob | 12:01 PM | First.", "From Alice | 12:02 PM"]);
-    await Wait.until(() => expect(feed.outline().slice(4)).toEqual(["2 messages from Bob, Alice · 12:04 PM–12:05 PM", "From Bob | 12:04 PM | check",
+    expect(opened).toEqual(["2 messages from Bob, Alice · 12:01–12:02 PM", "From Bob | 12:01 PM | First.", "From Alice | 12:02 PM"]);
+    await Wait.until(() => expect(feed.outline().slice(4)).toEqual(["2 messages from Bob, Alice · 12:04–12:05 PM", "From Bob | 12:04 PM | check",
       "no name | no time | .", "From Alice | 12:05 PM"]), MarkdownWait.coldImport);
   });
 
@@ -705,7 +705,7 @@ describe("HistoryComponent with messages from other chats", () => {
   it("shows and hides an empty reply inside an open group, whose lines sit close together only under a closed line", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1).reply(".", 1).woken(["Bob", "Alice"], 2).reply("Yes.", 2);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob · 12:01 PM–12:02 PM", "From Alice | 12:02 PM",
+    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob · 12:01–12:02 PM", "From Alice | 12:02 PM",
       "Lead | 12:02 PM | Yes."]), MarkdownWait.coldImport);
     await feed.clickAsync(".group-line");
     await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
@@ -736,6 +736,6 @@ describe("HistoryComponent with messages from other chats", () => {
     await Wait.until(() => expect(feed.outline().slice(0, 2)).toEqual(["From Bob | 12:03 PM", "no name | no time | After."]), MarkdownWait.coldImport);
     await feed.readEarlierAsync();
 
-    await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["3 messages from Bob, Alice · 12:01 PM–12:03 PM"]));
+    await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["3 messages from Bob, Alice · 12:01–12:03 PM"]));
   });
 });
