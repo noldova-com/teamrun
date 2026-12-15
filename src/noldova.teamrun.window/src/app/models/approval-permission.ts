@@ -14,7 +14,7 @@ import {
   ApprovalOutcome,
   ApprovalScope,
   JsonDepth,
-  type PermissionDetail,
+  PermissionDetail,
   PermissionDetailKind,
   PermissionPayload,
   PermissionRisk as RequestRisk
@@ -32,6 +32,8 @@ import {
 
 import { Resources } from "../../resources";
 import type { ApprovalAnswer } from "./approval-answer";
+import { ApprovalDetail } from "./approval-detail";
+import { ApprovalInputs } from "./approval-inputs";
 import { UnseenCharacters } from "./unseen-characters";
 
 export class ApprovalPermission {
@@ -55,13 +57,21 @@ export class ApprovalPermission {
       return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle);
     const subAgent = ApprovalPermission.subAgentOf(approval);
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
-    const lines = [UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval)),
-      ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))]];
+    const summary = ApprovalPermission.shownSummaryOf(approval);
+    const inputs = new ApprovalInputs(approval, summary);
+    const heading = UnseenCharacters.escape(inputs.title);
+    const lines = [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading,
+      ...Object.isNull(reason) ? [] : [ApprovalPermission.textOf(new PermissionDetail(Resources.askReasonLabel, PermissionDetailKind.Text, reason))],
+      ...inputs.details.map(t => t.text)];
+    const isKindShown = Resources.approvalUnnamedKinds.includes(approval.nativeKind) || inputs.heading === approval.nativeKind
+      || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
     const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
+      ...approval.isPartial ? [Resources.approvalPartialNote] : [],
+      ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
-      details: ApprovalPermission.withNativeKind(lines, approval.nativeKind),
+      details: [...lines, ...isKindShown ? [] : [Resources.formatApprovalNativeKind(UnseenCharacters.escape(approval.nativeKind))]].join(Resources.lineBreak),
       ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
       ...ApprovalPermission.state(answer)
@@ -69,9 +79,15 @@ export class ApprovalPermission {
   }
 
   public static lineOf(approval: Approval): string | null {
-    const line = approval.summary;
-    const isShown = !line.includes(Resources.lineBreak) && UnseenCharacters.escape(line) === line && line.trim() === line;
-    return approval.isSummaryWhole && isShown && Resources.answerLineKinds.includes(approval.kind) ? line : null;
+    const folder = ApprovalPermission.runFolderOf(approval);
+    const isFolderPlain = Object.isNull(folder) || Object.isString(folder) && ApprovalPermission.isPlain(folder);
+    const line = ApprovalPermission.terminalCommandOf(approval) ?? approval.summary;
+    return approval.isSummaryWhole && isFolderPlain && ApprovalPermission.isPlain(line) && Resources.answerLineKinds.includes(approval.kind) ? line : null;
+  }
+
+  public static folderOf(approval: Approval, chatFolder: string | null): string | null {
+    const folder = ApprovalPermission.runFolderOf(approval);
+    return Object.isString(folder) && folder !== chatFolder ? UnseenCharacters.escapeName(folder) : null;
   }
 
   public static isCut(approval: Approval): boolean {
@@ -84,6 +100,16 @@ export class ApprovalPermission {
 
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
+  }
+
+  private static filesUnnamedOf(providerName: string | null): string {
+    return Resources.formatApprovalFilesUnnamed(Object.isNull(providerName) || String.isNullOrWhitespace(providerName)
+      ? Resources.approvalUnnamedProvider : providerName);
+  }
+
+  private static isWithoutFiles(approval: Approval): boolean {
+    const changes = ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalChangesField] : undefined;
+    return approval.nativeKind === Resources.approvalFileChangeKind && (Object.isUndefined(changes) || Array.isArray(changes) && changes.length === 0);
   }
 
   private static subAgentAsksOf(approval: Approval, subAgent: string): string {
@@ -107,15 +133,12 @@ export class ApprovalPermission {
       return Resources.formatPermissionDetail(detail.label, null);
     const value = UnseenCharacters.escape(detail.value);
     if (!ApprovalPermission.isShownBare(detail))
-      return value.includes(Resources.lineBreak) ? [Resources.formatPermissionDetailHeading(detail.label), ApprovalPermission.marked(value)].join(Resources.lineBreak)
+      return value.includes(Resources.lineBreak)
+        ? [Resources.formatPermissionDetailHeading(detail.label), ApprovalDetail.marked(value)].join(Resources.lineBreak)
         : Resources.formatPermissionDetail(detail.label, value);
     if (detail.kind !== PermissionDetailKind.AgentText)
       return value;
-    return ApprovalPermission.marked(value);
-  }
-
-  private static marked(value: string): string {
-    return value.split(Resources.lineBreak).map(t => `${Resources.agentTextLinePrefix}${t}`).join(Resources.lineBreak);
+    return ApprovalDetail.marked(value);
   }
 
   private static isShownBare(detail: PermissionDetail): boolean {
@@ -131,6 +154,7 @@ export class ApprovalPermission {
     return new PermissionRequest(approval.id, requester, UnseenCharacters.escape(approval.summary), ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chat) },
       ...details.length > 0 ? { details: details.join(separator) } : {},
+      ...approval.isPartial ? { description: Resources.approvalPartialNote } : {},
       options,
       expiresAt: new Date(Date.parse(approval.createdAt) + Resources.permissionWaitMilliseconds),
       ...ApprovalPermission.state(answer)
@@ -138,27 +162,30 @@ export class ApprovalPermission {
   }
 
   private static shownSummaryOf(approval: Approval): string {
-    if (!approval.summary.endsWith(Resources.ellipsis))
-      return approval.summary;
-    const terminal = ApprovalPermission.terminalLineOf(approval);
+    const terminal = ApprovalPermission.terminalCommandOf(approval);
     if (!Object.isNull(terminal))
       return terminal;
+    if (!approval.summary.endsWith(Resources.ellipsis))
+      return approval.summary;
     const command = ApprovalPermission.commandOf(approval.payload);
     return Object.isNull(command) ? approval.summary : command;
   }
 
-  private static terminalLineOf(approval: Approval): string | null {
+  private static terminalCommandOf(approval: Approval): string | null {
     const payload = approval.payload;
     if (approval.nativeKind !== Resources.approvalTerminalNativeKind || !ApprovalPermission.isJsonObject(payload))
       return null;
     const command = payload[Resources.approvalCommandField];
-    const folder = payload[Resources.approvalCwdField];
-    const variables = payload[Resources.approvalEnvField];
-    if (!Object.isString(command) || !Object.isString(folder))
-      return null;
-    const assignments = ApprovalPermission.isJsonObject(variables)
-      ? Object.entries(variables).map(([name, value]) => Resources.formatApprovalTerminalVariable(name, String(value))) : [];
-    return Resources.formatApprovalTerminalLine(command, folder, assignments);
+    return Object.isString(command) && Object.isString(payload[Resources.approvalCwdField]) ? command : null;
+  }
+
+  private static runFolderOf(approval: Approval): JsonValue {
+    const isCommand = approval.nativeKind === Resources.approvalCodexCommandKind || !Object.isNull(ApprovalPermission.terminalCommandOf(approval));
+    return isCommand && ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalCwdField] ?? null : null;
+  }
+
+  private static isPlain(text: string): boolean {
+    return !text.includes(Resources.lineBreak) && UnseenCharacters.escape(text) === text && text.trim() === text;
   }
 
   private static commandOf(payload: JsonValue): string | null {
@@ -174,10 +201,6 @@ export class ApprovalPermission {
     const name = Resources.approvalKindNames[kind];
     return Object.isNull(name) || Object.isNull(providerName) || String.isNullOrWhitespace(providerName) ? {}
       : { kind: Resources.formatApprovalKind(providerName, name) };
-  }
-
-  private static withNativeKind(lines: readonly string[], nativeKind: string): string {
-    return [...lines, Resources.formatApprovalNativeKind(UnseenCharacters.escape(nativeKind))].join("\n");
   }
 
   private static isJsonObject(value: JsonValue | undefined): value is JsonObject {

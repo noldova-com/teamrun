@@ -313,6 +313,9 @@ export class Resources {
     "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
     + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
     + "WHERE m.url = createdPullRequests.url AND p.chatId = createdPullRequests.chatId AND p.isShared = 0)";
+  public static readonly selectUntiedPush: string =
+    "SELECT id FROM branchPushes WHERE host = ? AND path = ? AND branch = ? AND isShared = 0 "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m WHERE m.url = ? AND m.pushId = branchPushes.id) LIMIT 1";
   public static readonly insertPullRequestPush: string = "INSERT OR IGNORE INTO pullRequestPushes (url, pushId) VALUES (?, ?)";
   public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
   public static readonly deleteLostTeammatePullRequests: string =
@@ -2086,6 +2089,10 @@ export class Resources {
   public static formatRemoveJsonField(table: string, column: string, path: string, filters: Readonly<Record<string, string>>): string {
     const conditions = [...Object.entries(filters).map(([name, value]) => `${name} = '${value}'`), `json_type(${column}, '${path}') IS NOT NULL`];
     return `UPDATE ${table} SET ${column} = json_remove(${column}, '${path}') WHERE ${conditions.join(" AND ")}`;
+  }
+
+  public static formatApprovalContentNotFound(approvalId: string, path: string): string {
+    return `The approval "${approvalId}" has no text at ${path}.`;
   }
 
   public static formatApprovalNotFound(approvalId: string): string {

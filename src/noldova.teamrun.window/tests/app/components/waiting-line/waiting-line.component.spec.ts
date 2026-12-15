@@ -9,8 +9,8 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ErrorCode,
-  MethodName, QuestionOption }
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ContentClip,
+  ContentRange, ErrorCode, MethodName, PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption }
   from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
@@ -111,6 +111,71 @@ describe("WaitingLineComponent", () => {
         `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`]);
   });
 
+  it("allows a Codex command from the line in the chat's own folder, names another folder there, and shows its folder and reason on the card", async () => {
+    const chats = SampleData.attachedChats;
+    const run = (cwd: string): Approval => ask("a1", ApprovalKind.Command, "Run command: npm test", { command: "npm test", cwd, reason: "To check" });
+    const shown: unknown[] = [];
+    const folders: (string | undefined)[] = [];
+    for (const cwd of ["/data/chats/c6", "/data"]) {
+      part = await WaitingLinePart.createAsync(new WaitingNote("c6", "m2", "Bob", at), [run(cwd)], chats);
+      await part.showAsync(1);
+      await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+      shown.push(PartReads.text(part.root, ".nol-teamrun-answer-words"));
+      folders.push(PartReads.text(part.root, ".nol-teamrun-answer-folder-path"));
+      PartReads.one(part.root, ".nol-teamrun-answer-toggle").click();
+      await part.fixture.whenStable();
+      shown.push(PartReads.text(part.root, "nol-permission-card")?.includes(`Folder: ${cwd}\nReason: To check`));
+      part.release();
+      TestBed.resetTestingModule();
+    }
+    part = await WaitingLinePart.createAsync(note, [run("/data")]);
+
+    expect(shown).toEqual(["Run command: npm test", true, "Run command: npm test", true]);
+    expect(folders).toEqual([undefined, "/data"]);
+  });
+
+  it("reads a request's cut input once its card opens, and says until then that a part isn't shown", async () => {
+    const path = "$.\"payload\".\"input\".\"text\"";
+    const cut = new Approval("a1", "m2", ApprovalKind.Tool, "write", "write", { tool: "write", input: { text: "abc…" } }, options,
+      ApprovalStatus.Pending, null, at, null, [], null, false, [new ContentClip(path, 9_000)]);
+    const held = new DeferredResponse();
+    part = await WaitingLinePart.createAsync(note, [cut]);
+    part.context.answer(MethodName.ApprovalContentRead, () => held.promise);
+    await part.showAsync(1);
+    const before = part.context.count(MethodName.ApprovalContentRead);
+    part.button(0, "Review").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ApprovalContentRead)).toBe(1));
+    await part.fixture.whenStable();
+    const card = (): string | undefined => PartReads.text(part.root, "nol-permission-card");
+    const waiting = [card()?.includes(Resources.approvalPartialNote), card()?.includes("Text: abc…")];
+    held.resolve([new ContentRange("abc and the rest", 9_000, true).toJson()]);
+    await Wait.until(() => expect(card()).toContain("Text: abc and the rest"));
+
+    expect([before, ...waiting, card()?.includes(Resources.approvalPartialNote)]).toEqual([0, true, true, false]);
+  });
+
+  it("says in the opened card that a long message to another chat isn't whole, while it is read and when it can't be", async () => {
+    const cut = new Approval("a1", "m2", ApprovalKind.Permission, "teamrun.sendMessage", "Send a message to another chat",
+      new PermissionPayload("teamrun", "c2", PermissionRisk.Medium,
+        [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The first part")]).toJson(),
+      options, ApprovalStatus.Pending, null, at, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000)]);
+    const held = new DeferredResponse();
+    part = await WaitingLinePart.createAsync(note, [cut]);
+    part.context.answer(MethodName.ApprovalContentRead, () => held.promise);
+    await part.showAsync(1);
+    part.button(0, "Review").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ApprovalContentRead)).toBe(1));
+    await part.fixture.whenStable();
+    const isSaid = (): boolean | undefined => PartReads.text(part.root, "nol-permission-card")?.includes(Resources.approvalPartialNote);
+    const waiting = isSaid();
+    held.resolve(null);
+    await Wait.until(() => expect(part.context.lines.some(t => t.includes(MethodName.ApprovalContentRead))).toBe(true));
+    await part.fixture.whenStable();
+
+    expect([waiting, isSaid()]).toEqual([true, true]);
+  });
+
   it("shows only the time of a decision made today, as the card does", async () => {
     part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later)], [], new FakeClock(Date.parse(later)));
     await part.showAsync(1);
@@ -190,15 +255,24 @@ describe("WaitingLineComponent", () => {
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
-    await widen(320);
+    await widen(180);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
-    await widen(330);
+    await widen(190);
     const slightlyWider = part.buttonsOf(0);
     await widen(900);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
 
     expect([wide, slightlyWider, wordsOf(0)]).toEqual([["Allow", "Deny"], [Resources.answerLineReview, "Deny"],
-      `${Resources.answerLineClosedGlyph} Run a command npm run docs:build in /work/trail-notes`]);
+      `${Resources.answerLineClosedGlyph} Run a command npm run docs:build ${Resources.answerLineFolderGlyph} Folder /work/trail-notes`]);
+  });
+
+  it("shows Review when the line cuts only the folder", async () => {
+    part = await WaitingLinePart.createAsync(note, [ask("t", ApprovalKind.Command, "ls", { command: "ls", cwd: `/work/${"trail-notes/".repeat(40)}a` },
+      options, at, Resources.approvalTerminalNativeKind)]);
+    await widen(900);
+    await part.showAsync(1);
+
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
   });
 
   it("measures the line again when its card closes, so Allow doesn't come back on a line that got too narrow meanwhile", async () => {

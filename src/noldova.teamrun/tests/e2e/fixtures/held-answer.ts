@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 
 import { LocalServer } from "./local-server.ts";
@@ -28,9 +29,20 @@ export class HeldAnswer {
 
   public static async startAsync(): Promise<HeldAnswer> {
     const server = createServer();
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
     const address = server.address();
     return new HeldAnswer(server, `http://127.0.0.1:${String(Object.isNull(address) || Object.isString(address) ? 0 : address.port)}/`);
+  }
+
+  public static async duringAsync<T>(work: (held: HeldAnswer) => Promise<T>): Promise<T> {
+    const held = await HeldAnswer.startAsync();
+    try {
+      return await work(held);
+    }
+    finally {
+      await held.closeAsync();
+    }
   }
 
   public release(): void {
