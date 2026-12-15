@@ -122,6 +122,7 @@ export { StoredApiKey } from "../models/stored-api-key.js";
 export { StoredInstructionEdit } from "../models/stored-instruction-edit.js";
 export { OpenReplyStep } from "../models/open-reply-step.js";
 export { SavedReply } from "../models/saved-reply.js";
+export { FoldedReply } from "../models/folded-reply.js";
 export { SteppedReply } from "../models/stepped-reply.js";
 export { MessageReach } from "../models/message-reach.js";
 export { MessageQuery } from "../models/message-query.js";
