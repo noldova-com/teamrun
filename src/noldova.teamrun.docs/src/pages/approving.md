@@ -278,7 +278,7 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
-If you approve, the tool gets all of it, so deny it when you want to know first what the hidden part says.
+If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
 
 ![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 

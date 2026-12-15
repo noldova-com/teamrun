@@ -167,5 +167,6 @@ If you stop `live-check` before it ends, the reply keeps running in its chat, **
 ## Teammates use it too
 
 In a teammate's reply, `teamrun teamrun` works in its shell as well, and a `send` there goes out as that teammate.
+Such a message starts only the teammates it names with `@` at its start or at the start of a line, as [a message to another chat](messages.md#messages-to-other-chats) does.
 There, `flag-for-person <line>` puts one line in front of you, and `remove-flag <flagId>` takes it back: see [Flags for you](messages.md#flags-for-you).
 Those chains stop at **Teammate hand-offs**, in [Settings](settings.md#replies).

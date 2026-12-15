@@ -35,6 +35,7 @@ export class Resources {
   public static readonly invalidMentionToken: string = "A mention token's label is text without ] or a line break, and its teammate id is text without spaces or parentheses.";
   public static readonly defaultResponderSettingsRequired: string = "Provider settings are required when sending to the default teammate.";
   public static readonly mentionedTeammateIdsField: string = "mentionedTeammateIds";
+  public static readonly addressedTeammateIdsField: string = "addressedTeammateIds";
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly responderField: string = "responder";
   public static readonly defaultTeammateField: string = "defaultTeammate";
@@ -564,6 +565,7 @@ export class Resources {
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
   public static readonly limitField: string = "limit";
+  public static readonly shortensStepsField: string = "shortensSteps";
   public static readonly hitsField: string = "hits";
   public static readonly cappedField: string = "capped";
   public static readonly modelsField: string = "models";

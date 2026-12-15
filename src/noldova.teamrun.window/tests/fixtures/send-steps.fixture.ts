@@ -14,12 +14,13 @@ import {
 import { SampleData } from "./sample-data.fixture";
 
 export class SendSteps {
-  public static result(chatId: string, mentions: readonly string[], replied: readonly (string | null)[]): MessageSendResult {
+  public static result(chatId: string, mentions: readonly string[], replied: readonly (string | null)[],
+    addressed: readonly string[] | null = mentions): MessageSendResult {
     const sent = new Message("sent-1", chatId, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
       SampleData.timestamp, [], null, null, mentions.map(t => new TeammateMention(t.toLowerCase(), t)));
     const replies = replied.map((t, index) => new Message(`reply-${index}`, chatId, index + 1, MessageAuthor.Provider, sent.id, MessageStatus.Pending, [],
       SampleData.provenance, SampleData.timestamp, null, null, [], Object.isNull(t) ? null : t.toLowerCase(), t));
-    return new MessageSendResult(sent, replies);
+    return new MessageSendResult(sent, replies, null, addressed?.map(t => t.toLowerCase()) ?? null);
   }
 
   public static call(sequence: number, tool: string, input: Readonly<Record<string, string>> | null): MessageDetail {
@@ -43,7 +44,7 @@ export class SendSteps {
 
   public static sent(sequence: number, name: string): readonly MessageDetail[] {
     return [SendSteps.call(sequence, "teamrun_send_message", { chat_id: "c2", text: `Please check it, ${name}.` }),
-      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [name], []).toJson()))];
+      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [], [name]).toJson()))];
   }
 
   public static codex(sequence: number, input: Readonly<Record<string, string>>, result: string): MessageDetail {

@@ -42,6 +42,7 @@ import {
   DetailKind,
   ErrorCode,
   EventName,
+  FileChangeSummary,
   Harness,
   Message,
   LinkedFolderListParams,
@@ -50,6 +51,7 @@ import {
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
+  MessageContentReadParams,
   MessageDetail,
   MessageIdParams,
   MessagePage,
@@ -119,7 +121,7 @@ import { OrganizationChats } from "../../../fixtures/organization-chats.fixture"
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
 import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
@@ -742,6 +744,62 @@ describe("HistoryMessageComponent", () => {
 
     expect(element().querySelector(".clipped-note")).toBeNull();
     expect(textOf("nol-teamrun-edited-files .header .added")).toBe("+1");
+  });
+
+  it("shows the counts a shortened reply's files came with, reads only an opened file's diff, and offers Retry when that fails", async () => {
+    const diffOf = (path: string): string => `@@ -1 +1 @@\n-old ${path}\n+new ${path}\n`;
+    const change = (sequence: number, path: string): MessageDetail => new MessageDetail(sequence, DetailKind.FileChange, "Changed files",
+      { changes: [{ path, kind: "update", diff: "" }] }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diffOf(path).length)]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [change(1, "D:\\a.ts"), change(2, "D:\\b.ts"), detail(3, DetailKind.Text, "Done.")])
+      .withFiles([new FileChangeSummary("D:\\a.ts", "update", 7, 2, true), new FileChangeSummary("D:\\b.ts", "update", 5, 1, true),
+        new FileChangeSummary("D:\\build.log", "add", 90, 0, true, true)]);
+    const answers = [(): Promise<never> => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))];
+    context.answer(MethodName.MessageContentRead, () => answers.shift()?.() ?? new ContentRange(diffOf("D:\\b.ts"), diffOf("D:\\b.ts").length, true).toJson());
+    const countsOf = (): (string | undefined)[] => [".header .added", ".header .removed"].map(t => textOf(`nol-teamrun-edited-files ${t}`) ?? undefined);
+    render(reply);
+    await click(one("nol-teamrun-edited-files button.header"));
+    const counts = [countsOf(), [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
+    const unopened = [context.count(MethodName.MessageContentRead), element().querySelector(".clipped-note")];
+
+    await click(Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-edited-files .name")][1]));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe(Resources.clippedDiffsNote);
+    });
+    const failed = [element().querySelector("nol-teamrun-edited-files .diff"), countsOf()];
+    await click(one(".clipped-retry"));
+    await Wait.until(() => expect(ClippedContentService.of(context).withLoaded(reply).details[1]?.clips).toEqual([]));
+    await show(ClippedContentService.of(context).withLoaded(reply));
+
+    expect(counts).toEqual([["+12", "-3"], ["D:\\a.ts", "D:\\b.ts"]]);
+    expect(unopened).toEqual([0, null]);
+    expect(failed).toEqual([null, ["+12", "-3"]]);
+    expect([...element().querySelectorAll("nol-teamrun-edited-files .diff > div")].map(t => t.textContent)).toEqual(
+      ["@@ -1 +1 @@", "-old D:\\b.ts", "+new D:\\b.ts"]);
+    expect([countsOf(), element().querySelector(".clipped-note")]).toEqual([["+12", "-3"], null]);
+    expect(new Set(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters).sequence))).toEqual(new Set([2]));
+  });
+
+  it("shows no files card while a reply's earlier steps are unread unless its files came with it, and an open file's diff once they are", async () => {
+    const change = detail(1, DetailKind.FileChange, "Changed files", { changes: [{ path: "D:\\a.ts", kind: "update", diff: "@@ -1 +1 @@\n-x\n+y\n" }] });
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [change, detail(2, DetailKind.Text, "Done.")]);
+    const cut = reply.withDetails(reply.details, true);
+    const files = [new FileChangeSummary("D:\\a.ts", "update", 3, 1, true)];
+    render(cut);
+    const unknown = element().querySelector("nol-teamrun-edited-files");
+
+    await show(cut.withFiles(files));
+    await click(one("nol-teamrun-edited-files button.header"));
+    await click(one("nol-teamrun-edited-files .name"));
+    const known = [textOf("nol-teamrun-edited-files .header .added"), element().querySelector("nol-teamrun-edited-files .diff")];
+    await show(reply.withFiles(files));
+
+    expect(unknown).toBeNull();
+    expect(known).toEqual(["+3", null]);
+    expect(element().querySelectorAll("nol-teamrun-edited-files .diff > div")).toHaveLength(3);
   });
 
   it("notes under a clipped plan and a clipped error that they show only their first part, says it loads the rest while it reads, and offers Retry when the read fails", async () => {
@@ -2912,26 +2970,25 @@ describe("HistoryMessageComponent", () => {
     expect([textOf(".sent-toggle"), element().querySelector(".nol-markdown-view")]).toEqual(["Reply to Codex", null]);
   });
 
-  it.each([true, false])("keeps the send and its tool before the returned answer with last text only set to %s", async lastOnly => {
+  it.each([true, false])("keeps the send's line and no steps before the returned answer with last text only set to %s", async lastOnly => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     context.changeSetting(Resources.showLastTextOnlySetting, lastOnly);
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Text, "Final.", { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Check it" }),
-      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
     ]));
     expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["To Bob", "Reply to Codex"]);
-    await click(one(lastOnly ? ".activity-toggle" : ".run-toggle"));
-    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+    expect(element().querySelectorAll(".activity-toggle, .run-toggle")).toHaveLength(0);
     expect(element().textContent).not.toContain("Final.");
     await click(one(".sent-toggle"));
     await Wait.until(() => expect(textOf(".sent-text")).toBe("Check it"), MarkdownWait.coldImport);
     expect(element().textContent).not.toContain("Final.");
   });
 
-  it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
+  it("shows a message the reply sent to another chat where it was sent, folded to its line, with no step beside it", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
-    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const result = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Text, "Sending it on."),
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
@@ -2941,10 +2998,8 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
     const order = [...element().querySelectorAll(".nol-markdown-view, .sent-line > *")].map(t => t.textContent?.trim());
 
-    await click(element().querySelector(".run-toggle"));
-    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
-
     expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", "To Bob", "in First", Resources.collapsedIcon, "Sent."], null]);
+    expect(element().querySelector(".run-toggle")).toBeNull();
   });
 
   it.each([
@@ -6002,7 +6057,7 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Command, "> ls", { tool: "Bash" }),
         SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
-        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson())),
         detail(3, DetailKind.Text, "Checked.", { replyTo: new MessageSender("c1", null, "Codex").toJson() })
       ]));
       await Wait.until(() => expect(element().querySelectorAll(".sent-line")).toHaveLength(2));
@@ -6029,7 +6084,7 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Text, text, { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
         SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),
-        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
       ]));
       await Wait.until(() => expect(element().querySelectorAll(".sent-toggle")).toHaveLength(2));
       const gaps = async (line: HTMLElement, region: number): Promise<readonly number[]> => {
@@ -6058,7 +6113,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check this" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull());
       const place = one(".sent-chat").getBoundingClientRect();
@@ -6093,7 +6148,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: sender.chatId, text: "Check this" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [sender.name], []).toJson())),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [], [sender.name]).toJson())),
         detail(2, DetailKind.Text, "Checked.", { replyTo: sender.toJson() })
       ]));
       expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual([`To ${sender.name}`, `Reply to ${sender.name}`]);
@@ -6116,7 +6171,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson())),
         detail(2, DetailKind.Text, "Sent.")
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
