@@ -7,8 +7,12 @@
  */
 
 :host {
+  --nol-type-scale: var(--nol-message-scale);
+
   display: block;
   min-width: 0;
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
 }
 
 .nol-teamrun-composer {
@@ -65,7 +69,7 @@
 }
 
 .nol-teamrun-composer-unavailable nol-field-message {
-  flex: 1 1 12rem;
+  flex: 1 1 calc(12rem * var(--nol-type-scale));
   min-width: 0;
 }
 
@@ -139,8 +143,8 @@
 
 .nol-teamrun-composer-image {
   position: relative;
-  width: 7rem;
-  height: 7rem;
+  width: calc(7rem * var(--nol-type-scale));
+  height: calc(7rem * var(--nol-type-scale));
   padding: 0;
   overflow: hidden;
   border-radius: var(--nol-radius-large);
@@ -186,7 +190,7 @@
 
 .nol-teamrun-composer-attachment-name {
   min-width: 0;
-  max-width: 12rem;
+  max-width: calc(12rem * var(--nol-type-scale));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

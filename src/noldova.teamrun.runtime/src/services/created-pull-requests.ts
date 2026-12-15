@@ -29,7 +29,7 @@ export class CreatedPullRequests {
     this.clock = clock;
   }
 
-  public async keepAsync(chatId: string, result: ToolResult): Promise<void> {
+  public async keepAsync(chatId: string, teammateId: string | null, result: ToolResult): Promise<void> {
     let pullRequest: CreatedPullRequest;
     try {
       pullRequest = this.read(chatId, result);
@@ -41,7 +41,7 @@ export class CreatedPullRequests {
       return;
     }
     try {
-      if (await this.chats.recordPullRequestAsync(pullRequest))
+      if (await this.chats.recordPullRequestAsync(pullRequest, teammateId))
         this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
     }
     catch (error) {
