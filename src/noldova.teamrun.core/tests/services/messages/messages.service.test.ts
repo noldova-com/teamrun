@@ -550,6 +550,32 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  @TestData("{\"id\":")
+  @TestData("{}")
+  @TestData("{\"id\":\"another\"}")
+  public async listsAPageWhoseUnreadableReplyHasStepsWaitingAndKeepsThoseSteps(json: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const connection = host.context.database.connection;
+    const reply = await OpenReply.createAsync(host);
+    const grown = OpenReply.withText(reply, "Grown");
+    await host.messages.updateAsync(grown);
+    const broken = MessagesServiceTests.userMessage(reply.chatId, 5, "Good");
+    const copy = JSON.stringify(broken.toJson());
+    await host.messages.insertAsync(broken);
+    await connection.executeAsync(new SqlQuery("UPDATE __changes SET payload = ? WHERE entityId = ?", [copy, broken.id]));
+    await connection.executeAsync(new SqlQuery("DROP TRIGGER messageTextUpdate"));
+    await connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [json, broken.id]));
+    await connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [7, "{}", "t", broken.id]));
+
+    const changes = await host.messages.listChangesAsync(0, 1000);
+
+    Assert.areEqual(JSON.stringify(grown.toJson()), changes.filter(t => t.entityId === reply.id).at(-1)?.payload);
+    Assert.areEqual(copy, changes.filter(t => t.entityId === broken.id).at(-1)?.payload);
+    Assert.areEqual("7", await OpenReply.readRowsAsync(host.context));
+    Assert.areEqual(json, await OpenReply.readStoredAsync(host.context, broken.id));
+  }
+
+  @TestMethod
   public async listsAGoneMessagesChangeAndChangesWithoutAMessageAsTheFeedHoldsThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const feed = host.context.database.changeFeed;

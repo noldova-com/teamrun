@@ -4231,7 +4231,7 @@ export declare class Resources {
   public static readonly selectUnjoinedRepliesByChat: string;
   /** Selects a message's id when it has rows in `openReplySteps`, by its id. */
   public static readonly selectUnjoinedReplyById: string;
-  /** The replies with rows in `openReplySteps` among a JSON array of ids. */
+  /** The replies with rows in `openReplySteps` among a JSON array of ids, without those whose stored JSON is malformed or another message's. */
   public static readonly selectUnjoinedRepliesByIds: string;
   /** Saves one row of `openReplySteps`, by position, JSON, time and message id; nothing when the message is gone. */
   public static readonly upsertOpenReplyStep: string;
@@ -4268,7 +4268,7 @@ export declare class Resources {
   public static readonly advanceMessageChanges: string;
   /** Reads the next sequences of the change feed, each with the bytes of its payload and of its stored message: the sequence to read after and the most rows. */
   public static readonly selectMessageChangeStepRows: string;
-  /** Reads the stored messages the change feed holds a copy of between two sequences, the first one excluded. */
+  /** Reads each message the change feed holds a copy of between two sequences, the first one excluded, with its stored JSON, null when the message is gone. */
   public static readonly selectCopiedMessages: string;
   /** Cuts the copies between two sequences, the first one excluded, of the messages in a JSON array of ids to the message's id. */
   public static readonly cutMessageChanges: string;
@@ -7640,7 +7640,7 @@ export declare class Resources {
   public static formatMessageChangesNotCut(reason: string): string;
 
   /**
-   * The log's line for the copies of messages the change feed keeps, with how many messages couldn't be read.
+   * The log's line for the copies of messages the change feed keeps, with how many messages are gone or couldn't be read.
    */
   public static formatMessageChangesKept(count: number): string;
 
@@ -9577,8 +9577,8 @@ export declare class SearchIndexRebuild extends SteppedWork {
  * message and it can be read, so the only readable copy of a message is never lost.
  */
 export declare class MessageChangeCut extends SteppedWork {
-  /** How many messages kept their copies in this run because the stored message can't be read. */
-  public get unreadableCount(): number;
+  /** How many messages kept their copies in this run because the stored message is gone or can't be read. */
+  public get keptCount(): number;
 
   /**
    * Reads whether a stored message is one: its JSON decodes as a message with the row's id.
@@ -10412,7 +10412,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * could renumber the messages under the part that's done; the free pages still go back in steps. Before it gives any page back, a reclaim that
    * finds `Resources.changesWork` owed cuts the change feed's copies of messages with `MessageChangeCut`, in steps with a rest after each. One that
    * fails is logged with `Resources.formatMessageChangesNotCut` and stays owed at the change it reached, and what it had cut is still given back;
-   * the messages that can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. Else, when a
+   * the messages that are gone or can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
    * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
@@ -16054,7 +16054,7 @@ export declare class MessageReach {
   public static ofChat(chatId: string): MessageReach;
   /** One message. */
   public static ofMessage(messageId: string): MessageReach;
-  /** Some messages. */
+  /** Some messages, without joining the steps of one whose stored JSON is malformed or another message's, so it doesn't fail the read of the others. */
   public static ofMessages(messageIds: readonly string[]): MessageReach;
   /** Whether the statement can meet this reply. */
   public includes(reply: SteppedReply): boolean;

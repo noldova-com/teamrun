@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -16,10 +17,10 @@ import { Resources } from "../resources.js";
 import { SteppedWork } from "./stepped-work.js";
 
 export class MessageChangeCut extends SteppedWork {
-  private readonly unreadable: Set<string> = new Set();
+  private readonly kept: Set<string> = new Set();
 
-  public get unreadableCount(): number {
-    return this.unreadable.size;
+  public get keptCount(): number {
+    return this.kept.size;
   }
 
   public static isReadable(record: DataRecord): boolean {
@@ -46,10 +47,10 @@ export class MessageChangeCut extends SteppedWork {
     }
     const held: string[] = [];
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectCopiedMessages, [position, end])))
-      if (MessageChangeCut.isReadable(record))
+      if (!Object.isNull(record.readNullableString(Resources.jsonColumn)) && MessageChangeCut.isReadable(record))
         held.push(record.readString(Resources.idColumn));
       else
-        this.unreadable.add(record.readString(Resources.idColumn));
+        this.kept.add(record.readString(Resources.idColumn));
     if (held.length > 0) {
       await transaction.executeAsync(new SqlQuery(Resources.cutMessageChanges, [position, end, JSON.stringify(held)]));
       await transaction.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.vacuumWork]));

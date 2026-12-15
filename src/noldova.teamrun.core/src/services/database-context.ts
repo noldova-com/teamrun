@@ -190,8 +190,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     catch (error) {
       this.log?.write(Resources.formatMessageChangesNotCut(Resources.formatDatabaseFailure(error)));
     }
-    if (cut.unreadableCount > 0)
-      this.log?.write(Resources.formatMessageChangesKept(cut.unreadableCount));
+    if (cut.keptCount > 0)
+      this.log?.write(Resources.formatMessageChangesKept(cut.keptCount));
     return this.readOwedAsync();
   }
 

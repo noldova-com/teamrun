@@ -588,7 +588,8 @@ export class Resources {
     `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
   public static readonly selectUnjoinedRepliesByIds: string =
-    "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+    "SELECT id FROM messages WHERE id IN (SELECT messageId FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))) "
+    + "AND CASE WHEN json_valid(json) THEN json_extract(json, '$.id') = id END";
   public static readonly upsertOpenReplyStep: string =
     "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
     + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -643,8 +644,9 @@ export class Resources {
   public static readonly advanceMessageChanges: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.changesWork}'`;
   public static readonly selectMessageChangeStepRows: string = "SELECT sequence AS id, octet_length(payload) "
     + "+ coalesce((SELECT octet_length(json) FROM messages WHERE id = __changes.entityId), 0) AS bytes FROM __changes WHERE sequence > ? ORDER BY sequence LIMIT ?";
-  public static readonly selectCopiedMessages: string = "SELECT id, json FROM messages WHERE id IN "
-    + `(SELECT entityId FROM __changes WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy})`;
+  public static readonly selectCopiedMessages: string = "SELECT copied.id AS id, messages.json AS json FROM "
+    + `(SELECT DISTINCT entityId AS id FROM __changes WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy}) copied `
+    + "LEFT JOIN messages ON messages.id = copied.id";
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
@@ -2224,7 +2226,7 @@ export class Resources {
   }
 
   public static formatMessageChangesKept(count: number): string {
-    return `The change feed keeps its copies of ${count} messages, since the stored messages can't be read.`;
+    return `The change feed keeps its copies of ${count} messages, since the stored messages are gone or can't be read.`;
   }
 
   public static formatVacuumFailed(reason: string): string {

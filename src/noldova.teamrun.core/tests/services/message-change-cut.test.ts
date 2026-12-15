@@ -43,7 +43,7 @@ export class MessageChangeCutTests {
       `kept Delete ${MessageChangeHost.jsonOf("kept")}`,
       "kept Insert {\"title\":\"Chat\"}"
     ].join("\n"), (await host.readFeedAsync()).join("\n"));
-    Assert.areEqual(4, cut.unreadableCount);
+    Assert.areEqual(5, cut.keptCount);
     Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
   }
 
@@ -136,6 +136,22 @@ export class MessageChangeCutTests {
 
     Assert.areEqual([`m1 Insert ${MessageChangeHost.idOf("m1")}`, `m2 Insert ${MessageChangeHost.jsonOf("m2")}`].join("\n"), (await host.readFeedAsync()).join("\n"));
     Assert.isTrue(await MessageChangeCutTests.countPagesAsync(host) < pages / 2, `${pages}`);
+    Assert.areEqual("", await host.readOwedAsync());
+    Assert.areEqual(Resources.formatMessageChangesKept(1), log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async theReclaimLogsACopyKeptOnlyBecauseItsMessageIsGone(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync(log);
+    await host.copyAsync("gone");
+    await host.copyAsync("gone", ChangeOperation.Update);
+    await host.oweAsync();
+
+    host.context.reclaimOwedSpace();
+    await host.context.whenReclaimedAsync();
+
+    Assert.areEqual(["Insert", "Update"].map(t => `gone ${t} ${MessageChangeHost.jsonOf("gone")}`).join("\n"), (await host.readFeedAsync()).join("\n"));
     Assert.areEqual("", await host.readOwedAsync());
     Assert.areEqual(Resources.formatMessageChangesKept(1), log.lines.join("|"));
   }
