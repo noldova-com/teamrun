@@ -1200,17 +1200,12 @@ export declare enum MethodName {
    */
   ChatCancel = "ChatCancel",
   /**
-   * Stops the named replies that still run when the runtime takes the request. One that has ended, waits for its turn or waits for an
-   * answer is left as it is, and one that is already stopping isn't cancelled a second time. Parameters: `MessageIdsParams`. Result: an
-   * array of `Message`, the replies it stopped or found stopping, once each has ended; empty when none ran.
+   * Stops the named replies that have started and not ended when the runtime takes the request, also one that is still prepared or waits for
+   * an answer. One that has ended or waits for its turn is left as it is, and one that is already stopping isn't cancelled a second time.
+   * Parameters: `MessageIdsParams`. Result: an array of `Message`, the replies it stopped or found stopping, once each has ended; empty when
+   * none ran.
    */
   RunningRepliesStop = "RunningRepliesStop",
-  /**
-   * Takes a reply that still waits for its turn out of the queue; one that has started or ended by then is left as it is. Parameters:
-   * `MessageIdParams`. Result: the `Message` as it is afterwards.
-   * @throws ServiceException `NotFound` when the reply doesn't exist.
-   */
-  PendingReplyRemove = "PendingReplyRemove",
   /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
    * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
@@ -12145,7 +12140,7 @@ export declare class MessageIdsParams {
 }
 
 /**
- * Parameters of the methods that address one message: `MessageCancel` and `PendingReplyRemove`.
+ * Parameters of the methods that address one message: `MessageCancel`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.

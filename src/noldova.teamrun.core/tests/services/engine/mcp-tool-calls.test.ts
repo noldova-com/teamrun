@@ -1039,7 +1039,7 @@ export class McpToolCallsTests {
 
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice wait", null, null, [], [alice.id]));
     const reply = McpToolCallsTests.replyOf(sent);
-    await host.until("the running reply", async () => (await host.messages.findAsync(reply.messageId))?.status === MessageStatus.Running, host.runs());
+    await host.until("the running reply's text", async () => (await host.messages.findAsync(reply.messageId))?.details.length === 1, host.runs());
     await host.engine.stopSessionAsync("session-1", "Agent control stopped it.");
     await host.engine.waitForIdle();
     const stopped = await host.messages.findAsync(reply.messageId);

@@ -3666,20 +3666,20 @@ describe("ChatStoreService", () => {
   it("asks once to stop a reply whose stop is under way, tells which stop is, and asks again once it ends", async () => {
     const cancel = new DeferredResponse();
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-      .answer(MethodName.RunningRepliesStop, () => cancel.promise);
+      .answer(MethodName.MessageCancel, () => cancel.promise);
     await store.initialize();
 
     const first = store.cancel(SampleData.reply.id);
     const cancelling = store.isCancelling(SampleData.reply.id);
     const second = await store.cancel(SampleData.reply.id);
-    cancel.resolve([SampleData.reply.toJson()]);
+    cancel.resolve(SampleData.reply.toJson());
     const stopped = await first;
 
     expect([cancelling, second, stopped, store.isCancelling(SampleData.reply.id)]).toEqual([true, false, true, false]);
-    expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
-    context.answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+    expect(context.count(MethodName.MessageCancel)).toBe(1);
+    context.answer(MethodName.MessageCancel, () => SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
     expect(await store.cancel(SampleData.reply.id)).toBe(true);
-    expect([context.count(MethodName.RunningRepliesStop), context.count(MethodName.MessageCancel)]).toEqual([2, 0]);
+    expect(context.count(MethodName.MessageCancel)).toBe(2);
   });
 
   it("names only the chat's replies that run when told to stop them, asks nothing while that stop is under way or none runs", async () => {
@@ -3723,33 +3723,21 @@ describe("ChatStoreService", () => {
     expect([context.count(MethodName.RunningRepliesStop), context.parametersOf(MethodName.RunningRepliesStop)]).toEqual([1, { messageIds: ["m2"] }]);
   });
 
-  it("asks to take a waiting reply out of the queue, and shows it running when it had started by then", async () => {
-    const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
-    context.answer(MethodName.MessageListOpen, () => [queued.toJson()])
-      .answer(MethodName.PendingReplyRemove, () => SampleData.withStatus(queued, MessageStatus.Running).toJson());
+  it.each([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval])("asks to stop a reply that shows %s whatever it shows", async status => {
+    const reply = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", status, [], SampleData.provenance, SampleData.timestamp,
+      status === MessageStatus.Pending ? null : SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [reply.toJson()])
+      .answer(MethodName.MessageCancel, () => SampleData.withStatus(reply, MessageStatus.Cancelled).toJson());
     await store.initialize();
 
-    const taken = await store.cancel("m3");
-
-    expect([taken, context.parametersOf(MethodName.PendingReplyRemove), store.runningRepliesOf("c1").map(t => t.id)]).toEqual([true, { messageId: "m3" }, ["m3"]]);
-    expect([context.count(MethodName.RunningRepliesStop), context.count(MethodName.MessageCancel)]).toEqual([0, 0]);
-  });
-
-  it("asks again to take a waiting reply out of the queue past a request's time limit", async () => {
-    const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
-    context.answer(MethodName.MessageListOpen, () => [queued.toJson()])
-      .answer(MethodName.PendingReplyRemove, () => context.count(MethodName.PendingReplyRemove) === 1
-        ? Promise.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long."))
-        : SampleData.withStatus(queued, MessageStatus.Cancelled).toJson());
-    await store.initialize();
-
-    expect([await store.cancel("m3"), store.workingReplies(), context.count(MethodName.PendingReplyRemove), context.noticeText()]).toEqual([true, [], 2, null]);
+    expect([await store.cancel("m3"), store.workingReplies(), context.parametersOf(MethodName.MessageCancel)]).toEqual([true, [], { messageId: "m3" }]);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
   });
 
   it.each([
-    { name: "a reply", stop: (t: ChatStoreService): Promise<boolean> => t.cancel(SampleData.reply.id), chatStops: 0, again: 2 },
-    { name: "a chat's running replies", stop: (t: ChatStoreService): Promise<boolean> => t.stopRunning("c1"), chatStops: 0, again: 2 },
-    { name: "a chat", stop: (t: ChatStoreService): Promise<boolean> => t.stop("c1"), chatStops: 1, again: 1 }
+    { name: "a reply", stop: (t: ChatStoreService): Promise<boolean> => t.cancel(SampleData.reply.id), chatStops: 0, ownStops: 1, again: 2 },
+    { name: "a chat's running replies", stop: (t: ChatStoreService): Promise<boolean> => t.stopRunning("c1"), chatStops: 0, ownStops: 0, again: 2 },
+    { name: "a chat", stop: (t: ChatStoreService): Promise<boolean> => t.stop("c1"), chatStops: 1, ownStops: 0, again: 1 }
   ])("goes on stopping $name past a request's time limit, and leaves a reply that started after the press its own stop", async target => {
     const overdue = new DeferredResponse();
     const held = new DeferredResponse();
@@ -3762,11 +3750,11 @@ describe("ChatStoreService", () => {
       .answer(MethodName.ChatCancel, () => overdue.promise)
       .answer(MethodName.MessageCancel, t => {
         ids.push(MessageIdParams.fromJson(t).messageId);
-        return held.promise;
+        return target.ownStops === 1 && ids.length === 1 ? overdue.promise : held.promise;
       })
       .answer(MethodName.RunningRepliesStop, t => {
         ids.push(...MessageIdsParams.fromJson(t).messageIds);
-        return target.chatStops === 0 && ids.length === 1 ? overdue.promise : heldReplies.promise;
+        return ids.length === 1 ? overdue.promise : heldReplies.promise;
       });
     await store.initialize();
 
@@ -3811,7 +3799,7 @@ describe("ChatStoreService", () => {
 
   it("sends, cancels, and decides", async () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson());
-    context.answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+    context.answer(MethodName.MessageCancel, () => SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
     context.answer(MethodName.ApprovalDecide, () => new Approval("ap1", "m2", SampleData.approval.kind, "exec", "run tests", null, SampleData.approval.options,
       ApprovalStatus.Approved, "yes", SampleData.timestamp, SampleData.timestamp).toJson());
     context.answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
@@ -6677,7 +6665,7 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.DefaultTeammateSet, t => t.setDefaultTeammate(new DefaultTeammate(new RequestedSettings("codex", null, null))),
         t => expect(t.defaultTeammate()).toBeNull()),
       new FailureCase(MethodName.MessageSend, t => t.send("hi", settings), t => expect(t.history()?.held).toHaveLength(2)),
-      new FailureCase(MethodName.RunningRepliesStop, t => t.cancel("m2"), t => expect(t.runningReply()?.id).toBe("m2")),
+      new FailureCase(MethodName.MessageCancel, t => t.cancel("m2"), t => expect(t.runningReply()?.id).toBe("m2")),
       new FailureCase(MethodName.MessageApprovePlan, async t => expect(await t.approvePlan(SampleData.reply)).toBe(false), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.MessageCommandMove, async t => expect(await t.moveCommand(SampleData.reply, 0)).toBe(false),
         t => expect(t.history()?.held).toHaveLength(2)),

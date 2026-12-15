@@ -909,10 +909,6 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.replyStops.stopRunningAsync(params);
   }
 
-  public removePendingAsync(params: MessageIdParams): Promise<Message> {
-    return this.replyStops.removePendingAsync(params);
-  }
-
   public async setResponderAsync(params: ChatResponderParams): Promise<Chat> {
     const chat = await this.chats.setResponderAsync(params);
     const requested = chat.responder?.requested ?? null;
@@ -1496,6 +1492,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       }
       if (await this.usageHandOffs.handOffUsageAsync(item, work, work.indexOf(item)))
         return;
+      item.beginTurn(item.run.startOnce(new Date().toISOString()));
+      await this.messages.updateAsync(item.message);
+      this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
       await this.replyTurns.runTurnAsync(item, work, folder, context);
     }
     catch (error) {

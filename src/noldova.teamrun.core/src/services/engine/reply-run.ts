@@ -872,7 +872,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(t => t.withStart(this.run.startOnce(ReplyRun.now())));
+    const startedAt = this.run.startOnce(ReplyRun.now());
+    if (this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
+      await this.updateAsync(t => t.withStart(startedAt));
   }
 
   private async captureAsync(): Promise<string | null> {

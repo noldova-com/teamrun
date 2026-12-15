@@ -463,8 +463,7 @@ export class ChatEngineTests {
     const chat = await host.createChatAsync();
 
     const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Wait"));
-    await host.until("the running reply", async () => (await host.messages.findAsync(ChatEngineTests.replyId(result)))?.status === MessageStatus.Running,
-      host.runs());
+    await host.until("the running reply's text", async () => (await host.messages.findAsync(ChatEngineTests.replyId(result)))?.details.length === 1, host.runs());
     const cancelled = await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(result)));
 
     Assert.areEqual(MessageStatus.Cancelled, cancelled.status);

@@ -77,13 +77,6 @@ export class ReplyStops {
     return Promise.all(running.map(t => this.requireMessageAsync(t.message.id)));
   }
 
-  public async removePendingAsync(params: MessageIdParams): Promise<Message> {
-    const item = [...this.state.groups.values()].flat().find(t => t.message.id === params.messageId);
-    if (!Object.isUndefined(item) && !item.isStarted)
-      await this.stopAsync(item);
-    return this.requireMessageAsync(params.messageId);
-  }
-
   public async stopAsync(item: ReplyWork): Promise<void> {
     item.run.cancel();
     item.wake?.cancel();
@@ -116,7 +109,7 @@ export class ReplyStops {
 
   private isWorking(item: ReplyWork): boolean {
     const run = this.state.replyRuns.get(item);
-    return !item.run.signal.aborted && !item.run.isAwaitingDecision && (Object.isUndefined(run) || run.isTurnOpen);
+    return !item.run.signal.aborted && (Object.isUndefined(run) || run.isTurnOpen);
   }
 
   private async waitForEndAsync(item: ReplyWork): Promise<void> {

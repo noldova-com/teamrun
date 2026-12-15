@@ -2907,20 +2907,12 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
 
   /**
-   * Stops the named replies that run when the call is made: each is checked again here, so one that ended, waits for its turn or waits for an
-   * answer is left as it is, and the next waiting reply starts as usual.
+   * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
+   * here, so one that ended or waits for its turn is left as it is, and the next waiting reply starts as usual.
    * @param params The replies, such as those that ran when a person chose Stop.
    * @returns The replies it stopped, and those already stopping, which it only waits for, once each has ended; empty when none ran.
    */
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
-
-  /**
-   * Takes a reply that still waits for its turn out of the queue, and leaves one that has started or ended as it is.
-   * @param params The reply.
-   * @returns The reply as it is afterwards.
-   * @throws ServiceException named `ErrorCode.NotFound` when the reply doesn't exist.
-   */
-  removePendingAsync(params: MessageIdParams): Promise<Message>;
 
   /**
    * Adds a person's message to the chat's waiting messages and publishes `WaitingMessagesChanged`. Stop and send stops the chat's
@@ -14195,11 +14187,6 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public removePendingAsync(params: MessageIdParams): Promise<Message>;
-
-  /**
-   * @inheritdoc
-   */
   public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
@@ -17548,10 +17535,6 @@ export declare class TeammatesMigration extends SqlMigration {
  */
 export declare class ReplyWork {
   /**
-   * The pending reply whose identity is fixed before any participant runs.
-   */
-  public readonly message: Message;
-  /**
    * The provider captured at send time.
    */
   public readonly provider: Provider | null;
@@ -17577,6 +17560,11 @@ export declare class ReplyWork {
    */
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null,
     chain?: string | null, continued?: Message | null, turns?: number);
+
+  /**
+   * The reply as it was when its turn began, or the pending one before that; its identity is fixed before any participant runs.
+   */
+  public get message(): Message;
 
   /**
    * How deep in its chain this reply is: 0 for a reply to the person's message, one more for each mention or send that led to it, the deepest
@@ -17666,6 +17654,12 @@ export declare class ReplyWork {
    * Marks the reply's turn as started.
    */
   public start(): void;
+
+  /**
+   * Makes `message` the running reply, so whoever reads it shows and stops it as one while its turn is still prepared.
+   * @param startedAt When the turn began.
+   */
+  public beginTurn(startedAt: string): void;
 
   /**
    * Marks the reply as ended and settles `ended`; ending it again changes nothing.

@@ -1504,7 +1504,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async stopsTheRunningRepliesAndRemovesAPendingOneThroughTheCatalog(): Promise<void> {
+  public async stopsTheRunningRepliesThroughTheCatalog(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
@@ -1513,11 +1513,9 @@ export class RequestDispatcherTests {
     Assert.isDefined(reply);
     await host.adapter.requested(1);
 
-    const left = await host.dispatcher.dispatch(new Request("r1", MethodName.PendingReplyRemove, new MessageIdParams(reply.id).toJson()));
-    const stopped = await host.dispatcher.dispatch(new Request("r2", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
-    const idle = await host.dispatcher.dispatch(new Request("r3", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+    const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+    const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
 
-    Assert.areEqual(MessageStatus.Running, Message.fromJson(left.payload).status);
     Assert.areEqual(MessageStatus.Cancelled, RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
     Assert.isFalse(idle.hasErrors);
     Assert.areEqual(0, RequestDispatcherTests.objects(idle.payload).length);

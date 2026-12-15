@@ -137,7 +137,6 @@ export enum MethodName {
   MessageCommandMove = "MessageCommandMove",
   ChatCancel = "ChatCancel",
   RunningRepliesStop = "RunningRepliesStop",
-  PendingReplyRemove = "PendingReplyRemove",
   ApprovalList = "ApprovalList",
   ApprovalListPending = "ApprovalListPending",
   ApprovalDecide = "ApprovalDecide",

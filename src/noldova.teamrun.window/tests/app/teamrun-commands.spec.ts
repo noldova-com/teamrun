@@ -439,7 +439,9 @@ describe("TeamRun's commands", () => {
     await load(t => t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
       .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]));
     const stop = command(Resources.stopReplyCommand);
-    expect(stop.isEnabled(null)).toBe(false);
+    expect([store.screenConversationId(), stop.isEnabled(null)]).toEqual([null, false]);
+    await stop.runAsync(null);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
 
     await store.selectConversation("c1");
     expect(stop.isEnabled(null)).toBe(true);

@@ -1731,7 +1731,7 @@ export class ChatStoreService {
       return false;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopAsShown(messageId), this.actionFailed(ChatAction.StopReply, messageId));
+      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId));
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -3907,17 +3907,6 @@ export class ChatStoreService {
     return { ...environment, ...profile.signInValues };
   }
 
-  private stopAsShown(messageId: string): Promise<void> {
-    switch (this.workingSignal().get(messageId)?.status) {
-      case MessageStatus.Running:
-        return this.stopIfRunning([messageId]);
-      case MessageStatus.Pending:
-        return this.removeIfPending(messageId);
-      default:
-        return this.stopReply(messageId);
-    }
-  }
-
   private stopIfRunning(messageIds: readonly string[]): Promise<void> {
     return ChatStoreService.unlessOverdue(async () => {
       const replies = ChatStoreService.readArray(await this.request(MethodName.RunningRepliesStop, new MessageIdsParams(messageIds).toJson()),
@@ -3925,12 +3914,6 @@ export class ChatStoreService {
       for (const reply of replies)
         this.takeReply(reply);
     }, () => this.stopIfRunning(messageIds));
-  }
-
-  private removeIfPending(messageId: string): Promise<void> {
-    return ChatStoreService.unlessOverdue(async () => {
-      this.takeReply(Message.fromJson(await this.request(MethodName.PendingReplyRemove, new MessageIdParams(messageId).toJson())));
-    }, () => this.removeIfPending(messageId));
   }
 
   private takeReply(reply: Message): void {

@@ -32,7 +32,7 @@ import {
   MessagePage,
   MessagePageParams,
   MessageDelivery,
-  MessageIdsParams,
+  MessageIdParams,
   MessageSendParams,
   MessageSender,
   MessageStatus,
@@ -2904,10 +2904,11 @@ describe("HistoryComponent", () => {
         const cancels: string[] = [];
         const held = new DeferredResponse();
         context
-          .answer(MethodName.RunningRepliesStop, t => {
-            cancels.push(...MessageIdsParams.fromJson(t).messageIds);
+          .answer(MethodName.MessageCancel, t => {
+            cancels.push(MessageIdParams.fromJson(t).messageId);
             return held.promise;
           })
+          .answer(MethodName.RunningRepliesStop, () => held.promise)
           .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage([asked, waiting], false, false, 2).toJson() : listed.pageOf(t));
         const stops = (): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(".cancel")];
         const labels = (): readonly (string | undefined)[] => [...feed.element().querySelectorAll(".activity-label")].map(t => t.textContent.trim());
@@ -2929,7 +2930,8 @@ describe("HistoryComponent", () => {
         stops().find(t => Object.isNull(t.getAttribute("aria-disabled")))?.click();
         await Wait.until(() => expect(stops().every(t => t.getAttribute("aria-disabled") === "true")).toBe(true));
 
-        expect([asksOfOne, cancels, labelsWithOwnTurn]).toEqual([["r1"], ["r1", own.id], [Resources.stoppingLabel]]);
+        expect([asksOfOne, cancels, labelsWithOwnTurn]).toEqual(group.stopsChat ? [[], [own.id], [Resources.stoppingLabel]]
+          : [["r1"], ["r1", own.id], [Resources.stoppingLabel]]);
       });
 
     it.each([
@@ -2954,7 +2956,7 @@ describe("HistoryComponent", () => {
       const stopping = new DeferredResponse();
       const worked = isHeadRunning ? "2m 10s" : "1m 30s";
       context
-        .answer(MethodName.RunningRepliesStop, () => stopping.promise)
+        .answer(MethodName.MessageCancel, () => stopping.promise)
         .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3"
           ? new MessagePage([WakeChat.asked("q0", 0, "Build and test it.", 0), head, wake], false, false, 3).toJson() : listed.pageOf(t));
       clock.advance(130_000);
@@ -2971,8 +2973,8 @@ describe("HistoryComponent", () => {
 
       Required.of(stop).click();
       await Wait.until(() => expect(rows.workLines()).toEqual(ReplyRows.workLineAt(2, 3, Resources.stoppingLabel, true)));
-      expect(context.parametersOf(MethodName.RunningRepliesStop)).toEqual(new MessageIdsParams([group.running]).toJson());
-      stopping.resolve([ended.toJson()]);
+      expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(group.running).toJson());
+      stopping.resolve(ended.toJson());
 
       await Wait.until(() => expect(rows.workLines()).toEqual(ReplyRows.workLineAt(2, 3, Resources.formatWorkedFor(worked), false)));
     });
