@@ -567,7 +567,6 @@ export class HistoryMessageComponent implements OnInit {
     const before = this.unreadBefore();
     return !Object.isNull(before) && this.message().sequence - before < Resources.joinedRepliesReach ? before : null;
   });
-  private readonly earlierReads: Map<number, Promise<void>> = new Map();
   protected readonly followsText: Signal<boolean> = computed(() => this.firstSharer().id !== this.message().id);
   protected readonly isFollowed: Signal<boolean> = computed(() => this.isSharing() && !this.holdsFooter());
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
@@ -1513,13 +1512,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private readEarlierAsync(rows: SourceRows, before: number): Promise<void> {
-    const known = this.earlierReads.get(before);
-    if (!Object.isUndefined(known))
-      return known;
-    const read = rows.source.readAsync(Math.max(0, before - Resources.messagePageSize), before).then(() => undefined)
-      .finally(() => this.earlierReads.delete(before));
-    this.earlierReads.set(before, read);
-    return read;
+    return rows.source.readEarlierAsync(Math.max(0, before - ProtocolResources.maximumPageSize, this.message().sequence - Resources.joinedRepliesReach), before);
   }
 
   private async wholeCopyTextAsync(): Promise<string | null> {
