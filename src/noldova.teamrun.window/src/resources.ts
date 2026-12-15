@@ -1081,6 +1081,8 @@ export class Resources {
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
   public static readonly answerLineGuardMilliseconds: number = 500;
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
+  public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
+  public static readonly answerLineBreakText: string = " ";
   public static readonly answerLineHide: string = "Hide the request";
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";

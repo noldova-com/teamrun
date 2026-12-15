@@ -33,7 +33,7 @@ export class AnswerLineRow {
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
     this.isCut = ApprovalPermission.isCut(approval);
     this.line = ApprovalPermission.lineOf(approval);
-    this.words = this.line ?? ApprovalPermission.wordsOf(approval);
+    this.words = this.line ?? ApprovalPermission.wordsOf(approval).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText);
     const [allow, ...others] = approval.options.filter(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
     this.allow = others.length === 0 ? allow ?? null : null;
     this.deny = approval.options.find(t => t.outcome === ApprovalOutcome.Denied && t.scope === ApprovalScope.Once) ?? null;

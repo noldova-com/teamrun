@@ -229,6 +229,16 @@ describe("WaitingLineComponent", () => {
     expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });
 
+  it("keeps the row of a command of several lines as low as any other", async () => {
+    part = await WaitingLinePart.createAsync(note, [command,
+      ask("a2", ApprovalKind.Command, "npm run build\n  && npm test\n  && npm run lint", null, options, later)]);
+    await widen(900);
+    await part.showAsync(2);
+    const heights = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")].map(t => t.getBoundingClientRect().height);
+
+    expect([heights[1], wordsOf(1)]).toEqual([heights[0], `${Resources.answerLineClosedGlyph} Next: Run a command npm run build && npm test && npm run lint`]);
+  });
+
   it("shows every space of a command, as the card does", async () => {
     part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""),
       ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);
