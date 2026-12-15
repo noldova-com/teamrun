@@ -267,14 +267,14 @@ export class KeptSessionsTests {
       await host.messages.insertAsync(new Message(`w${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
         details, reply.provenance, "t", "t", "t"));
     const counts: (number | null)[] = [];
-    for (const asking of [[], ["w1"]])
+    for (const asking of [[], ["w1"], ["w0", "w1", "w2"]])
       counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
     await host.messages.insertAsync(new Message("s1", chat.id, reply.sequence + 4, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Wait for Bob.", { steeredInto: "w2" }, "t")], null, "t", null, "t"));
     for (const asking of [[], ["w1"], ["w1", "w2"]])
       counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
 
-    Assert.areEqual("1,2,2,3,3", counts.join());
+    Assert.areEqual("1,2,4,2,3,3", counts.join());
   }
 
   @TestMethod
