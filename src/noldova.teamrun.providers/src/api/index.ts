@@ -329,6 +329,7 @@ export { SharedMcpLaunch } from "../services/mcp/shared-mcp-launch.js";
 export { SharedMcpLauncher } from "../services/mcp/shared-mcp-launcher.js";
 export { SharedMcpCommand } from "../models/shared-mcp-command.js";
 export { CommandTitleReader } from "../services/command-title.reader.js";
+export { RequestSummary } from "../models/request-summary.js";
 export { SummaryText } from "../services/summary-text.js";
 export { TerminalSecrets } from "../services/terminal-secrets.js";
 export { TerminalToolReader } from "../services/terminal-tool.reader.js";

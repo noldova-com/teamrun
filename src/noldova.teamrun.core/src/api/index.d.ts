@@ -2379,13 +2379,15 @@ export interface IApprovalsService {
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
 
   /**
-   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given.
+   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given;
+   * with a reply, every approval of that reply in the conversation, of any status, instead.
    * @param params The conversation id.
    * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
    * since deleted to list from the first.
+   * @param messageId The reply whose every approval is listed; `null` or left out to list the pending approvals and questions.
    * @returns The approvals.
    */
-  listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * Finds an approval by id.
@@ -5685,6 +5687,11 @@ export declare class Resources {
    */
   public static readonly selectListedApprovalsByChat: string;
   /**
+   * Selects the JSON of a reply's approvals of any status in a chat, stored after an approval,
+   * in stored order: `messageId`, `chatId`, the approval id or an empty string.
+   */
+  public static readonly selectApprovalsByReply: string;
+  /**
    * Selects the JSON of a message's pending approvals: `messageId`.
    */
   public static readonly selectPendingApprovalsByMessage: string;
@@ -8659,6 +8666,11 @@ export declare class ApprovalAsk {
    * The options the provider offers; a copy.
    */
   public readonly options: readonly ApprovalOption[];
+  /**
+   * Whether the summary holds the whole request, character for character: every input, line break, space and hidden character, and no
+   * reason, folder or sub-agent beside it. `false` whenever the adapter can't tell.
+   */
+  public readonly isSummaryWhole: boolean;
 
   /**
    * Initializes the ask.
@@ -8668,6 +8680,7 @@ export declare class ApprovalAsk {
    * @param summary One line for the user; must not be blank.
    * @param payload The provider's payload.
    * @param options The offered options; at least one.
+   * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -8676,7 +8689,8 @@ export declare class ApprovalAsk {
     nativeKind: string,
     summary: string,
     payload: JsonValue,
-    options: readonly ApprovalOption[]);
+    options: readonly ApprovalOption[],
+    isSummaryWhole?: boolean);
 }
 
 /**
@@ -11429,7 +11443,7 @@ export declare class ApprovalsService implements IApprovalsService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  public listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * @inheritdoc
