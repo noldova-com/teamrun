@@ -110,6 +110,7 @@ export { BranchPushesMigration } from "../models/migrations/branch-pushes-migrat
 export { BranchPush } from "../models/branch-push.js";
 export { GitPlace } from "../models/git-place.js";
 export { PushLog } from "../models/push-log.js";
+export { PushClaim } from "../models/push-claim.js";
 export { PushLogEntry } from "../models/push-log-entry.js";
 export { PushRemote } from "../models/push-remote.js";
 export { PushStep } from "../models/push-step.js";
@@ -301,6 +302,8 @@ export { PersonFlagStore } from "../services/person-flags/person-flag-store.js";
 export { PersonFlagsService } from "../services/person-flags/person-flags.service.js";
 export { BranchPushStore } from "../services/pushes/branch-push-store.js";
 export { BranchPushesService } from "../services/pushes/branch-pushes.service.js";
+export { CommandScan } from "../services/pushes/command-scan.js";
+export { CommandText } from "../services/pushes/command-text.js";
 export { EarlierPushes } from "../services/pushes/earlier-pushes.js";
 export { PushLogReader } from "../services/pushes/push-log.reader.js";
 export { PushRecorder } from "../services/pushes/push-recorder.js";

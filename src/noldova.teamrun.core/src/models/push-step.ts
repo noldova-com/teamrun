@@ -33,7 +33,7 @@ export class PushStep {
 
   public matchesOf(entries: readonly PushLogEntry[]): readonly PushLogEntry[] {
     const first = Math.floor(this.startedAt / 1000);
-    const last = Math.ceil(this.endedAt / 1000);
+    const last = Math.floor(this.endedAt / 1000);
     const within = entries.filter(t => t.seconds >= first && t.seconds <= last).toSorted((a, b) => a.seconds - b.seconds);
     const named = this.branches.flatMap(t => this.limit(within.filter(e => e.branch === t), 1));
     if (this.shown.length > 0)

@@ -36,6 +36,7 @@ export class BranchPushesMigration extends SqlMigration {
       table.addColumn(t => t.url, Resources.textColumnType);
       table.addColumn(Resources.jsonColumn, Resources.textColumnType);
       table.addColumn(t => t.createdAt, Resources.textColumnType);
+      table.addColumn(Resources.isMatchedColumn, Resources.integerColumnType);
     }, constraints => constraints.addPrimaryKey(t => t.teammateId, t => t.url));
     builder.createTable(Resources.earlierPushesTable, table => {
       table.addColumn(Resources.positionColumn, Resources.textColumnType);

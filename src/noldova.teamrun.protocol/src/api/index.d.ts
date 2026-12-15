@@ -1569,6 +1569,10 @@ export declare enum EventName {
    */
   PullRequestCreated = "PullRequestCreated",
   /**
+   * A chat no longer keeps a pull request found for a pushed branch, since the push turned out to be another chat's. Payload: `CreatedPullRequest`.
+   */
+  PullRequestReleased = "PullRequestReleased",
+  /**
    * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
    */
   BranchPushed = "BranchPushed",
@@ -17226,15 +17230,18 @@ export declare class PullRequestsMatchParams {
   public readonly path: string;
   /** The open pull requests whose branch is in the repository itself. */
   public readonly pullRequests: readonly PullRequestHead[];
+  /** The branch last asked about, after which the answer's unmatched branches go on, or `null` to start with the first. */
+  public readonly afterBranch: string | null;
 
   /**
    * Initializes it.
    * @param host The host's name, such as `github.com`.
    * @param path The repository's path on the host, as `owner/repository`.
    * @param pullRequests The open pull requests whose branch is in the repository itself.
+   * @param afterBranch The branch last asked about, after which the answer's unmatched branches go on; `null`, the default, starts with the first.
    * @throws ArgumentException when a text is blank.
    */
-  public constructor(host: string, path: string, pullRequests: readonly PullRequestHead[]);
+  public constructor(host: string, path: string, pullRequests: readonly PullRequestHead[], afterBranch?: string | null);
 
   /**
    * Reads it from untrusted JSON.
@@ -17255,12 +17262,15 @@ export declare class PullRequestsMatchParams {
  * path; `toJson` renders the canonical wire shape.
  */
 export declare class PullRequestsMatch {
-  /** The pushed branches no given pull request was opened from, the latest push first and at most 20, for asking by branch when the host had more than it listed. */
+  /**
+   * The pushed branches no given pull request was opened from, at most 20, for asking by branch when the host had more than it listed. They are in the
+   * order of their names, start after the branch the parameters give and go on with the first ones at the end, so each read can reach the next ones.
+   */
   public readonly unmatchedBranches: readonly string[];
 
   /**
    * Initializes it.
-   * @param unmatchedBranches The pushed branches no given pull request was opened from, the latest push first and at most 20, for asking by branch when the host had more than it listed.
+   * @param unmatchedBranches The pushed branches no given pull request was opened from, at most 20.
    */
   public constructor(unmatchedBranches: readonly string[]);
 

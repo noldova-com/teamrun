@@ -18,6 +18,7 @@ import type { IPushRemotes } from "../../interfaces/i-push-remotes.js";
 import { BranchPush } from "../../models/branch-push.js";
 import type { GitPlace } from "../../models/git-place.js";
 import type { PushLogEntry } from "../../models/push-log-entry.js";
+import type { PushClaim } from "../../models/push-claim.js";
 import type { PushRemote } from "../../models/push-remote.js";
 import type { ReplyPushes } from "../../models/reply-pushes.js";
 import { Resources } from "../../resources.js";
@@ -86,8 +87,10 @@ export class PushRecorder implements IEventListener {
     const own = await reader.placeOfAsync(home);
     const matched = new Set(pushes.steps.flatMap(t => t.matchesOf(log.entries)));
     const found = await this.pushesOfAsync(reply, [...matched], own?.gitFolder ?? null);
-    const added = await this.saveAsync(reply, pushes, found);
-    for (const repository of new Map(added.map(t => [JSON.stringify([t.host, t.path]), t])).values())
+    const claims = await this.saveAsync(reply, pushes, found);
+    for (const pullRequest of claims.flatMap(t => t.released))
+      this.events.publish(new Event(EventName.PullRequestReleased, pullRequest.toJson()));
+    for (const repository of new Map(claims.map(t => [JSON.stringify([t.push.host, t.push.path]), t.push])).values())
       this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path).toJson()));
   }
 
@@ -142,18 +145,20 @@ export class PushRecorder implements IEventListener {
     return pushes;
   }
 
-  private async saveAsync(reply: Message, read: ReplyPushes, pushes: readonly BranchPush[]): Promise<readonly BranchPush[]> {
+  private async saveAsync(reply: Message, read: ReplyPushes, pushes: readonly BranchPush[]): Promise<readonly PushClaim[]> {
     const teammateId = reply.teammateId;
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (!Object.isNull(teammateId))
         for (const step of read.steps.filter(t => t.opensPullRequest))
           await this.context.branchPushes.giveCreatedAsync(reply.chatId, teammateId, new Date(step.startedAt).toISOString(),
             new Date(step.endedAt + Resources.openedPullRequestLag).toISOString(), transaction);
-      const added: BranchPush[] = [];
-      for (const push of pushes)
-        if (await this.context.branchPushes.addAsync(push, transaction))
-          added.push(push);
-      return added;
+      const claims: PushClaim[] = [];
+      for (const push of pushes) {
+        const claim = await this.context.branchPushes.addAsync(push, transaction);
+        if (!Object.isNull(claim))
+          claims.push(claim);
+      }
+      return claims;
     });
   }
 }

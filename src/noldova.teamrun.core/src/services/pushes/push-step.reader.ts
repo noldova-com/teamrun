@@ -17,6 +17,7 @@ import { PushStep } from "../../models/push-step.js";
 import { ReplyPushes } from "../../models/reply-pushes.js";
 import { ShownPush } from "../../models/shown-push.js";
 import { Resources } from "../../resources.js";
+import { CommandScan } from "./command-scan.js";
 
 export class PushStepReader {
   public static pushesOf(reply: Message, chatFolder: string): ReplyPushes {
@@ -73,11 +74,20 @@ export class PushStepReader {
         isFetch = true;
       else if (Resources.pushTargetPattern.test(line))
         isFetch = false;
-      const match = isFetch ? null : Resources.pushedRefPattern.exec(line);
-      if (!Object.isNull(match))
-        shown.push(new ShownPush(match[2] as string, match[1] ?? null));
+      const push = isFetch ? null : PushStepReader.shownAt(line);
+      if (!Object.isNull(push))
+        shown.push(push);
     }
     return shown;
+  }
+
+  private static shownAt(line: string): ShownPush | null {
+    const words = line.trim().split(Resources.blanksPattern);
+    const [first = String.empty, second, ...others] = Resources.pushMarks.includes(words[0] as string) ? words.slice(1) : words;
+    const isNew = first === Resources.newBranchWords[0] && second === Resources.newBranchWords[1];
+    const commit = Resources.commitRangePattern.exec(first)?.[1] ?? null;
+    const [arrow, branch] = isNew ? others.slice(1) : others;
+    return (isNew || !Object.isNull(commit)) && arrow === Resources.pushArrow && !Object.isUndefined(branch) ? new ShownPush(branch, commit) : null;
   }
 
   private static stepOf(detail: MessageDetail, results: ReadonlyMap<string, MessageDetail>, replyEnd: string | null): PushStep | null {
@@ -110,13 +120,13 @@ export class PushStepReader {
   }
 
   private static refsOf(command: string): readonly (string | null)[] {
-    return [...command.matchAll(Resources.gitPushPattern)].flatMap(t => PushStepReader.targetsOf(t[1] as string));
+    return new CommandScan(command).pushes.flatMap(t => PushStepReader.targetsOf(t));
   }
 
-  private static targetsOf(rest: string): readonly (string | null)[] {
+  private static targetsOf(given: readonly string[]): readonly (string | null)[] {
     const words: string[] = [];
     let isValue = false;
-    for (const word of rest.split(Resources.blankPattern).map(t => t.replaceAll(Resources.quotePattern, String.empty)).filter(t => t.length > 0)) {
+    for (const word of given) {
       if (!isValue && !word.startsWith(Resources.optionMark))
         words.push(word);
       isValue = !isValue && Resources.pushValueOptions.includes(word);
@@ -131,8 +141,7 @@ export class PushStepReader {
   }
 
   private static foldersOf(command: string, folder: string): readonly string[] {
-    return [folder, ...[...command.matchAll(Resources.enteredFolderPattern)].map(t => t[1] as string)
-      .map(t => t.replaceAll(Resources.quotePattern, String.empty)).filter(t => t.length > 0 && !Resources.unknownBranchPattern.test(t))
+    return [folder, ...new CommandScan(command).folders.filter(t => !Resources.unknownBranchPattern.test(t))
       .map(t => t === Resources.homeFolder || Resources.homeTargetPattern.test(t) ? join(homedir(), t.slice(1)) : resolve(folder, t))];
   }
 

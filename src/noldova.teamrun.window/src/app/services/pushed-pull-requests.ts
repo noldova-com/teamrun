@@ -29,13 +29,15 @@ export class PushedPullRequests {
   private readonly repositories: Map<string, PushedRepositoryReads> = new Map();
   private readonly releases: readonly (() => void)[];
   private limitedUntil: number = 0;
+  private pushes: number = 0;
   private isStopped: boolean = false;
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer = new PullRequestTimer()) {
     this.context = context;
     this.timer = timer;
     this.releases = [
-      context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.readNow(this.entryOf(PushedRepository.fromJson(t)))),
+      context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.onPushed(PushedRepository.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => void this.onStateAsync()),
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
       context.onDependencyChanged(t => this.onDependency(t)),
@@ -44,19 +46,8 @@ export class PushedPullRequests {
   }
 
   public async startAsync(): Promise<void> {
-    if (!this.context.isDependencyActive(GitHubNames.moduleId))
-      return;
-    try {
-      const list = PushedRepositoryList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PushedRepositoryList), null));
-      for (const repository of list.repositories)
-        this.entryOf(repository);
+    if (this.context.isDependencyActive(GitHubNames.moduleId) && await this.listAsync())
       this.readAll();
-    }
-    catch (error) {
-      if (!PushedPullRequests.isExpected(error))
-        throw error;
-      this.context.log(Resources.formatPushedRepositoriesUnread(error.message));
-    }
   }
 
   public stop(): void {
@@ -64,8 +55,39 @@ export class PushedPullRequests {
     for (const release of this.releases)
       release();
     for (const entry of this.repositories.values())
-      PushedPullRequests.cancel(entry);
+      PushedPullRequests.forget(entry);
     this.repositories.clear();
+  }
+
+  private async listAsync(): Promise<boolean> {
+    const pushes = this.pushes;
+    try {
+      const list = PushedRepositoryList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PushedRepositoryList), null));
+      const listed = new Set(list.repositories.map(t => this.entryOf(t)));
+      for (const [key, entry] of this.repositories)
+        if (!listed.has(entry) && entry.push <= pushes) {
+          PushedPullRequests.forget(entry);
+          this.repositories.delete(key);
+        }
+      return true;
+    }
+    catch (error) {
+      if (!PushedPullRequests.isExpected(error))
+        throw error;
+      this.context.log(Resources.formatPushedRepositoriesUnread(error.message));
+      return false;
+    }
+  }
+
+  private onPushed(repository: PushedRepository): void {
+    const entry = this.entryOf(repository);
+    entry.push = ++this.pushes;
+    this.readNow(entry);
+  }
+
+  private async onStateAsync(): Promise<void> {
+    if (this.repositories.size > 0)
+      await this.listAsync();
   }
 
   private onMessage(message: Message): void {
@@ -136,7 +158,7 @@ export class PushedPullRequests {
     finally {
       entry.isReading = false;
     }
-    if (this.isStopped)
+    if (entry.isForgotten)
       return;
     if (!Object.isNull(retry))
       this.wait(entry, retry);
@@ -152,23 +174,23 @@ export class PushedPullRequests {
     if (!listed.isSignedIn)
       return;
     entry.isLarge = listed.hasMore;
-    const left = await this.sendAsync(repository, listed.rows.map(t => new PullRequestHead(t.reference.number, t.headBranch, t.url)));
+    const left = await this.sendAsync(entry, listed.rows.map(t => new PullRequestHead(t.reference.number, t.headBranch, t.url)));
     if (!listed.hasMore)
       return;
-    const found: PullRequestHead[] = [];
     for (const branch of left.unmatchedBranches) {
+      if (entry.isForgotten)
+        return;
       const item = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
         new BranchQuery(host, path, branch, null).toJson())).pullRequest;
       if (!Object.isNull(item) && PushedPullRequests.openStates.includes(item.state))
-        found.push(new PullRequestHead(item.reference.number, branch, item.url));
+        await this.sendAsync(entry, [new PullRequestHead(item.reference.number, branch, item.url)]);
+      entry.askedBranch = branch;
     }
-    if (found.length > 0)
-      await this.sendAsync(repository, found);
   }
 
-  private async sendAsync(repository: PushedRepository, heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+  private async sendAsync(entry: PushedRepositoryReads, heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
     return PullRequestsMatch.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestsMatch),
-      new PullRequestsMatchParams(repository.host, repository.path, heads).toJson()));
+      new PullRequestsMatchParams(entry.repository.host, entry.repository.path, heads, entry.askedBranch).toJson()));
   }
 
   private wait(entry: PushedRepositoryReads, delay: number): void {
@@ -185,6 +207,11 @@ export class PushedPullRequests {
   private static isExpected(error: unknown): error is Error {
     return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException
       || error instanceof ProtocolException;
+  }
+
+  private static forget(entry: PushedRepositoryReads): void {
+    entry.isForgotten = true;
+    PushedPullRequests.cancel(entry);
   }
 
   private static cancel(entry: PushedRepositoryReads): void {

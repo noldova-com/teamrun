@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { Event, EventName, PullRequestsMatch, type PullRequestsMatchParams, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
@@ -31,7 +32,9 @@ export class BranchPushesService implements IBranchPushesService {
     const found = new Set(params.pullRequests.map(t => t.branch));
     const unmatched: string[] = [];
     const created = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      unmatched.push(...(await store.listBranchesAsync(params.host, params.path, transaction)).filter(t => !found.has(t)));
+      const branches = (await store.listBranchesAsync(params.host, params.path, transaction)).filter(t => !found.has(t)).toSorted();
+      const after = params.afterBranch ?? String.empty;
+      unmatched.push(...branches.filter(t => t > after), ...branches.filter(t => t <= after));
       return await store.matchAsync(params, new Date().toISOString(), transaction);
     });
     for (const pullRequest of created)

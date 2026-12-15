@@ -88,8 +88,12 @@ export class PushRecorderTests {
   }
 
   private static async matchAsync(host: CoreHost, path: string, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+    return await PushRecorderTests.matchAfterAsync(host, path, null, ...heads);
+  }
+
+  private static async matchAfterAsync(host: CoreHost, path: string, after: string | null, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
     const answer = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch,
-      new PullRequestsMatchParams("github.com", path, heads).toJson()));
+      new PullRequestsMatchParams("github.com", path, heads, after).toJson()));
     return PullRequestsMatch.fromJson(answer.payload);
   }
 
@@ -197,6 +201,63 @@ export class PushRecorderTests {
     const numbers = await Promise.all([bob, alice, carol].map(async t => (await host.context.branchPushes.listOfTeammateAsync(t.id))
       .map(p => p.head.number).join("+")));
     Assert.areEqual("1,2,2", numbers.join());
+  }
+
+  @TestMethod
+  public async takesAPullRequestFromTheOtherChatWhenTheClonesMainChatClaimsItsPushButNotOneItOpenedOrPushedItself(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const home = await host.openProjectAsync("app");
+    const root = await host.openProjectAsync("root");
+    const [mine, hers] = [await host.createChatAsync(home), await host.createChatAsync(root)];
+    const [bob, alice] = [await PushRecorderTests.teammateAsync(host, "Bob"), await PushRecorderTests.teammateAsync(host, "Alice")];
+    const clone = new PushedClone(home.rootPath);
+    const other = new PushedClone(join(root.rootPath, "app-2"));
+    const recorder = PushRecorderTests.recorderOf(host);
+    const details = PushRecorderTests.ended(`git -C "${home.rootPath}" push origin lost opened both`, "a");
+    const heads = [PushRecorderTests.headOf(1, "lost"), PushRecorderTests.headOf(2, "opened"), PushRecorderTests.headOf(3, "both")];
+    const first = await PushRecorderTests.askAsync(host, hers, "@Alice push", alice, details, () => {
+      for (const name of ["lost", "opened", "both"])
+        clone.push(name, new Date().toISOString());
+      other.push("both", new Date().toISOString());
+    });
+    const second = await PushRecorderTests.askAsync(host, mine, "@Bob push", bob, details);
+
+    await recorder.recordAsync(PushRecorderTests.startedWith(first, first));
+    await PushRecorderTests.matchAsync(host, "noldova-com/app", ...heads);
+    const before = (await host.chats.listPullRequestsAsync()).pullRequests.filter(t => t.chatId === hers.id).map(t => t.number).sort().join();
+    const opened = new CreatedPullRequest(hers.id, "github.com", "noldova-com/app", 2, "opened", "https://github.com/pull/2", "2026-12-15T08:00:00.000Z");
+    const isNew = await host.chats.recordPullRequestAsync(opened);
+    await host.context.database.connection.runInTransactionAsync(t => host.context.branchPushes.giveCreatedAsync(hers.id, alice.id, opened.createdAt, opened.createdAt, t));
+    await recorder.recordAsync(PushRecorderTests.startedWith(second, first));
+    await PushRecorderTests.matchAsync(host, "noldova-com/app", ...heads);
+    const kept = (await host.chats.listPullRequestsAsync()).pullRequests;
+
+    Assert.areEqual("1,2,3 true", `${before} ${isNew}`);
+    Assert.areEqual("2,3", kept.filter(t => t.chatId === hers.id).map(t => t.number).sort().join());
+    Assert.areEqual("1,2,3", kept.filter(t => t.chatId === mine.id).map(t => t.number).sort().join());
+    Assert.areEqual("2,3", (await host.context.branchPushes.listOfTeammateAsync(alice.id)).map(t => t.head.number).sort().join());
+    Assert.areEqual("1,2,3", (await host.context.branchPushes.listOfTeammateAsync(bob.id)).map(t => t.head.number).sort().join());
+    Assert.areEqual(1, host.listener.names().filter(t => t === EventName.PullRequestReleased).length);
+  }
+
+  @TestMethod
+  public async namesTheNextUnmatchedBranchesAfterTheOneLastAskedAbout(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const names = Array.from({ length: 23 }, (_, index) => `b${index + 10}`);
+    await PushRecorderTests.recorderOf(host).recordAsync(await PushRecorderTests.askAsync(host, chat, "Push", null,
+      PushRecorderTests.ended(`git push origin ${names.join(" ")}`, "a"), () => {
+        for (const name of names)
+          clone.push(name, new Date().toISOString());
+      }));
+
+    const first = await PushRecorderTests.matchAsync(host, "noldova-com/app", PushRecorderTests.headOf(1, "b10"));
+    const second = await PushRecorderTests.matchAfterAsync(host, "noldova-com/app", first.unmatchedBranches.at(-1) ?? null, PushRecorderTests.headOf(1, "b10"));
+
+    Assert.areEqual(names.slice(1, 21).join(), first.unmatchedBranches.join());
+    Assert.areEqual([...names.slice(21), ...names.slice(1, 19)].join(), second.unmatchedBranches.join());
   }
 
   @TestMethod

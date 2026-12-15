@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PushStepReader } from "@noldova/teamrun.core";
+import { CommandScan, PushStepReader } from "@noldova/teamrun.core";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -41,6 +41,41 @@ export class PushStepReaderTests {
     Assert.areEqual(1, PushStepReader.unnamedIn("gh pr create --title x"));
     Assert.areEqual(0, PushStepReader.unnamedIn("git push origin feature"));
     Assert.areEqual(1, PushStepReader.unnamedIn("git push origin HEAD:"));
+  }
+
+  @TestMethod
+  public takesOnlyGitsPushCommandAlsoInsideAShellsText(): void {
+    for (const command of ["git log --grep=push", "git log push", "git commit -m \"git push origin a\"", "git stash push -m x", "git -C push status", "echo push", "git", "git x\\"])
+      Assert.areEqual(0, PushStepReader.unnamedIn(command) + PushStepReader.branchesIn(command).length, command);
+    Assert.areEqual("a", PushStepReader.branchesIn("/bin/zsh -lc 'cd \"x y\" && git push origin a'").join());
+    Assert.areEqual("b", PushStepReader.branchesIn("bash -c \"git -c user.name=x -C \\\"/a b\\\" push origin b\"").join());
+    Assert.areEqual("g", PushStepReader.branchesIn("git -C \"C:\\\\app\\\\\" push origin g").join());
+    Assert.areEqual("h", PushStepReader.branchesIn("echo \"open\\\ngit push origin h").join());
+    Assert.areEqual("c", PushStepReader.branchesIn("sudo /usr/bin/git --no-pager push \\\n  origin c > log 2>&1").join());
+    Assert.areEqual("d,e", PushStepReader.branchesIn("(git push origin d); x=$(git.exe push origin e)").join());
+    Assert.areEqual("f", PushStepReader.branchesIn("git commit -F - <<EOF\nDon't stop\nEOF\ngit push origin f").join());
+  }
+
+  @TestMethod
+  public readsACommandsCharactersAFewTimesAtMostHoweverLongItIs(): void {
+    const length = 20_000;
+    const quote = "\"";
+    const texts = [" ".repeat(length), "\n".repeat(length), "git ".repeat(length), "git -C ".repeat(length), "git push ".repeat(length), "cd\n".repeat(length),
+      "a".repeat(length), quote.repeat(length + 1), "'\"".repeat(length), `${quote}${"\\\"".repeat(length)}`, `'${quote}${"a ".repeat(length)}`,
+      "\\".repeat(length + 1), `${quote}${"\\\\\\\"' ".repeat(length)}`, "'\n".repeat(length), `bash -c '${"git ".repeat(length)}'`];
+
+    for (const text of texts) {
+      const { reads } = new CommandScan(text);
+      Assert.isTrue(reads >= text.length / 2 && reads <= text.length * 4, `${reads} reads of ${text.length} characters: ${text.slice(0, 20)}`);
+    }
+  }
+
+  @TestMethod
+  public findsNoPushInLongIndentedOutput(): void {
+    const blanks = " ".repeat(200_000);
+
+    Assert.areEqual(0, PushStepReader.shownIn(`${blanks}\n+${blanks}x\n +\n${blanks}1234..5678 a -> \n 1234..5678 a b c\n [new tag] a -> b`).length);
+    Assert.areEqual("b", PushStepReader.shownIn(`${blanks}+${blanks}1234...5678${blanks}a -> b`).map(t => t.branch).join());
   }
 
   @TestMethod
@@ -93,7 +128,7 @@ export class PushStepReaderTests {
   @TestMethod
   public collectsTheFoldersCommandsRunInAndEnter(): void {
     const steps = [PushStepReaderTests.stepOf({ command: "cd ../two && git push", cwd: "one" }),
-      PushStepReaderTests.stepOf({ command: "git -C \"/a b/three\" push; cd ~/four; cd ~; cd $X" }, null, 1)];
+      PushStepReaderTests.stepOf({ command: "if cd; then cd \"/a b/three\"; fi; git -C \"/a b/three\" push; git -C; cd ~/four; cd ~; cd $X; {" }, null, 1)];
 
     const read = PushStepReader.pushesOf(PushStepReaderTests.replyOf(steps), resolve("/work"));
 

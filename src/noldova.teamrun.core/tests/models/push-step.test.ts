@@ -21,11 +21,18 @@ export class PushStepTests {
 
   @TestMethod
   public takesEveryPushACommandNamesWhileItRan(): void {
-    const step = new PushStep(10_500, 12_200, true, ["a", "b"], 0, []);
+    const step = new PushStep(10_500, 13_200, true, ["a", "b"], 0, []);
     const entries = [PushStepTests.entryOf("b", 13), PushStepTests.entryOf("a", 10), PushStepTests.entryOf("a", 9), PushStepTests.entryOf("c", 11),
       PushStepTests.entryOf("b", 14)];
 
     Assert.areEqual("a@10,b@13", PushStepTests.matchedBy(step, entries));
+  }
+
+  @TestMethod
+  public leavesAPushGitLoggedInTheSecondAfterTheCommandEnded(): void {
+    const entries = [PushStepTests.entryOf("b", 12), PushStepTests.entryOf("b", 13)];
+
+    Assert.areEqual("b@12", PushStepTests.matchedBy(new PushStep(10_500, 12_200, true, ["b"], 0, []), entries));
   }
 
   @TestMethod

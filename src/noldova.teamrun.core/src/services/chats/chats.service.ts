@@ -112,7 +112,7 @@ export class ChatsService implements IChatsService {
 
   public async recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean> {
     return await this.context.database.connection.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
-      [pullRequest.chatId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt])) > 0;
+      [pullRequest.chatId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt, 0])) > 0;
   }
 
   public async listPullRequestsAsync(): Promise<CreatedPullRequestList> {

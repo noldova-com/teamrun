@@ -22,9 +22,9 @@ export class BranchPushesMigrationTests {
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
 
     Assert.areEqual("20261215100000_BranchPushes", migration.id);
-    Assert.areEqual(5, statements.length);
+    Assert.areEqual(6, statements.length);
     Assert.isTrue(statements[0]?.includes("CREATE TABLE \"branchPushes\"") ?? false);
     Assert.isTrue(statements[1]?.includes("CREATE TABLE \"teammatePullRequests\"") ?? false);
-    Assert.areEqual("INSERT INTO earlierPushes (position) VALUES ('')", statements[4]);
+    Assert.areEqual("INSERT INTO earlierPushes (position) VALUES ('')", statements[5]);
   }
 }

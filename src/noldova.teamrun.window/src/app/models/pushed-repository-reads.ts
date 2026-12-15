@@ -14,6 +14,9 @@ export class PushedRepositoryReads {
   public isReading: boolean = false;
   public isOwed: boolean = false;
   public isLarge: boolean = false;
+  public isForgotten: boolean = false;
+  public push: number = 0;
+  public askedBranch: string | null = null;
   public readAt: number = 0;
   public failures: number = 0;
 

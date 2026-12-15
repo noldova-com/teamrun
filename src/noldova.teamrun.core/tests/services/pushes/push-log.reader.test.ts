@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { GitPlace, PushLogReader } from "@noldova/teamrun.core";
@@ -26,6 +27,7 @@ export class PushLogReaderTests {
     const clone = new GitRepository(join(folder.path, "clone"));
     clone.commit();
     clone.git("remote", "add", "origin", remote.path);
+    clone.git("push", "-q", "origin", "HEAD:main");
     clone.git("worktree", "add", "-q", "-b", "feature/one", join(folder.path, "tree"));
     const tree = join(folder.path, "tree");
     clone.git("-C", tree, "push", "-q", "origin", "feature/one");
@@ -96,9 +98,54 @@ export class PushLogReaderTests {
   }
 
   @TestMethod
+  public async leavesTheDefaultBranchOutWhenTheCloneDoesNotKnowTheRemotes(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const usual = new PushedClone(join(folder.path, "usual"));
+    const other = new PushedClone(join(folder.path, "other"));
+    const cloned = new PushedClone(join(folder.path, "cloned"));
+    for (const clone of [usual, other])
+      clone.forgetDefaultBranch("commit (initial): Start");
+    cloned.forgetDefaultBranch("clone: from github.com:noldova-com/cloned");
+    usual.push("feature", "2026-12-15T08:00:00Z");
+    usual.push("main", "2026-12-15T08:01:00Z");
+    other.push("fetched", "2026-12-15T07:59:00Z", "bbbbbb", "fetch origin: storing head");
+    other.push("later", "2026-12-15T08:01:00Z");
+    other.push("trunk", "2026-12-15T08:00:00Z");
+    other.push("trunk", "2026-12-15T08:02:00Z");
+    cloned.push("only", "2026-12-15T08:00:00Z");
+    const reader = new PushLogReader();
+
+    const log = await reader.readAsync(await reader.placesUnderAsync(folder.path), 0);
+
+    Assert.areEqual("cloned:only,other:later,usual:feature", log.entries.map(t => `${basename(t.folder)}:${t.branch}`).sort().join());
+  }
+
+  @TestMethod
+  public async passesOverAChildWhoseGitEntryIsNoFileOrFolder(): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    using folder = new TemporaryDataDirectory();
+    const clone = new PushedClone(join(folder.path, "app"));
+    const pipe = join(folder.path, "pipe");
+    execFileSync("mkfifo", [pipe]);
+    for (const name of ["linked", "common", "loop"])
+      mkdirSync(join(folder.path, name));
+    symlinkSync(pipe, join(folder.path, "linked", ".git"));
+    symlinkSync(join(folder.path, "loop", ".git"), join(folder.path, "loop", ".git"));
+    writeFileSync(join(folder.path, "common", ".git"), "gitdir: own\n");
+    mkdirSync(join(folder.path, "common", "own"));
+    symlinkSync(pipe, join(folder.path, "common", "own", "commondir"));
+
+    const places = await new PushLogReader().placesUnderAsync(folder.path);
+
+    Assert.areEqual(clone.path, places.map(t => t.folder).join());
+  }
+
+  @TestMethod
   public async letsAFaultThatIsNotTheFileSystemsThrough(): Promise<void> {
     const error = await Assert.throwsAsync(() => new PushLogReader().readAsync([new GitPlace("app", "app\0")], 0), TypeError);
 
     Assert.isTrue(error.message.includes("null bytes"), error.message);
+    await Assert.throwsAsync(() => new PushLogReader().placesUnderAsync("app\0"), TypeError);
   }
 }

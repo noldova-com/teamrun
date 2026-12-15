@@ -49,7 +49,7 @@ export class HistoryIndexesMigrationTests {
     await using current = await TestDatabase.openAsync(directory.path);
 
     const added = (await HistoryIndexesMigrationTests.listIndexesAsync(current.database.connection)).filter(t => !before.includes(t));
-    Assert.areEqual(["IX_approvals_id_unsent", "IX_approvals_status_pending", "IX_chatWakes_chatId", "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_open",
+    Assert.areEqual(["IX_approvals_id_unsent", "IX_approvals_status_pending", "IX_branchPushes_host_path_branch", "IX_chatWakes_chatId", "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_open",
       "IX_messages_chatId_sequence_runningSubAgents", "IX_messages_chatId_teammateId_usage", "IX_messages_chatId_updatedAt"].join(), added.join());
   }
 

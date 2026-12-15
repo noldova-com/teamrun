@@ -37,7 +37,7 @@
       "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.replyThinking", "teamrun.replyCheckpointStarted", "teamrun.replyCheckpointEnded", "teamrun.replyCompactionStarted", "teamrun.replyCompactionEnded", "teamrun.replyRetrying",
       "teamrun.replyRetryEnded", "teamrun.approvalCreated",
       "teamrun.approvalUpdated", "teamrun.providerUpdated", "teamrun.providerSignInsChanged", "teamrun.providerKindsChanged", "teamrun.providerKindInstallationChanged",
-      "teamrun.chatRewound", "teamrun.chatDeleted", "teamrun.pullRequestCreated", "teamrun.branchPushed", "teamrun.signInLink", "teamrun.planUsageUpdated", "teamrun.backgroundTaskUpdated",
+      "teamrun.chatRewound", "teamrun.chatDeleted", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.branchPushed", "teamrun.signInLink", "teamrun.planUsageUpdated", "teamrun.backgroundTaskUpdated",
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",

@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -61,11 +62,10 @@ export class PushLogReader {
     const logs = join(place.gitFolder, Resources.remoteLogsPath);
     const entries: PushLogEntry[] = [];
     for (const remote of await PushLogReader.foldersInAsync(logs)) {
-      const usual = await PushLogReader.usualBranchOfAsync(place.gitFolder, remote);
-      for (const file of await readdir(join(logs, remote), { recursive: true, withFileTypes: true })) {
-        const path = join(file.parentPath, file.name);
-        const branch = path.slice(join(logs, remote).length + 1).replaceAll(Resources.backslash, Resources.pathSeparator);
-        if (!file.isFile() || branch === usual || branch === Resources.gitHeadFileName || (await stat(path)).mtimeMs < since - 1000)
+      const branches = await PushLogReader.branchLogsOfAsync(join(logs, remote));
+      const usual = await PushLogReader.usualBranchesOfAsync(place.gitFolder, remote, branches);
+      for (const [branch, path] of branches) {
+        if (usual.includes(branch) || (await stat(path)).mtimeMs < since - 1000)
           continue;
         for (const line of (await readFile(path, Resources.utf8Encoding)).split(Resources.lineSeparator)) {
           const match = Resources.pushLogPattern.exec(line);
@@ -77,33 +77,71 @@ export class PushLogReader {
     return entries;
   }
 
-  private static async usualBranchOfAsync(gitFolder: string, remote: string): Promise<string | null> {
-    const head = await PushLogReader.textAtAsync(join(gitFolder, Resources.remoteRefsPath, remote, Resources.gitHeadFileName));
+  private static async branchLogsOfAsync(folder: string): Promise<ReadonlyMap<string, string>> {
+    const logs = new Map<string, string>();
+    for (const file of await readdir(folder, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath, file.name);
+      const branch = path.slice(folder.length + 1).replaceAll(Resources.backslash, Resources.pathSeparator);
+      if (file.isFile() && branch !== Resources.gitHeadFileName)
+        logs.set(branch, path);
+    }
+    return logs;
+  }
+
+  private static async usualBranchesOfAsync(gitFolder: string, remote: string, logs: ReadonlyMap<string, string>): Promise<readonly string[]> {
+    const head = await PushLogReader.metadataAtAsync(join(gitFolder, Resources.remoteRefsPath, remote, Resources.gitHeadFileName));
     const prefix = Resources.formatRemoteHead(remote);
-    return head?.startsWith(prefix) === true ? head.slice(prefix.length).trim() : null;
+    if (head.startsWith(prefix))
+      return [head.slice(prefix.length).trim()];
+    const named = Resources.usualBranchNames.filter(t => logs.has(t));
+    const own = await PushLogReader.metadataAtAsync(join(gitFolder, Resources.headLogPath));
+    if (named.length > 0 || Resources.clonedLogPattern.test(own))
+      return named;
+    const firsts = new Map<string, number>();
+    for (const [branch, path] of logs) {
+      const first = Resources.firstPushPattern.exec(await PushLogReader.metadataAtAsync(path));
+      if (!Object.isNull(first))
+        firsts.set(branch, Number(first[1]));
+    }
+    const start = Math.min(...firsts.values());
+    return [...firsts].filter(t => t[1] === start).map(t => t[0]);
   }
 
   private static async placeAtAsync(folder: string): Promise<GitPlace | null> {
     const entry = join(folder, Resources.gitDirectoryName);
-    const found = await PushLogReader.orMissingAsync(stat(entry));
-    if (Object.isNull(found))
+    try {
+      const found = await stat(entry);
+      if (found.isDirectory())
+        return new GitPlace(folder, entry);
+      const link = found.isFile() ? Resources.gitLinkPattern.exec(await PushLogReader.metadataAtAsync(entry)) : null;
+      if (Object.isNull(link))
+        return null;
+      const own = resolve(folder, (link[1] as string).trim());
+      const common = await PushLogReader.metadataAtAsync(join(own, Resources.gitCommonFolderFileName));
+      return new GitPlace(folder, resolve(own, common.trim()));
+    }
+    catch (error) {
+      if (!FileSystemErrors.isFileSystemError(error))
+        throw error;
       return null;
-    if (found.isDirectory())
-      return new GitPlace(folder, entry);
-    const link = Resources.gitLinkPattern.exec(await readFile(entry, Resources.utf8Encoding));
-    if (Object.isNull(link))
-      return null;
-    const own = resolve(folder, link[1] as string);
-    const common = await PushLogReader.textAtAsync(join(own, Resources.gitCommonFolderFileName));
-    return new GitPlace(folder, Object.isNull(common) ? own : resolve(own, common.trim()));
+    }
   }
 
   private static async foldersInAsync(folder: string): Promise<readonly string[]> {
     return (await PushLogReader.orMissingAsync(readdir(folder, { withFileTypes: true })) ?? []).filter(t => t.isDirectory()).map(t => t.name);
   }
 
-  private static textAtAsync(path: string): Promise<string | null> {
-    return PushLogReader.orMissingAsync(readFile(path, Resources.utf8Encoding));
+  private static async metadataAtAsync(path: string): Promise<string> {
+    const file = await PushLogReader.orMissingAsync(open(path, constants.O_RDONLY | constants.O_NONBLOCK));
+    if (Object.isNull(file))
+      return String.empty;
+    try {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(Resources.gitMetadataLimit), 0, Resources.gitMetadataLimit, 0);
+      return buffer.toString(Resources.utf8Encoding, 0, bytesRead);
+    }
+    finally {
+      await file.close();
+    }
   }
 
   private static async orMissingAsync<T>(reading: Promise<T>): Promise<T | null> {

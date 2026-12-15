@@ -54,6 +54,7 @@ export class ChatPullRequests {
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onCreated(CreatedPullRequest.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestReleased), t => this.onReleased(CreatedPullRequest.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatRewound), t => this.refreshWhole(ChatRewoundPayload.fromJson(t).chatId)),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
       context.onEvent(GitNames.changedEvent, t => this.onGitChanged(GitChanged.fromJson(t).folder)),
@@ -164,6 +165,13 @@ export class ChatPullRequests {
   private onCreated(pullRequest: CreatedPullRequest): void {
     const created = new Map(this.created);
     created.set(pullRequest.chatId, [pullRequest, ...(created.get(pullRequest.chatId) ?? []).filter(t => t.url !== pullRequest.url)]);
+    this.created = created;
+    this.refresh(pullRequest.chatId, null);
+  }
+
+  private onReleased(pullRequest: CreatedPullRequest): void {
+    const created = new Map(this.created);
+    created.set(pullRequest.chatId, (created.get(pullRequest.chatId) ?? []).filter(t => t.url !== pullRequest.url));
     this.created = created;
     this.refresh(pullRequest.chatId, null);
   }

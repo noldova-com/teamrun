@@ -151,6 +151,9 @@ describe("ChatPullRequests", () => {
 
     context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
+    context.emit(EventName.PullRequestReleased, PullRequestSamples.created("c9", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
+    context.emit(EventName.PullRequestReleased, PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
     context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c9", "r2"));
     expect(context.requestCount(createdMethod)).toBe(1);
   });

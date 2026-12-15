@@ -101,6 +101,64 @@ describe("PushedPullRequests", () => {
     expect([context.requestCount(heads), timer.waits]).toEqual([2, [1_800_000]]);
   });
 
+  it("goes on after the branch last asked about, also after a failure between two", async () => {
+    answer = fullList();
+    const asked: string[] = [];
+    context.answerModule(branch, (parameters: JsonValue) => {
+      asked.push(BranchQuery.fromJson(parameters).branch);
+      if (asked.length === 2)
+        throw PullRequestSamples.failure("offline");
+      return new BranchPullRequest(null, []).toJson();
+    });
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000]));
+    timer.fire();
+    await Wait.until(() => expect(asked).toEqual(["late", "merged", "late", "merged", "gone"]));
+
+    expect(sent.map(t => t.afterBranch)).toEqual([null, "late"]);
+  });
+
+  it("forgets a repository nobody's pushes name any more, with its wait and its branches still to ask, but not one pushed to meanwhile", async () => {
+    repositories = [app, site];
+    failure = PullRequestSamples.failure("offline");
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.pending).toBe(2));
+    repositories = [];
+    const listed = new DeferredResponse();
+    context.answer(MethodName.PushedRepositoryList, () => listed.promise);
+    context.emit(EventName.StateInvalidated, null);
+    failure = null;
+    answer = fullList();
+    const asked = new DeferredResponse();
+    context.answerModule(branch, () => asked.promise);
+    context.emit(EventName.BranchPushed, app.toJson());
+    listed.resolve(new PushedRepositoryList([]).toJson());
+
+    await Wait.until(() => expect([timer.pending, context.requestCount(branch)]).toEqual([0, 1]));
+    context.answer(MethodName.PushedRepositoryList, () => new PushedRepositoryList([]).toJson());
+    context.emit(EventName.StateInvalidated, null);
+    answer = new HostPullRequestHeads([headOf(1, "one")], false);
+    const readSiteAsync = async (count: number): Promise<void> => {
+      context.emit(EventName.BranchPushed, site.toJson());
+      await Wait.until(() => expect(sent.filter(t => t.path === site.path).length).toBe(count));
+    };
+    await readSiteAsync(1);
+    asked.resolve(new BranchPullRequest(null, []).toJson());
+    await readSiteAsync(2);
+
+    expect([context.requestCount(branch), context.requestCount("teamrun.pushedRepositoryList")]).toEqual([1, 3]);
+  });
+
+  it("doesn't list the repositories again while it knows none", async () => {
+    repositories = [];
+    await pushed.startAsync();
+
+    context.emit(EventName.StateInvalidated, null);
+
+    expect(context.requestCount("teamrun.pushedRepositoryList")).toBe(1);
+  });
+
   it("asks once more when pushes come while it asks, no sooner than five minutes after a reply, and at once after a push", async () => {
     await pushed.startAsync();
     context.emit(EventName.BranchPushed, app.toJson());

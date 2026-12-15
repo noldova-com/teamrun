@@ -18,12 +18,14 @@ export class PushedPullRequestsTests {
   @TestMethod
   public readsEachModelBackAsItWasWritten(): void {
     const repositories = new PushedRepositoryList([new PushedRepository("github.com", "noldova-com/app")]);
-    const params = new PullRequestsMatchParams("github.com", "noldova-com/app", [PushedPullRequestsTests.head]);
+    const params = new PullRequestsMatchParams("github.com", "noldova-com/app", [PushedPullRequestsTests.head], "last");
     const match = new PullRequestsMatch(["left"]);
     const own = new TeammatePullRequest("t1", "github.com", "noldova-com/app", PushedPullRequestsTests.head, "2026-12-15T08:00:00.000Z");
 
     Assert.areEqual(JSON.stringify(repositories.toJson()), JSON.stringify(PushedRepositoryList.fromJson(repositories.toJson()).toJson()));
     Assert.areEqual(JSON.stringify(params.toJson()), JSON.stringify(PullRequestsMatchParams.fromJson(params.toJson()).toJson()));
+    Assert.areEqual("last", PullRequestsMatchParams.fromJson(params.toJson()).afterBranch);
+    Assert.isNull(PullRequestsMatchParams.fromJson(new PullRequestsMatchParams("h", "o/r", []).toJson()).afterBranch);
     Assert.areEqual('{"unmatchedBranches":["left"]}', JSON.stringify(PullRequestsMatch.fromJson(match.toJson()).toJson()));
     Assert.areEqual(JSON.stringify(own.toJson()), JSON.stringify(TeammatePullRequest.fromJson(own.toJson()).toJson()));
     Assert.areEqual("https://github.com/noldova-com/app/pull/7", own.url);
