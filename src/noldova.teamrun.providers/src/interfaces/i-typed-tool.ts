@@ -16,7 +16,9 @@ export interface ITypedTool {
   readonly words: TypedToolWords | null;
 
   isWhole(input: JsonObject): boolean;
+  isFitting(input: JsonObject): boolean;
   isTyping(input: JsonObject): boolean;
+  mayCarry(input: JsonObject): boolean;
   hide(input: JsonObject): JsonObject;
   textOf(input: JsonObject): string | null;
 }
