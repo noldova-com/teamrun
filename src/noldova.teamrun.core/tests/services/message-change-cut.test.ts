@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, MessageChangeCut, Resources } from "@noldova/teamrun.core";
+import { Message } from "@noldova/teamrun.protocol";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
@@ -194,6 +197,24 @@ export class MessageChangeCutTests {
     Assert.isDefined(record);
 
     Assert.throws(() => MessageChangeCut.isReadable(record), DataException);
+  }
+
+  @TestMethod
+  public async aFaultInReadingAMessageIsNotTakenForAnUnreadableMessage(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const [record] = await host.connection.queryAsync(new SqlQuery("SELECT 'm1' AS id, ? AS json", [MessageChangeHost.jsonOf("m1")]));
+    Assert.isDefined(record);
+    const reading = mock.method(Message, "fromJson", (): Message => {
+      throw new TypeError("A fault");
+    });
+
+    try {
+      Assert.throws(() => MessageChangeCut.isReadable(record), TypeError);
+    }
+    finally {
+      reading.mock.restore();
+    }
+    Assert.isTrue(MessageChangeCut.isReadable(record));
   }
 
   private static async countPagesAsync(host: MessageChangeHost): Promise<number> {
