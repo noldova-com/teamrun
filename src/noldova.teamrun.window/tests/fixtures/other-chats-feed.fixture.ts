@@ -335,6 +335,11 @@ export class OtherChatsFeed {
     return this.all(selector).map(t => t.textContent.trim());
   }
 
+  public missingTexts(): readonly string[] {
+    return this.all("[data-message-id]").filter(t => !Object.isNull(t.querySelector(".nol-message-empty")) || t.textContent.includes("No text"))
+      .map(t => Required.of(t.dataset["messageId"]));
+  }
+
   public unlabelled(): string[] {
     return this.all("[aria-labelledby]").filter(t => t.getBoundingClientRect().height > 0)
       .map(t => Required.of(t.getAttribute("aria-labelledby"))).filter(t => Object.isNull(document.getElementById(t)));
