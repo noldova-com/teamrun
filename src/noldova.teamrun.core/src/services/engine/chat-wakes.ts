@@ -13,6 +13,7 @@ import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -20,12 +21,14 @@ import { ReplyOrder } from "./reply-order.js";
 
 export class ChatWakes {
   private readonly context: DatabaseContext;
+  private readonly messages: IMessagesService;
   private readonly log: ILog | null;
   private readonly skipped: Set<string> = new Set();
   private readonly changed: () => void;
 
-  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void) {
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void) {
     this.context = context;
+    this.messages = messages;
     this.log = log;
     this.changed = changed;
   }
@@ -42,7 +45,7 @@ export class ChatWakes {
 
   public async updateAsync(changed: ChatWake, transaction: SqlTransaction): Promise<void> {
     const wake = changed.state === ChatWakeState.Ready && Object.isNull(changed.place)
-      ? changed.withPlace(await this.nextPlaceAsync(changed.chatId, transaction)) : changed;
+      ? await this.placeLastAsync(changed, transaction) : changed;
     await transaction.executeAsync(new SqlQuery(Resources.updateChatWake,
       [wake.state, JSON.stringify(wake.toJson()), new Date().toISOString(), wake.id]));
     this.changed();
@@ -65,8 +68,8 @@ export class ChatWakes {
     return state === ChatWakeState.Ready ? ReplyOrder.sortWakes(wakes) : wakes;
   }
 
-  private async nextPlaceAsync(chatId: string, transaction: SqlTransaction): Promise<number> {
-    const [last] = await transaction.queryAsync(new SqlQuery(Resources.selectLastSequenceByChat, [chatId]));
-    return Object.isUndefined(last) ? 0 : last.readInteger(Resources.sequenceColumn) + 1;
+  private async placeLastAsync(wake: ChatWake, transaction: SqlTransaction): Promise<ChatWake> {
+    const ready = (await this.listAsync(ChatWakeState.Ready, transaction)).filter(t => t.chatId === wake.chatId);
+    return wake.withPlace(await this.messages.nextSequenceAsync(wake.chatId, transaction), Math.max(0, ...ready.map(t => ReplyOrder.rankOf(t))) + 1);
   }
 }

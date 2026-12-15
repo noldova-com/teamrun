@@ -301,7 +301,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.registry = registry;
     this.modeGate = new ModeGate(kind => this.registry.get(kind), item => this.modeGateCeilingAsync(item));
     this.events = events;
-    this.wakes = new ChatWakes(context, log, () => this.changeWork());
+    this.wakes = new ChatWakes(context, messages, log, () => this.changeWork());
     this.owedWakes = new OwedWakes(t => this.track(t, this.settleWakesAsync(t, [])));
     this.attachments = attachments ?? new AttachmentStore(context.dataDirectory);
     this.sharedImages = sharedImages ?? new SharedImages(join(context.dataDirectory, Resources.sharedImagesDirectoryName), undefined, undefined, undefined, log);

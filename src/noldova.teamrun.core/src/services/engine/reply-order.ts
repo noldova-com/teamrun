@@ -30,7 +30,7 @@ export class ReplyOrder {
   }
 
   public static sortWakes(wakes: readonly ChatWake[]): readonly ChatWake[] {
-    return wakes.toSorted((t, u) => ReplyOrder.placeOf(t) - ReplyOrder.placeOf(u));
+    return wakes.toSorted((t, u) => ReplyOrder.placeOf(t) - ReplyOrder.placeOf(u) || ReplyOrder.rankOf(t) - ReplyOrder.rankOf(u));
   }
 
   public static goesBefore(wake: ChatWake, next: ReplyWork | null): boolean {
@@ -39,6 +39,10 @@ export class ReplyOrder {
 
   public static placeOf(wake: ChatWake): number {
     return wake.place ?? 0;
+  }
+
+  public static rankOf(wake: ChatWake): number {
+    return wake.rank ?? 0;
   }
 
   private static isFromPerson(message: Message): boolean {

@@ -77,9 +77,13 @@ export class ParticipantContext {
           const askedAt = ParticipantContext.askedAtOf(note);
           done = Object.isNull(askedAt);
           endedLate = true;
-          if (!Object.isNull(askedAt))
-            late = new MessagePage((await this.messages.listEndedAfterAsync(reply.chatId, covered.through + 1, askedAt)).filter(t => t.id !== note.id),
-              false, false, page.count);
+          if (!Object.isNull(askedAt)) {
+            const before: number = covered.through + 1;
+            const ended = (await this.messages.listEndedAfterAsync(reply.chatId, before, askedAt)).filter(t => t.id !== note.id);
+            const unread = (await this.messages.listRepliesEndedAfterAsync(reply.chatId, reply.teammateId, before, askedAt))
+              .filter(t => Object.isNull(t.startedAt) || t.startedAt > askedAt);
+            late = new MessagePage(await this.withAskedAsync(ended, unread, sent), false, false, page.count);
+          }
           break;
         }
         if (ParticipantContext.isResetOf(message, reply.teammateId)) {
@@ -102,8 +106,10 @@ export class ParticipantContext {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
           lateRead = true;
-          const ended = await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt);
-          late = new MessagePage(await this.withUnreadAsync(ended, message, reply, sent, nativeSessionId, forked), false, false, page.count);
+          const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked);
+          const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
+          const unread = (await this.messages.listRepliesEndedAfterAsync(reply.chatId, reply.teammateId, message.sequence, message.startedAt)).filter(isUnread);
+          late = new MessagePage(await this.withAskedAsync(ended, unread, sent), false, false, page.count);
           break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
@@ -117,7 +123,7 @@ export class ParticipantContext {
           else
             ParticipantContext.addRecipient(recipients, message.inReplyTo, message.teammateName);
         }
-        if (message.id === sent.id || waits.has(message.id))
+        if (message.id === sent.id || (message.author === MessageAuthor.User && waits.has(message.id)))
           continue;
         const text = this.textOf(message, teammates);
         if (text.length === 0)
@@ -163,9 +169,7 @@ export class ParticipantContext {
 
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
     instructions: string | null, summary: ChatSummary | null = null): Promise<HandoverPrompt | null> {
-    const before = await this.chatBeforeAsync(reply, continued);
-    const waits = new Set(before.filter(t => ParticipantContext.waitsFor(t, reply.teammateId)).map(t => t.inReplyTo));
-    const chat = before.filter(t => !waits.has(t.id));
+    const chat = await this.chatBeforeAsync(reply, continued);
     const teammates = await this.teammatesAsync();
     const edits = await this.editsAsync();
     const titles = await this.titlesAsync([...chat, sent]);
@@ -364,22 +368,21 @@ export class ParticipantContext {
     const end = continued ?? reply;
     const chat = (await this.messages.listAsync(new MessageListParams(reply.chatId, null))).filter(t => t.sequence < reply.sequence);
     const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
-    return chat.slice(reset + 1).filter(t => t.sequence < end.sequence);
+    const waits = new Set(chat.filter(t => ParticipantContext.waitsFor(t, reply.teammateId)).map(t => t.inReplyTo));
+    return chat.slice(reset + 1).filter(t => t.sequence < end.sequence && (t.author !== MessageAuthor.User || !waits.has(t.id)));
   }
 
-  private async withUnreadAsync(ended: readonly Message[], previous: Message, reply: Message, sent: Message, nativeSessionId: string, forked: boolean)
-    : Promise<readonly Message[]> {
+  private async withAskedAsync(ended: readonly Message[], unread: readonly Message[], sent: Message): Promise<readonly Message[]> {
     const read = new Set([sent.id, ...ended.map(t => t.id)]);
-    const unread: Message[] = [];
-    for (const { inReplyTo } of ended.filter(t => t.author === MessageAuthor.Provider && t.teammateId === reply.teammateId
-      && t.status !== MessageStatus.Pending && !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked))) {
+    const added: Message[] = [];
+    for (const { inReplyTo } of unread) {
       const asked = Object.isNull(inReplyTo) || read.has(inReplyTo) ? null : await this.messages.findAsync(inReplyTo);
-      if (Object.isNull(asked) || asked.sequence > previous.sequence)
+      if (asked?.author !== MessageAuthor.User)
         continue;
       read.add(asked.id);
-      unread.push(asked);
+      added.push(asked);
     }
-    return [...ended, ...unread].toSorted((t, u) => t.sequence - u.sequence);
+    return [...ended, ...added].toSorted((t, u) => t.sequence - u.sequence);
   }
 
   private static waitsFor(message: Message, teammateId: string | null): boolean {

@@ -1529,8 +1529,11 @@ export class Resources {
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
   public static readonly selectEarlierMessagesEndedAfter: string =
-    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
+    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
     + "ORDER BY sequence DESC LIMIT ?";
+  public static readonly selectRepliesEndedAfter: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ? ORDER BY sequence`;
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =
@@ -1681,6 +1684,7 @@ export class Resources {
   public static readonly turnsField: string = "turns";
   public static readonly continuedField: string = "continued";
   public static readonly placeField: string = "place";
+  public static readonly rankField: string = "rank";
   public static readonly fromField: string = "from";
   public static readonly toField: string = "to";
   public static readonly viewField: string = "view";

@@ -175,6 +175,32 @@ export class ReplyOrderTests {
   }
 
   @TestMethod
+  public async startsWakesThatBecameReadyAtTheSamePlaceInTheOrderTheyBecameReadyAlsoAtTheSameTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const release = chat.hold("first");
+    const releases = [chat.hold("fix0"), chat.hold("fix1")];
+    await chat.startAsync("first");
+    for (const [index, title] of ["Third", "Fourth"].entries()) {
+      const target = await host.createChatAsync(undefined, title);
+      await host.engine.sendAsync(new MessageSendParams(target.id, `@Bob #fix${index}`, null, null, [], [chat.bob.id], null,
+        SenderEnvironment.read(chat.requestOf("first").environment), true));
+      await chat.startedAsync(`fix${index}`);
+    }
+    for (const [index, states] of [[1, "Waiting,Ready"], [0, "Ready,Ready"]] as const) {
+      releases[index]?.();
+      await host.until(`the states ${states}`, async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes ORDER BY id")))
+        .map(t => t.readString("state")).join() === states);
+    }
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chatWakes SET updatedAt = 't'"));
+    release();
+    await chat.endsAsync(5);
+    const wakes = host.adapter.requests.flatMap(t => [...t.prompt.matchAll(/The work you sent to chat "(\w+)"/g)].slice(-1).map(m => m[1]));
+
+    Assert.areEqual("Fourth,Third", wakes.join());
+  }
+
+  @TestMethod
   public async goesOnWithTheNextReplyWhenAWakeStartsNoTurnOrCantBeRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
@@ -209,7 +235,8 @@ export class ReplyOrderTests {
     Assert.isNotNull(pending);
     await host.context.database.connection.runInTransactionAsync(transaction => host.messages.updateAsync(pending, transaction));
     await chat.addWakeAsync("a1", source, 9);
-    await chat.addWakeAsync("b2", source, 4);
+    await chat.addWakeAsync("b2", source, 4, "#b2", 2);
+    await chat.addWakeAsync("c3", source, 4, "#c3", 1);
     for (const label of ["mine1", "mine2"]) {
       const waiting = new MessageSendParams(chat.home.id, `@Ada #${label}`, null, null, [], [chat.ada.id]);
       await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES (?, ?, ?, 't')",
@@ -217,9 +244,9 @@ export class ReplyOrderTests {
     }
 
     await host.engine.reconcileAsync();
-    const order = await chat.endsAsync(7);
+    const order = await chat.endsAsync(8);
 
-    Assert.areEqual("first,second,one,mine1,mine2,b2,a1", order);
+    Assert.areEqual("first,second,one,mine1,mine2,c3,b2,a1", order);
     Assert.areEqual(MessageStatus.Interrupted, (await host.messages.findAsync(unstarted.id))?.status);
   }
 
@@ -307,6 +334,31 @@ export class ReplyOrderTests {
     Assert.areEqual("first,mine,one", order);
     Assert.areEqual("unsent:Queue", await chat.waitingAsync());
     Assert.isNotNull(Listed.at(kept, 0).failure);
+  }
+
+  @TestMethod
+  public async triesAMessageThatCanNeitherBeSentNorKeepItsReasonOnceBeforeEachReplyAndAnswersItOnceItCan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const release = chat.hold("first");
+    await chat.startAsync("first");
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("one");
+    await chat.sendFromOtherAsync("two");
+    await chat.writeAsync("mine");
+    const connection = host.context.database.connection;
+    for (const action of ["DELETE", "UPDATE"])
+      await connection.executeAsync(new SqlQuery(`CREATE TRIGGER fails${action} BEFORE ${action} ON waitingMessages BEGIN SELECT RAISE(ABORT, 'disk full'); END`));
+    chat.duringTurn = async label => {
+      if (label === "one")
+        for (const action of ["DELETE", "UPDATE"])
+          await connection.executeAsync(new SqlQuery(`DROP TRIGGER fails${action}`));
+    };
+    release();
+    const order = await chat.endsAsync(4);
+
+    Assert.areEqual("first,one,mine,two", order);
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith(`A waiting message in the chat ${chat.home.id} wasn't sent: `)).length, host.log.lines.join("\n"));
   }
 
   @TestMethod

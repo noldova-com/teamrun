@@ -75,9 +75,9 @@ export class BusyChat {
     return this.host.engine.addWaitingAsync(new WaitingMessageAddParams(this.paramsOf(label, teammates), delivery));
   }
 
-  public async addWakeAsync(id: string, source: Message, place: number | null = null, text: string | null = `#${id}`): Promise<void> {
+  public async addWakeAsync(id: string, source: Message, place: number | null = null, text: string | null = `#${id}`, rank: number | null = null): Promise<void> {
     const json = { id, kind: "Reply", chatId: this.home.id, sourceMessageId: source.id, watchedChatId: this.other.id, watchedIds: ["gone"], state: "Ready", text,
-      hop: 1, createdAt: "t", turns: 1, ...Object.isNull(place) ? {} : { place } };
+      hop: 1, createdAt: "t", turns: 1, ...Object.isNull(place) ? {} : { place }, ...Object.isNull(rank) ? {} : { rank } };
     await this.host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, 'Ready', ?, 't')",
       [id, this.home.id, JSON.stringify(json)]));
   }

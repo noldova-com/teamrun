@@ -1965,7 +1965,7 @@ export interface IMessagesService {
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
 
   /**
-   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, without replies not started yet, at most a context page of the latest, in sequence order.
    * @param chatId The conversation's id.
    * @param beforeSequence The sequence the messages come before.
    * @param endedAfter The ISO time the messages ended after.
@@ -1973,6 +1973,17 @@ export interface IMessagesService {
    * @returns The messages, oldest first.
    */
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Lists a teammate's replies in a conversation before a sequence that ended after a time, all of them, in sequence order.
+   * @param chatId The conversation's id.
+   * @param teammateId The teammate's id, or null for the default teammate.
+   * @param beforeSequence The sequence the replies come before.
+   * @param endedAfter The ISO time the replies ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The replies, oldest first.
+   */
+  listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -11492,6 +11503,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.

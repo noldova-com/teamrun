@@ -355,7 +355,7 @@ export declare enum MessageDelivery {
    */
   Steer = "Steer",
   /**
-   * Waits, and goes as the next turn once the chat's running replies end.
+   * Waits, and goes as the next turn once the running reply ends.
    */
   Queue = "Queue",
   /**

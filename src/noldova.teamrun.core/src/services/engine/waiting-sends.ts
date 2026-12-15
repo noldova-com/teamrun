@@ -201,7 +201,9 @@ export class WaitingSends {
       if (!shown)
         await this.showWaitingAsync(chatId);
       await this.sendWaitingAsync(chatId);
-    }, (error: unknown) => this.keepUnsentAsync(next, error)));
+    }, async (error: unknown) => {
+      await this.keepUnsentAsync(next, error);
+    }));
   }
 
   public async joinNextAsync(chat: Chat, place: GroupPlace, busy: ReadonlySet<string | null>): Promise<boolean> {
@@ -218,7 +220,7 @@ export class WaitingSends {
       this.removeWaitingFiles(next.id, () => this.attachments.removeWaitingFiles(chat.id, next.id));
     }
     catch (error) {
-      await this.keepUnsentAsync(next, error, false);
+      return await this.keepUnsentAsync(next, error, false);
     }
     return true;
   }
@@ -229,8 +231,9 @@ export class WaitingSends {
     await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside, null, next.id, place);
   }
 
-  private async keepUnsentAsync(next: WaitingMessage, error: unknown, sendsNext: boolean = true): Promise<void> {
+  private async keepUnsentAsync(next: WaitingMessage, error: unknown, sendsNext: boolean = true): Promise<boolean> {
     const chatId = next.chatId;
+    let kept = false;
     try {
       this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));
     }
@@ -238,6 +241,7 @@ export class WaitingSends {
       await this.settleSafelyAsync(chatId, async () => {
         try {
           await this.keepFailureAsync(next, error instanceof ServiceException ? error.message : Resources.waitingMessageNotSent);
+          kept = true;
         }
         finally {
           this.held.delete(next.id);
@@ -247,6 +251,7 @@ export class WaitingSends {
           await this.sendWaitingAsync(chatId);
       });
     }
+    return kept;
   }
 
   private async keepFailureAsync(next: WaitingMessage, failure: string): Promise<void> {
