@@ -527,7 +527,7 @@ export class AcpTurn implements IAcpClientListener {
   private hiddenTitleOf(tool: JsonReader, scope: string | null): string {
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
     const known = Object.isUndefined(toolCallId) ? undefined : this.tools.get(AcpTurn.keyOf(toolCallId, scope));
-    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known, this.routedMcpTool).tool));
+    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known).tool));
   }
 
   private static locationsOf(tool: JsonReader): readonly string[] {
@@ -753,7 +753,7 @@ export class AcpTurn implements IAcpClientListener {
       this.images.set(id, sent);
     const known = this.tools.get(id);
     const reported = { [Resources.statusField]: Resources.acpPendingStatus, ...known, ...update.toJson() };
-    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.routedMcpTool, this.denied.has(id));
+    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.denied.has(id));
     const typed = call.text === CoreResources.maskedSecret ? this.typedTexts.get(id) ?? null : call.text;
     if (!Object.isNull(typed))
       this.typedTexts.set(id, typed);
@@ -981,12 +981,20 @@ export class AcpTurn implements IAcpClientListener {
     if (!Object.isNull(mcp))
       return mcp.server === ProtocolResources.mcpServerName && Resources.teamRunToolNamePattern.test(mcp.tool)
         ? new AcpServedTool(mcp.tool, Object.isNull(mcp.input) ? input : mcp.input) : null;
-    const routed = Object.isNull(this.routedMcpTool) ? undefined : AcpTurn.objectOf(input)?.[Resources.useToolNameField];
+    const routed = this.isRouted(tool) ? AcpTurn.objectOf(input)?.[Resources.useToolNameField] : undefined;
     const name = Object.isString(routed) ? routed : tool[Resources.titleField];
     const found = Object.isString(name) ? Resources.acpTeamRunToolPattern.exec(name)?.[1] : undefined;
     if (Object.isUndefined(found))
       return null;
     return new AcpServedTool(found, Object.isString(routed) ? AcpTurn.objectOf(input)?.[Resources.useToolInputField] ?? {} : input);
+  }
+
+  private isRouted(tool: JsonObject): boolean {
+    if (Object.isNull(this.routedMcpTool))
+      return false;
+    const own = UsageValues.fieldOf(tool, Resources.acpMetaField, Resources.xaiToolMetaField, Resources.nameField);
+    const title = String(Object.isString(own) ? own : tool[Resources.titleField]);
+    return title.toLowerCase().replaceAll(" ", "_") === this.routedMcpTool || !Object.isString(own) && Resources.acpTeamRunToolPattern.test(title);
   }
 
   private static servedFieldsOf(served: AcpServedTool, isUnread: boolean): JsonObject {

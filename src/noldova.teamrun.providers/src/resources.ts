@@ -2497,6 +2497,7 @@ export class Resources {
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
+  public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
@@ -2525,10 +2526,8 @@ export class Resources {
     ["The keys weren't sent: the terminal changed after the person allowed the call.",
       /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
   ]);
-  public static readonly typedPageDenied: string = "The text wasn't typed: the call was denied.";
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
-  public static readonly typedPageRefused: string = "The page refused the text.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;
   public static readonly typedDispatchers: readonly TypedDispatcher[] = [
     new TypedDispatcher(Resources.grokRoutedMcpTool, null, Resources.useToolNameField, Resources.useToolInputField),
