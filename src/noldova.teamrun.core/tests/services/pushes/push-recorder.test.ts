@@ -14,9 +14,9 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { EarlierPushes, type ITimer, PushRecorder, TurnDetail } from "@noldova/teamrun.core";
-import { type Chat, ChatCreateParams, ChatIdParams, CreatedPullRequest, DetailKind, Event, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
-  MethodName, PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, PushedRepositoryList, RequestedSettings, Request, type Teammate, TeammateCreateParams,
-  TeammateIdParams } from "@noldova/teamrun.protocol";
+import { type Chat, ChatCreateParams, ChatIdParams, CreatedPullRequest, DetailKind, Event, EventName, Harness, type Message, MessageAuthor,
+  MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, PushedRepositoryList,
+  RequestedSettings, Request, type Teammate, TeammateCreateParams, TeammateIdParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakePushRemotes } from "../../fixtures/fake-push-remotes.fixture.js";
@@ -55,10 +55,14 @@ export class PushRecorderTests {
     return new PushRecorder(host.context, host.messages, remotes, host.events, host.log);
   }
 
-  private static async askAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate | null, details: readonly TurnDetail[]): Promise<Message> {
+  private static async askAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate | null, details: readonly TurnDetail[],
+    pushWhileRunning: (() => void) | null = null): Promise<Message> {
     host.adapter.holdTurn = async () => {
-      for (const detail of details)
+      for (const [index, detail] of details.entries()) {
+        if (index === details.length / 2)
+          pushWhileRunning?.();
         await host.adapter.lastListener?.onDetailAsync(detail);
+      }
     };
     await host.engine.sendAsync(Object.isNull(teammate)
       ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
@@ -70,6 +74,12 @@ export class PushRecorderTests {
   private static ended(command: string, id: string, extra: JsonObject = {}): readonly TurnDetail[] {
     return [new TurnDetail(DetailKind.Command, command, { command, status: "inProgress", ...extra }, id),
       new TurnDetail(DetailKind.Command, command, { command, status: "completed", ...extra }, id)];
+  }
+
+  private static startedWith(reply: Message, first: Message): Message {
+    const { createdAt } = Listed.at(first.details, 0);
+    return reply.withDetails(reply.details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, createdAt, t.parentSequence,
+      t.clips, t.cuts, t.endedAt)));
   }
 
   private static async pushesAsync(host: CoreHost): Promise<string> {
@@ -95,15 +105,16 @@ export class PushRecorderTests {
     const clones = ["app-1", "app-2", "web-1"].map(t => new PushedClone(join(project.rootPath, t)));
     const recorder = PushRecorderTests.recorderOf(host);
     using _subscription = host.events.subscribe(recorder);
-    const now = new Date().toISOString();
-    Listed.at(clones, 0).push("one", now);
-    Listed.at(clones, 0).push("two", now);
-    Listed.at(clones, 1).push("three", now);
-    Listed.at(clones, 2).push("one", now);
-    Listed.at(clones, 2).push("mine", now);
+    const [one, others] = [PushRecorderTests.ended("git push origin one", "a"), PushRecorderTests.ended("git push origin two three", "b")];
 
-    await PushRecorderTests.askAsync(host, chat, "@Bob push", bob, [...PushRecorderTests.ended("git push origin one", "a"),
-      ...PushRecorderTests.ended("git push origin two three", "b")]);
+    await PushRecorderTests.askAsync(host, chat, "@Bob push", bob, [Listed.at(one, 0), Listed.at(others, 0), Listed.at(one, 1), Listed.at(others, 1)], () => {
+      const now = new Date().toISOString();
+      Listed.at(clones, 0).push("one", now);
+      Listed.at(clones, 0).push("two", now);
+      Listed.at(clones, 1).push("three", now);
+      Listed.at(clones, 2).push("one", now);
+      Listed.at(clones, 2).push("mine", now);
+    });
     await recorder.whenIdleAsync();
     const listed = PushedRepositoryList.fromJson((await host.dispatcher.dispatch(new Request("1", MethodName.PushedRepositoryList, null))).payload);
     const left = await PushRecorderTests.matchAsync(host, "noldova-com/app", PushRecorderTests.headOf(1, "one"), PushRecorderTests.headOf(2, "two"),
@@ -128,10 +139,11 @@ export class PushRecorderTests {
     const chat = await host.createChatAsync(project);
     const clone = new PushedClone(join(project.rootPath, "app"));
     const recorder = PushRecorderTests.recorderOf(host);
-    clone.push("person", new Date().toISOString());
 
-    await recorder.recordAsync(await PushRecorderTests.askAsync(host, chat, "Build", null, PushRecorderTests.ended("npm run build", "a")));
-    await recorder.recordAsync(await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin other", "a")));
+    await recorder.recordAsync(await PushRecorderTests.askAsync(host, chat, "Build", null, PushRecorderTests.ended("npm run build", "a"),
+      () => clone.push("person", new Date().toISOString())));
+    await recorder.recordAsync(await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin other", "a"),
+      () => clone.push("person", new Date().toISOString())));
 
     Assert.areEqual("", await PushRecorderTests.pushesAsync(host));
     Assert.areEqual(0, (await host.context.branchPushes.listRepositoriesAsync()).length);
@@ -142,15 +154,15 @@ export class PushRecorderTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
-    new PushedClone(join(project.rootPath, "app")).push("release", new Date().toISOString());
+    const clone = new PushedClone(join(project.rootPath, "app"));
     const recorder = PushRecorderTests.recorderOf(host);
     using _subscription = host.events.subscribe(recorder);
 
     await PushRecorderTests.askAsync(host, chat, "Release", null, [
       new TurnDetail(DetailKind.Command, "release", { input: { command: "sh release.sh" }, toolUseId: "u1" }, "a"),
-      new TurnDetail(DetailKind.Note, "To github.com:noldova-com/app.git\n * [new branch] release -> release", { toolUseId: "u1", isError: false }, "b"),
       new TurnDetail(DetailKind.Command, "push", { input: { command: "git push origin quiet" }, toolUseId: "u2" }, "c"),
-      new TurnDetail(DetailKind.Note, "", { toolUseId: "u2", isError: false }, "d")]);
+      new TurnDetail(DetailKind.Note, "To github.com:noldova-com/app.git\n * [new branch] release -> release", { toolUseId: "u1", isError: false }, "b"),
+      new TurnDetail(DetailKind.Note, "", { toolUseId: "u2", isError: false }, "d")], () => clone.push("release", new Date().toISOString()));
     await recorder.whenIdleAsync();
 
     Assert.areEqual("noldova-com/app:release", await PushRecorderTests.pushesAsync(host));
@@ -167,16 +179,17 @@ export class PushRecorderTests {
     const clone = new PushedClone(home.rootPath);
     const far = new PushedClone(join(root.rootPath, "far"));
     const recorder = PushRecorderTests.recorderOf(host);
-    const now = new Date().toISOString();
-    clone.push("one", now);
-    far.push("two", now);
     const details = PushRecorderTests.ended(`git -C "${home.rootPath}" push origin one; git push origin two`, "a");
 
-    const first = await PushRecorderTests.askAsync(host, hers, "@Alice push", alice, details);
+    const first = await PushRecorderTests.askAsync(host, hers, "@Alice push", alice, details, () => {
+      const now = new Date().toISOString();
+      clone.push("one", now);
+      far.push("two", now);
+    });
     const second = await PushRecorderTests.askAsync(host, mine, "@Bob push", bob, details);
     const last = await PushRecorderTests.askAsync(host, third, "@Carol push", carol, details);
     for (const reply of [first, second, last])
-      await recorder.recordAsync(reply);
+      await recorder.recordAsync(PushRecorderTests.startedWith(reply, first));
     await PushRecorderTests.matchAsync(host, "noldova-com/app", PushRecorderTests.headOf(1, "one"));
     await PushRecorderTests.matchAsync(host, "noldova-com/far", PushRecorderTests.headOf(2, "two"));
 
@@ -192,11 +205,12 @@ export class PushRecorderTests {
     const bob = await PushRecorderTests.teammateAsync(host, "Bob");
     const clone = new PushedClone(join(project.rootPath, "app"));
     const recorder = PushRecorderTests.recorderOf(host);
-    clone.push("one", new Date().toISOString());
-    clone.push("later", new Date().toISOString());
-    clone.push("plain", new Date().toISOString());
-    await recorder.recordAsync(await PushRecorderTests.askAsync(host, chat, "@Bob push", bob, PushRecorderTests.ended("git push origin one later", "a")));
-    await recorder.recordAsync(await PushRecorderTests.askAsync(host, plain, "Push", null, PushRecorderTests.ended("git push origin plain", "a")));
+    await recorder.recordAsync(await PushRecorderTests.askAsync(host, chat, "@Bob push", bob, PushRecorderTests.ended("git push origin one later", "a"), () => {
+      clone.push("one", new Date().toISOString());
+      clone.push("later", new Date().toISOString());
+    }));
+    await recorder.recordAsync(await PushRecorderTests.askAsync(host, plain, "Push", null, PushRecorderTests.ended("git push origin plain", "a"),
+      () => clone.push("plain", new Date().toISOString())));
     await PushRecorderTests.matchAsync(host, "noldova-com/app", PushRecorderTests.headOf(1, "one"), PushRecorderTests.headOf(2, "plain"));
     const before = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).sort().join();
 
@@ -240,7 +254,6 @@ export class PushRecorderTests {
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     const clone = new PushedClone(join(project.rootPath, "app"));
-    clone.push("one", new Date().toISOString());
     const broken = new PushedClone(join(project.rootPath, "broken"));
     broken.push("one", new Date().toISOString());
     mkdirSync(join(broken.path, ".git", "logs", "refs", "remotes", "fork"), { recursive: true });
@@ -248,12 +261,14 @@ export class PushRecorderTests {
     const remotes = new FakePushRemotes();
     remotes.unknown.add("app");
     const recorder = PushRecorderTests.recorderOf(host, remotes);
-    const reply = await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"));
+    const reply = await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"),
+      () => clone.push("one", new Date().toISOString()));
 
     await recorder.recordAsync(reply);
     remotes.failure = new Error("no git");
     using _subscription = host.events.subscribe(recorder);
-    await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"));
+    await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"),
+      () => clone.push("one", new Date().toISOString()));
     await recorder.whenIdleAsync();
 
     Assert.areEqual("", await PushRecorderTests.pushesAsync(host));
@@ -268,10 +283,9 @@ export class PushRecorderTests {
     const chat = await host.createChatAsync(project);
     const clone = new PushedClone(join(project.rootPath, "app"));
     const names = ["b1", "b2", "b3", "b4"];
-    for (const name of names) {
-      clone.push(name, new Date().toISOString());
-      await PushRecorderTests.askAsync(host, chat, `Push ${name}`, null, PushRecorderTests.ended(`git push origin ${name}`, "a"));
-    }
+    for (const name of names)
+      await PushRecorderTests.askAsync(host, chat, `Push ${name}`, null, PushRecorderTests.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
     await PushRecorderTests.askAsync(host, chat, "Look", null, PushRecorderTests.ended("ls", "a"));
     const remotes = new FakePushRemotes();
     remotes.isReady = false;
@@ -294,10 +308,9 @@ export class PushRecorderTests {
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     const clone = new PushedClone(join(project.rootPath, "app"));
-    for (const name of ["b1", "b2"]) {
-      clone.push(name, new Date().toISOString());
-      await PushRecorderTests.askAsync(host, chat, `Push ${name}`, null, PushRecorderTests.ended(`git push origin ${name}`, "a"));
-    }
+    for (const name of ["b1", "b2"])
+      await PushRecorderTests.askAsync(host, chat, `Push ${name}`, null, PushRecorderTests.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
     const remotes = new FakePushRemotes();
     const stop = new AbortController();
     remotes.onRead = () => stop.abort();
@@ -314,8 +327,9 @@ export class PushRecorderTests {
   public async recordsAPushFromACloneInTheOwnFolderOfAChatWithoutAProject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
-    new PushedClone(join(host.context.chatFolders.pathOf(chat.id), "app")).push("one", new Date().toISOString());
-    const reply = await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"));
+    const clone = new PushedClone(join(host.context.chatFolders.pathOf(chat.id), "app"));
+    const reply = await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"),
+      () => clone.push("one", new Date().toISOString()));
 
     await PushRecorderTests.recorderOf(host).recordAsync(reply);
 
@@ -327,8 +341,9 @@ export class PushRecorderTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
-    new PushedClone(join(project.rootPath, "app")).push("one", new Date().toISOString());
-    await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"));
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"),
+      () => clone.push("one", new Date().toISOString()));
     const remotes = new FakePushRemotes();
     remotes.failure = new Error("no git");
     const recorder = PushRecorderTests.recorderOf(host, remotes);
