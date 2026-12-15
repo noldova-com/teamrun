@@ -40,4 +40,18 @@ describe("CatalogReads", () => {
 
     expect(applied).toEqual([1, 2]);
   });
+
+  it("applies no read that was still pending when it was released", async () => {
+    const reads = new CatalogReads();
+    const codex = Promise.resolve(new ModelCatalog([], 1, false));
+    const claude = Promise.resolve(new ModelCatalog([], 2, false));
+    const applied: number[] = [];
+
+    reads.follow("codex", codex, t => applied.push(t.fetchedAt));
+    reads.follow("claude", claude, t => applied.push(t.fetchedAt));
+    reads.release();
+    await Promise.all([codex, claude]);
+
+    expect(applied).toEqual([]);
+  });
 });

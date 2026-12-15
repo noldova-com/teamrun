@@ -4269,6 +4269,8 @@ export declare class Resources {
   public static readonly claudeFastSpeed: string;
   /** The name of `claudeFastSpeed`: Fast. */
   public static readonly claudeFastSpeedName: string;
+  /** The one spinner tip a Claude Code session gets, which TeamRun never shows: without its own tips, Claude Code doesn't look for running editors. */
+  public static readonly claudeOnlyTip: string;
   /** The speed id TeamRun gives Claude's standard speed, which a model with fast mode offers beside it and runs at by default: `standard`. */
   public static readonly claudeStandardSpeed: string;
   /** The name of `claudeStandardSpeed`: Standard. */

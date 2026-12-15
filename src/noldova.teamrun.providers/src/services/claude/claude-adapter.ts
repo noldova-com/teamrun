@@ -1105,7 +1105,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
       ...ClaudeAdapter.serverEnvironmentOf(served, environment), ...handoff.settingsEnvironment };
-    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
+    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
+      spinnerTipsOverride: { excludeDefault: true, tips: [Resources.claudeOnlyTip] },
+      ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...handoff.settings };
     if (!Object.isNull(resume))

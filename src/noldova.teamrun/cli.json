@@ -193,7 +193,7 @@
     {
       "name": "teamrun.send",
       "summary": "Sends a message to a chat.",
-      "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate and no kind, the default teammate answers, not the responder chosen in the chat's composer, with the model, effort and provider given here in place of its own. Run from a teammate's process in a chat, it sends as that teammate and chat, and a chat whose reply is running starts it after.",
+      "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate and no kind, the default teammate answers, not the responder chosen in the chat's composer, with the model, effort and provider given here in place of its own. Run from a teammate's process in a chat, it sends as that teammate and chat, only a teammate @mentioned at the start of the message or of a line answers, not one named inside a sentence, and a chat whose reply is running starts it after.",
       "arguments": [
         { "name": "chatId", "description": "The id of the chat." },
         { "name": "text", "description": "The message, the rest of the line, or - alone to read it from standard input.", "variadic": true }

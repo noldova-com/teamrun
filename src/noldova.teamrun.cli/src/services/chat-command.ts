@@ -65,7 +65,7 @@ export class ChatCommand extends TeamRunCommand {
       for (const note of sent.sent.details.filter(t => t.kind === DetailKind.Note))
         console.writeLine(note.text);
       const replies = await printer.printAsync(sent.replies.map(t => t.id), signal);
-      results.push(new MessageSendResult(sent.sent, replies, sent.wakeId).toJson());
+      results.push(new MessageSendResult(sent.sent, replies, sent.wakeId, sent.addressedTeammateIds).toJson());
     }
     return new CliCommandResult(results, Resources.formatChatEnded(results.length));
   }
