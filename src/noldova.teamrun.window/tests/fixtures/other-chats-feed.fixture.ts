@@ -13,6 +13,7 @@ import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
   MessageSender, MessageStatus, MethodName, Teammate
 } from "@noldova/teamrun.protocol";
+import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
@@ -45,7 +46,7 @@ export class OtherChatsFeed {
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
 
-  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false) {
+  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false, formats: TimeFormats = TimeFormats.none) {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     this.context = SampleData.createContext()
@@ -60,7 +61,7 @@ export class OtherChatsFeed {
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
-        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki]
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(formats))]
     });
     if (isPartOnly)
       TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });

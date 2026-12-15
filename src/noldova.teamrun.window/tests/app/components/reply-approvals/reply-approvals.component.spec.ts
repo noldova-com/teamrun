@@ -143,7 +143,7 @@ describe("ReplyApprovalsComponent", () => {
 
     expect(textOf(".nol-permission-card-more")).toBe("Show all 31 lines");
     expect(textOf(".nol-permission-card-code")).not.toContain("line 30");
-    expect(note.textContent?.trim()).toBe("Part of this request is nested too deeply to show. If you approve, the tool gets all of it.");
+    expect(note.textContent?.trim()).toBe("Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.");
     expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
     expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(required(".nol-permission-card-code").getBoundingClientRect().top);
   });

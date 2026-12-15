@@ -48,7 +48,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
   const replied = new Message("r1", "c1", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [
     SampleData.detail(0, DetailKind.Text, "I'll check the closures and tell Bob."),
     SendSteps.call(1, "teamrun_send_message", { chat_id: "org-bob", text: sent }),
-    SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("org-bob", ["Bob"], []).toJson())),
+    SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("org-bob", [], ["Bob"]).toJson())),
     new MessageDetail(3, DetailKind.Text, "It's closed until Friday; take the detour by the lake on Saturday.", { replyTo: bob.toJson() }, at)
   ], SampleData.provenance, at, at, at, [], "builder", "Builder");
   const teammates = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t"),
@@ -92,7 +92,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     AppearanceFixture.reset();
   });
 
-  it("shows To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message, in light and dark", async () => {
+  it("shows To Bob · Operations and Reply to Bob · Operations folded beneath the reply's text, in light and dark", async () => {
     const reply = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
       .find(t => t.getAttribute("data-message-id") === "r1");
     const texts = (selector: string): readonly string[] => {

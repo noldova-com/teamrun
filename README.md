@@ -338,8 +338,9 @@ When the folder can't be written, the runtime's log says so, and the instruction
 `send` run from that process during the turn sends as that teammate: TeamRun reads the teammate and its chat from the token, never from ids the caller gives, marks the message with them, never as the person's, and starts the target chat's teammate at once, or after the reply running there.
 A token that TeamRun didn't issue, or whose turn has ended, is refused; without the variable, `send` sends as the person, as it always has.
 A default teammate's message shows under its provider's name, such as "Codex", as its replies do, and reaches the other chat as `From the default teammate (Codex) in chat "<title>" (<id>):`, which a teammate named Codex can't be mistaken for; the instructions say to answer it with no `--teammate`.
-In such a message, a name inside quotation marks or code names no one, and the teammate's own name starts no one.
-When it names no one else, the teammate given with `--teammate` answers, or else the responder chosen in that chat's composer: a teammate, or in a chat with no teammates the default teammate, with its kind, provider, model and effort.
+Such a message starts only the teammates it addresses, by the rule of a reply's hand-off: `@` and the name at the start of the message or of a line, as in `@Alice and @Bob, please check this`.
+A name inside a sentence only mentions its teammate, a name inside quotation marks or code names no one, and the teammate's own name starts no one.
+When it addresses no one else, the teammate given with `--teammate` answers, or else the responder chosen in that chat's composer: a teammate, or in a chat with no teammates the default teammate, with its kind, provider, model and effort.
 When that choice is the sender, or none is chosen, the message is posted and no one starts.
 The composer keeps a chat's choice when it opens the chat, so a chat from an earlier version, not opened since, has none chosen.
 The teammate reads such a message as from the sender in that chat, named by the chat's current title and its id, and its instructions say to name a chat to the person by its title and keep the id for the command.

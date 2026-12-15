@@ -2622,7 +2622,8 @@ export class ClaudeChatTests {
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(3, host.factory.queries.length);
-      Assert.areEqual(JSON.stringify([[null, "opus", { fastMode: false }], ["s-speed", "opus", { fastMode: true }]]),
+      Assert.areEqual(JSON.stringify([[null, "opus", { fastMode: false, spinnerTipsOverride: { excludeDefault: true, tips: ["TeamRun"] } }],
+        ["s-speed", "opus", { fastMode: true, spinnerTipsOverride: { excludeDefault: true, tips: ["TeamRun"] } }]]),
         JSON.stringify(host.factory.optionsList.slice(1).map(t => [t.resume ?? null, t.model, t.settings])));
     }
     finally { await adapter.shutdown(); }
