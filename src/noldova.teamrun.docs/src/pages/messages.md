@@ -231,11 +231,13 @@ While the disk is too full to save what happened to a message, TeamRun refuses a
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
-With **Show only a reply's last text** on, that line stands under every text they wrote before, and once the last one ends it stays with that reply, above its text.
+With **Show only a reply's last text** on, that line stands under every text they wrote before.
+When the newest reply ends last, the line stays with it, above its text, as in the second picture below.
+When an earlier reply ends after the newest one, the line doesn't move: it stays below the newest reply's text.
 
 ![Five replies from Lead under one name, each with its last text, and the working line under the fourth text while the fifth reply runs](/screenshots/messages-working-line.png)
 
-![The same five replies once all ended, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
+![The same five replies once all ended, the fifth one last, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
 
 ## A reply's footer
 
