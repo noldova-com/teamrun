@@ -73,6 +73,16 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]);
   });
 
+  it("shows no line between the replies' changes when the later one deleted the file and brings none of its lines", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("I dropped the page.", 2, JoinedFiles.edit("a.ts", "", "delete"));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("a.ts");
+
+    expect([joined.files, joined.lines]).toEqual([["a.ts Deleted +2 -1"], ["@@ -1 +1,2 @@", "-one", "+two", "+three"]]);
+  });
+
   it("keeps the card under the reply above until a running reply shows something, then grows under that one and moves no text above", async () => {
     joined.reply("I fixed the link.", 1, first).reply("I checked it.", 2);
     await feed.openAsync();
