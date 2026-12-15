@@ -102,14 +102,13 @@ export class PushStepReader {
     const result = Object.isNull(id) ? undefined : results.get(id);
     const output = [PushStepReader.outputOf(detail, payload), result?.text ?? String.empty].join(Resources.lineSeparator);
     const shown = PushStepReader.shownIn(output);
-    const branches = Object.isNull(command) ? [] : PushStepReader.branchesIn(command);
-    const unnamed = PushStepReader.hasFailed(payload, result) ? 0 : PushStepReader.unnamedOf(command, output);
+    const isProven = PushStepReader.hasEndedWell(payload, result) && !Resources.notPushedPattern.test(output);
+    const branches = isProven && !Object.isNull(command) ? PushStepReader.branchesIn(command) : [];
+    const unnamed = isProven ? PushStepReader.unnamedOf(command, output) : 0;
     if (branches.length === 0 && unnamed === 0 && shown.length === 0)
       return null;
-    const ended = PushStepReader.goesOn(payload) ? null : detail.endedAt ?? result?.createdAt ?? null;
-    const end = ended ?? replyEnd;
-    return Object.isNull(end) ? null
-      : new PushStep(Date.parse(detail.createdAt), Date.parse(end), !Object.isNull(ended), branches, unnamed, shown);
+    const end = (PushStepReader.goesOn(payload) ? null : detail.endedAt ?? result?.createdAt) ?? replyEnd;
+    return Object.isNull(end) ? null : new PushStep(Date.parse(detail.createdAt), Date.parse(end), branches, unnamed, shown);
   }
 
   private static unnamedOf(command: string | null, output: string): number {
@@ -118,11 +117,13 @@ export class PushStepReader {
     return Resources.noOutputPattern.test(output.trim()) ? PushStepReader.unnamedIn(command) : 0;
   }
 
-  private static hasFailed(payload: JsonObject, result: MessageDetail | undefined): boolean {
+  private static hasEndedWell(payload: JsonObject, result: MessageDetail | undefined): boolean {
     const code = payload[Resources.exitCodeField];
-    const status = PushStepReader.textOf(payload, ProtocolResources.statusField) ?? String.empty;
-    return Object.isNumber(code) && code !== 0 || Resources.failedStepStatuses.includes(status) || payload[ProtocolResources.isErrorField] === true
-      || !Object.isUndefined(result) && PushStepReader.payloadOf(result)[ProtocolResources.isErrorField] === true;
+    const status = PushStepReader.textOf(payload, ProtocolResources.statusField);
+    const errors = [payload, ...Object.isUndefined(result) ? [] : [PushStepReader.payloadOf(result)]].map(t => t[ProtocolResources.isErrorField]);
+    const signs = [...Object.isNumber(code) ? [code === 0] : [], ...Object.isNull(status) ? [] : [status === Resources.completedStatus],
+      ...errors.filter(t => Object.isBoolean(t)).map(t => !t)];
+    return !PushStepReader.goesOn(payload) && signs.length > 0 && signs.every(t => t);
   }
 
   private static goesOn(payload: JsonObject): boolean {

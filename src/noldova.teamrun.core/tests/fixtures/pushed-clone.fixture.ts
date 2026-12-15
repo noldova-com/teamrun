@@ -10,6 +10,8 @@ import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from
 import { dirname, join } from "node:path";
 
 export class PushedClone {
+  public static readonly commit: string = "abcdef0123";
+
   public readonly path: string;
 
   public constructor(path: string) {
@@ -30,7 +32,7 @@ export class PushedClone {
     writeFileSync(file, `abcdef0123 abcdef4567 Somebody <somebody@example.com> ${Math.floor(Date.parse(at) / 1000)} +0000\tupdate by push\n`);
   }
 
-  public push(branch: string, at: string, commit: string = "abcdef0123", event: string = "update by push"): void {
+  public push(branch: string, at: string, commit: string = PushedClone.commit, event: string = "update by push"): void {
     const file = join(this.path, ".git", "logs", "refs", "remotes", "origin", ...branch.split("/"));
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${existsSync(file) ? "abcdef0123" : "0000000000"} ${commit} Somebody <somebody@example.com> ${Math.floor(Date.parse(at) / 1000)} +0000\t${event}\n`);

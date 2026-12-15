@@ -124,8 +124,8 @@ export class PushLogReaderTests {
     for (const clone of [both, tied, fetched, cut])
       clone?.forgetDefaultBranch("commit (initial): Start");
     cloned?.forgetDefaultBranch("clone: from github.com:noldova-com/cloned");
-    for (const name of ["main", "master"])
-      both?.push(name, "2026-12-15T08:00:00Z");
+    both?.push("master", "2026-12-15T08:00:00Z");
+    both?.push("main", "2026-12-15T08:01:00Z");
     for (const name of ["feature", "trunk"])
       tied?.push(name, "2026-12-15T08:00:00Z");
     cloned?.push("only", "2026-12-15T08:00:00Z");
@@ -139,7 +139,6 @@ export class PushLogReaderTests {
 
     Assert.areEqual("both:main,both:master,cloned:only,cut:new,cut:old,fetched:only,tied:feature,tied:trunk",
       log.entries.map(t => `${basename(t.folder)}:${t.branch}`).sort().join());
-    Assert.areEqual("old", log.entries.filter(t => !t.isStart).map(t => t.branch).join());
   }
 
   @TestMethod

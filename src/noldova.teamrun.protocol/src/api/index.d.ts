@@ -3193,6 +3193,12 @@ export declare class Resources {
    * Name of the field listing the pushed branches no pull request was opened from: `unmatchedBranches`.
    */
   public static readonly unmatchedBranchesField: string;
+  /** JSON field: `undecided`. */
+  public static readonly undecidedField: string;
+  /** JSON field: `commitIds`. */
+  public static readonly commitIdsField: string;
+  /** JSON field: `isWhole`. */
+  public static readonly isWholeField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -17186,6 +17192,46 @@ export declare class PullRequestHead {
 }
 
 /**
+ * An open pull request with the ids of the commits it holds, as far as they are known.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestCommits {
+  /** The number, branch and page; `toJson` writes them beside the other fields. */
+  public readonly head: PullRequestHead;
+  /** The full hashes of commits it holds, such as only its last one. */
+  public readonly commitIds: readonly string[];
+  /** Whether the ids are all the commits it holds. */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes it.
+   * @param head The number, branch and page.
+   * @param commitIds The full hashes of commits it holds, such as only its last one.
+   * @param isWhole Whether the ids are all the commits it holds.
+   */
+  public constructor(head: PullRequestHead, commitIds: readonly string[], isWhole: boolean);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestCommits;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PullRequestCommits;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * A pull request of a teammate, opened from a branch the teammate pushed or through the GitHub module's tool. It stays with the teammate when its chat is deleted.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -17274,8 +17320,8 @@ export declare class PullRequestsMatchParams {
   public readonly host: string;
   /** The repository's path on the host, as `owner/repository`. */
   public readonly path: string;
-  /** The open pull requests whose branch is in the repository itself. */
-  public readonly pullRequests: readonly PullRequestHead[];
+  /** The open pull requests whose branch is in the repository itself, with the commits known of each. */
+  public readonly pullRequests: readonly PullRequestCommits[];
   /** The branch last asked about, after which the answer's unmatched branches go on, or `null` to start with the first. */
   public readonly afterBranch: string | null;
 
@@ -17283,11 +17329,11 @@ export declare class PullRequestsMatchParams {
    * Initializes it.
    * @param host The host's name, such as `github.com`.
    * @param path The repository's path on the host, as `owner/repository`.
-   * @param pullRequests The open pull requests whose branch is in the repository itself.
+   * @param pullRequests The open pull requests whose branch is in the repository itself, with the commits known of each.
    * @param afterBranch The branch last asked about, after which the answer's unmatched branches go on; `null`, the default, starts with the first.
    * @throws ArgumentException when a text is blank.
    */
-  public constructor(host: string, path: string, pullRequests: readonly PullRequestHead[], afterBranch?: string | null);
+  public constructor(host: string, path: string, pullRequests: readonly PullRequestCommits[], afterBranch?: string | null);
 
   /**
    * Reads it from untrusted JSON.
@@ -17313,12 +17359,18 @@ export declare class PullRequestsMatch {
    * order of their names, start after the branch the parameters give and go on with the first ones at the end, so each read can reach the next ones.
    */
   public readonly unmatchedBranches: readonly string[];
+  /**
+   * The pages of the given pull requests whose branch somebody pushed none of the given commits to, while more commits may follow. All their
+   * commits decide whether that pusher has them.
+   */
+  public readonly undecided: readonly string[];
 
   /**
    * Initializes it.
    * @param unmatchedBranches The pushed branches no given pull request was opened from, at most 20.
+   * @param undecided The pages of the given pull requests that need all their commits.
    */
-  public constructor(unmatchedBranches: readonly string[]);
+  public constructor(unmatchedBranches: readonly string[], undecided: readonly string[]);
 
   /**
    * Reads it from untrusted JSON.

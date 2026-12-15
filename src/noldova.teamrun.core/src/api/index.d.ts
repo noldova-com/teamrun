@@ -4086,13 +4086,11 @@ export declare class Resources {
   public static readonly deleteOtherPushes: string;
   /** Reads the pushed repositories, the one with the latest push first. */
   public static readonly selectPushedRepositories: string;
-  /** Reads who pushed each branch of a repository since the branch last started anew. */
+  /** Reads who pushed each branch of a repository, and with which commits. */
   public static readonly selectBranchPushers: string;
-  /** Reads who pushed a branch before a time. */
-  public static readonly selectEarlierPushers: string;
   /** Reads the pushed branches of a repository. */
   public static readonly selectPushedBranches: string;
-  /** Reads a chat's pull requests found by a branch none of its pushes gives any more, be it since they are gone or since the branch started anew. */
+  /** Reads a chat's pull requests found by a branch none of its pushes gives any more. */
   public static readonly selectLostChatPullRequests: string;
   /** Forgets one created pull request of a chat. */
   public static readonly deleteCreatedPullRequest: string;
@@ -4126,6 +4124,8 @@ export declare class Resources {
   public static readonly pushRemotesWait: number;
   /** How long the replies whose pushes are still owed wait for the next try: 30 minutes. */
   public static readonly owedPushesWait: number;
+  /** How long after its start a reply stays owed only because the push log of a clone can't be read: one day. */
+  public static readonly unreadPushLogLimit: number;
   /** Notes that a reply's pushes are still to be recorded. */
   public static readonly owePushes: string;
   /** Notes that a reply's pushes are recorded. */
@@ -4140,6 +4140,8 @@ export declare class Resources {
   public static readonly branchColumn: string;
   /** The column saying a push came from its chat's main folder: `isHome`. */
   public static readonly isHomeColumn: string;
+  /** Column: `commitId`. */
+  public static readonly commitIdColumn: string;
   /** The column saying commands of more than one teammate match a push equally: `isShared`. */
   public static readonly isSharedColumn: string;
   /** The column saying a pull request was found by its pushed branch: `isMatched`. */
@@ -4168,11 +4170,9 @@ export declare class Resources {
   public static readonly clonedLogPattern: RegExp;
   /** Matches the first line of the log of a remote branch that is whole, and captures its time in seconds and its reason. */
   public static readonly firstLogPattern: RegExp;
-  /** Matches the commit Git logs for a branch that was not there before. */
-  public static readonly noCommitPattern: RegExp;
   /** The reason Git logs for a push: `update by push`. */
   public static readonly pushLogReason: string;
-  /** Matches a push in a remote branch's log and captures the commits before and after it and its time in seconds. */
+  /** Matches a push in a remote branch's log and captures its commit and its time in seconds. */
   public static readonly pushLogPattern: RegExp;
   /** The quotes of a command. */
   public static readonly quoteMarks: readonly string[];
@@ -4248,8 +4248,8 @@ export declare class Resources {
   public static readonly gitPushTrialOptions: readonly string[];
   /** Matches the name of the tool that pushes a branch. */
   public static readonly pushToolPattern: RegExp;
-  /** The statuses of a step that failed. */
-  public static readonly failedStepStatuses: readonly string[];
+  /** Matches the output of a command whose push Git refused or found nothing to push for. */
+  public static readonly notPushedPattern: RegExp;
   /** Matches the output of a command that printed nothing, also as Claude Code says it. */
   public static readonly noOutputPattern: RegExp;
   /** The options of `git push` that take the next word as their value. */
@@ -16510,9 +16510,7 @@ export declare class PushLogEntry {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  /** Whether the clone knew no such branch on the remote before, as when the branch is new or its name is used again. */
-  public readonly isStart: boolean;
-  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number, isStart?: boolean);
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
   /** When Git logged it, as an ISO 8601 timestamp. */
   public get pushedAt(): string;
 }
@@ -16543,18 +16541,16 @@ export declare class PushStep {
   public readonly startedAt: number;
   /** When it ended, in milliseconds since 1970, or when its reply ended when its own end isn't known. */
   public readonly endedAt: number;
-  /** Whether its own end is known. */
-  public readonly isEndKnown: boolean;
-  /** The branches it names. */
+  /** The branches it names: none unless it is known to have ended well. */
   public readonly branches: readonly string[];
-  /** How many pushes it has that name no branch and may take any: none when it failed or when a command's output shows no push. */
+  /** How many pushes it has that name no branch and may be of any: none unless it is known to have ended well and printed nothing. */
   public readonly unnamed: number;
   /** The pushes its output shows. */
   public readonly shown: readonly ShownPush[];
-  public constructor(startedAt: number, endedAt: number, isEndKnown: boolean, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]);
+  public constructor(startedAt: number, endedAt: number, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]);
   /**
-   * Gives the logged pushes that are this step's: those Git logged while it ran, of a branch it names or its output shows. Each push that names
-   * no branch takes one of any, unless the output shows which. When its own end isn't known, each branch it names takes only the first one after its start.
+   * Gives the logged pushes that are this step's, of those Git logged while it ran: the ones its output shows, and for a branch it names without
+   * showing it, or a push that names none, the ones it must have made. When Git logged more than it made, nothing tells which are its own, so it has none.
    */
   public matchesOf(entries: readonly PushLogEntry[]): readonly PushLogEntry[];
 }
@@ -16594,9 +16590,16 @@ export declare class BranchPush {
   public readonly pushedAt: string;
   /** Whether the clone is the chat's main folder. */
   public readonly isHome: boolean;
-  /** Whether the branch started anew with it, which ends the earlier pushes of its name. */
-  public readonly isStart: boolean;
   public constructor(chatId: string, teammateId: string | null, remote: PushRemote, entry: PushLogEntry, isHome: boolean);
+}
+
+/** What open pull requests gave the teammates and chats that pushed to their branches. */
+export declare class PullRequestClaims {
+  /** The pull requests new to a chat. */
+  public readonly created: readonly CreatedPullRequest[];
+  /** The pages of the pull requests that need all their commits to decide about a pusher. */
+  public readonly undecided: readonly string[];
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
 }
 
 /** A push a chat has now, and what the chats that had it before lost. */
@@ -16718,18 +16721,19 @@ export declare class BranchPushStore {
   public constructor(context: DatabaseContext);
   /**
    * Keeps a push once. When two chats match one push, the chat whose main folder is the clone has it. When that
-   * ties between two teammates, or the default teammates of two chats, neither has it. The chats and the teammates that had it before lose the pull requests found by its branch, unless another push or a tool call of theirs gives them. A push that starts
-   * its branch anew takes those found since from everyone who pushed the branch before.
+   * ties between two teammates, or the default teammates of two chats, neither has it. The chats and the teammates that had it before
+   * lose the pull requests found by its branch, unless another push or a tool call of theirs gives them.
    * @returns The push and what was lost, or `null` when it isn't new.
    */
   public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
   /** Lists the pushed repositories, the one with the latest push first. */
   public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
   /**
-   * Keeps the pull requests opened from pushed branches for their teammates and chats.
-   * @returns Those new to a chat.
+   * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
+   * be used again for other work.
+   * @returns Those new to a chat, and those that need all their commits to decide about a pusher.
    */
-  public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]>;
+  public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
   /** Lists the pushed branches of a repository. */
   public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
   /** Gives a teammate a pull request its tool call opened. */

@@ -460,6 +460,9 @@ export class Resources {
   public static readonly pullRequestsField: string = "pullRequests";
   public static readonly repositoriesField: string = "repositories";
   public static readonly unmatchedBranchesField: string = "unmatchedBranches";
+  public static readonly undecidedField: string = "undecided";
+  public static readonly commitIdsField: string = "commitIds";
+  public static readonly isWholeField: string = "isWhole";
   public static readonly afterBranchField: string = "afterBranch";
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";

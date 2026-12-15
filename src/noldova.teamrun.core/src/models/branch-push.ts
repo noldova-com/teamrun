@@ -21,7 +21,6 @@ export class BranchPush {
   public readonly folder: string;
   public readonly pushedAt: string;
   public readonly isHome: boolean;
-  public readonly isStart: boolean;
 
   public constructor(chatId: string, teammateId: string | null, remote: PushRemote, entry: PushLogEntry, isHome: boolean) {
     this.id = JSON.stringify([teammateId, chatId, entry.gitFolder, entry.remote, entry.branch, entry.commit, entry.seconds]);
@@ -35,6 +34,5 @@ export class BranchPush {
     this.folder = entry.folder;
     this.pushedAt = entry.pushedAt;
     this.isHome = isHome;
-    this.isStart = entry.isStart;
   }
 }

@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatIdParams, CreatedPullRequest, EventName, PullRequestsMatchParams, type Teammate, TeammateIdParams } from "@noldova/teamrun.protocol";
+import { ChatIdParams, CreatedPullRequest, EventName, type Teammate, TeammateIdParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { PushRecording } from "../../fixtures/push-recording.fixture.js";
 import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
 
@@ -40,11 +40,11 @@ export class BranchPushStoreTests {
     const last = await PushRecording.askAsync(host, third, "@Carol push", carol, details);
     for (const reply of [first, second])
       await recorder.recordAsync(PushRecording.startedWith(reply, first));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "one"));
-    await PushRecording.matchAsync(host, "noldova-com/far", PushRecording.headOf(2, "two"));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "one"));
+    await PushRecording.matchAsync(host, "noldova-com/far", PushRecording.openedOf(2, "two"));
     const before = await BranchPushStoreTests.numbersAsync(host, [bob, alice, carol]);
     await recorder.recordAsync(PushRecording.startedWith(last, first));
-    const left = await PushRecording.matchAsync(host, "noldova-com/far", PushRecording.headOf(2, "two"));
+    const left = await PushRecording.matchAsync(host, "noldova-com/far", PushRecording.openedOf(2, "two"));
 
     Assert.areEqual("1,2,", before);
     Assert.areEqual("1,,", await BranchPushStoreTests.numbersAsync(host, [bob, alice, carol]));
@@ -74,7 +74,7 @@ export class BranchPushStoreTests {
     await recorder.recordAsync(PushRecording.startedWith(second, first));
     await recorder.recordAsync(third);
     await recorder.recordAsync(PushRecording.startedWith(fourth, third));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "named"), PushRecording.headOf(2, "plain"));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "named"), PushRecording.openedOf(2, "plain"));
     const kept = (await host.chats.listPullRequestsAsync()).pullRequests;
 
     Assert.areEqual("1", await BranchPushStoreTests.numbersAsync(host, [bob]));
@@ -92,8 +92,8 @@ export class BranchPushStoreTests {
     const clone = new PushedClone(home.rootPath);
     const other = new PushedClone(join(root.rootPath, "app-2"));
     const recorder = PushRecording.recorderOf(host);
-    const details = PushRecording.ended(`git -C "${home.rootPath}" push origin lost opened both`, "a");
-    const heads = [PushRecording.headOf(1, "lost"), PushRecording.headOf(2, "opened"), PushRecording.headOf(3, "both")];
+    const details = PushRecording.ended(`git -C "${home.rootPath}" push origin lost opened both; git push origin both`, "a");
+    const heads = [PushRecording.openedOf(1, "lost"), PushRecording.openedOf(2, "opened"), PushRecording.openedOf(3, "both")];
     const first = await PushRecording.askAsync(host, hers, "@Alice push", alice, details, () => {
       const now = new Date().toISOString();
       for (const name of ["lost", "opened", "both"])
@@ -133,13 +133,13 @@ export class BranchPushStoreTests {
     }));
     await recorder.recordAsync(await PushRecording.askAsync(host, plain, "Push", null, PushRecording.ended("git push origin plain", "a"),
       () => clone.push("plain", new Date().toISOString())));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "one"), PushRecording.headOf(2, "plain"));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "one"), PushRecording.openedOf(2, "plain"));
     const before = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).sort().join();
 
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
     await host.chats.deleteAsync(new ChatIdParams(plain.id));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "one"), PushRecording.headOf(3, "later"),
-      PushRecording.headOf(4, "plain"));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "one"), PushRecording.openedOf(3, "later"),
+      PushRecording.openedOf(4, "plain"));
     const kept = (await host.context.branchPushes.listOfTeammateAsync(bob.id)).map(t => t.head.number).sort().join();
     const pushes = await PushRecording.pushesAsync(host);
     await host.teammates.deleteAsync(new TeammateIdParams(bob.id));
@@ -153,39 +153,35 @@ export class BranchPushStoreTests {
   }
 
   @TestMethod
-  public async givesAReusedBranchNamesPullRequestOnlyToTheTeammateWhoStartedItAnew(): Promise<void> {
+  public async givesAReusedBranchNamesPullRequestOnlyToTheTeammatesWhoPushedItsCommits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const [old, next] = [await host.createChatAsync(project), await host.createChatAsync(project)];
     const [alice, bob] = [await PushRecording.teammateAsync(host, "Alice"), await PushRecording.teammateAsync(host, "Bob")];
     const recorder = PushRecording.recorderOf(host);
     const details = PushRecording.ended("git push origin fix-ci", "a");
-    const started = Date.now();
-    const at = (seconds: number): string => new Date(started + seconds * 1000).toISOString();
-    new PushedClone(join(project.rootPath, "app-1")).push("fix-ci", at(-1000));
-    const first = PushRecording.movedTo(await PushRecording.askAsync(host, old, "@Alice push", alice, details), at(-1001), at(-999));
-    const second = await PushRecording.askAsync(host, next, "@Bob push", bob, details);
+    const clones = ["app-1", "app-2"].map(t => new PushedClone(join(project.rootPath, t)));
+    await recorder.recordAsync(await PushRecording.askAsync(host, old, "@Alice push", alice, details,
+      () => Listed.at(clones, 0).push("fix-ci", new Date().toISOString(), "aaaaaaaaaa")));
 
-    await recorder.recordAsync(first);
-    await host.context.database.connection.runInTransactionAsync(t => host.context.branchPushes.matchAsync(
-      new PullRequestsMatchParams("github.com", "noldova-com/app", [PushRecording.headOf(1, "fix-ci")]), at(-900), t));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(2, "fix-ci"));
-    const before = (await host.context.branchPushes.listOfTeammateAsync(alice.id)).map(t => t.head.number).sort().join();
-    new PushedClone(join(project.rootPath, "app-2")).push("fix-ci", at(-500));
-    await recorder.recordAsync(PushRecording.movedTo(second, at(-501), at(-499)));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(2, "fix-ci"));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "fix-ci", "aaaaaaaaaa"));
+    const persons = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(2, "fix-ci", "bbbbbbbbbb"));
+    const whole = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.wholeOf(2, "fix-ci", "bbbbbbbbbb"));
+    await recorder.recordAsync(await PushRecording.askAsync(host, next, "@Bob push", bob,
+      PushRecording.ended("git push origin fix-ci", "a", { shellOutput: "To github.com:noldova-com/app.git\n   bbbbbbb..ccccccc  fix-ci -> fix-ci" }),
+      () => Listed.at(clones, 1).push("fix-ci", new Date().toISOString(), "cccccccccc")));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(2, "fix-ci", "cccccccccc"));
     const kept = (await host.chats.listPullRequestsAsync()).pullRequests;
 
-    Assert.areEqual("1,2", before);
-    Assert.areEqual("1", (await host.context.branchPushes.listOfTeammateAsync(alice.id)).map(t => t.head.number).join());
-    Assert.areEqual("2", (await host.context.branchPushes.listOfTeammateAsync(bob.id)).map(t => t.head.number).join());
+    Assert.areEqual("https://github.com/pull/2", persons.undecided.join());
+    Assert.areEqual(0, whole.undecided.length);
+    Assert.areEqual("1,2", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));
     Assert.areEqual("1", kept.filter(t => t.chatId === old.id).map(t => t.number).join());
     Assert.areEqual("2", kept.filter(t => t.chatId === next.id).map(t => t.number).join());
-    Assert.areEqual(1, host.listener.names().filter(t => t === EventName.PullRequestReleased).length);
   }
 
   @TestMethod
-  public async givesABranchsPullRequestToEveryTeammateWhoPushedToItSinceItsStart(): Promise<void> {
+  public async givesAPullRequestToEveryTeammateWhoPushedOneOfItsCommitsOnceAllAreKnown(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync("app");
     const [one, two] = [await host.createChatAsync(project), await host.createChatAsync(project)];
@@ -195,16 +191,41 @@ export class BranchPushStoreTests {
     const details = PushRecording.ended("git push origin shared", "a");
     const started = Date.now();
     const at = (seconds: number): string => new Date(started + seconds * 1000).toISOString();
-    clone.push("shared", at(-1000));
-    clone.push("shared", at(-500), "abcdef4567");
+    clone.push("shared", at(-1000), "aaaaaaaaaa");
+    clone.push("shared", at(-500), "bbbbbbbbbb");
     const first = await PushRecording.askAsync(host, one, "@Alice push", alice, details);
     const second = await PushRecording.askAsync(host, two, "@Bob push", bob, details);
 
     await recorder.recordAsync(PushRecording.movedTo(first, at(-1001), at(-999)));
     await recorder.recordAsync(PushRecording.movedTo(second, at(-501), at(-499)));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "shared"));
+    const last = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "shared", "bbbbbbbbbb"));
+    const before = await BranchPushStoreTests.numbersAsync(host, [alice, bob]);
+    const whole = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.wholeOf(1, "shared", "aaaaaaaaaa", "bbbbbbbbbb"));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(2, "other", "bbbbbbbbbb"));
 
+    Assert.areEqual(",1", before);
+    Assert.areEqual("https://github.com/pull/1", last.undecided.join());
+    Assert.areEqual(0, whole.undecided.length);
     Assert.areEqual("1,1", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));
+  }
+
+  @TestMethod
+  public async leavesABranchToTheOnePushingItWhenGitRefusedTheOthersPush(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("app");
+    const [one, two] = [await host.createChatAsync(project), await host.createChatAsync(project)];
+    const [alice, bob] = [await PushRecording.teammateAsync(host, "Alice"), await PushRecording.teammateAsync(host, "Bob")];
+    const recorder = PushRecording.recorderOf(host);
+    const refused = { exitCode: 1, shellOutput: "To github.com:noldova-com/app.git\n ! [rejected]        HEAD -> feature (fetch first)" };
+    const pushed = await PushRecording.askAsync(host, one, "@Alice push", alice, PushRecording.ended("git push -q origin feature", "a"),
+      () => new PushedClone(project.rootPath).push("feature", new Date().toISOString()));
+    const rejected = await PushRecording.askAsync(host, two, "@Bob push", bob, PushRecording.ended("git push origin HEAD:feature", "a", refused));
+
+    await recorder.recordAsync(pushed);
+    await recorder.recordAsync(PushRecording.startedWith(rejected, pushed));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "feature"));
+
+    Assert.areEqual("1,", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));
   }
 
   private static async numbersAsync(host: CoreHost, teammates: readonly Teammate[]): Promise<string> {

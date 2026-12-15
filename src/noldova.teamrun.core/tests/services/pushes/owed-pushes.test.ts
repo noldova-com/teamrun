@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
+import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, type ITimer, OwedPushes, Resources } from "@noldova/teamrun.core";
-import { type Chat, type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { type Chat, Message, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakePushRemotes } from "../../fixtures/fake-push-remotes.fixture.js";
@@ -52,7 +52,8 @@ export class OwedPushesTests {
     const subscription = host.events.subscribe(recorder);
     const held = Promise.withResolvers<void>();
     host.adapter.holdTurn = async () => {
-      await host.adapter.lastListener?.onDetailAsync(Listed.at(PushRecording.ended("git push origin one && gh pr checks --watch", "a"), 0));
+      await host.adapter.lastListener?.onDetailAsync(Listed.at(PushRecording.ended("git push origin one && gh pr checks --watch", "a",
+        { shellOutput: "To github.com:noldova-com/app.git\n * [new branch]      one -> one" }), 0));
       clone.push("one", new Date().toISOString());
       await recorder.whenIdleAsync();
       subscription[Symbol.dispose]();
@@ -137,6 +138,38 @@ export class OwedPushesTests {
     Assert.areEqual(reply.id, owed);
     Assert.areEqual([Resources.pushRemotesWait, Resources.owedPushesWait, Resources.owedPushesWait].join(), waits.join());
     Assert.areEqual("noldova-com/app:one", await PushRecording.pushesAsync(host));
+    Assert.areEqual("", await PushRecording.owedAsync(host));
+  }
+
+  @TestMethod
+  public async readsAPushLogItCouldNotReadAgainForADay(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const [clone, broken] = [new PushedClone(join(project.rootPath, "app")), new PushedClone(join(project.rootPath, "broken"))];
+    const head = join(broken.path, ".git", "refs", "remotes", "origin", "HEAD");
+    const kept = join(project.rootPath, "HEAD");
+    const recorder = PushRecording.recorderOf(host);
+    using _subscription = host.events.subscribe(recorder);
+
+    const reply = await PushRecording.askAsync(host, chat, "Push", null, PushRecording.ended("git push origin one two", "a"), () => {
+      clone.push("one", new Date().toISOString());
+      broken.push("two", new Date().toISOString());
+      renameSync(head, kept);
+      mkdirSync(head);
+    });
+    await recorder.whenIdleAsync();
+    const first = `${await PushRecording.pushesAsync(host)} ${await PushRecording.owedAsync(host)}`;
+    const old = new Message(reply.id, reply.chatId, reply.sequence, reply.author, reply.inReplyTo, reply.status, reply.details, reply.provenance,
+      new Date(Date.now() - Resources.unreadPushLogLimit - 60_000).toISOString(), reply.startedAt, reply.endedAt);
+    const isOldSettled = await recorder.recordAsync(old);
+    renameSync(head, join(project.rootPath, "unreadable"));
+    renameSync(kept, head);
+    await OwedPushesTests.settleAsync(host, new FakePushRemotes());
+
+    Assert.areEqual(`noldova-com/app:one ${reply.id}`, first);
+    Assert.isTrue(isOldSettled);
+    Assert.areEqual("noldova-com/app:one,noldova-com/broken:two", await PushRecording.pushesAsync(host));
     Assert.areEqual("", await PushRecording.owedAsync(host));
   }
 

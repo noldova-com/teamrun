@@ -11,12 +11,14 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { PushRecorder, TurnDetail } from "@noldova/teamrun.core";
-import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestHead,
-  PullRequestsMatch, PullRequestsMatchParams, Request, RequestedSettings, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestCommits,
+  PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, Request, RequestedSettings, type Teammate,
+  TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import type { CoreHost } from "./core-host.fixture.js";
 import { FakePushRemotes } from "./fake-push-remotes.fixture.js";
 import { Listed } from "./listed.fixture.js";
+import { PushedClone } from "./pushed-clone.fixture.js";
 
 export class PushRecording {
   public static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
@@ -68,18 +70,23 @@ export class PushRecording {
       .map(t => `${t.readString("path")}:${t.readString("branch")}`).join();
   }
 
-  public static async matchAsync(host: CoreHost, path: string, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
-    return await PushRecording.matchAfterAsync(host, path, null, ...heads);
+  public static async matchAsync(host: CoreHost, path: string, ...opened: readonly PullRequestCommits[]): Promise<PullRequestsMatch> {
+    return await PushRecording.matchAfterAsync(host, path, null, ...opened);
   }
 
-  public static async matchAfterAsync(host: CoreHost, path: string, after: string | null, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+  public static async matchAfterAsync(host: CoreHost, path: string, after: string | null,
+    ...opened: readonly PullRequestCommits[]): Promise<PullRequestsMatch> {
     const answer = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch,
-      new PullRequestsMatchParams("github.com", path, heads, after).toJson()));
+      new PullRequestsMatchParams("github.com", path, opened, after).toJson()));
     return PullRequestsMatch.fromJson(answer.payload);
   }
 
-  public static headOf(number: number, branch: string): PullRequestHead {
-    return new PullRequestHead(number, branch, `https://github.com/pull/${number}`);
+  public static openedOf(number: number, branch: string, headCommit: string = PushedClone.commit): PullRequestCommits {
+    return new PullRequestCommits(new PullRequestHead(number, branch, `https://github.com/pull/${number}`), [headCommit], false);
+  }
+
+  public static wholeOf(number: number, branch: string, ...commitIds: readonly string[]): PullRequestCommits {
+    return new PullRequestCommits(PushRecording.openedOf(number, branch).head, commitIds, true);
   }
 
   public static async owedAsync(host: CoreHost): Promise<string> {

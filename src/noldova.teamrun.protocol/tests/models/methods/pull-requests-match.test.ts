@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PullRequestsMatch } from "@noldova/teamrun.protocol";
 
@@ -14,6 +13,7 @@ import { PullRequestsMatch } from "@noldova/teamrun.protocol";
 export class PullRequestsMatchTests {
   @TestMethod
   public readsBackWhatItWrites(): void {
-    Assert.areEqual("{\"unmatchedBranches\":[\"left\"]}", JSON.stringify(PullRequestsMatch.fromJson(new PullRequestsMatch(["left"]).toJson()).toJson()));
+    Assert.areEqual("{\"unmatchedBranches\":[\"left\"],\"undecided\":[\"https://github.com/pull/1\"]}",
+      JSON.stringify(PullRequestsMatch.fromJson(new PullRequestsMatch(["left"], ["https://github.com/pull/1"]).toJson()).toJson()));
   }
 }

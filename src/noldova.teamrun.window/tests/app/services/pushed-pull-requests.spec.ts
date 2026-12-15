@@ -9,8 +9,8 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostingNames, HostPullRequestHead, HostPullRequestHeads, HostReference, HostSignIn, ReferenceState,
-  RepositoryQuery } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, DeviceCode, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostReference,
+  HostSignIn, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
 import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
@@ -26,6 +26,8 @@ import { Wait } from "../../fixtures/wait.fixture";
 describe("PushedPullRequests", () => {
   const heads = "git-github.readPullRequestHeads";
   const branch = "git-github.readBranchPullRequest";
+  const commits = "git-github.readPullRequestCommitIds";
+  const [older, newer] = ["a".repeat(40), "b".repeat(40)];
   const app = new PushedRepository("github.com", "noldova-com/app");
   const site = new PushedRepository("github.com", "noldova-com/site");
   let context: FakeWindowPartContext;
@@ -35,9 +37,11 @@ describe("PushedPullRequests", () => {
   let failure: Error | null;
   let answer: HostPullRequestHeads;
   let sent: PullRequestsMatchParams[];
+  let undecided: readonly number[];
 
-  const headOf = (number: number, name: string): HostPullRequestHead => new HostPullRequestHead(new HostReference("git-github", "noldova-com", "app", number),
-    `Change ${number}`, `https://github.com/noldova-com/app/pull/${number}`, name, "main");
+  const headOf = (number: number, name: string, headCommit: string | null = newer): HostPullRequestHead => new HostPullRequestHead(
+    new HostReference("git-github", "noldova-com", "app", number),
+    `Change ${number}`, `https://github.com/noldova-com/app/pull/${number}`, name, "main", undefined, headCommit);
   const fullList = (): HostPullRequestHeads => new HostPullRequestHeads(Array.from({ length: 100 }, (_, index) => headOf(index + 1, `b${index + 1}`)), true);
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
 
@@ -45,6 +49,7 @@ describe("PushedPullRequests", () => {
     repositories = [app];
     failure = null;
     sent = [];
+    undecided = [];
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "two")], false);
     timer = new ManualPullRequestTimer();
     context = new FakeWindowPartContext()
@@ -52,7 +57,8 @@ describe("PushedPullRequests", () => {
       .answer(MethodName.PullRequestsMatch, (parameters: JsonValue) => {
         const match = PullRequestsMatchParams.fromJson(parameters);
         sent.push(match);
-        return new PullRequestsMatch(match.pullRequests.length > 2 ? ["late", "merged", "gone"] : []).toJson();
+        return new PullRequestsMatch(match.pullRequests.length > 2 ? ["late", "merged", "gone"] : [],
+          match.pullRequests.filter(t => !t.isWhole && undecided.includes(t.head.number)).map(t => t.head.url)).toJson();
       })
       .answerModule(heads, () => {
         if (!Object.isNull(failure))
@@ -77,7 +83,7 @@ describe("PushedPullRequests", () => {
 
     await pushed.startAsync();
 
-    await Wait.until(() => expect(sent.map(t => `${t.path} ${t.pullRequests.map(p => `${p.number}:${p.branch}`).join("+")}`))
+    await Wait.until(() => expect(sent.map(t => `${t.path} ${t.pullRequests.map(p => `${p.head.number}:${p.head.branch}`).join("+")}`))
       .toEqual(["noldova-com/app 1:one+2:two", "noldova-com/site 1:one+2:two"]));
     expect(context.requests.filter(t => t.method === heads).map(t => RepositoryQuery.fromJson(t.parameters).path)).toEqual(["noldova-com/app", "noldova-com/site"]);
     expect(context.requestCount(branch)).toBe(0);
@@ -89,7 +95,7 @@ describe("PushedPullRequests", () => {
     await pushed.startAsync();
 
     await Wait.until(() => expect(sent.length).toBe(2));
-    expect(sent[1]?.pullRequests.map(t => `${t.number}:${t.branch}`)).toEqual(["300:late"]);
+    expect(sent[1]?.pullRequests.map(t => `${t.head.number}:${t.head.branch}`)).toEqual(["300:late"]);
     expect(context.requestCount(branch)).toBe(3);
     await Wait.until(() => {
       context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
@@ -99,6 +105,65 @@ describe("PushedPullRequests", () => {
     expect(timer.pending).toBe(0);
     await Wait.until(() => expect(sent.length).toBe(4));
     expect([context.requestCount(heads), timer.waits]).toEqual([2, [1_800_000]]);
+  });
+
+  it("asks for all the commits of those the last one doesn't decide, once for each last commit, and sends them again on each read", async () => {
+    undecided = [2];
+    context.answerModule(commits, () => new HostPullRequestCommitIds([older, newer]).toJson());
+    const wholeOf = (index: number): readonly string[] => (sent[index]?.pullRequests ?? [])
+      .map(t => `${t.head.number} ${t.isWhole} ${t.commitIds.map(c => c[0]).join("")}`);
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(2));
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(sent.length).toBe(4));
+    const before = context.requestCount(commits);
+    answer = new HostPullRequestHeads([headOf(2, "two", older)], false);
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(sent.length).toBe(6));
+
+    expect([wholeOf(0), wholeOf(1), wholeOf(3), before, context.requestCount(commits)])
+      .toEqual([["1 false b", "2 false b"], ["2 true ab"], ["2 true ab"], 1, 2]);
+    expect(context.requests.filter(t => t.method === commits).map(t => HostReference.fromJson(t.parameters).number)).toEqual([2, 2]);
+  });
+
+  it("sends no commits that aren't known, asks again for those read before the last push, and again after a sign-in", async () => {
+    undecided = [1];
+    answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "unknown", null)], false);
+    let ids = new HostPullRequestCommitIds([older]);
+    context.answerModule(commits, () => ids.toJson());
+    const readAsync = async (count: number, asks: number): Promise<void> => {
+      await Wait.until(() => expect([sent.length, context.requestCount(commits)]).toEqual([count, asks]));
+      context.emit(EventName.BranchPushed, app.toJson());
+    };
+
+    await pushed.startAsync();
+    await readAsync(1, 1);
+    ids = HostPullRequestCommitIds.unknown();
+    await readAsync(2, 2);
+    await readAsync(3, 2);
+    await Wait.until(() => expect(sent.length).toBe(4));
+    const before = context.requestCount(commits);
+    ids = new HostPullRequestCommitIds([newer]);
+    signIn(HostSignIn.signedOut());
+    await Wait.until(() => expect(sent.length).toBe(6));
+
+    expect([before, context.requestCount(commits), sent.map(t => t.pullRequests.some(p => p.isWhole))])
+      .toEqual([2, 3, [false, false, false, false, false, true]]);
+    expect(sent.every(t => t.pullRequests.length === 1)).toBe(true);
+  });
+
+  it("asks for the commits of at most twenty a read, and goes on with the others at the next", async () => {
+    answer = new HostPullRequestHeads(Array.from({ length: 23 }, (_, index) => headOf(index + 1, `b${index + 1}`)), false);
+    undecided = answer.rows.map(t => t.reference.number);
+    context.answerModule(commits, () => new HostPullRequestCommitIds([newer]).toJson());
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(2));
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(sent.length).toBe(4));
+
+    expect([sent[1]?.pullRequests.length, sent[3]?.pullRequests.length, context.requestCount(commits)]).toEqual([20, 23, 23]);
   });
 
   it("goes on after the branch last asked about, also after a failure between two", async () => {

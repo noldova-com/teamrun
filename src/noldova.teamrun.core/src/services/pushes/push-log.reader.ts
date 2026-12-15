@@ -70,8 +70,7 @@ export class PushLogReader {
         for (const line of (await readFile(path, Resources.utf8Encoding)).split(Resources.lineSeparator)) {
           const match = Resources.pushLogPattern.exec(line);
           if (!Object.isNull(match))
-            entries.push(new PushLogEntry(place.gitFolder, place.folder, remote, branch, match[2] as string, Number(match[3]),
-              Resources.noCommitPattern.test(match[1] as string)));
+            entries.push(new PushLogEntry(place.gitFolder, place.folder, remote, branch, match[1] as string, Number(match[2])));
         }
       }
     }
@@ -95,8 +94,8 @@ export class PushLogReader {
     if (head.startsWith(prefix))
       return [head.slice(prefix.length).trim()];
     const named = Resources.usualBranchNames.filter(t => logs.has(t));
-    if (named.length === 1)
-      return named;
+    if (named.length > 0)
+      return named.length === 1 ? named : [];
     if (Resources.clonedLogPattern.test(await PushLogReader.metadataAtAsync(join(gitFolder, Resources.headLogPath))))
       return [];
     const starts = new Map<string, number>();

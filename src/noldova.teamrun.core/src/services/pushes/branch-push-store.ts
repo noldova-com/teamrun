@@ -7,11 +7,13 @@
  */
 
 import "@noldova/context.core";
+import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { CreatedPullRequest, PullRequestHead, type PullRequestsMatchParams, PushedRepository, TeammatePullRequest } from "@noldova/teamrun.protocol";
 import { JsonReader } from "@noldova/context.json";
 
 import type { BranchPush } from "../../models/branch-push.js";
+import { PullRequestClaims } from "../../models/pull-request-claims.js";
 import { PushClaim } from "../../models/push-claim.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -29,7 +31,7 @@ export class BranchPushStore {
     if (!push.isHome && others.some(t => t.readInteger(Resources.isHomeColumn) === 1))
       return null;
     if (await transaction.executeAsync(new SqlQuery(Resources.insertBranchPush, [push.id, push.chatId, push.teammateId, push.host, push.path, push.branch,
-      push.commitId, push.gitFolder, push.folder, push.pushedAt, push.isHome ? 1 : 0, push.isStart ? 1 : 0,
+      push.commitId, push.gitFolder, push.folder, push.pushedAt, push.isHome ? 1 : 0,
       push.chatId, push.teammateId, push.teammateId])) === 0)
       return null;
     if (push.isHome)
@@ -38,10 +40,8 @@ export class BranchPushStore {
       && (Object.isNull(push.teammateId) || t.readNullableString(Resources.teammateIdColumn) !== push.teammateId));
     if (isShared)
       await transaction.executeAsync(new SqlQuery(Resources.sharePushes, key));
-    const earlier = push.isStart
-      ? await transaction.queryAsync(new SqlQuery(Resources.selectEarlierPushers, [push.host, push.path, push.branch, push.pushedAt])) : [];
     const released: CreatedPullRequest[] = [];
-    for (const other of [...push.isHome || isShared ? others : [], ...earlier]) {
+    for (const other of push.isHome || isShared ? others : []) {
       released.push(...await BranchPushStore.releaseAsync(push, other.readNullableString(Resources.chatIdColumn), transaction));
       await transaction.executeAsync(new SqlQuery(Resources.deleteLostTeammatePullRequests,
         [other.readNullableString(Resources.teammateIdColumn), push.host, push.path, push.branch]));
@@ -54,24 +54,21 @@ export class BranchPushStore {
       .map(t => new PushedRepository(t.readString(Resources.hostColumn), t.readString(Resources.pathColumn)));
   }
 
-  public async matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
+  public async matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims> {
     const created: CreatedPullRequest[] = [];
-    const heads = Map.groupBy(found.pullRequests, t => t.branch);
-    for (const push of await transaction.queryAsync(new SqlQuery(Resources.selectBranchPushers, [found.host, found.path]))) {
-      const chatId = push.readNullableString(Resources.chatIdColumn);
-      const teammateId = push.readNullableString(Resources.teammateIdColumn);
-      for (const head of heads.get(push.readString(Resources.branchColumn)) ?? []) {
-        if (!Object.isNull(teammateId))
-          await this.giveAsync(new TeammatePullRequest(teammateId, found.host, found.path, head, createdAt), true, transaction);
-        if (Object.isNull(chatId))
-          continue;
-        const pullRequest = new CreatedPullRequest(chatId, found.host, found.path, head.number, head.branch, head.url, createdAt);
-        if (await transaction.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
-          [chatId, head.url, JSON.stringify(pullRequest.toJson()), createdAt, 1])) > 0)
-          created.push(pullRequest);
-      }
+    const undecided: string[] = [];
+    const pushed = Map.groupBy(await transaction.queryAsync(new SqlQuery(Resources.selectBranchPushers, [found.host, found.path])),
+      t => t.readString(Resources.branchColumn));
+    for (const pullRequest of found.pullRequests) {
+      const pushes = pushed.get(pullRequest.head.branch) ?? [];
+      const given = new Map(pushes.filter(t => pullRequest.commitIds.includes(t.readString(Resources.commitIdColumn)))
+        .map(t => [BranchPushStore.pusherOf(t), t]));
+      for (const push of given.values())
+        created.push(...await this.givePushedAsync(push, found, pullRequest.head, createdAt, transaction));
+      if (!pullRequest.isWhole && pushes.some(t => !given.has(BranchPushStore.pusherOf(t))))
+        undecided.push(pullRequest.head.url);
     }
-    return created;
+    return new PullRequestClaims(created, undecided);
   }
 
   public async listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]> {
@@ -98,9 +95,26 @@ export class BranchPushStore {
     await transaction.executeAsync(new SqlQuery(Resources.deleteTeammatePullRequests, [teammateId]));
   }
 
+  private async givePushedAsync(push: DataRecord, found: PullRequestsMatchParams, head: PullRequestHead, createdAt: string,
+    transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
+    const chatId = push.readNullableString(Resources.chatIdColumn);
+    const teammateId = push.readNullableString(Resources.teammateIdColumn);
+    if (!Object.isNull(teammateId))
+      await this.giveAsync(new TeammatePullRequest(teammateId, found.host, found.path, head, createdAt), true, transaction);
+    if (Object.isNull(chatId))
+      return [];
+    const pullRequest = new CreatedPullRequest(chatId, found.host, found.path, head.number, head.branch, head.url, createdAt);
+    return await transaction.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
+      [chatId, head.url, JSON.stringify(pullRequest.toJson()), createdAt, 1])) > 0 ? [pullRequest] : [];
+  }
+
   private async giveAsync(pullRequest: TeammatePullRequest, isMatched: boolean, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.insertTeammatePullRequest,
       [pullRequest.teammateId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt, isMatched ? 1 : 0, pullRequest.teammateId]));
+  }
+
+  private static pusherOf(push: DataRecord): string {
+    return JSON.stringify([push.readNullableString(Resources.chatIdColumn), push.readNullableString(Resources.teammateIdColumn)]);
   }
 
   private static async releaseAsync(push: BranchPush, chatId: string | null, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {

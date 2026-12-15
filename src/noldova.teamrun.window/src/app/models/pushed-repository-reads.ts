@@ -8,6 +8,8 @@
 
 import type { PushedRepository } from "@noldova/teamrun.protocol";
 
+import type { KnownCommits } from "./known-commits";
+
 export class PushedRepositoryReads {
   public readonly repository: PushedRepository;
   public cancel: (() => void) | null = null;
@@ -18,6 +20,7 @@ export class PushedRepositoryReads {
   public push: number = 0;
   public askedBranch: string | null = null;
   public readAt: number = 0;
+  public commits: Map<string, KnownCommits> = new Map();
   public failures: number = 0;
 
   public constructor(repository: PushedRepository) {

@@ -30,7 +30,6 @@ export class BranchPushesMigration extends SqlMigration {
       table.addColumn(t => t.folder, Resources.textColumnType);
       table.addColumn(t => t.pushedAt, Resources.textColumnType);
       table.addColumn(t => t.isHome, Resources.integerColumnType);
-      table.addColumn(t => t.isStart, Resources.integerColumnType);
       table.addColumn(Resources.isSharedColumn, Resources.integerColumnType);
     }, constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<Chat>(t => t.chatId, Resources.chatsTable, t => t.id));
     builder.createTable<TeammatePullRequest>(Resources.teammatePullRequestsTable, table => {

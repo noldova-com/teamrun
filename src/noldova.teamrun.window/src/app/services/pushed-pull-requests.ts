@@ -10,13 +10,15 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestHeads, HostSignIn, ReferenceState, RepositoryQuery,
-  SignInState } from "@noldova/git.hosting.protocol";
-import { EventName, Message, MethodName, ProtocolException, PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestCommitIds, HostPullRequestHeads, HostSignIn,
+  ReferenceState, RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
+import { EventName, Message, MethodName, ProtocolException, type PullRequestCommits, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
   PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import { KnownCommits } from "../models/known-commits";
+import { OpenPullRequest } from "../models/open-pull-request";
 import { PushedRepositoryReads } from "../models/pushed-repository-reads";
 import { EngineResync } from "./engine-resync";
 import { PullRequestTimer } from "./pull-request-timer";
@@ -119,8 +121,10 @@ export class PushedPullRequests {
   }
 
   private readAll(): void {
-    for (const entry of this.repositories.values())
+    for (const entry of this.repositories.values()) {
+      entry.commits = new Map();
       this.readNow(entry);
+    }
   }
 
   private entryOf(repository: PushedRepository): PushedRepositoryReads {
@@ -184,7 +188,8 @@ export class PushedPullRequests {
     if (!listed.isSignedIn)
       return;
     entry.isLarge = listed.hasMore;
-    const left = await this.sendAsync(entry, listed.rows.map(t => new PullRequestHead(t.reference.number, t.headBranch, t.url)));
+    const left = await this.sendAsync(entry, listed.rows.flatMap(t => Object.isNull(t.headCommit) ? []
+      : [new OpenPullRequest(t.reference, t.headBranch, t.url, t.headCommit)]));
     if (!listed.hasMore)
       return;
     for (const branch of left.unmatchedBranches) {
@@ -192,15 +197,39 @@ export class PushedPullRequests {
         return;
       const item = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
         new BranchQuery(host, path, branch, null).toJson())).pullRequest;
-      if (!Object.isNull(item) && PushedPullRequests.openStates.includes(item.state))
-        await this.sendAsync(entry, [new PullRequestHead(item.reference.number, branch, item.url)]);
+      if (!Object.isNull(item) && !Object.isNull(item.changes) && PushedPullRequests.openStates.includes(item.state))
+        await this.sendAsync(entry, [new OpenPullRequest(item.reference, branch, item.url, item.changes.headCommit)]);
       entry.askedBranch = branch;
     }
   }
 
-  private async sendAsync(entry: PushedRepositoryReads, heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+  private async sendAsync(entry: PushedRepositoryReads, opened: readonly OpenPullRequest[]): Promise<PullRequestsMatch> {
+    const match = await this.sendCommitsAsync(entry, opened.map(t => t.last));
+    const { commits } = entry;
+    const whole: PullRequestCommits[] = [];
+    let reads = 0;
+    for (const pullRequest of opened.filter(t => match.undecided.includes(t.url))) {
+      let known = commits.get(pullRequest.url);
+      if (known?.headCommit !== pullRequest.headCommit) {
+        if (entry.isForgotten || reads === Resources.pullRequestCommitReads)
+          continue;
+        reads++;
+        known = new KnownCommits(pullRequest.headCommit, HostPullRequestCommitIds.fromJson(await this.context.requestAsync(
+          GitHubNames.readPullRequestCommitIdsMethod, pullRequest.reference.toJson())));
+        if (!known.commits.isKnown || known.commits.ids.includes(pullRequest.headCommit))
+          commits.set(pullRequest.url, known);
+      }
+      if (known.commits.ids.includes(pullRequest.headCommit))
+        whole.push(pullRequest.wholeOf(known.commits.ids));
+    }
+    if (whole.length > 0)
+      await this.sendCommitsAsync(entry, whole);
+    return match;
+  }
+
+  private async sendCommitsAsync(entry: PushedRepositoryReads, pullRequests: readonly PullRequestCommits[]): Promise<PullRequestsMatch> {
     return PullRequestsMatch.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestsMatch),
-      new PullRequestsMatchParams(entry.repository.host, entry.repository.path, heads, entry.askedBranch).toJson()));
+      new PullRequestsMatchParams(entry.repository.host, entry.repository.path, pullRequests, entry.askedBranch).toJson()));
   }
 
   private wait(entry: PushedRepositoryReads, delay: number): void {

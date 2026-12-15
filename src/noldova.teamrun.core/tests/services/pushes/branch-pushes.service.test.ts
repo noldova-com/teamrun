@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -30,8 +29,8 @@ export class BranchPushesServiceTests {
           clone.push(name, new Date().toISOString());
       }));
 
-    const first = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "b10"));
-    const second = await PushRecording.matchAfterAsync(host, "noldova-com/app", first.unmatchedBranches.at(-1) ?? null, PushRecording.headOf(1, "b10"));
+    const first = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "b10"));
+    const second = await PushRecording.matchAfterAsync(host, "noldova-com/app", first.unmatchedBranches.at(-1) ?? null, PushRecording.openedOf(1, "b10"));
 
     Assert.areEqual(names.slice(1, 21).join(), first.unmatchedBranches.join());
     Assert.areEqual([...names.slice(21), ...names.slice(1, 19)].join(), second.unmatchedBranches.join());

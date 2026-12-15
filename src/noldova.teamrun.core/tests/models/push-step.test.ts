@@ -20,38 +20,32 @@ export class PushStepTests {
   }
 
   @TestMethod
-  public takesEveryPushACommandNamesWhileItRan(): void {
-    const step = new PushStep(10_500, 13_200, true, ["a", "b"], 0, []);
+  public takesThePushesACommandNamesWhileItRan(): void {
     const entries = [PushStepTests.entryOf("b", 13), PushStepTests.entryOf("a", 10), PushStepTests.entryOf("a", 9), PushStepTests.entryOf("c", 11),
       PushStepTests.entryOf("b", 14)];
 
-    Assert.areEqual("a@10,b@13", PushStepTests.matchedBy(step, entries));
+    Assert.areEqual("a@10,b@13", PushStepTests.matchedBy(new PushStep(10_500, 13_200, ["a", "b"], 0, []), entries));
+    Assert.areEqual("a@10", PushStepTests.matchedBy(new PushStep(10_500, 12_900, ["a", "b"], 0, []), entries));
   }
 
   @TestMethod
-  public leavesAPushGitLoggedInTheSecondAfterTheCommandEnded(): void {
-    const entries = [PushStepTests.entryOf("b", 12), PushStepTests.entryOf("b", 13)];
+  public takesNoneWhenGitLoggedMoreThanItMade(): void {
+    const entries = [PushStepTests.entryOf("a", 10), PushStepTests.entryOf("a", 11), PushStepTests.entryOf("b", 12)];
 
-    Assert.areEqual("b@12", PushStepTests.matchedBy(new PushStep(10_500, 12_200, true, ["b"], 0, []), entries));
+    Assert.areEqual("b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, ["a", "b"], 0, []), entries));
+    Assert.areEqual("a@10,a@11", PushStepTests.matchedBy(new PushStep(10_000, 12_000, ["a", "a"], 0, []), entries));
+    Assert.areEqual("b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, ["a"], 1, []), entries));
+    Assert.areEqual("", PushStepTests.matchedBy(new PushStep(10_000, 12_000, [], 1, []), entries));
+    Assert.areEqual("a@10,a@11,b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, [], 3, []), entries));
   }
 
   @TestMethod
-  public takesOneOfAnyBranchForEachPushThatNamesNoneUnlessTheOutputShowsWhich(): void {
+  public takesTheOnesItsOutputShowsAndNoOtherOfThoseBranches(): void {
     const entries = [PushStepTests.entryOf("a", 10, "1111111aaa"), PushStepTests.entryOf("b", 11, "2222222bbb"), PushStepTests.entryOf("b", 12, "3333333bbb")];
 
-    Assert.areEqual("a@10", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 1, []), entries));
-    Assert.areEqual("a@10,b@11", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 2, []), entries));
-    Assert.areEqual("", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 0, []), entries));
-    Assert.areEqual("b@11", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 1, [new ShownPush("b", "2222222")]), entries));
-    Assert.areEqual("a@10,b@11,b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, ["a"], 1, [new ShownPush("b", null)]), entries));
-    Assert.areEqual("", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, ["other"], 0, []), entries));
-  }
-
-  @TestMethod
-  public takesOnlyTheFirstOfEachNamedPushWhenItsEndIsNotKnown(): void {
-    const entries = [PushStepTests.entryOf("a", 30), PushStepTests.entryOf("a", 12), PushStepTests.entryOf("c", 13), PushStepTests.entryOf("d", 14),
-      PushStepTests.entryOf("b", 15), PushStepTests.entryOf("b", 40)];
-
-    Assert.areEqual("a@12,c@13,b@15", PushStepTests.matchedBy(new PushStep(10_000, 60_000, false, ["a", "b"], 1, []), entries));
+    Assert.areEqual("b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, ["b"], 1, [new ShownPush("b", "3333333")]), entries));
+    Assert.areEqual("a@10,b@11", PushStepTests.matchedBy(new PushStep(10_000, 12_000, ["a"], 0, [new ShownPush("b", null)]), entries));
+    Assert.areEqual("b@11,b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, [], 0, [new ShownPush("b", null), new ShownPush("b", null)]), entries));
+    Assert.areEqual("", PushStepTests.matchedBy(new PushStep(10_000, 12_000, [], 1, [new ShownPush("c", null)]), entries));
   }
 }

@@ -105,7 +105,7 @@ export class PushRecorder implements IEventListener {
       this.events.publish(new Event(EventName.PullRequestReleased, pullRequest.toJson()));
     for (const repository of new Map(claims.map(t => [JSON.stringify([t.push.host, t.push.path]), t.push])).values())
       this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path).toJson()));
-    return true;
+    return log.unread.length === 0 || Date.now() - Date.parse(reply.createdAt) > Resources.unreadPushLogLimit;
   }
 
   private noteStep(messageId: string, detail: MessageDetail): void {

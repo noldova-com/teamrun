@@ -225,6 +225,7 @@ export { TeammateLastReply } from "../models/teammate-last-reply.js";
 export { TeammateUsage } from "../models/teammate-usage.js";
 export { TeammateDocument } from "../models/teammate-document.js";
 export { CreatedPullRequest } from "../models/created-pull-request.js";
+export { PullRequestCommits } from "../models/pull-request-commits.js";
 export { PullRequestHead } from "../models/pull-request-head.js";
 export { PushedRepository } from "../models/pushed-repository.js";
 export { TeammatePullRequest } from "../models/teammate-pull-request.js";

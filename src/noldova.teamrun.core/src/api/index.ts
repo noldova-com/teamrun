@@ -110,6 +110,7 @@ export { BranchPushesMigration } from "../models/migrations/branch-pushes-migrat
 export { BranchPush } from "../models/branch-push.js";
 export { GitPlace } from "../models/git-place.js";
 export { PushLog } from "../models/push-log.js";
+export { PullRequestClaims } from "../models/pull-request-claims.js";
 export { PushClaim } from "../models/push-claim.js";
 export { CommandHeredoc } from "../models/command-heredoc.js";
 export { CommandLauncher } from "../models/command-launcher.js";

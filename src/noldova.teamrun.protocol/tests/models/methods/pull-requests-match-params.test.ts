@@ -6,16 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PullRequestHead, PullRequestsMatchParams } from "@noldova/teamrun.protocol";
+import { PullRequestCommits, PullRequestHead, PullRequestsMatchParams } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class PullRequestsMatchParamsTests {
   @TestMethod
   public readsBackWhatItWritesWithAndWithoutABranchToGoOnAfter(): void {
-    const params = new PullRequestsMatchParams("github.com", "noldova-com/app", [new PullRequestHead(7, "feature", "https://github.com/noldova-com/app/pull/7")], "last");
+    const commits = new PullRequestCommits(new PullRequestHead(7, "feature", "https://github.com/noldova-com/app/pull/7"), ["abc"], false);
+    const params = new PullRequestsMatchParams("github.com", "noldova-com/app", [commits], "last");
 
     Assert.areEqual(JSON.stringify(params.toJson()), JSON.stringify(PullRequestsMatchParams.fromJson(params.toJson()).toJson()));
     Assert.areEqual("last", PullRequestsMatchParams.fromJson(params.toJson()).afterBranch);

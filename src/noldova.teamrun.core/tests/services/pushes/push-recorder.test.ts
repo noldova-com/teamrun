@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -33,7 +32,8 @@ export class PushRecorderTests {
     const clones = ["app-1", "app-2", "web-1"].map(t => new PushedClone(join(project.rootPath, t)));
     const recorder = PushRecording.recorderOf(host);
     using _subscription = host.events.subscribe(recorder);
-    const [one, others] = [PushRecording.ended("git push origin one", "a"), PushRecording.ended("git push origin two three", "b")];
+    const [one, others] = [PushRecording.ended("git push origin one; git -C ../web-1 push origin one", "a"),
+      PushRecording.ended("git push origin two three", "b")];
 
     await PushRecording.askAsync(host, chat, "@Bob push", bob, [Listed.at(one, 0), Listed.at(others, 0), Listed.at(one, 1), Listed.at(others, 1)], () => {
       const now = new Date().toISOString();
@@ -45,10 +45,10 @@ export class PushRecorderTests {
     });
     await recorder.whenIdleAsync();
     const listed = PushedRepositoryList.fromJson((await host.dispatcher.dispatch(new Request("1", MethodName.PushedRepositoryList, null))).payload);
-    const left = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "one"), PushRecording.headOf(2, "two"),
-      PushRecording.headOf(3, "foreign"));
-    const again = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.headOf(1, "one"), PushRecording.headOf(4, "three"));
-    await PushRecording.matchAsync(host, "noldova-com/web", PushRecording.headOf(1, "one"));
+    const left = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "one"), PushRecording.openedOf(2, "two"),
+      PushRecording.openedOf(3, "foreign"));
+    const again = await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "one"), PushRecording.openedOf(4, "three"));
+    await PushRecording.matchAsync(host, "noldova-com/web", PushRecording.openedOf(1, "one"));
 
     Assert.areEqual("noldova-com/app:one,noldova-com/app:three,noldova-com/app:two,noldova-com/web:one", await PushRecording.pushesAsync(host));
     Assert.areEqual("noldova-com/app,noldova-com/web", listed.repositories.map(t => t.path).sort().join());
@@ -115,8 +115,8 @@ export class PushRecorderTests {
     await recorder.recordAsync(reply);
     remotes.failure = new Error("no git");
     using _subscription = host.events.subscribe(recorder);
-    await PushRecording.askAsync(host, chat, "Push", null, PushRecording.ended("git push origin one", "a"),
-      () => clone.push("one", new Date().toISOString()));
+    await PushRecording.askAsync(host, chat, "Push", null, PushRecording.ended("git push origin two", "a"),
+      () => clone.push("two", new Date().toISOString()));
     await recorder.whenIdleAsync();
 
     Assert.areEqual("", await PushRecording.pushesAsync(host));
@@ -167,7 +167,7 @@ export class PushRecorderTests {
     using _subscription = host.events.subscribe(recorder);
     const owed: string[] = [];
     host.adapter.holdTurn = async () => {
-      for (const detail of PushRecording.ended("git push origin one", "a")) {
+      for (const detail of PushRecording.ended("git push origin one; git push origin one", "a")) {
         clone.push("one", new Date().toISOString());
         await host.adapter.lastListener?.onDetailAsync(detail);
         await recorder.whenIdleAsync();

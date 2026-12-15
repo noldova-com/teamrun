@@ -14,15 +14,13 @@ import type { ShownPush } from "./shown-push.js";
 export class PushStep {
   public readonly startedAt: number;
   public readonly endedAt: number;
-  public readonly isEndKnown: boolean;
   public readonly branches: readonly string[];
   public readonly unnamed: number;
   public readonly shown: readonly ShownPush[];
 
-  public constructor(startedAt: number, endedAt: number, isEndKnown: boolean, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]) {
+  public constructor(startedAt: number, endedAt: number, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]) {
     this.startedAt = startedAt;
     this.endedAt = endedAt;
-    this.isEndKnown = isEndKnown;
     this.branches = [...branches];
     this.unnamed = unnamed;
     this.shown = [...shown];
@@ -32,10 +30,19 @@ export class PushStep {
     const first = Math.floor(this.startedAt / 1000);
     const last = Math.floor(this.endedAt / 1000);
     const within = entries.filter(t => t.seconds >= first && t.seconds <= last).toSorted((a, b) => a.seconds - b.seconds);
-    const named = this.branches.flatMap(t => within.filter(e => e.branch === t).slice(0, this.isEndKnown ? undefined : 1));
-    if (this.shown.length > 0)
-      return within.filter(t => named.includes(t) || this.shown.some(s => s.shows(t)));
-    const others = within.filter(t => !this.branches.includes(t.branch)).slice(0, this.unnamed);
-    return within.filter(t => named.includes(t) || others.includes(t));
+    const shown = new Set<PushLogEntry>();
+    for (const push of this.shown) {
+      const entry = within.find(t => !shown.has(t) && push.shows(t));
+      if (!Object.isUndefined(entry))
+        shown.add(entry);
+    }
+    const quiet = this.branches.filter(t => !this.shown.some(s => s.branch === t));
+    const named = [...Map.groupBy(quiet, t => t)].flatMap(([branch, pushes]) => PushStep.sureOf(within.filter(t => t.branch === branch), pushes.length));
+    const others = PushStep.sureOf(within.filter(t => !this.branches.includes(t.branch)), this.shown.length > 0 ? 0 : this.unnamed);
+    return within.filter(t => shown.has(t) || named.includes(t) || others.includes(t));
+  }
+
+  private static sureOf(entries: readonly PushLogEntry[], pushes: number): readonly PushLogEntry[] {
+    return entries.length > pushes ? [] : entries;
   }
 }
