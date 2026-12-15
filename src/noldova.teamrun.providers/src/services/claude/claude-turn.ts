@@ -71,7 +71,9 @@ export class ClaudeTurn {
   private rejected: UsageLimit | null = null;
   private limit: UsageLimit | null = null;
   private interrupted: boolean = false;
+  private readonly stopped: AbortController = new AbortController();
   private started: boolean = false;
+  private sent: boolean = false;
   private billed: boolean = false;
   private approvalCounter: number = 0;
   private readonly stream: DeltaStream;
@@ -144,6 +146,14 @@ export class ClaudeTurn {
     return this.interrupted;
   }
 
+  public get stopSignal(): AbortSignal {
+    return this.stopped.signal;
+  }
+
+  public get isSent(): boolean {
+    return this.sent;
+  }
+
   public get modelWindow(): number | null {
     return this.reportedWindow;
   }
@@ -181,6 +191,11 @@ export class ClaudeTurn {
 
   public markInterrupted(): void {
     this.interrupted = true;
+    this.stopped.abort();
+  }
+
+  public markSent(): void {
+    this.sent = true;
   }
 
   public fail(error: string): void {
@@ -230,7 +245,8 @@ export class ClaudeTurn {
     const outcome = this.currentOutcome ?? TurnOutcome.Failed;
     const error = outcome === TurnOutcome.Failed ? this.currentError ?? Resources.claudeNoResult : null;
 
-    return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, null, outcome === TurnOutcome.Failed ? this.limit : null);
+    return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, null,
+      outcome === TurnOutcome.Failed ? this.limit : null, null, this.sent);
   }
 
   public async handle(message: SDKMessage, query: IClaudeQuery): Promise<void> {
