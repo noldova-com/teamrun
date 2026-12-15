@@ -36,7 +36,7 @@ export class ClaudeHiddenListenerTests {
     hidden.onThinking();
     hidden.onCompacting(true);
     await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, "Bash", `run ${key}`, { command: key },
-      [new ApprovalOption("allow", `Allow ${key}`, ApprovalOutcome.Approved, ApprovalScope.Once)], new HiddenRequest(`run ${key}`, { command: key })));
+      [new ApprovalOption("allow", `Allow ${key}`, ApprovalOutcome.Approved, ApprovalScope.Once)], false, new HiddenRequest(`run ${key}`, { command: key })));
     const question = new QuestionAsk("question-1", "AskUserQuestion", [new ApprovalQuestion("1", "Key", `Use ${key}?`, [new QuestionOption(`yes ${key}`, "")],
       false, false, false)]);
     await hidden.onQuestionsAsked(question);
@@ -383,5 +383,17 @@ export class ClaudeHiddenListenerTests {
     const diagnostics = new ClaudeDiagnostics();
     diagnostics.keep(new SecretMask(key));
     return diagnostics;
+  }
+
+  @TestMethod
+  public async keepsASummaryWholeOnlyWhenItHidNothingInIt(): Promise<void> {
+    const inner = new RecordingTurnListener();
+    const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
+    const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)];
+
+    for (const [summary, isWhole] of new Map([["Bash: ls", true], [`Bash: echo ${ClaudeHiddenListenerTests.key}`, true], ["Bash: pwd", false]]))
+      await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, "Bash", summary, null, options, isWhole));
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(inner.asks.map(t => t.isSummaryWhole)));
   }
 }

@@ -1442,6 +1442,8 @@ export class Resources {
   public static readonly selectListedApprovalsByChat: string =
     `SELECT id, json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
     + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
+  public static readonly selectApprovalsByReply: string = "SELECT id, json FROM approvals WHERE messageId = ? AND chatId = ? "
+    + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
   public static readonly selectPendingApprovalsByMessage: string = `SELECT id, json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 

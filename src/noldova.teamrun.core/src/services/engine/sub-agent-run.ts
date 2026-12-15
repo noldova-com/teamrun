@@ -299,7 +299,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     if (!this.asksThrough || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
       return await this.denyAsync(ask);
     const answer = await this.parent.onApprovalRequested(
-      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options,
+      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options, false,
         Object.isNull(ask.hidden) ? null : new HiddenRequest(ask.hidden.summary, this.named(ask.hidden.payload))), this.signalOf(signal), this.id);
     return !this.asksThrough || this.controller.signal.aborted ? SubAgentRun.deniedOf(ask) : answer;
   }

@@ -25,6 +25,7 @@ import { LocalHostTool } from "../../models/local-host-tool.js";
 import { LocalInstructions } from "../../models/local-instructions.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { Resources } from "../../resources.js";
 import { DeltaStream } from "../delta-stream.js";
@@ -187,7 +188,9 @@ export class LocalTurn {
       : { [ProtocolResources.servedToolField]: call.name, [ProtocolResources.servedInputField]: typed.input };
     await this.listener.onDetailAsync(isTerminal ? TerminalToolReader.read(call.name, shown, null, { toolUseId: call.id, ...served }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served }, itemId, null, typed.text));
-    const result = await this.resultAsync(call, input, own, kind, summary);
+    const asked = new RequestSummary(summary, target.length <= LocalResources.summaryLength
+      && RequestSummary.holdsAll(input, target.length === 0 && Object.isNull(command) ? null : target));
+    const result = await this.resultAsync(call, input, own, kind, asked);
     const isOwn = result.isDenied || result.output === LocalResources.formatNoTool(call.name);
     const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
     const denied = result.isDenied ? { [Resources.deniedField]: true } : {};
@@ -200,7 +203,8 @@ export class LocalTurn {
     return result.images;
   }
 
-  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null, summary: string): Promise<LocalToolResult> {
+  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null,
+    summary: RequestSummary): Promise<LocalToolResult> {
     const offered = this.tools.some(t => t.name === call.name);
     const outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory,
       this.otherFolders);
@@ -222,11 +226,11 @@ export class LocalTurn {
     }
   }
 
-  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject): Promise<boolean> {
+  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: RequestSummary, input: JsonObject): Promise<boolean> {
     const typed = TypedCallReader.read(input, tool);
-    const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
+    const ask = new ApprovalAsk(id, kind, tool, summary.text, { tool, input }, [
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)],
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], summary.isWhole,
     typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.endedInput }) : null);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
   }

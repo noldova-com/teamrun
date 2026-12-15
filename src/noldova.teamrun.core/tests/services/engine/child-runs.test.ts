@@ -1754,7 +1754,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test",
         { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow],
-        new HiddenRequest("Run hidden", { command: null })));
+        false, new HiddenRequest("Run hidden", { command: null })));
     };
 
     const reply = await ChildRunsTests.sendAsync(host, chat, "fake-small");
@@ -3182,7 +3182,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       for (const payload of payloads)
         await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run ls", payload,
-          [ChildRunsTests.allow, ChildRunsTests.deny]));
+          [ChildRunsTests.allow, ChildRunsTests.deny], true));
     };
     const asked: JsonValue[] = [];
 
@@ -3190,6 +3190,7 @@ export class ChildRunsTests {
     for (let count = 1; count <= payloads.length; count++) {
       await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
       for (const approval of await host.approvals.listPendingAsync(reply.id)) {
+        Assert.isFalse(approval.isSummaryWhole);
         asked.push(approval.payload);
         await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
       }

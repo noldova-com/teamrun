@@ -217,7 +217,7 @@ export class ChatEngineTests {
     new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run npm test", { command: "npm test" }, [ChatEngineTests.accept, ChatEngineTests.decline]);
   private static readonly keysAsk: ApprovalAsk = new ApprovalAsk("req-k", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
     { tool: "terminal_write", input: { keys: "hunter2" } }, [ChatEngineTests.accept, ChatEngineTests.decline],
-    new HiddenRequest("terminal_write", { tool: "terminal_write", input: { keys: "••••••••" } }));
+    false, new HiddenRequest("terminal_write", { tool: "terminal_write", input: { keys: "••••••••" } }));
 
   @TestMethod
   public async finalizesRepliesWhenEventDeliveryFailsAndReleasesTheProject(): Promise<void> {

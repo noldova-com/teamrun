@@ -32,13 +32,13 @@ LICENSE file in the root directory of this source tree.
           <div class="nol-teamrun-question-options">
             @for (option of question.options; track option.label) {
               <nol-choice-row [type]="checkbox" [label]="option.label" [description]="option.description" [checked]="isPicked(question, option.label)"
-                [disabled]="isSending()" (checkedChange)="pick(question, option.label, $event)" />
+                [disabled]="isLocked()" (checkedChange)="pick(question, option.label, $event)" />
             }
           </div>
         } @else {
           <nol-radio-group [label]="question.text" [value]="pickOf(question)">
             @for (option of question.options; track option.label) {
-              <nol-choice-row [value]="option.label" [label]="option.label" [description]="option.description" [disabled]="isSending()"
+              <nol-choice-row [value]="option.label" [label]="option.label" [description]="option.description" [disabled]="isLocked()"
                 (checkedChange)="pick(question, option.label, $event)" />
             }
           </nol-radio-group>
@@ -47,21 +47,26 @@ LICENSE file in the root directory of this source tree.
       @if (question.other) {
         <input nol-text-field class="nol-teamrun-question-other" [type]="question.secret ? 'password' : 'text'" autocomplete="off" spellcheck="false"
           [placeholder]="question.options.length > 0 ? resources.questionOtherPlaceholder : resources.questionTextPlaceholder"
-          [attr.aria-labelledby]="id + '-text-' + index" [value]="textOf(question)" [disabled]="isSending()" (input)="type(question, $event)" />
+          [attr.aria-labelledby]="id + '-text-' + index" [value]="textOf(question)" [disabled]="isLocked()" (input)="type(question, $event)" />
       }
     </div>
   }
   @if (isFailed()) {
     <p class="nol-teamrun-question-card-failed" role="alert">{{ resources.questionSendFailed }}</p>
   }
-  <div class="nol-teamrun-question-card-answer">
-    <div class="nol-teamrun-question-card-actions" nolToolbar [nolToolbarLabel]="resources.questionActionsLabel">
-      <button type="button" nol-button nolToolbarItem class="nol-teamrun-question-card-submit" [variant]="primary" [busy]="isSendingOf(resources.answerOptionId)"
-        [attr.aria-disabled]="(isSending() && !isSendingOf(resources.answerOptionId)) || !answers() ? 'true' : null" (click)="submit()">{{ resources.questionAnswerLabel }}</button>
-      <button type="button" nol-button nolToolbarItem class="nol-teamrun-question-card-skip" [variant]="secondary" [busy]="isSendingOf(resources.skipOptionId)"
-        [attr.aria-disabled]="isSending() && !isSendingOf(resources.skipOptionId) ? 'true' : null" (click)="skip()">{{ resources.questionSkipLabel }}</button>
+  @if (!readOnly()) {
+    <div class="nol-teamrun-question-card-answer">
+      <div class="nol-teamrun-question-card-actions" nolToolbar [nolToolbarLabel]="resources.questionActionsLabel">
+        <button type="button" nol-button nolToolbarItem class="nol-teamrun-question-card-submit" [variant]="primary"
+          [busy]="isSendingOf(resources.answerOptionId)"
+          [attr.aria-disabled]="(isSending() && !isSendingOf(resources.answerOptionId)) || !answers() ? 'true' : null"
+          (click)="submit()">{{ resources.questionAnswerLabel }}</button>
+        <button type="button" nol-button nolToolbarItem class="nol-teamrun-question-card-skip" [variant]="secondary"
+          [busy]="isSendingOf(resources.skipOptionId)"
+          [attr.aria-disabled]="isSending() && !isSendingOf(resources.skipOptionId) ? 'true' : null" (click)="skip()">{{ resources.questionSkipLabel }}</button>
+      </div>
     </div>
-  </div>
+  }
 } @else if (approval().status === statuses.Approved) {
   <dl class="nol-teamrun-question-card-summary">
     @for (summary of summaries(); track summary.questionId) {

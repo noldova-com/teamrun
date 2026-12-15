@@ -71,7 +71,7 @@ export class ApprovalsServiceTests {
     const chat = await host.createChatAsync();
     await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
     const approval = new Approval("a1", "m1", ApprovalKind.Tool, "terminal_write", "Sends hunter2", { keys: "hunter2" }, [ApprovalsServiceTests.accept],
-      ApprovalStatus.Pending, null, "t", null, [], null, new HiddenRequest("terminal_write", { keys: "••••••••" }));
+      ApprovalStatus.Pending, null, "t", null, [], null, false, new HiddenRequest("terminal_write", { keys: "••••••••" }));
 
     await host.approvals.insertAsync(approval);
     const waiting = await host.approvals.findAsync("a1");
@@ -119,6 +119,25 @@ export class ApprovalsServiceTests {
   }
 
   @TestMethod
+  public async listsEveryRequestOfOneReplyOfAnyStatusOnlyInItsChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m2", 1));
+    for (const [id, messageId] of [["c3", "m1"], ["x9", "m2"], ["a1", "m1"], ["b2", "m1"]] as const)
+      await host.approvals.insertAsync(ApprovalsServiceTests.approval(id, messageId));
+    await host.approvals.updateAsync(ApprovalsServiceTests.approval("c3", "m1").withDecision("accept", "t2"));
+    await host.approvals.updateAsync(ApprovalsServiceTests.approval("a1", "m1").withCancellation("t2"));
+
+    Assert.areEqual("c3,a1,b2", (await host.approvals.listAsync(new ChatIdParams(chat.id), null, "m1")).map(t => t.id).join(","));
+    Assert.areEqual("b2", (await host.approvals.listAsync(new ChatIdParams(chat.id), "a1", "m1")).map(t => t.id).join(","));
+    Assert.areEqual("x9", (await host.approvals.listAsync(new ChatIdParams(chat.id), null, "m2")).map(t => t.id).join(","));
+    Assert.areEqual("x9,b2", (await host.approvals.listAsync(new ChatIdParams(chat.id))).map(t => t.id).join(","));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(other.id), null, "m1")).length);
+  }
+
+  @TestMethod
   public async storesEachApprovalWithItsMessagesChatAndDropsThemWithTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -141,8 +160,9 @@ export class ApprovalsServiceTests {
     return (await host.context.database.connection.queryAsync(new SqlQuery(ApprovalsServiceTests.selectChats))).map(t => t.readString("chat")).join(",");
   }
 
-  private static message(chatId: string, id: string): Message {
-    return new Message(id, chatId, 0, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Hi", null, "t")], null, "t", null, "t");
+  private static message(chatId: string, id: string, sequence: number = 0): Message {
+    return new Message(id, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Hi", null, "t")], null, "t", null, "t");
   }
 
   private static approval(id: string, messageId: string): Approval {

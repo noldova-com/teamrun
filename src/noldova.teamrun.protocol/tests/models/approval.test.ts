@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   Approval,
@@ -69,18 +69,20 @@ export class ApprovalTests {
     const hidden = new HiddenRequest("terminal_write", { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } });
     const pending = Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
       { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } }, ApprovalTests.options,
-      ApprovalStatus.Pending, null, "t", null, [], null, hidden).toJson());
+      ApprovalStatus.Pending, null, "t", null, [], null, true, hidden).toJson());
 
     const recorded = pending.withoutTypedText();
     const ended = [pending.withDecision("accept", "t2"), pending.withDecision("decline", "t2"), pending.withCancellation("t2")];
 
     Assert.isTrue(JSON.stringify(pending.payload).includes("hunter2"));
     Assert.areEqual("Sends hunter2", pending.summary);
+    Assert.isTrue(pending.isSummaryWhole);
     Assert.areEqual("Approved,Denied,Cancelled", ended.map(t => t.status).join(","));
     Assert.areEqual(ApprovalStatus.Pending, recorded.status);
     for (const approval of [recorded, ...ended]) {
       Assert.areEqual(JSON.stringify([hidden.summary, hidden.payload]), JSON.stringify([approval.summary, approval.payload]));
       Assert.isNull(approval.hidden);
+      Assert.isFalse(approval.isSummaryWhole);
       Assert.isFalse(JSON.stringify(approval.toJson()).includes("hunter2"));
     }
   }
@@ -93,7 +95,7 @@ export class ApprovalTests {
     Assert.areEqual(JSON.stringify([pending.summary, pending.payload]),
       JSON.stringify([pending.withCancellation("t2").summary, pending.withCancellation("t2").payload]));
     Assert.areEqual("hidden", Assert.throws(() => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", null, ApprovalTests.options,
-      ApprovalStatus.Cancelled, null, "t", "t2", [], null, new HiddenRequest("Run", null)), ArgumentException).parameterName);
+      ApprovalStatus.Cancelled, null, "t", "t2", [], null, false, new HiddenRequest("Run", null)), ArgumentException).parameterName);
   }
 
   @TestMethod
@@ -239,5 +241,21 @@ export class ApprovalTests {
     Assert.areEqual(ApprovalStatus.Cancelled, cancelled.status);
     Assert.isNull(cancelled.decision);
     Assert.areEqual("decision", Assert.throws(() => pending.withDecision("mystery", "t2"), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public recordsAWholeSummaryOnlyWhenToldAndNothingWasLeftOut(): void {
+    const of = (isWhole: boolean, payload: JsonValue = null): Approval => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", payload,
+      ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, isWhole);
+    let deep: JsonValue = {};
+    for (let level = 0; level < 60; level++)
+      deep = { a: deep };
+    const whole = of(true);
+    const kept = [whole, Approval.fromJson(whole.toJson()), whole.withDecision("accept", "t2"), whole.withCancellation("t2")];
+
+    Assert.isTrue(kept.every(t => t.isSummaryWhole));
+    Assert.isFalse([of(false), of(true, deep), Approval.fromJson(ApprovalTests.json)].some(t => t.isSummaryWhole));
+    Assert.isFalse("summaryWhole" in of(false).toJson());
+    Assert.areEqual("$.summaryWhole", Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, summaryWhole: "yes" }), JsonException).path);
   }
 }

@@ -46,9 +46,10 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
+    const summary = this.#diagnostics.hide(ask.summary);
     return this.#listener.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, this.#diagnostics.hide(ask.nativeKind),
-      this.#diagnostics.hide(ask.summary), this.#diagnostics.hideValue(ask.payload),
-      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson()))),
+      summary, this.#diagnostics.hideValue(ask.payload),
+      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson()))), ask.isSummaryWhole && summary === ask.summary,
       Object.isNull(ask.hidden) ? null : new HiddenRequest(this.#diagnostics.hide(ask.hidden.summary),
         this.#diagnostics.hideValue(ask.hidden.payload))), signal);
   }

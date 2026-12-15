@@ -34,6 +34,7 @@ export class Approval {
   public readonly decidedAt: string | null;
   public readonly questions: readonly ApprovalQuestion[];
   public readonly answers: readonly QuestionAnswer[] | null;
+  public readonly isSummaryWhole: boolean;
   public readonly hidden: HiddenRequest | null;
 
   public constructor(
@@ -50,6 +51,7 @@ export class Approval {
     decidedAt: string | null,
     questions: readonly ApprovalQuestion[] = [],
     answers: readonly QuestionAnswer[] | null = null,
+    isSummaryWhole: boolean = false,
     hidden: HiddenRequest | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
@@ -78,6 +80,7 @@ export class Approval {
     this.decidedAt = decidedAt;
     this.questions = [...questions];
     this.answers = Object.isNull(answers) ? null : [...answers];
+    this.isSummaryWhole = isSummaryWhole && !JsonDepth.isCut(this.payload);
     this.hidden = Object.isNull(hidden) ? null : new HiddenRequest(hidden.summary, JsonDepth.limit(hidden.payload, Resources.payloadMaximumDepth));
   }
 
@@ -99,6 +102,7 @@ export class Approval {
         ? reader.readObjectArray(Resources.questionsField).map(t => ApprovalQuestion.fromReader(t)) : [],
       reader.hasField(Resources.answersField)
         ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null,
+      reader.hasField(Resources.summaryWholeField) && reader.readBoolean(Resources.summaryWholeField),
       reader.hasField(Resources.hiddenField) ? HiddenRequest.fromReader(reader.readObject(Resources.hiddenField)) : null);
   }
 
@@ -109,6 +113,7 @@ export class Approval {
       [Resources.kindField]: this.kind,
       [Resources.nativeKindField]: this.nativeKind,
       [Resources.summaryField]: this.summary,
+      ...(this.isSummaryWhole ? { [Resources.summaryWholeField]: true } : {}),
       [Resources.payloadField]: this.payload,
       [Resources.optionsField]: this.options.map(t => t.toJson()),
       [Resources.statusField]: this.status,
@@ -140,8 +145,9 @@ export class Approval {
 
   private withoutTypedTextAs(status: ApprovalStatus, decision: string | null, decidedAt: string | null, answers: readonly QuestionAnswer[] | null): Approval {
     const { summary, payload } = this.hidden ?? this;
+    const isSummaryWhole = this.isSummaryWhole && Object.isNull(this.hidden);
     return new Approval(this.id, this.messageId, this.kind, this.nativeKind, summary, payload, this.options, status, decision, this.createdAt,
-      decidedAt, this.questions, answers);
+      decidedAt, this.questions, answers, isSummaryWhole);
   }
 
   private static validateQuestions(kind: ApprovalKind, status: ApprovalStatus, questions: readonly ApprovalQuestion[], answers: readonly QuestionAnswer[] | null): void {

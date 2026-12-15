@@ -35,6 +35,7 @@ import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionA
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
@@ -213,8 +214,9 @@ export class ClaudeTurn {
     const summary = ClaudeTurn.summarize(toolName, payload);
     const asker = Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent };
     const typed = TypedCallReader.read(payload, toolName);
-    const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary,
+    const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text,
       { tool: toolName, input: payload, ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
+      summary.isWhole && Object.isNull(subAgent) && Object.isNull(reason),
       typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
@@ -455,7 +457,7 @@ export class ClaudeTurn {
         ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
         ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {}
           : { [ProtocolResources.servedToolField]: served, ...Object.isNull(call.input) ? {} : { [ProtocolResources.servedInputField]: call.input } }) };
-      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, call.input), payload, id, parentItemId, call.text));
+      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, call.input).text, payload, id, parentItemId, call.text));
     }
   }
 
@@ -710,23 +712,27 @@ export class ClaudeTurn {
     return ClaudeTurn.classify(toolName) === ApprovalKind.Command ? DetailKind.Command : DetailKind.FileChange;
   }
 
-  private static summarize(toolName: string, input: JsonValue): string {
+  private static summarize(toolName: string, input: JsonValue): RequestSummary {
     if (!Object.isObject(input) || Array.isArray(input))
-      return toolName;
+      return new RequestSummary(toolName, false);
 
     const reader = JsonReader.fromValue(input, Resources.toolInputPath);
     const command = reader.hasField(Resources.claudeInputCommandKey) ? reader.readValue(Resources.claudeInputCommandKey) : null;
     if (Object.isString(command))
-      return SummaryText.cut(Resources.formatToolWithCommand(toolName, command));
+      return RequestSummary.ofTarget(toolName, command, ClaudeTurn.withoutNote(toolName, input));
 
     for (const key of Resources.claudeInputPathKeys) {
       const path = reader.hasField(key) ? reader.readValue(key) : null;
       if (Object.isString(path))
-        return SummaryText.cut(Resources.formatToolWithCommand(toolName, path));
+        return RequestSummary.ofTarget(toolName, path, input);
     }
 
-    const values = SummaryText.ofValues(reader, SummaryText.isSecretTool(toolName));
-    return values.length === 0 ? toolName : SummaryText.cut(Resources.formatToolWithKeys(toolName, values));
+    return RequestSummary.ofInputs(toolName, reader, SummaryText.isSecretTool(toolName));
+  }
+
+  private static withoutNote(toolName: string, input: JsonObject | readonly JsonValue[]): JsonValue {
+    return toolName !== Resources.claudeBashTool ? input
+      : Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== Resources.claudeInputDescriptionKey || !Object.isString(value)));
   }
 
   private static readQuestions(payload: JsonValue): readonly ApprovalQuestion[] | null {
