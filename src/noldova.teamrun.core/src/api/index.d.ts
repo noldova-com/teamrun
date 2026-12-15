@@ -5571,6 +5571,8 @@ export declare class Resources {
    * Selects a teammate's last reply in a chat before a sequence; the teammate id binds with `IS`, so `null` finds the default teammate's.
    */
   public static readonly selectLastReply: string;
+  /** Whether an open reply's JSON can be read: `1` or `0`. */
+  public static readonly readableColumn: string;
   public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
@@ -7927,6 +7929,11 @@ export declare class Resources {
    * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
    */
   public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string;
+
+  /**
+   * Composes the conflict message for an open reply that can't be read, which may be any member's or provider's: the chat it is in and what to do.
+   */
+  public static formatUnreadReplyInProgress(chatTitle: string): string;
 
   /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.

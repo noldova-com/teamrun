@@ -500,6 +500,7 @@ export class ChatsService implements IChatsService {
       return;
     const [open] = await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplyByMember, [params.chatId, params.teammateId], MessageReach.ofChat(params.chatId)), transaction);
     if (!Object.isUndefined(open)) {
+      await this.requireReadableAsync(open, params.chatId, transaction);
       const reply = open.readString(Resources.idColumn);
       throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(params.chatId, params.teammateId, reply),
         [params.chatId, params.teammateId, reply]);
@@ -598,8 +599,10 @@ export class ChatsService implements IChatsService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.resetProviderSessionsAsync(providerId, t));
     const [open] = await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplyByProvider, [providerId], MessageReach.all), transaction);
-    if (!Object.isUndefined(open))
+    if (!Object.isUndefined(open)) {
+      await this.requireReadableAsync(open, open.readString(Resources.chatIdColumn), transaction);
       throw new ServiceException(ErrorCode.Conflict, Resources.formatProviderReplyInProgress(providerId), [providerId]);
+    }
     await this.table.executeAsync(new MessageQuery(Resources.forgetProviderSessions, [providerId, providerId], MessageReach.all), transaction);
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsWithForkByProvider, [providerId])))
       await this.setForkedSessionAsync(record.readString(Resources.chatIdColumn), null, transaction);
@@ -781,6 +784,11 @@ export class ChatsService implements IChatsService {
       if (!Object.isNull(root))
         this.context.projectActivity.requireIdle(root);
     await this.requireNoOpenReplyAsync(chat.id, transaction);
+  }
+
+  private async requireReadableAsync(open: DataRecord, chatId: string, transaction: SqlTransaction): Promise<void> {
+    if (open.readInteger(Resources.readableColumn) === 0)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatUnreadReplyInProgress((await this.requireAsync(chatId, transaction)).title), [chatId]);
   }
 
   private async requireNoOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {

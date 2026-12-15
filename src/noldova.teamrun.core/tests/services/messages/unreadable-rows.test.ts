@@ -121,16 +121,20 @@ export class UnreadableRowsTests {
     await host.chats.setMemberSessionAsync(member, "session-1", false);
     await UnreadableRowsTests.changeAsync(host, UnreadableRowsTests.cut, reply.id);
 
+    const chat = await host.chats.findAsync(reply.chatId);
     const left = await Assert.throwsAsync(() => host.chats.removeMemberAsync(member), ServiceException);
     const reset = await Assert.throwsAsync(() => host.chats.resetProviderSessionsAsync("none"), ServiceException);
     const kept = await host.chats.findMemberAsync(member);
-    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET status = 'Completed'"));
+    await host.engine.reconcileAsync();
     await host.chats.resetProviderSessionsAsync("none");
     await host.engine.rewindAsync(new ChatRewindParams(reply.chatId, reply.id, false));
     const rewound = await host.chats.findMemberAsync(member);
     await host.chats.removeMemberAsync(member);
 
-    Assert.areEqual([ErrorCode.Conflict, ErrorCode.Conflict].join(), [left.info.name, reset.info.name].join());
+    const refusal = `${ErrorCode.Conflict} TeamRun can't read a reply that is still open in the chat "${chat?.title ?? ""}", so it can't tell whose reply it is. `
+      + "Wait until that reply ends, or restart TeamRun, which ends it. Then try again.";
+    Assert.areEqual(refusal, `${left.info.name} ${left.message}`);
+    Assert.areEqual(refusal, `${reset.info.name} ${reset.message}`);
     Assert.areEqual("session-1", kept?.nativeSessionId);
     Assert.isNotNull(rewound);
     Assert.isNull(rewound.nativeSessionId);
