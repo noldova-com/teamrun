@@ -12980,6 +12980,16 @@ export declare class TypedCallReader {
   public static nameIn(text: string): string | null;
 
   /**
+   * The typing tool of TeamRun's whose fields an input has, every required one and no other, whatever the call is named.
+   * @param input The input, an object or a text of JSON.
+   * @returns The tool's name, or `null`, also for a `computer_batch` that types nothing.
+   */
+  public static nameFitting(input: JsonValue): string | null;
+
+  /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
+  public static parsed(input: JsonValue): JsonValue;
+
+  /**
    * What to keep of a call's output. Any other call's stays as it came. A call of one of `Resources.typedWordedTools` keeps none of its result,
    * only TeamRun's own words for whether the text was typed. A `browser_type` keeps that it failed, or its output, but when its input
    * wasn't the tool's only TeamRun's words.
@@ -13010,16 +13020,73 @@ export declare class AcpTypedCall {
   public readonly text: string | null;
   /** Whether it is a `browser_type` whose input isn't the tool's, so that its step pairs with no record. */
   public readonly isUnread: boolean;
+  /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
+  public readonly isTyped: boolean;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
    * @param mcp The MCP tool the agent says the call is for, or `null`.
    * @param known The call as kept before, whose title names the tool when a later title doesn't.
    * @param isDenied Whether the call was denied, which its step then says.
+   * @param readsFields Whether `terminal_id` and `keys` alone name a `terminal_write`; `true` by default.
    */
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean, readsFields?: boolean): AcpTypedCall;
+}
+
+/** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
+export declare class AcpHeldCall {
+  /** The step's id in its turn. */
+  public readonly id: string;
+  /** The call's merged updates as they came. */
+  public readonly tool: JsonObject;
+
+  public constructor(id: string, tool: JsonObject);
+}
+
+/**
+ * Tells which of a turn's ACP tool calls typed through TeamRun's own tools when the agent doesn't name the tool. TeamRun serves those tools, so
+ * a step whose input is that of a call it served is that call. Until a call arrives, a step with exactly a typing tool's fields is on hold, its
+ * text hidden; it's shown as it came only once it completed without one. Everything is kept in memory, up to `Resources.acpMaximumPending` each.
+ */
+export declare class AcpServedCalls {
+  /** Starts holding steps, since the turn's agent can reach TeamRun's tools. Without it every call is read as `AcpTypedCall` does. */
+  public expect(): void;
+
+  /** Also says that each served call is noted from now on, so a completed step without one belongs to another server. */
+  public follow(): void;
+
+  /**
+   * Notes a call TeamRun serves; any tool but the typing ones is ignored.
+   * @param name The tool.
+   * @param input The call's whole input.
+   * @returns The held steps that are this call, to be read again.
+   */
+  public note(name: string, input: JsonObject): readonly AcpHeldCall[];
+
+  /** The updates of a step on hold as they came, or `undefined`. */
+  public heldOf(id: string): JsonObject | undefined;
+
+  /**
+   * Reads a step's call for the step that is stored.
+   * @param id The step's id.
+   * @param tool The call's merged updates, those of `heldOf` included.
+   * @param mcp The MCP tool the agent says the call is for, or `null`.
+   * @param known The call as kept before.
+   * @param isDenied Whether the call was denied; then it stays hidden.
+   * @param isActive Whether the turn runs; a step that ends after it stays hidden.
+   */
+  public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
+
+  /** Reads a request's call for a note, holding nothing. */
+  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+
+  /** Drops what is kept of a step; a step on hold stays hidden. */
+  public forget(id: string): void;
+
+  /** Drops everything that is kept; each step on hold stays hidden. */
+  public clear(): void;
 }
 
 /**
@@ -19737,6 +19804,18 @@ export declare class AcpTurn implements IAcpClientListener {
    * blank for a resumed one.
    */
   public beginAsync(sessionId: string, resumed: boolean, observed: ObservedSettings, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null): Promise<void>;
+
+  /**
+   * Says that the agent can reach TeamRun's tools though their calls aren't followed yet, as at a wake's start, so a step that may be one of
+   * the typing tools' is hidden.
+   */
+  public expectCalls(): void;
+
+  /**
+   * Follows the calls TeamRun serves in the turn, so a step of a typing tool is hidden whatever the agent calls it (`AcpServedCalls`).
+   * @param tools The turn's tools.
+   */
+  public followCalls(tools: TurnTools): void;
 
   /**
    * Keeps the turn going past its prompt's next `cancelled` answer, which the adapter asks for when it cancels an approved plan's turn to

@@ -117,6 +117,8 @@ export class McpToolCallsTests {
     const signal = new AbortController().signal;
 
     const turnHost = turnTools.host;
+    const noted: string[] = [];
+    turnTools.followCalls((name, input) => noted.push(`${name} ${JSON.stringify(input)}`));
     let endpointListed = false;
     void turnTools.listed.then(() => { endpointListed = true; });
     await turnHost.listToolsAsync(signal);
@@ -140,6 +142,7 @@ export class McpToolCallsTests {
     Assert.isTrue(endpointListed);
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(called));
     Assert.areEqual(JSON.stringify({ project_id: "p1" }), JSON.stringify(Listed.at(Listed.at(tools.opened, 0).calls, 0).input));
+    Assert.areEqual("teamrun_list_chats {\"project_id\":\"p1\"}|teamrun_list_projects {}", noted.join("|"));
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(followed));
     Assert.areEqual(`${chat.id}/default teamrun_list_projects`, Listed.at(JsonReader.fromValue(inProcess).readObjectArray("content"), 0).readString("text"));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(inProcessListed));

@@ -564,6 +564,26 @@ export class AcpSubAgentsTests {
   }
 
   @TestMethod
+  public async hidesAFailedTypingCallOfAWakeWhetherOrNotTeamRunServedIt(): Promise<void> {
+    const tools = (): TurnTools => new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+
+    await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "background-sub-agent", new RequestedSettings("grok", null, null), null,
+      [], null, null, {}, false, tools()), listener, new AbortController().signal);
+    await listener.wakeTurn.useToolsAsync(tools());
+    AcpSubAgentsTests.end(host, { types: true });
+    await woken;
+    await host.programs.endedAt(1);
+
+    Assert.isTrue(reply.texts.includes("browser_type"), JSON.stringify(reply.texts));
+    Assert.isFalse(JSON.stringify(reply.details.map(t => [t.text, t.payload])).includes("hunter2"));
+  }
+
+  @TestMethod
   @TestData("stop")
   @TestData("cancel")
   public async keepsAKeptSubAgentCompletedWhenAStopRunsWhileItsCompletionIsShown(stopper: string): Promise<void> {

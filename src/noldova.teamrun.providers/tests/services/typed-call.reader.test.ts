@@ -18,6 +18,17 @@ export class TypedCallReaderTests {
   private static readonly MASK: string = CoreResources.maskedSecret;
 
   @TestMethod
+  public tellsTheTypingToolWhoseFieldsAnInputHasExactly(): void {
+    const inputs = [{ reference: "e1", text: "Ada", tab: "t1", submit: true }, "{\"terminal_id\":\"t1\",\"keys\":\"ls\"}", { text: "Ada", summary: "Types" },
+      { actions: [{ action: "type", text: "Ada" }], summary: "Types" }, { actions: [{ action: "key", keys: "enter" }], summary: "Confirms" },
+      { reference: "e1", text: 1 }, { reference: "e1" }, { reference: "e1", text: "Ada", also: 1 }, "Ada", null];
+
+    Assert.areEqual(JSON.stringify(["browser_type", "terminal_write", "computer_type", "computer_batch", null, null, null, null, null, null]),
+      JSON.stringify(inputs.map(t => TypedCallReader.nameFitting(t))));
+    Assert.areEqual(JSON.stringify([{ a: 1 }, "{", 2]), JSON.stringify(["{\"a\":1}", "{", 2].map(t => TypedCallReader.parsed(t))));
+  }
+
+  @TestMethod
   public hidesKeysInAnObjectAndInTheJsonEachLanguageWrites(): void {
     const input = { terminal_id: "t1", keys: TypedCallReaderTests.KEYS, explanation: "Signs in" };
     const json = JSON.stringify(input);

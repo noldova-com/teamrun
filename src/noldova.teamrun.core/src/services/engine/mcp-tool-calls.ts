@@ -153,6 +153,7 @@ export class McpToolCalls {
   private async callToolIn(open: TurnToolSession | null, name: string, input: JsonObject, signal: AbortSignal): Promise<JsonObject> {
     if (Object.isNull(open))
       return McpServer.toolError(ProtocolResources.formatMcpToolFailure(Resources.unavailableFailure, Resources.noRunningTurnCode, Resources.mcpNoRunningTurn));
+    open.tools.noteCall(name, input);
     if (this.hasStopped(open))
       return McpToolCalls.turnStopped();
     const mode = await this.toolModeOfAsync(open);

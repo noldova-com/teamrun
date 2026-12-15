@@ -12,7 +12,7 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
   SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
@@ -1364,6 +1364,37 @@ export class AcpTurnTests {
     const refused = JsonReader.fromValue(listener.details.at(-1)?.payload).toJson();
     Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The call failed."]),
       JSON.stringify([refused["tool"], refused["servedTool"] ?? null, refused["rawOutput"]]));
+  }
+
+  @TestMethod
+  public async hidesAnUnnamedTypingCallFromItsFirstStepAndFromARefusalsNoteAndNamesItOnceTeamRunServesIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: false,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined,
+      null, plans, undefined, [], undefined, undefined, false, false, null, true);
+    const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
+    turn.followCalls(tools);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+    const rawInput = { reference: "e1", text: "hunter2" };
+    const send = (update: JsonObject): Promise<void> => turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
+    const shown = listener.details.length;
+
+    await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s",
+      toolCall: { toolCallId: "r", title: "Types hunter2", kind: "other", status: "pending", rawInput },
+      options: [{ optionId: "reject_once", kind: "reject_once", name: "Deny" }] }));
+    await send({ sessionUpdate: "tool_call", toolCallId: "a", title: "Types hunter2", rawInput });
+    tools.noteCall("browser_type", rawInput);
+    await send({ sessionUpdate: "tool_call_update", toolCallId: "a", title: "Typed hunter2", status: "completed", rawOutput: "Typed." });
+
+    const details = listener.details.slice(shown);
+    Assert.areEqual(JSON.stringify([Resources.formatReadOnlyChatRefused("Agent", "browser_type"), "browser_type", "teamrun__browser_type",
+      "teamrun__browser_type"]), JSON.stringify(details.map(t => t.text)));
+    Assert.isFalse(JSON.stringify(details.map(t => [t.text, t.payload])).includes("hunter2"));
+    Assert.areEqual(JSON.stringify([null, "hunter2", "hunter2", "hunter2"]), JSON.stringify(details.map(t => t.typed)));
+    Assert.areEqual("browser_type", JsonReader.fromValue(details.at(-1)?.payload).toJson()["servedTool"]);
   }
 
   @TestMethod

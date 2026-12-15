@@ -1,0 +1,199 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Resources as CoreResources } from "@noldova/teamrun.core";
+import { AcpMcpTool, AcpServedCalls, AcpTypedCall, Resources } from "@noldova/teamrun.providers";
+
+@TestClass
+export class AcpServedCallsTests {
+  private static readonly PAGE: JsonObject = { reference: "e1", text: "hunter2" };
+  private static readonly CALL: JsonObject = { status: "pending", title: "Types hunter2", rawInput: AcpServedCallsTests.PAGE };
+
+  @TestMethod
+  @TestData("browser_type", "{\"reference\":\"e1\",\"text\":\"hunter2\",\"submit\":true}")
+  @TestData("terminal_write", "{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}")
+  @TestData("computer_type", "{\"text\":\"hunter2\",\"summary\":\"Enter hunter2\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}],\"summary\":\"Signs in\"}")
+  public holdsAnUnnamedCallWithExactlyATypingToolsFieldsUntilItCompletesWithoutOne(name: string, input: string): void {
+    const calls = AcpServedCallsTests.following();
+    for (const rawInput of [JSON.parse(input) as JsonValue, input]) {
+      const call = { status: "in_progress", title: "Types hunter2", rawInput, rawOutput: "hunter2" };
+      const held = AcpServedCallsTests.read(calls, call);
+      const heldTool = calls.heldOf("a");
+      const done = AcpServedCallsTests.read(calls, { ...call, status: "completed" }, held.tool);
+
+      Assert.areEqual(name, held.tool["title"]);
+      Assert.isTrue(held.isTyped);
+      Assert.isFalse(JSON.stringify(held.tool).includes("hunter2"), JSON.stringify(held.tool));
+      Assert.areEqual(JSON.stringify(call), JSON.stringify(heldTool));
+      Assert.areEqual(JSON.stringify({ ...call, status: "completed" }), JSON.stringify(done.tool));
+      Assert.isFalse(done.isTyped);
+      Assert.isUndefined(calls.heldOf("a"));
+    }
+  }
+
+  @TestMethod
+  public leavesEveryOtherInputReadable(): void {
+    const calls = AcpServedCallsTests.following();
+    const inputs: readonly JsonValue[] = [{ reference: "e1" }, { ...AcpServedCallsTests.PAGE, also: 1 }, { call: AcpServedCallsTests.PAGE }, "hunter2", null,
+      [AcpServedCallsTests.PAGE], { actions: [{ action: "key", keys: "enter" }], summary: "Confirms" }];
+    for (const rawInput of inputs) {
+      const call = { ...AcpServedCallsTests.CALL, rawInput };
+      Assert.areEqual(JSON.stringify(call), JSON.stringify(AcpServedCallsTests.read(calls, call).tool));
+    }
+    const other = calls.read("a", AcpServedCallsTests.CALL, new AcpMcpTool("playwright", "browser_type"), undefined, false, true);
+    Assert.areEqual(JSON.stringify(AcpServedCallsTests.CALL), JSON.stringify(other.tool));
+    Assert.isUndefined(calls.heldOf("a"));
+    const without = AcpServedCallsTests.read(calls, { status: "pending", title: "Types" });
+    Assert.areEqual(JSON.stringify({ status: "pending", title: "Types" }), JSON.stringify(without.tool));
+    const keys = AcpServedCallsTests.read(calls, { title: "Types hunter2", rawInput: { terminal_id: "t1", keys: "hunter2", also: 1 } });
+    Assert.areEqual(JSON.stringify({ title: "terminal_write" }), JSON.stringify(keys.tool));
+  }
+
+  @TestMethod
+  public showsAHeldCallAgainWhenALaterUpdateAddsAFieldOfAnotherTool(): void {
+    const calls = AcpServedCallsTests.following();
+    const held = AcpServedCallsTests.read(calls, AcpServedCallsTests.CALL);
+    const grown = { ...AcpServedCallsTests.CALL, rawInput: { ...AcpServedCallsTests.PAGE, also: 1 } };
+
+    Assert.areEqual(JSON.stringify(grown), JSON.stringify(AcpServedCallsTests.read(calls, grown, held.tool).tool));
+    Assert.isUndefined(calls.heldOf("a"));
+  }
+
+  @TestMethod
+  public namesAHeldCallOnceTeamRunServesItAndKeepsItHiddenWhateverItsLaterUpdatesSay(): void {
+    const calls = AcpServedCallsTests.following();
+    AcpServedCallsTests.read(calls, AcpServedCallsTests.CALL);
+    const others = [calls.note("browser_click", AcpServedCallsTests.PAGE), calls.note("browser_type", { reference: "e2", text: "hunter2" })];
+    const noted = calls.note("browser_type", { text: "hunter2", reference: "e1" });
+    const named = AcpServedCallsTests.read(calls, noted[0]?.tool ?? {});
+    const done = AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, status: "completed", rawOutput: "Typed." }, named.tool);
+    const changed = AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, rawInput: { typed: "hunter2" } }, named.tool);
+
+    const input = { reference: "e1", text: CoreResources.maskedSecret };
+    Assert.areEqual("[0,0]", JSON.stringify(others.map(t => t.length)));
+    Assert.areEqual(JSON.stringify([["a", AcpServedCallsTests.CALL]]), JSON.stringify(noted.map(t => [t.id, t.tool])));
+    Assert.areEqual(JSON.stringify({ status: "pending", title: "teamrun__browser_type", rawInput: input }), JSON.stringify(named.tool));
+    Assert.areEqual("hunter2", named.text);
+    Assert.areEqual(JSON.stringify({ status: "completed", title: "teamrun__browser_type", rawInput: input, rawOutput: "Typed." }), JSON.stringify(done.tool));
+    Assert.areEqual(JSON.stringify({ status: "pending", title: "teamrun__browser_type" }), JSON.stringify(changed.tool));
+    Assert.areEqual(0, calls.note("browser_type", AcpServedCallsTests.PAGE).length);
+  }
+
+  @TestMethod
+  public namesACallThatComesAfterItWasServedAsAnObjectATextOrInsideAnotherObject(): void {
+    const calls = AcpServedCallsTests.following();
+    calls.note("browser_type", AcpServedCallsTests.PAGE);
+    const text = JSON.stringify(AcpServedCallsTests.PAGE);
+    for (const rawInput of [AcpServedCallsTests.PAGE, text, { server: "tools", arguments: AcpServedCallsTests.PAGE }, { tool: "type", input: text }])
+      for (const known of [undefined, { title: "teamrun__browser_type" }]) {
+        const read = AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, rawInput }, known);
+        Assert.areEqual(JSON.stringify({ status: "pending", title: "teamrun__browser_type", rawInput: { reference: "e1", text: CoreResources.maskedSecret } }),
+          JSON.stringify(read.tool));
+      }
+    calls.clear();
+    const cleared = AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, status: "completed" });
+    Assert.areEqual("Types hunter2", cleared.tool["title"]);
+  }
+
+  @TestMethod
+  public keepsACallThatNamesItsToolAsItIsRead(): void {
+    const calls = AcpServedCallsTests.following();
+    calls.note("browser_type", AcpServedCallsTests.PAGE);
+    const call = { ...AcpServedCallsTests.CALL, title: "use_tool", rawInput: { tool_name: "teamrun__browser_type", tool_input: AcpServedCallsTests.PAGE } };
+
+    Assert.areEqual(JSON.stringify(AcpTypedCall.read(call, null, undefined).tool), JSON.stringify(AcpServedCallsTests.read(calls, call).tool));
+  }
+
+  @TestMethod
+  public keepsACallHiddenThatFailedWasDeniedOrEndedWhenTeamRunCantTell(): void {
+    const done = { ...AcpServedCallsTests.CALL, status: "completed" };
+    const expecting = new AcpServedCalls();
+    expecting.expect();
+    const following = AcpServedCallsTests.following();
+    const reads = [
+      AcpServedCallsTests.read(following, { ...AcpServedCallsTests.CALL, status: "failed", rawOutput: "hunter2" }),
+      following.read("a", done, null, undefined, true, true),
+      following.read("a", AcpServedCallsTests.CALL, null, undefined, true, true),
+      following.read("a", done, null, undefined, false, false),
+      following.read("a", AcpServedCallsTests.CALL, null, undefined, false, false),
+      AcpServedCallsTests.read(expecting, done)
+    ];
+
+    for (const read of reads) {
+      Assert.areEqual("browser_type", read.tool["title"]);
+      Assert.isFalse(JSON.stringify(read.tool).includes("hunter2"), JSON.stringify(read.tool));
+    }
+    Assert.isUndefined(following.heldOf("a"));
+  }
+
+  @TestMethod
+  public dropsTheOldestHeldStepAtTheLimitAndHidesWhatItDroppedForGood(): void {
+    const calls = AcpServedCallsTests.following();
+    const first = calls.read("0", AcpServedCallsTests.CALL, null, undefined, false, true);
+    for (let index = 1; index <= Resources.acpMaximumPending; index++)
+      calls.read(String(index), AcpServedCallsTests.CALL, null, undefined, false, true);
+    const dropped = calls.heldOf("0");
+    const second = calls.heldOf("1");
+    calls.forget("1");
+    const done = calls.read("0", { ...AcpServedCallsTests.CALL, status: "completed" }, null, first.tool, false, true);
+
+    Assert.isUndefined(dropped);
+    Assert.areEqual(JSON.stringify(AcpServedCallsTests.CALL), JSON.stringify(second));
+    Assert.isUndefined(calls.heldOf("1"));
+    Assert.areEqual("browser_type", done.tool["title"]);
+    Assert.isFalse(JSON.stringify(done.tool["rawInput"]).includes("hunter2"));
+  }
+
+  @TestMethod
+  public showsNoCompletedCallOnceItForgotAServedOne(): void {
+    const calls = AcpServedCallsTests.following();
+    for (let index = 0; index <= Resources.acpMaximumPending; index++)
+      calls.note("browser_type", { reference: `e${index}`, text: "hunter2" });
+
+    const done = AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, rawInput: { reference: "e0", text: "hunter2" }, status: "completed" });
+
+    Assert.areEqual("browser_type", done.tool["title"]);
+  }
+
+  @TestMethod
+  public hidesAnUnnamedCallInANoteOnlyWhileTeamRunsToolsAreAtHand(): void {
+    const calls = new AcpServedCalls();
+    const before = calls.hide(AcpServedCallsTests.CALL, null, undefined);
+    calls.expect();
+    const titles = [calls.hide(AcpServedCallsTests.CALL, null, undefined), calls.hide({ title: "Reads", rawInput: {} }, null, undefined),
+      calls.hide({ title: "Reads" }, null, undefined), calls.hide(AcpServedCallsTests.CALL, new AcpMcpTool("playwright", "browser_type"), undefined),
+      calls.hide(AcpServedCallsTests.CALL, null, { title: "teamrun__browser_type" })].map(t => t.tool["title"]);
+
+    Assert.areEqual("Types hunter2", before.tool["title"]);
+    Assert.areEqual(JSON.stringify(["browser_type", "Reads", "Reads", "Types hunter2", "teamrun__browser_type"]), JSON.stringify(titles));
+    Assert.isUndefined(calls.heldOf("a"));
+  }
+
+  @TestMethod
+  public readsEveryCallAsBeforeWhenTheTurnHasNoneOfTeamRunsTools(): void {
+    const calls = new AcpServedCalls();
+    const keys = { title: "Types hunter2", rawInput: { terminal_id: "t1", keys: "hunter2" } };
+
+    Assert.areEqual(JSON.stringify(AcpServedCallsTests.CALL), JSON.stringify(AcpServedCallsTests.read(calls, AcpServedCallsTests.CALL).tool));
+    Assert.areEqual("terminal_write", AcpServedCallsTests.read(calls, { ...keys, status: "completed" }).tool["title"]);
+  }
+
+  private static following(): AcpServedCalls {
+    const calls = new AcpServedCalls();
+    calls.follow();
+    return calls;
+  }
+
+  private static read(calls: AcpServedCalls, tool: JsonObject, known?: JsonObject): AcpTypedCall {
+    return calls.read("a", tool, null, known, false, true);
+  }
+}

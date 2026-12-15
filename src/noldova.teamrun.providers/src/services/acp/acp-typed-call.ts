@@ -20,19 +20,23 @@ export class AcpTypedCall {
   public readonly tool: JsonObject;
   public readonly text: string | null;
   public readonly isUnread: boolean;
+  public readonly isTyped: boolean;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean) {
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean) {
     this.tool = tool;
     this.text = text;
     this.isUnread = isUnread;
+    this.isTyped = isTyped;
   }
 
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false): AcpTypedCall {
-    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? AcpTypedCall.nameByFieldsOf(tool)
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false,
+    readsFields: boolean = true): AcpTypedCall {
+    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) 
+      ?? (readsFields ? AcpTypedCall.nameByFieldsOf(tool) : null)
       : mcp.server === ProtocolResources.mcpServerName ? mcp.tool : null;
     const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, named));
     if (Object.isNull(call.name))
-      return new AcpTypedCall(tool, null, false);
+      return new AcpTypedCall(tool, null, false, false);
     const name = call.name;
     const status = tool[Resources.statusField];
     const isDone = status === Resources.acpCompletedStatus;
@@ -44,7 +48,7 @@ export class AcpTypedCall {
       [Resources.titleField]: AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? name,
       ...status === Resources.acpFailedStatus ? { [Resources.acpRawOutputField]: AcpTypedCall.failureOf(tool, call, isDenied) } : {},
       ...isDone && Object.isNull(call.text) ? { [Resources.acpRawOutputField]: TypedCallReader.outputOf(call, name, false, false) } : {}
-    }, call.text, TypedCallReader.isUnreadPage(call));
+    }, call.text, TypedCallReader.isUnreadPage(call), true);
   }
 
   private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {

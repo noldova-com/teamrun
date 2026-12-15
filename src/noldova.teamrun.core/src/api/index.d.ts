@@ -8949,6 +8949,19 @@ export declare class TurnTools {
   public markFailed(error: unknown): void;
 
   /**
+   * Follows the calls the turn's agent makes to TeamRun's tools.
+   * @param follower Called with each call's tool and whole input, before the call is checked, asked about or run.
+   */
+  public followCalls(follower: (name: string, input: JsonObject) => void): void;
+
+  /**
+   * Tells the followers of a call that arrived. The input is kept nowhere.
+   * @param name The tool.
+   * @param input The call's input.
+   */
+  public noteCall(name: string, input: JsonObject): void;
+
+  /**
    * Moves a kept token to this turn's endpoint session, as `McpEndpoint.adopt` does.
    * @param token The kept token.
    * @returns Whether the token moved; false with no endpoint, or when the endpoint refuses it.
