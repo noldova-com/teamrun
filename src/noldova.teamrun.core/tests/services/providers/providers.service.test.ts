@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, ProfileSearch, Resources, SignInCheck } from "@noldova/teamrun.core";
+import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
   ChatMemberParams,
@@ -550,7 +550,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async setsAServerAddressOnlyForAKindThatTakesOneAndClearsItWhenEmpty(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true));
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true));
     const provider = await host.createProviderAsync();
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       " http://127.0.0.1:11434/v1/ "));
@@ -612,10 +612,10 @@ export class ProvidersServiceTests {
     const checked = await host.providers.checkAsync(new ProviderIdParams(provider.id));
 
     const disabled = await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-1);
     const check = await ProvidersServiceTests.rejection(host.providers.checkAsync(new ProviderIdParams(provider.id)));
     const signIn = await ProvidersServiceTests.rejection(host.providers.signInAsync(new ProviderIdParams(provider.id)));
     const renamed = await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Personal", provider.profileDir));
-    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-2);
     const enabled = await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
 
     Assert.areEqual(JSON.stringify({ ...checked.toJson(), enabled: false }), JSON.stringify(disabled.toJson()));
@@ -706,7 +706,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async forgetsTheSessionsOfAProviderMovedToAnotherServer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
     host.registry.register(adapter);
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
@@ -729,7 +729,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async dropsACheckOfAServerAddressChangedWhileItRan(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
     host.registry.register(adapter);
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
@@ -1285,7 +1285,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async offersNoSignInOrSignOutToAProviderOnAModelServer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, null, true));
+    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, [], true));
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
     const params = new ProviderIdParams(served.id);
@@ -1378,6 +1378,27 @@ export class ProvidersServiceTests {
     Assert.areEqual(AuthStatus.LoggedOut, again.authStatus);
     Assert.areEqual(3, adapter.checkedProviders.length);
     Assert.areEqual(`The sign-out of leaving for the provider ending in "${provider.id.slice(-Resources.loggedIdLength)}" failed: Error EPERM.`, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async releasesEachProviderOfARegisteredKindAtStartupAndLogsAFailureByItsKind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    await host.createProviderAsync();
+    const left = await host.createProviderAsync("leaving", "Leaving");
+    const released: string[] = [];
+    adapter.releaseProviderAsync = provider => {
+      released.push(provider.id);
+      return Promise.reject(Object.assign(new Error("Signed in as someone@example.com"), { code: "EPERM" }));
+    };
+
+    await host.providers.releaseAllAsync();
+    const unregistered = new ProvidersService(host.context, new ProviderKindRegistry(), host.chats, host.events, undefined, host.log);
+    await unregistered.releaseAllAsync();
+
+    Assert.areEqual(JSON.stringify([left.id]), JSON.stringify(released));
+    const ending = left.id.slice(-Resources.loggedIdLength);
+    Assert.areEqual(`Stopping the leaving programs of the provider ending in "${ending}" failed: Error EPERM.`, host.log.lines.join("\n"));
   }
 
   @TestMethod

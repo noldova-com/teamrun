@@ -17,8 +17,8 @@
 .summary {
   margin: 0 0 var(--nol-space-1);
   color: var(--nol-text-muted);
-  font-size: var(--nol-text-panel);
-  line-height: var(--nol-line-panel);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
 }
 
 .steps {
@@ -40,8 +40,8 @@
   background: none;
   color: var(--nol-text-muted);
   font: inherit;
-  font-size: var(--nol-text-panel);
-  line-height: var(--nol-line-panel);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
   text-align: start;
   cursor: pointer;
 }
@@ -55,7 +55,7 @@
   width: var(--nol-icon);
   overflow: hidden;
   font-size: var(--nol-icon);
-  line-height: var(--nol-line-panel);
+  line-height: var(--nol-line-label);
 }
 
 .step-title {
@@ -127,6 +127,10 @@
   padding-inline-start: var(--nol-space-3);
   border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-border);
   color: var(--nol-text-muted);
+}
+
+.step-unreadable {
+  padding-block: calc((max(var(--nol-code-header-height), var(--nol-pointer-target)) - max(var(--nol-line-label), var(--nol-icon))) / 2 + var(--nol-border-width));
 }
 
 .sub-agent-output {

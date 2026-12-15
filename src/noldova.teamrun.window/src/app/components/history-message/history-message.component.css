@@ -10,13 +10,18 @@
   display: block;
 }
 
+:host(.blank) {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .hand-off-note,
 .wake-note,
-.resume-note,
-.background-ended-note {
+.resume-note {
   padding-inline-start: var(--nol-space-3);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
-  color: var(--nol-text-muted);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-teamrun-quiet, var(--nol-text-muted));
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
@@ -57,11 +62,12 @@
 
 .hand-off-note {
   margin: 0;
+  border-color: var(--nol-text-muted);
+  color: var(--nol-text-muted);
 }
 
 .wake-note,
-.resume-note,
-.background-ended-note {
+.resume-note {
   margin: 0;
 }
 
@@ -84,11 +90,63 @@
   font-family: var(--nol-font-mono);
 }
 
+.header-chip {
+  height: calc(var(--nol-chip) - var(--nol-space-half));
+  font-size: var(--nol-text-small);
+}
+
+.header-chip ::ng-deep .nol-chip-text {
+  line-height: var(--nol-line-panel);
+}
+
+.nol-teamrun-running-tasks {
+  position: relative;
+}
+
+.nol-teamrun-running-tasks ::ng-deep .nol-chip-text {
+  overflow: clip;
+  overflow-clip-margin: var(--nol-space-1);
+}
+
+.running-work {
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.running-work-separator {
+  white-space: pre;
+}
+
+.running-work:only-child::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--nol-border-width) * -1);
+}
+
+.running-work:hover {
+  color: var(--nol-text);
+}
+
+.running-work:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: var(--nol-border-width);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
 .activity-toggle,
 .run-toggle,
 .activity-label {
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -123,6 +181,7 @@
   --nol-teamrun-sustain-note-line: calc(var(--nol-text-message) * var(--nol-line-message));
 
   gap: calc(var(--nol-space-1) * 1.5);
+  color: var(--nol-text-muted);
   font-size: var(--nol-text-message);
   line-height: var(--nol-teamrun-sustain-note-line);
 }
@@ -185,7 +244,7 @@
   gap: var(--nol-space-2);
   min-width: 0;
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -196,6 +255,10 @@
   overflow: hidden;
   font-size: var(--nol-spinner);
   line-height: 1;
+}
+
+.activity-step.listed .step-live-end {
+  height: var(--nol-line-label);
 }
 
 .activity-step-title {
@@ -260,6 +323,22 @@
   margin: var(--nol-space-3) 0;
 }
 
+.image-outside {
+  position: relative;
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.image-outside-alt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+}
+
 .reply-error-glyph {
   flex: none;
 }
@@ -283,8 +362,9 @@
   margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-2));
 }
 
+:host ::ng-deep .nol-message-header .nol-message-time,
 span.sender-place {
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 @media (forced-colors: active) {
@@ -336,8 +416,9 @@ span.sender-place {
   translate: 0 -50%;
 }
 
-.background-ended-note {
-  text-box: trim-both text;
+.reply-note-line.nol-teamrun-column {
+  max-width: none;
+  margin-inline: 0;
 }
 
 .step-live-end {
@@ -359,7 +440,7 @@ span.sender-place {
   justify-content: center;
   width: var(--nol-icon-button-target);
   gap: var(--nol-space-1);
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 .step-live-toggle {
@@ -389,6 +470,102 @@ span.sender-place {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
 
-:host ::ng-deep .nol-message-part:has(.sent-text) + .nol-message-part-attached {
-  margin-block-start: var(--nol-space-2);
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-block-gap);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: 0;
+}
+
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-text-gap);
+}
+
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: var(--nol-message-line-trim);
+}
+
+:host(.nol-teamrun-column.is-followed) ::ng-deep nol-message .nol-message-content > .nol-message-part-line.nol-message-part-last-shown {
+  margin-block-end: var(--nol-message-line-trim);
+}
+
+:host(.nol-teamrun-column.after-source) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-sender-gap);
+}
+
+:host(.nol-teamrun-column.empty-reply-shown) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-block: var(--nol-space-2);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation {
+  anchor-scope: --nol-teamrun-first-text, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-run:not(.nol-message-part-run ~ *) {
+  anchor-name: --nol-teamrun-first-text;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-footer > :is(.nol-message-actions, .nol-message-footer-end) > * {
+  anchor-name: --nol-teamrun-footer-tool;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-footer > .nol-message-footer-end > [data-nol-placement="End"] {
+  anchor-name: --nol-teamrun-footer-stop;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
+  position-anchor: --nol-teamrun-first-text;
+  position-try-fallbacks: --nol-teamrun-time-in-footer, --nol-teamrun-time-hidden;
+  top: anchor(top, var(--nol-message-block-gap));
+  inset-inline: calc(0px - var(--nol-teamrun-column-side)) calc(100% + var(--nol-space-3));
+  justify-self: end;
+  justify-content: flex-end;
+  width: max-content;
+  height: 1cap;
+  container-type: anchored;
+}
+
+@position-try --nol-teamrun-time-in-footer {
+  position-anchor: --nol-teamrun-footer-tool;
+  top: anchor(top, 0);
+  bottom: anchor(bottom, 0);
+  inset-inline: calc(anchor(end, 100%) + var(--nol-space-2)) anchor(--nol-teamrun-footer-stop start, 0);
+  align-self: center;
+  justify-self: start;
+  height: max-content;
+}
+
+@position-try --nol-teamrun-time-hidden {
+  inset: 0;
+  width: 0;
+  height: 0;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
+  flex: none;
+  text-box: trim-both cap alphabetic;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
+  opacity: 1;
+}
+
+@container anchored(fallback: --nol-teamrun-time-in-footer) {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
+    color: var(--nol-text-faint);
+    font-size: var(--nol-text-label);
+    line-height: var(--nol-line-label);
+    text-box: normal;
+  }
+}
+
+@container anchored(fallback: --nol-teamrun-time-hidden) {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
+    visibility: hidden;
+  }
+}
+
+:host(.nol-teamrun-column:is(.after-source, .empty-reply-shown)) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
+  display: none;
 }

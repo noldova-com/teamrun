@@ -34,6 +34,7 @@ import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
+import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { Resources } from "../../../../src/resources";
 
@@ -55,6 +56,9 @@ describe("ActivityBlockComponent", () => {
     new MessageDetail(2, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t2" }, SampleData.timestamp),
     new MessageDetail(3, DetailKind.Note, "exit 2", { toolUseId: "t2", isError: true }, SampleData.timestamp)
   ]);
+  const unread = "TeamRun can't read this step. It kept the step's saved data.";
+  const unreadable: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+    ...message.details, new MessageDetail(2, DetailKind.Note, unread, { storedJson: "{}" }, SampleData.timestamp)]);
   const render = (expansion: ReplyExpansion, shown: Message = message, compact: boolean = false): ComponentFixture<ActivityBlockComponent> => {
     TestBed.configureTestingModule({ imports: [ActivityBlockComponent] });
     const fixture = TestBed.createComponent(ActivityBlockComponent);
@@ -106,12 +110,26 @@ describe("ActivityBlockComponent", () => {
   };
   const childrenOf = (row: Element): HTMLElement[] => [...row.querySelectorAll<HTMLElement>(":scope .nol-tool-call-children > nol-tool-call")];
 
+  const provideContent = (): void => {
+    const context = SampleData.createContext();
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ClippedContentService.provider] });
+  };
+
+  beforeEach(() => provideContent());
+
   it("sums the steps and shows each as the kit's tool call, titled relative to the project", () => {
     const element = render(new ReplyExpansion()).nativeElement as HTMLElement;
 
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 1 command, read 1 file");
     expect([...element.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Ran a command", "Read .\\a.ts"]);
     expect([...element.querySelectorAll(".nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"))).toEqual(["false", null]);
+  });
+
+  it("shows a step TeamRun can't read as a line with the info icon and no state, in its place among the steps", () => {
+    const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
+
+    expect(rows.map(t => t.querySelectorAll("nol-tool-call").length)).toEqual([1, 1, 0]);
+    expect([...rows[2]?.querySelector(".step-unreadable")?.children ?? []].map(t => t.textContent)).toEqual(["info", unread]);
   });
 
   it("leaves out its summary when the line that opens it already shows one, and keeps its steps", () => {
@@ -634,7 +652,7 @@ describe("ActivityBlockComponent", () => {
     await fixture.whenStable();
     const rows = [...element.querySelectorAll<HTMLButtonElement>("button.step")];
     const title = rows[0]!.querySelector<HTMLElement>(".step-title")!;
-    const line = AppearanceFixture.measureLook("line-panel");
+    const line = AppearanceFixture.measureLook("line-label");
 
     expect(rows.map(t => [t.querySelector(".step-glyph")?.textContent, t.querySelector(".step-title")?.textContent])).toEqual([
       ["build", "Build the production window with source maps in the distribution folder"], ["info", "Resume failed: the session ended."],
@@ -749,6 +767,7 @@ describe("ActivityBlockComponent", () => {
       expect(announced).toContainEqual(expect.stringMatching(/^List all files: /));
       expect(announced).not.toContainEqual(expect.stringMatching(/^L: /));
       TestBed.resetTestingModule();
+      provideContent();
 
       const agent = new MessageDetail(2, DetailKind.SubAgent, "Explore the parser",
         new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Running, false, 3, 1200).toJson(), SampleData.timestamp);
@@ -774,6 +793,7 @@ describe("ActivityBlockComponent", () => {
         await EmulatedMediaFixture.resetAsync();
       }
       TestBed.resetTestingModule();
+      provideContent();
 
       const fixture = live(working(make));
       fixture.componentRef.setInput("streaming", false);
@@ -784,14 +804,17 @@ describe("ActivityBlockComponent", () => {
     it("titles the newest thought by its step title once the person opens it, or when it is not the reply's newest step", () => {
       expect(titles(live(working(thought(grown)), false))).toEqual(["Checking the build first."]);
       TestBed.resetTestingModule();
+      provideContent();
       expect(titles(live(working(thought(grown)), false, true, opened()))).toEqual(["Weighing a temporary project."]);
       TestBed.resetTestingModule();
+      provideContent();
       expect(titles(live(working(thought(grown)), false, false))).toEqual(["Weighing a temporary project."]);
     });
 
     it("shows a thought the block is first drawn with at once, and under reduced motion shows each thought as it arrives, with no reveal", async () => {
       expect(titles(live(working(thought(grown)), false))).toEqual(["Checking the build first."]);
       TestBed.resetTestingModule();
+      provideContent();
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
       try {
         const fixture = live(working(thought(first)));
@@ -826,7 +849,14 @@ describe("ActivityBlockComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("stacks the compact rows space-1 apart with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the panel type and commands in code type", async () => {
+    it("gives the line of a step TeamRun can't read the height of a closed step, so its text stands as far from the step above", () => {
+      const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
+
+      expect(box(rows[1]!).height).toBeGreaterThan(AppearanceFixture.measureLook("line-label"));
+      AppearanceFixture.expectPixels(box(rows[2]!).height, box(rows[1]!).height);
+    });
+
+    it("stacks the compact rows space-1 apart with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the label type and commands in code type", async () => {
       const fixture = render(new ReplyExpansion(), steps, true);
       await fixture.whenStable();
       const element = fixture.nativeElement as HTMLElement;
@@ -834,7 +864,7 @@ describe("ActivityBlockComponent", () => {
 
       for (const [index, row] of rows.entries()) {
         const [glyph, title] = [row.querySelector(".step-glyph")!, row.querySelector(".step-title")!];
-        const [line, icon] = [AppearanceFixture.measureLook("line-panel"), AppearanceFixture.measureLook("icon")];
+        const [line, icon] = [AppearanceFixture.measureLook("line-label"), AppearanceFixture.measureLook("icon")];
         AppearanceFixture.expectPixels(box(row).height, Math.max(line, icon));
         AppearanceFixture.expectPixels(box(title).height, line);
         AppearanceFixture.expectPixels(box(glyph).width, icon);
@@ -851,9 +881,9 @@ describe("ActivityBlockComponent", () => {
       const command = rows[1]!.querySelector(".step-title")!;
       const summary = element.querySelector(".summary")!;
       AppearanceFixture.expectPixels(parseFloat(getComputedStyle(command).fontSize), AppearanceFixture.measureLook("text-code"));
-      AppearanceFixture.expectPixels(box(summary).height, AppearanceFixture.measureLook("line-panel"));
+      AppearanceFixture.expectPixels(box(summary).height, AppearanceFixture.measureLook("line-label"));
       for (const prose of [summary, rows[0]!.querySelector(".step-title")!])
-        AppearanceFixture.expectPixels(parseFloat(getComputedStyle(prose).fontSize), AppearanceFixture.measureLook("text-panel"));
+        AppearanceFixture.expectPixels(parseFloat(getComputedStyle(prose).fontSize), AppearanceFixture.measureLook("text-label"));
 
       await click(fixture, rows[0]);
       await click(fixture, rows[1]);
@@ -978,8 +1008,8 @@ describe("ActivityBlockComponent", () => {
       AppearanceFixture.expectPixels(box(status).left - box(title).right, space(2));
       AppearanceFixture.expectPixels(box(status).right, box(row).right);
       AppearanceFixture.expectPixels(box(status).top, box(title).top);
-      AppearanceFixture.expectPixels(box(status).height, AppearanceFixture.measureLook("line-panel"));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(status).fontSize), AppearanceFixture.measureLook("text-panel"));
+      AppearanceFixture.expectPixels(box(status).height, AppearanceFixture.measureLook("line-label"));
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(status).fontSize), AppearanceFixture.measureLook("text-label"));
       expect(getComputedStyle(status).color).toBe(getComputedStyle(summary).color);
       await userEvent.hover(row);
       expect(getComputedStyle(status).color).toBe(getComputedStyle(summary).color);

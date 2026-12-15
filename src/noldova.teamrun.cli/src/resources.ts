@@ -8,7 +8,7 @@
 
 import {
   type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
+  MessageStatus, type PersonFlag, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
 export class Resources {
@@ -52,6 +52,11 @@ export class Resources {
   public static readonly rewindCommand: string = "teamrun.rewind";
   public static readonly liveCheckCommand: string = "teamrun.liveCheck";
   public static readonly teammatesCommand: string = "teamrun.listTeammates";
+  public static readonly flagForPersonCommand: string = "teamrun.flagForPerson";
+  public static readonly removeFlagCommand: string = "teamrun.removeFlag";
+  public static readonly lineValue: string = "line";
+  public static readonly flagIdValue: string = "flagId";
+  public static readonly flagOutsideTurn: string = "Only a teammate's running turn flags something for the person or removes a flag.";
 
   public static readonly projectValue: string = "project";
   public static readonly projectIdValue: string = "projectId";
@@ -211,6 +216,14 @@ export class Resources {
 
   public static formatChatStarted(chat: Chat): string {
     return `Started chat ${chat.id}: ${chat.title}`;
+  }
+
+  public static formatFlagged(flag: PersonFlag): string {
+    return `Flagged for the person as ${flag.id}: ${flag.line}`;
+  }
+
+  public static formatFlagRemoved(flagId: string): string {
+    return `Removed flag ${flagId}.`;
   }
 
   public static formatChatRenamed(chat: Chat): string {
@@ -404,9 +417,16 @@ export class Resources {
     if (Object.isNull(chosen) && Object.isNull(windows))
       return null;
     const named = Object.isNull(chosen) ? "the provider's own" : ProviderContextWindows.nameOf(chosen);
-    const bounds = Object.isNull(windows) ? ""
-      : `, the model allows ${ProviderContextWindows.nameOf(windows.minimum)} to ${ProviderContextWindows.nameOf(windows.maximum)}`;
-    return `${Resources.detailIndent}context window: ${named}${bounds}`;
+    return `${Resources.detailIndent}context window: ${named}${Object.isNull(windows) ? "" : Resources.formatWindowBounds(windows)}`;
+  }
+
+  private static formatWindowBounds(windows: ProviderContextWindows): string {
+    const minimum = windows.minimum;
+    const maximum = windows.maximum;
+    if (Object.isNull(maximum))
+      return Object.isNull(minimum) ? ", the model allows any size" : `, the model allows ${ProviderContextWindows.nameOf(minimum)} or more`;
+    return Object.isNull(minimum) ? `, the model allows up to ${ProviderContextWindows.nameOf(maximum)}`
+      : `, the model allows ${ProviderContextWindows.nameOf(minimum)} to ${ProviderContextWindows.nameOf(maximum)}`;
   }
 
   public static formatListedModel(model: ProviderModel): string {

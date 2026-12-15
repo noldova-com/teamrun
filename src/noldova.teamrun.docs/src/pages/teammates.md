@@ -11,7 +11,7 @@ The **Teammates** tab has two tables:
 - **Default teammate:** what answers a chat when no teammate is named.
 - **Teammates:** everyone you've made, with each one's **Name**, **Provider**, **Model** and **Effort**.
 
-![The Teammates tab, with the Default teammate row and three teammates](/screenshots/teammates-tab.png)
+![The Teammates tab, with the Default teammate row and four teammates](/screenshots/teammates-tab.png)
 
 Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) and **Delete teammate**.
 A row can also say:
@@ -39,7 +39,7 @@ A row can also say:
 
 3. Choose **Save**.
 
-![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out and Role](/screenshots/teammates-dialog.png)
+![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out, Hand off to and Role](/screenshots/teammates-dialog.png)
 
 The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
 Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
@@ -86,5 +86,5 @@ How teammates answer, hand work to each other and message other chats is on [Wri
 ## A teammate's status
 
 Wherever TeamRun shows a teammate's status, in the Explorer's organizations and on its card, it's one of:
-**Working**, **Waiting for you**, **Idle**, **Usage limit** or **Stopped**.
+**Working**, **Waiting for you**, **For you, no rush**, **Idle**, **Can't work** or **Usage limit**.
 What each means is on [Organization](organization.md#status).

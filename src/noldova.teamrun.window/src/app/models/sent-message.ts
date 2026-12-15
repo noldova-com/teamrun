@@ -9,7 +9,9 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import { DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources, type Teammate, type TeammateMention
+} from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
@@ -32,6 +34,11 @@ export class SentMessage {
     this.teammateIds = teammateIds;
     this.text = text;
     this.isReply = isReply;
+  }
+
+  public recipientsIn(teammates: readonly Teammate[]): readonly string[] {
+    const reported = teammates.find(t => t.id === this.teammateId)?.name;
+    return this.names.length > 0 || Object.isUndefined(reported) ? this.names : [reported];
   }
 
   public static returnedBy(message: Message): SentMessage | null {
@@ -75,12 +82,17 @@ export class SentMessage {
 
   private static namesOf(result: MessageSendResult): readonly string[] {
     const replied = result.replies.flatMap(t => Object.isNull(t.teammateName) ? [] : [t.teammateName]);
-    return [...new Set([...result.sent.mentions.map(t => t.name), ...replied])];
+    return [...new Set([...SentMessage.addressedOf(result).map(t => t.name), ...replied])];
   }
 
   private static teammateIdsOf(result: MessageSendResult): readonly string[] {
     const replied = result.replies.flatMap(t => Object.isNull(t.teammateId) ? [] : [t.teammateId]);
-    return [...new Set([...result.sent.mentions.map(t => t.teammateId), ...replied])];
+    return [...new Set([...SentMessage.addressedOf(result).map(t => t.teammateId), ...replied])];
+  }
+
+  private static addressedOf(result: MessageSendResult): readonly TeammateMention[] {
+    const addressed = result.addressedTeammateIds;
+    return Object.isNull(addressed) ? result.sent.mentions : result.sent.mentions.filter(t => addressed.includes(t.teammateId));
   }
 
   private static resultTextOf(entry: ActivityEntry): string {

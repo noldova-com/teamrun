@@ -4,7 +4,7 @@ While a teammate works, its reply shows what it does, step by step.
 When it needs your permission or an answer, the reply asks you, and the teammate waits.
 This page covers what a reply shows and how you answer it.
 
-![A teammate's reply with its steps opened, its plan done, its answer and the files it changed](/screenshots/approving-reply.png)
+![A teammate's reply with its two commands, the npm test one opened to its input and output, and its answer below them](/screenshots/approving-reply.png)
 
 ## What a reply shows
 
@@ -22,6 +22,7 @@ By default it sits at the reply's end, under its newest text or step and just ab
 - **Waiting for its turn**, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
+  A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
 
 A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 
@@ -55,6 +56,18 @@ For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plai
 A line below the output tells you how much of the total you can see.
 If the output has a `clips` entry in the [command line's JSON listing](command-line.md#long-outputs), you can read the stored text in parts.
 
+### What TeamRun can't show whole
+
+A tool can be called with lists inside lists, many levels deep.
+TeamRun keeps the first 48 levels of such a step and says under its **Input** or **Output** that the rest was left out.
+The tool itself gets everything, and the reply goes on.
+
+A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
+A whole message it can't read shows a line of its own in the message's place.
+The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
+
+![A reply with a step whose input was cut where it nests too deeply, and a line for a step TeamRun can't read, above the reply's text](/screenshots/approving-deep-steps.png)
+
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
@@ -68,6 +81,9 @@ More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.
 Choose it to open the file.
 Right-click it for **Open** and the system's folder item: **Show in Finder** on macOS, **Show in File Explorer** on Windows, and **Open containing folder** on Linux.
+Rest the pointer on a chip for the file's card, with when the file last changed and its first lines; TeamRun reads at most the first 4 KB, and never follows a symbolic link.
+A reply that is only such a link shows the card under it.
+On the card, the file's name opens the file, and the folder's name shows it in the file manager; right-click either for the same menu.
 The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
 In that row, a link in a reply from another chat names the file in that chat's folder.
 
@@ -76,7 +92,7 @@ In that row, a link in a reply from another chat names the file in that chat's f
 ### When a reply ends
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
-**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context** and **Time worked**, and the model and effort.
+**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
@@ -125,6 +141,11 @@ A refused plan shows **Not approved**, and an approved one **Approved**.
 
 Plan first holds for each teammate on its own: once a teammate's plan is approved, its later replies run as usual, while the others still plan first.
 Turning Plan first on again makes every teammate plan first again.
+A reply that's still running when you turn Plan first on switches to planning too, where its provider can do that.
+When the provider refuses the switch, doesn't answer in time, or can't switch a running reply, TeamRun stops that reply and says why in its steps.
+The teammate's next reply then starts in a new session.
+
+![A cancelled Codex reply with its step opened: Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
 
 The other providers' plan modes show only their checklist.
 
@@ -154,21 +175,69 @@ TeamRun also stops it in two more cases, and the note on the reply gives the rea
 Your next message starts Grok again in the chat's current mode.
 A screenshot of such a stopped reply follows with #1142.
 
+### A teammate as a sub-agent
+
+A teammate can also hand part of its work to another teammate of the chat, which runs on its own provider, model and role and answers as a helper.
+It never runs in a mode above the one of the reply that started it: when its own mode is higher, TeamRun runs it in a lower one, and its row and its approvals say "Capped at" that mode.
+A plain helper is capped the same way, on the provider the reply really runs on, even after [Sustain](sustain.md) moved the reply to another one.
+Below unrestricted, its approvals offer only one-time answers.
+
+![Sol, a sub-agent working on Clean the build, asks to run a command, capped at Default below its own mode, Full Access, with Allow and Deny](/screenshots/sub-agent-capped-card.png)
+
+### When Plan first is turned on
+
+Turning [Plan first](permissions.md#plan-first) on while a reply works stops a sub-agent of that reply that could change files, teammate or helper, when one of these has a plan mode, that is, offers Plan first:
+
+- the provider the reply runs on;
+- for a teammate, its own provider.
+
+When neither does, as for a helper on a provider without a plan mode under a reply on the same provider, the sub-agent carries on.
+An explorer, which only reads, always carries on.
+
+Stopping a sub-agent also stops the background commands it started, even one its provider reports only after the sub-agent ended.
+An approval it had open is withdrawn, and an answer that arrives after that counts as a denial.
+
+Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
+A sub-agent that had already ended gets no such note; only its commands that were still running are stopped.
+
+While a reply plans, the sub-agents it starts run read-only.
+Once you approve its plan and its provider confirms that the reply left its plan mode, the sub-agents it starts after that run in the mode the reply works in again.
+If the provider refuses that switch or doesn't confirm it in time, the reply notes that it stayed in plan mode, and its sub-agents keep running read-only until the reply ends.
+Sub-agents that Plan first stopped stay stopped.
+
+![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
+
+When a background command won't stop, the reply warns which one still runs and may still change files.
+TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Background tasks**, or turn Plan first off and on again to try once more.
+
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
-The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
+Before each one starts, a high-risk card asks you and names the command, the folder it runs in and what it's for.
+In an unrestricted mode, which asks for nothing, the command starts without a card.
+When you change that mode to one that asks before the command has started, the command doesn't start.
+A read-only mode, and Plan first before you approve the plan, start none.
+
+The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
+A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
+A task with no description is named by its command.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
+
+![The Background tasks panel: npm run build under Finished, and under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command](/screenshots/approving-background-tasks.png)
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
 
+Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
+Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
+When the last one ended just before you chose the count, the panel opens it under **Finished**.
+
 ![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
-Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 25s after this reply."
+Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.
 
-![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
+![A finished reply's stats, with Time in background 8m 25s](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
@@ -189,7 +258,7 @@ On Claude Code, a command that holds up a reply shows **Move to background** on 
 
 ![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
-It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
+It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
 If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
@@ -198,7 +267,7 @@ If the reply is removed before TeamRun can save the note, the command still move
 
 When a teammate wants to do something its mode doesn't allow by itself, the reply shows a permission card, and the teammate waits.
 
-![A Run a command in a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
+![An Open a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
 
 A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**.
 A request from one of TeamRun's modules is headed by what it asks for.
@@ -208,10 +277,22 @@ It shows:
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
 
+When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
+If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
+
+![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
+
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
 For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
 **Show all N lines** expands that preview.
 A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
+A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
+A secret keeps its label and shows as hidden.
+
+A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
+A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
+A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -227,6 +308,14 @@ If any of that changes before the message is sent, such as the chat's folder or 
 
 ![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
 
+### A start in a mode that allows more
+
+A hand-off, or a message a teammate sends to another chat, can start a teammate in a mode that allows more than the sender's own.
+TeamRun then asks you first, on a High risk card such as "Start Bob in Allow all, a mode that allows more than the hand-off's sender", whose **From** and **To** name each teammate and its mode.
+Only **Allow once** lets the reply start.
+If you deny, the reply says the teammate didn't start, and why.
+A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
+
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
 If you lower a mode while a request waits, each waiting request the new mode refuses closes at once as denied, and the teammate gets Deny, so a late **Allow once** can't grant it.
@@ -235,6 +324,8 @@ In a chat whose own mode turns read-only, a request for a change TeamRun itself 
 When the new mode stops the reply as well, its note says why.
 
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.
+A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
+Starting a background command and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
 Computer use's access to the screen or an app also always comes from you.
 
 Only you answer a request, in the window.
@@ -300,11 +391,19 @@ The teammate's session ends with it, and your next message starts the teammate a
 
 ## When a reply fails
 
-A failed reply shows its reason in the chat.
+A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
 
 - When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
+  Grok's answer that its usage balance is exhausted counts as a used-up plan too.
+  A reply stopped at a usage limit keeps what the provider said after the stopped line.
+- When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
+  **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
+  The button resets only the session that failed: it goes away once a later reply or a reset follows, so an old error can't end a newer session.
+
+![A failed reply whose error says it failed again in the session its last reply failed in, with Start a new session under it](/screenshots/approving-failed-again.png)
+
 - When the chat wasn't on screen, a notification tells you, with **Open chat**.
 
 More fixes are on [Troubleshooting](troubleshooting.md).
@@ -313,6 +412,7 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 
 A working reply has **Stop** at the end of its footer.
 Stop ends the reply and its running sub-agents, and closes its open cards.
+On a line that several replies share, it ends each of them that runs.
 A stopped reply hands off to no one.
 
 A reply whose turn has ended keeps its Stop while one of its sub-agents still runs.

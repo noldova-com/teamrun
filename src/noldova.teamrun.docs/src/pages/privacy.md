@@ -7,7 +7,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 
 - **Your chats, teammates and settings** are in TeamRun's database on your computer.
   This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
-  Before an update installs, TeamRun keeps a backup of it, and keeps only the last one.
+  Before an update installs and before TeamRun changes its database's layout, it keeps a backup of the database, and keeps only the last one of each.
 - **Provider accounts.**
   Each provider's own tool keeps its sign-in.
   If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun supplies it to Claude Code on request.
@@ -18,11 +18,13 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
   When you remove an API key, TeamRun's database keeps its length and two one-way fingerprints of the whole key, on this computer only and for good, so the key stays hidden where Claude Code quoted it; [API keys](settings.md#api-keys) says what that covers.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
-- **Earlier copies:** deleted data can stay in the database file's free space, and in its last backups, until it's written over.
+- **Earlier copies:** deleted data can stay in the database file's free space until it's written over, and in its backups until newer ones replace them.
 
 ### Where it's kept
 
 TeamRun's data folder, `.noldova/teamrun` in your home folder, holds the database, attachments, the folders of chats without a project, the pages teammates show you, the providers' profile folders, and the tools TeamRun installed.
+Its `backups` folder holds the database's backups: the last one taken before an update and the last one taken before a change to the database's layout.
+Older ones are removed once TeamRun has started successfully, and the backup a start still needs is never removed.
 Secrets are in your system's secret store, as above.
 
 What belongs to this computer is in a device folder of its own, in your system's local application data: `Noldova/TeamRun` on Windows and macOS, `noldova/teamrun` on Linux.

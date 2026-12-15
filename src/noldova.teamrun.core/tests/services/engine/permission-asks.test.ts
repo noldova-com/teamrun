@@ -350,6 +350,30 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async asksForAHighRequestThatNamesItselfABackgroundCommandInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.allowsCommands = false;
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
+    const command = new PermissionAsk(Resources.commandStartAction, "Run a command in the background",
+      { module: "notes", subject: chat.id, risk: "High", details: [] }, false);
+
+    const asking = host.engine.askPermissionAsync("session-1", "notes", command, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    const allowed = await asking;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify({ module: "notes", subject: chat.id, risk: "High",
+      details: [{ label: "Why you're asked", kind: "Text", value: Resources.unrestrictedAskOutsideSession }] }),
+    JSON.stringify(asked.payload));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
+  }
+
+  @TestMethod
   public async asksBeforeASendInAModeThatAsks(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.allowsSends = false;

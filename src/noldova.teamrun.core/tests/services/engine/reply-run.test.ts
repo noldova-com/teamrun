@@ -18,7 +18,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
-  ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
+  ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
@@ -430,6 +430,47 @@ export class ReplyRunTests {
     Assert.areEqual("null", await errorAsync(Listed.at(plain.replies, 0).id));
     Assert.areEqual(JSON.stringify({ action: ReplyAction.ChooseModel }), await errorAsync(Listed.at(offered.replies, 0).id));
     Assert.areEqual(MessageStatus.Failed, (await host.messages.findAsync(Listed.at(offered.replies, 0).id))?.status);
+  }
+
+  @TestMethod
+  public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedInHoweverManyMessagesCameBetween(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = (await host.providerOfAsync()).id;
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Internal error";
+    host.adapter.code = -32603;
+    let session: string | null | undefined = null;
+    const send = async (text: string): Promise<string> => {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      await host.engine.waitForIdle();
+      const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
+      session = reply?.provenance?.nativeSessionId;
+      const error = reply?.details.find(t => t.kind === DetailKind.Error);
+      return `${error?.text}|${JSON.stringify(error?.payload)}`;
+    };
+
+    const first = await send("one");
+    for (let i = 0; i < 25; i++)
+      await host.messages.insertAsync(new Message(`between-${i}`, chat.id, await host.messages.nextSequenceAsync(chat.id), MessageAuthor.User, null,
+        MessageStatus.Completed, [], null, "t", null, "t", []));
+    const again = await send("two");
+    const failedIn = String(session);
+    host.adapter.code = null;
+    host.adapter.outcome = TurnOutcome.Completed;
+    host.adapter.error = null;
+    await send("three");
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Internal error";
+    const afterAnAnswer = await send("four");
+
+    Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, first);
+    const offered = JSON.stringify({ action: ReplyAction.NewSession, nativeSessionId: failedIn });
+    Assert.areEqual(`${Resources.formatTurnFailedAgain("Internal error")}|${offered}`, again);
+    const coded = Resources.formatReplyFailed("fake", provider, Resources.formatTurnKindCoded(Resources.failedTurnKind, -32603));
+    Assert.areEqual(2, host.log.lines.filter(t => t === coded).length);
+    Assert.isTrue(host.log.lines.includes(Resources.formatReplyFailed("fake", provider, Resources.failedTurnKind)));
+    Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, afterAnAnswer);
   }
 
   @TestMethod
@@ -2267,6 +2308,30 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async describesABackgroundTaskByItsOwnDescriptionOrElseItsStepsTitleUnlessThatTitleRepeatsTheCommand(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const step = (id: string, command: string, title: string | null): TurnDetail =>
+      new TurnDetail(DetailKind.Command, command, { command, toolUseId: id, ...(Object.isNull(title) ? {} : { title }) }, id);
+    host.adapter.extraDetails = [step("dev", "npm run dev", "Start the dev server"), step("test", "npm test", "`npm test`"), step("lint", "npm run lint", null),
+      step("fmt", "npm run fmt", " ")];
+    host.adapter.afterDetails = async () => {
+      const listener = ReplyRunTests.listenerOf(host);
+      const starts = [["dev", "npm run dev"], ["test", "npm test"], ["lint", "npm run lint"], ["fmt", "npm run fmt"], ["e2e", "npm run e2e"]] as const;
+      for (const [id, command] of starts)
+        await listener.onTaskStartedAsync(new TaskStart(id, command, () => Promise.resolve()));
+      await listener.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, true, "Rebuild on change"));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const listed = await host.tasks.listAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual("npm run watch:Rebuild on change,npm run e2e:null,npm run fmt:null,npm run lint:null,npm test:null,npm run dev:Start the dev server",
+      listed.map(t => `${t.command}:${t.description}`).join());
+  }
+
+  @TestMethod
   public async showsStoppedOnASubAgentWithNoTaskWhenTheReplyWhoseTurnEndedIsCancelledSoTheReplyEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2419,19 +2484,21 @@ export class ReplyRunTests {
       const offered = run.isSteerable;
       run.onSteerable(() => Promise.reject(new Error("closed")));
       const failed = await run.steer(steer);
+      run.onSteerable(() => Promise.resolve(false));
+      const refused = await run.steer(steer);
       run.onSteerable(null);
       const withdrawn = run.isSteerable;
       run.onSteerable(() => Promise.resolve(true));
-      seen.push([before, taken, offered, failed, withdrawn, run.isSteerable].join("|"));
+      seen.push([before, taken, offered, failed, refused, withdrawn, run.isSteerable].join("|"));
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const ended = run.isSteerable;
     run.onSteerable(() => Promise.resolve(true));
 
-    Assert.areEqual("Look again|false|true|true|false|false|true", seen.join("|"));
-    Assert.areEqual("false|false|false", [ended, run.isSteerable, await run.steer(steer)].join("|"));
-    Assert.areEqual(JSON.stringify([Resources.formatSteerRefused(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
+    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
+    Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
+    Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
   }
 
   @TestMethod
@@ -2646,7 +2713,7 @@ export class ReplyRunTests {
       const token = SenderEnvironment.read(request.environment);
       if (!Object.isNull(token)) {
         await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Write the fix", "Fix it."));
-        await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 5));
+        await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
       }
     };
 

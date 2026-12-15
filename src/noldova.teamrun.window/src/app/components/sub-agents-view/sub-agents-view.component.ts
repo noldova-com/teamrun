@@ -116,6 +116,7 @@ export class SubAgentsViewComponent {
     const elapsed = agent.isRunning ? this.now() - card.startedAt : agent.durationMs;
     return [
       Object.isNull(agent.type) || agent.type === agent.description ? null : agent.type,
+      Object.isNull(agent.mode) ? null : Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom),
       card.model,
       Object.isNull(elapsed) ? null : Resources.formatDuration(elapsed),
       Object.isNull(agent.toolUses) ? null : Resources.formatToolCount(agent.toolUses),

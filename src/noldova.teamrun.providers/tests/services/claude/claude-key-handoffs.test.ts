@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ErrorCode } from "@noldova/teamrun.protocol";
-import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ApiKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
@@ -147,7 +147,7 @@ export class ClaudeKeyHandoffsTests {
       new ClaudeKeyHandoffs(null, folder.resolve("none"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
       new ClaudeKeyHandoffs(new FixedApiKeys(null, null), folder.resolve("empty"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
       new ClaudeKeyHandoffs(failing, folder.resolve("failing"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
-      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ClaudeKeyServer(folder.resolve("server"), new RefusingServer()),
+      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ApiKeyServer(folder.resolve("server"), new RefusingServer()),
         undefined, ClaudeKeyHandoffsTests.noManaged)
     ];
 
@@ -181,13 +181,6 @@ export class ClaudeKeyHandoffsTests {
     Assert.isTrue(environments.every(t => t["CLAUDE_CONFIG_DIR"] === "/profiles/work"));
     Assert.areEqual(Resources.claudeManagedRouteUnread, unreadError.message);
     Assert.isTrue(Resources.claudeManagedHelper.includes("profile's own sign-in") && Resources.claudeManagedHelper.includes("administrator"));
-    Assert.areEqual(Resources.claudePolicyReroutes, ClaudeKeyHandoffs.verdictOf([{ policyHelper: { path: "/opt/helper" } }, { apiKeyHelper: "echo other" }]));
-    Assert.areEqual(Resources.claudePolicyHelper, ClaudeKeyHandoffs.verdictOf([{ model: "opus" }, { policyHelper: { path: "/opt/helper" } }]));
-    Assert.areEqual(Resources.claudePolicyClear, ClaudeKeyHandoffs.verdictOf([{ model: "opus" }]));
-    Assert.isTrue(ClaudeKeyHandoffs.reroutes({ apiKeyHelper: "echo other" }));
-    Assert.isTrue(ClaudeKeyHandoffs.reroutes({ env: { ANTHROPIC_AUTH_TOKEN: "other" } }));
-    Assert.isFalse(ClaudeKeyHandoffs.reroutes({ env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com", OTHER: "1" } }));
-    Assert.isFalse(ClaudeKeyHandoffs.reroutes({ model: "opus" }));
   }
 
   @TestMethod
@@ -224,15 +217,6 @@ export class ClaudeKeyHandoffsTests {
     Assert.areEqual(`${Resources.claudePolicyReroutes}|${Resources.claudePolicyClear}`, `${work}|${home}`);
     Assert.isTrue(Resources.claudePolicyVerdicts.includes(own), own);
     Assert.areEqual(Resources.claudeManagedRouteUnread, refused.message);
-  }
-
-  @TestMethod
-  public async readsTheManagedTierThroughTheAgentSdk(): Promise<void> {
-    const managed = await ClaudeKeyHandoffs.readManagedAsync();
-    const given = await ClaudeKeyHandoffs.readManagedAsync({ settingSources: [], managedSettings: { permissions: { deny: ["Bash(teamrun-managed:*)"] } } });
-
-    Assert.isTrue(Array.isArray(managed));
-    Assert.isTrue(JSON.stringify(given).includes("Bash(teamrun-managed:*)"), JSON.stringify(given));
   }
 
   private static noManaged(): Promise<string> {

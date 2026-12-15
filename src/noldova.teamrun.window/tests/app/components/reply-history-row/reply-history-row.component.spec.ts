@@ -14,8 +14,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
-import { ContentClip, ContentRange, DetailKind, LinkedFile, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus,
-  Provenance, ReplyPanel,
+import { ContentClip, ContentRange, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName,
+  PlanStep, PlanStepStatus, Provenance, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
 import { DefaultTheme, LinkReference, LinkReferenceImage, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -153,13 +153,13 @@ describe("ReplyHistoryRowComponent", () => {
 
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("48,000 tokens in · 1,250 tokens out · 0s · $0.37");
+    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("48,000 tokens in · 1,250 tokens out · 1s · $0.37");
     expect(element().querySelector(".nol-teamrun-reply-header > .nol-teamrun-reply-name")?.nextElementSibling?.classList.contains("nol-teamrun-reply-stats"))
       .toBe(true);
     await show(measured(MessageStatus.Running));
     expect(element().querySelector(".nol-teamrun-reply-stats")).toBeNull();
     await show(edited("r1", "D:\\repo\\a.ts"));
-    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("0s");
+    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("1s");
   });
 
   it("reads no details until a step opens, then only the newer ones on each change while one is open, and none once every step is closed", async () => {
@@ -508,7 +508,8 @@ describe("ReplyHistoryRowComponent", () => {
   });
 
   it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a thought in the Activity panel", async () => {
-    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+      LinkedFileReadParams.fromJson(u).path).toJson());
     void store.initialize();
     await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
     const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,

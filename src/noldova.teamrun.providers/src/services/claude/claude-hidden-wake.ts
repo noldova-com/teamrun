@@ -20,7 +20,8 @@ export class ClaudeHiddenWake extends WakeTurn {
   readonly #diagnostics: ClaudeDiagnostics;
 
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics) {
-    super(turn.environment, turn.planFirst, t => turn.adoptSender(t), turn.mode, () => turn.reachAsync(), () => turn.plansFirstNowAsync());
+    super(turn.environment, turn.planFirst, t => turn.adoptSender(t), turn.mode, () => turn.reachAsync(), () => turn.plansFirstNowAsync(),
+      () => turn.instructionEditsNowAsync());
     this.#turn = turn;
     this.#hidden = hidden;
     this.#diagnostics = diagnostics;
@@ -90,6 +91,11 @@ export class ClaudeHiddenWake extends WakeTurn {
     this.#hidden.onPlanLeft?.();
   }
 
+  public override onPlanReturned(): void {
+    if (!Object.isUndefined(this.#hidden.onPlanReturned))
+      this.#hidden.onPlanReturned();
+  }
+
   public override onWakeOwed(taskId: string | null): void {
     this.#hidden.onWakeOwed?.(taskId);
   }
@@ -120,6 +126,10 @@ export class ClaudeHiddenWake extends WakeTurn {
 
   public override onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
     return this.#hidden.onPlanUsageAsync(windows, readAt);
+  }
+
+  public override onPlanLeftAsync(mode: string): Promise<void> {
+    return this.#hidden.onPlanLeftAsync(mode);
   }
 
   public override onTaskStartedAsync(start: TaskStart): Promise<void> {

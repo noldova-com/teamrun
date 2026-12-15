@@ -23,6 +23,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly calls: string[] = [];
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
+  public placements: number = 0;
   public isClosed: boolean = false;
   public zoom: number = 1;
   public failNavigation: boolean = false;
@@ -62,8 +63,10 @@ export class RecordingWebView implements IWebViewHandle {
   public mount(host: HTMLElement): void {
     this.record("mount");
     this.host = host;
-    if (this.frame.parentElement !== host)
-      host.append(this.frame);
+    if (this.frame.parentElement === host)
+      return;
+    this.placements += 1;
+    host.append(this.frame);
   }
 
   public show(): void {
@@ -156,6 +159,13 @@ export class RecordingWebViews implements IWindowWebViews {
   public failure: Error | null = null;
   public waiting: Promise<void> = Promise.resolve();
   public commits: boolean = true;
+  public readonly onDownload: IWindowWebViews["onDownload"] = RecordingWebViews.unused;
+  public readonly downloadsAsync: IWindowWebViews["downloadsAsync"] = RecordingWebViews.unused;
+  public readonly pauseDownloadAsync: IWindowWebViews["pauseDownloadAsync"] = RecordingWebViews.unused;
+  public readonly resumeDownloadAsync: IWindowWebViews["resumeDownloadAsync"] = RecordingWebViews.unused;
+  public readonly cancelDownloadAsync: IWindowWebViews["cancelDownloadAsync"] = RecordingWebViews.unused;
+  public readonly openDownloadAsync: IWindowWebViews["openDownloadAsync"] = RecordingWebViews.unused;
+  public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"] = RecordingWebViews.unused;
 
   public openAsync(pane: WebViewPane, profileKey: string): Promise<IWebViewHandle> {
     if (!Object.isNull(this.failure))
@@ -164,5 +174,9 @@ export class RecordingWebViews implements IWindowWebViews {
     view.commits = this.commits;
     this.opened.push(view);
     return this.waiting.then(() => view);
+  }
+
+  private static unused(): never {
+    throw new Error("The page document downloads nothing through its web views.");
   }
 }

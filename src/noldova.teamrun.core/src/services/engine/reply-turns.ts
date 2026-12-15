@@ -28,6 +28,7 @@ import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callba
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { HandOffSender } from "../../models/hand-off-sender.js";
 import type { LaunchServers } from "../../models/launch-servers.js";
+import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
@@ -195,17 +196,18 @@ export class ReplyTurns {
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
         const scratch = this.context.chatScratch.prepare(reply.chatId);
         const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-          adapter.backgroundSubAgentsNote ?? null, scratch, extras, edits);
+          Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
+          scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const told = (text: string): string => {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
-          return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
+          return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped, edits)}${Resources.transcriptSeparator}${asked}`;
         };
-        run.guardLaunch(new PlanFirstGate(reply, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+        run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
         await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-          this.readIdleCompaction(), scratch, extras, memories), shared.notes, moved,
+          this.readIdleCompaction(), scratch, extras, memories, true, edits), shared.notes, moved,
           Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
@@ -307,7 +309,7 @@ export class ReplyTurns {
     const commandLine = !Object.isUndefined(sender) && sender.commandLine;
     const name = ReplyTurns.handOffNameOf(item.message.teammateName, requested.kind);
     const to = this.modeOf(requested);
-    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ReplyTurns.levelOf(to, Resources.handOffUnrestrictedLevel);
+    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(to, Resources.handOffUnrestrictedLevel);
     if (Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
       return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
@@ -338,7 +340,7 @@ export class ReplyTurns {
     if (requested.planFirst && !ReplyTurns.approvesPlan(message))
       return new HandOffSender(name, Resources.handOffPlanningFirst, Resources.handOffReadOnlyLevel);
     const mode = this.modeOf(requested);
-    return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ReplyTurns.levelOf(mode, Resources.handOffReadOnlyLevel));
+    return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ModeLevels.of(mode, Resources.handOffReadOnlyLevel));
   }
 
   private static handOffNameOf(name: string | null, kind: string): string {
@@ -358,7 +360,7 @@ export class ReplyTurns {
 
   private ranLevelOf(item: ReplyWork): number {
     const provenance = Object.isNull(item.continued) ? null : item.continued.provenance;
-    return Object.isNull(provenance) ? Resources.handOffNoLevel : ReplyTurns.levelOf(this.modeOf(provenance.requested), Resources.handOffUnrestrictedLevel);
+    return Object.isNull(provenance) ? Resources.handOffNoLevel : ModeLevels.of(this.modeOf(provenance.requested), Resources.handOffUnrestrictedLevel);
   }
 
   private modeOf(requested: RequestedSettings): ProviderMode | null {
@@ -367,16 +369,6 @@ export class ReplyTurns {
     const adapter = this.registry.get(requested.kind);
     const id = requested.mode ?? adapter.defaultMode;
     return adapter.modes.find(t => t.id === id) ?? null;
-  }
-
-  private static levelOf(mode: ProviderMode | null, unknown: number): number {
-    if (Object.isNull(mode))
-      return unknown;
-    if (mode.unrestricted)
-      return Resources.handOffUnrestrictedLevel;
-    if (mode.editsUnasked)
-      return Resources.handOffEditsUnaskedLevel;
-    return mode.asksBeforeEdits ? Resources.handOffAsksLevel : mode.readOnly ? Resources.handOffReadOnlyLevel : unknown;
   }
 
   private static writtenOf(message: Message): string {

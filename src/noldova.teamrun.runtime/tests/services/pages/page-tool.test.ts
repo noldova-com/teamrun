@@ -177,6 +177,8 @@ export class PageToolTests {
     Assert.isTrue(description.includes("Use it whenever the person asks you to show something as a page or a visual, or to make a page, a report, "
       + "a dashboard, a chart or a mock-up: write the HTML file and show it with this tool. Never serve the file on a local port or open it in a browser "
       + "for this: TeamRun's browser opens a local address only for a site the person allowed, so the person would usually see an empty tab. "));
+    Assert.isTrue(description.includes("An image it names by a path from the file, in an img's src or a CSS url(), must be in the chat's folders; "
+      + "showing keeps it in the page, counted in the page's size, and is refused, naming the path, if it is missing or outside them. "));
   }
 
   @TestMethod
@@ -186,6 +188,6 @@ export class PageToolTests {
     const tables = database.readAll("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map(t => String(t["name"]));
 
     Assert.areEqual("pageVersions,pages", tables.join());
-    Assert.areEqual("20261111000000-pages", Pages.migrations.map(t => t.id).join());
+    Assert.areEqual("20261111000000-pages,20261213130000-pageteammates", Pages.migrations.map(t => t.id).join());
   }
 }

@@ -9,35 +9,33 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@anthropic-ai/claude-agent-sdk";
-
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
 import { ApiKeyVendor, ClaudeKeyGate, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
-import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
+import type { ApiKeyGrant } from "../../models/api-key-grant.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ProcessSecret } from "../../models/process-secret.js";
 import { SecretMask } from "../../models/secret-mask.js";
 import { Resources } from "../../resources.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
-import { ClaudeKeyCommand } from "./claude-key-command.js";
-import { ClaudeKeyServer } from "./claude-key-server.js";
+import { ApiKeyCommand } from "../keys/api-key-command.js";
+import { ApiKeyServer } from "../keys/api-key-server.js";
 
 export class ClaudeKeyHandoffs {
   private static readonly POLICY_SCRIPT: URL = new URL("./read-claude-policy.js", import.meta.url);
 
   private readonly apiKeys: IProviderApiKeys | null;
   private readonly platform: string;
-  private readonly server: ClaudeKeyServer;
-  private readonly command: ClaudeKeyCommand;
+  private readonly server: ApiKeyServer;
+  private readonly command: ApiKeyCommand;
   private readonly readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string>;
   private readonly diagnostics: ClaudeDiagnostics;
 
   public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform: string = process.platform,
-    server: ClaudeKeyServer = new ClaudeKeyServer(folder), command: ClaudeKeyCommand = new ClaudeKeyCommand(platform),
+    server: ApiKeyServer = new ApiKeyServer(folder), command: ApiKeyCommand = new ApiKeyCommand(platform),
     readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string> = ClaudeKeyHandoffs.readPolicyAsync,
     diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
     this.apiKeys = apiKeys;
@@ -46,11 +44,6 @@ export class ClaudeKeyHandoffs {
     this.command = command;
     this.readPolicy = readPolicy;
     this.diagnostics = diagnostics;
-  }
-
-  public static async readManagedAsync(options: ResolveSettingsOptions = { settingSources: [] }): Promise<readonly Settings[]> {
-    const resolved = await resolveSettings(options);
-    return resolved.sources.filter(t => t.source === Resources.claudeManagedSource).map(t => t.settings);
   }
 
   public static readPolicyAsync(environment: NodeJS.ProcessEnv, script: string = fileURLToPath(ClaudeKeyHandoffs.POLICY_SCRIPT)): Promise<string> {
@@ -65,21 +58,6 @@ export class ClaudeKeyHandoffs {
           reject(new InvalidOperationException(Resources.claudeManagedRouteUnread));
       });
     });
-  }
-
-  public static verdictOf(managed: readonly Settings[]): string {
-    if (managed.some(t => ClaudeKeyHandoffs.reroutes(t)))
-      return Resources.claudePolicyReroutes;
-    return managed.some(t => !Object.isUndefined(t.policyHelper)) ? Resources.claudePolicyHelper : Resources.claudePolicyClear;
-  }
-
-  public static reroutes(settings: Settings): boolean {
-    if (!Object.isUndefined(settings.apiKeyHelper))
-      return true;
-    const environment = settings.env;
-    if (Object.isUndefined(environment))
-      return false;
-    return Object.entries(Resources.claudeKeyRoute).some(([name, pinned]) => !Object.isUndefined(environment[name]) && environment[name] !== pinned);
   }
 
   public static readsDescriptor(platform: string, version: string | null): boolean {
@@ -98,7 +76,7 @@ export class ClaudeKeyHandoffs {
     await this.keepStoredMasksAsync();
     if (!ClaudeKeyHandoffs.readsDescriptor(this.platform, version)) {
       const grant = await this.issueAsync(key);
-      return new ClaudeKeyHandoff(grant, null, this.command.settingsOf(grant), Resources.claudeKeyRoute, {}, mask);
+      return new ClaudeKeyHandoff(grant, null, { apiKeyHelper: this.command.commandOf(grant) }, Resources.claudeKeyRoute, {}, mask);
     }
     return new ClaudeKeyHandoff(null, new ProcessSecret(key), {}, Resources.claudeKeyRoute,
       { [Resources.claudeKeyDescriptorVariable]: String(Resources.processSecretDescriptor) }, mask);
@@ -160,7 +138,7 @@ export class ClaudeKeyHandoffs {
     return key;
   }
 
-  private async issueAsync(key: string): Promise<ClaudeKeyGrant> {
+  private async issueAsync(key: string): Promise<ApiKeyGrant> {
     try {
       return await this.server.issueAsync(key);
     }

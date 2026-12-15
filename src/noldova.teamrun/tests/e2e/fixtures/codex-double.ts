@@ -6,14 +6,29 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 type Json = { [key: string]: unknown };
+
+class DoubleTurn {
+  public readonly threadId: string;
+  public readonly turnId: string;
+
+  public constructor(threadId: string, turnId: string) {
+    this.threadId = threadId;
+    this.turnId = turnId;
+  }
+
+  public toJson(): Json {
+    return { threadId: this.threadId, turnId: this.turnId };
+  }
+}
 
 interface IMcpClient {
   readonly transport: string;
@@ -68,9 +83,12 @@ class HttpMcpClient implements IMcpClient {
 
 export class CodexDouble {
   public static readonly LOG_VARIABLE: string = "TEAMRUN_E2E_CODEX_LOG";
+  public static readonly SCENE_VARIABLE: string = "TEAMRUN_E2E_CODEX_SCENE";
+  public static readonly UNANSWERED_PREFIX: string = "unanswered: ";
   public static readonly RUN_PREFIX: string = "run: ";
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
+  public static readonly HOLD_PREFIX: string = "hold: ";
   public static readonly TOOLS_PROMPT: string = "tools";
   public static readonly TOOLS_PREFIX: string = "tools: ";
   public static readonly BROWSER_PREFIX: string = "browser: ";
@@ -88,6 +106,9 @@ export class CodexDouble {
   public static readonly ARTBOARD_WIDTH: number = 600;
   public static readonly ARTBOARD_HEIGHT: number = 400;
   public static readonly TEAMMATE_PREFIX: string = "teammate: ";
+  public static readonly SUB_AGENT_PREFIX: string = "sub-agent: ";
+  public static readonly SUB_AGENT_DESCRIPTION: string = "Clean the build";
+  public static readonly ASK_PREFIX: string = "ask: ";
   public static readonly TEAMMATE_OPENINGS: readonly string[] = ["You are @", "New messages for @"];
   public static readonly PERSON_LINE: string = "\n\nUser: ";
   public static readonly PAGE_TITLE: string = "Onboarding options";
@@ -106,12 +127,16 @@ export class CodexDouble {
   public static readonly SOURCE_STARTED: string = "started with app-server --session-source app-server";
   private static readonly STARTING: string = "terminal.starting";
   private static readonly RUN_ATTEMPTS: number = 4;
+  private static readonly REFERENCE: RegExp = /\{\{(\w+)\.(\w+)\}\}/gu;
   private static readonly VERSION: string = "0.140.0";
   private static readonly HELP: string = "Usage: codex app-server [OPTIONS]\n\nOptions:\n      --session-source <SOURCE>  Session source recorded for threads this server creates\n";
   private readonly threads: Map<string, JsonReader> = new Map();
   private readonly listed: Map<string, readonly string[]> = new Map();
+  private readonly held: Map<string, string> = new Map();
+  private readonly asks: Map<string, (answer: JsonReader) => void> = new Map();
   private threadCounter: number = 0;
   private turnCounter: number = 0;
+  private askCounter: number = 0;
 
   public static log(text: string): void {
     const file = process.env[CodexDouble.LOG_VARIABLE];
@@ -152,22 +177,33 @@ export class CodexDouble {
     const params = message.hasField("params") ? message.readNullableObject("params") : null;
     if (typeof method === "string" && (typeof id === "number" || typeof id === "string"))
       this.handleRequest(id, method, params ?? JsonReader.fromValue({}));
+    const asked = Object.isString(id) && Object.isNull(method) ? this.asks.get(id) : undefined;
+    if (!Object.isUndefined(asked) && Object.isString(id)) {
+      this.asks.delete(id);
+      asked(message.hasField("result") ? message.readObject("result") : JsonReader.fromValue({}));
+    }
   }
 
   private handleRequest(id: number | string, method: string, params: JsonReader): void {
     CodexDouble.log(`request ${method}`);
+    if (CodexDouble.isUnanswered(method)) {
+      CodexDouble.log(`${CodexDouble.UNANSWERED_PREFIX}${method}`);
+      return;
+    }
     switch (method) {
       case "initialize":
         this.respond(id, { userAgent: `codex-cli/${CodexDouble.VERSION} (double)`, codexHome: process.env["CODEX_HOME"] ?? null });
         break;
       case "account/read":
-        this.respond(id, { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } });
+        this.respond(id, this.sceneOf("account/read") ?? { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } });
         break;
       case "account/rateLimits/read":
-        this.respond(id, { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
+        this.respond(id, this.sceneOf("account/rateLimits/read")
+          ?? { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
         break;
       case "model/list":
-        this.respond(id, { data: [{ model: "double-model", hidden: false, displayName: "Double", description: "The end-to-end double", isDefault: true,
+        this.respond(id, this.sceneOf("model/list") ?? { data: [{ model: "double-model", hidden: false, displayName: "Double",
+          description: "The end-to-end double", isDefault: true,
           supportedReasoningEfforts: [{ reasoningEffort: "medium" }], inputModalities: ["text", "image"] }], nextCursor: null });
         break;
       case "config/read":
@@ -188,8 +224,11 @@ export class CodexDouble {
         this.respond(id, {});
         break;
       case "thread/unarchive":
+        this.respond(id, {});
+        break;
       case "turn/interrupt":
         this.respond(id, {});
+        this.endHeld(params.readString("threadId"));
         break;
       case "turn/start":
         this.handleTurnStart(id, params);
@@ -231,6 +270,11 @@ export class CodexDouble {
   private async runTurnAsync(threadId: string, turnId: string, prompt: string): Promise<void> {
     const turn = { threadId, turnId };
     const command = prompt.startsWith(CodexDouble.RUN_PREFIX) ? prompt.slice(CodexDouble.RUN_PREFIX.length).trim() : null;
+    const scripted = this.scriptedTurnOf(prompt);
+    if (scripted !== null) {
+      await this.playAsync(turn, scripted);
+      return;
+    }
     if (prompt.trim() === CodexDouble.TOOLS_PROMPT) {
       await this.listToolsAsync(turn);
       return;
@@ -272,12 +316,27 @@ export class CodexDouble {
       await this.addTeammateAsync(turn, prompt.slice(CodexDouble.TEAMMATE_PREFIX.length).trim().split(" "));
       return;
     }
+    if (prompt.startsWith(CodexDouble.SUB_AGENT_PREFIX)) {
+      const [teammate = "", ...brief] = prompt.slice(CodexDouble.SUB_AGENT_PREFIX.length).trim().split(" ");
+      await this.handToTeammateAsync(new DoubleTurn(threadId, turnId), teammate, brief.join(" "));
+      return;
+    }
+    if (prompt.startsWith(CodexDouble.ASK_PREFIX)) {
+      await this.askApprovalAsync(new DoubleTurn(threadId, turnId), prompt.slice(CodexDouble.ASK_PREFIX.length).trim());
+      return;
+    }
     if (prompt.startsWith(CodexDouble.COMMIT_PREFIX)) {
       await this.commitAsync(turn, prompt.slice(CodexDouble.COMMIT_PREFIX.length).trim());
       return;
     }
     if (prompt.startsWith(CodexDouble.REPLY_PREFIX)) {
       this.answer(turn, prompt.slice(CodexDouble.REPLY_PREFIX.length));
+      return;
+    }
+    if (prompt.startsWith(CodexDouble.HOLD_PREFIX)) {
+      const text = prompt.slice(CodexDouble.HOLD_PREFIX.length);
+      this.notify("item/completed", { ...turn, item: { id: "progress", type: "agentMessage", text, phase: "commentary" } });
+      this.held.set(threadId, turnId);
       return;
     }
     if (prompt.startsWith(CodexDouble.CODE_PREFIX)) {
@@ -407,6 +466,41 @@ export class CodexDouble {
     }
   }
 
+  private async handToTeammateAsync(turn: DoubleTurn, teammate: string, brief: string): Promise<void> {
+    const client = this.connect(turn.threadId);
+    try {
+      await client.startAsync();
+      const [started, failure] = await this.callOrFailAsync(client, turn.toJson(), "start", "teamrun_start_sub_agent",
+        { agent: "helper", description: CodexDouble.SUB_AGENT_DESCRIPTION, brief, teammate });
+      if (Object.isNull(started)) {
+        this.answer(turn, `${CodexDouble.SUB_AGENT_PREFIX}${failure}`);
+        return;
+      }
+      for (let attempt = 1; ; attempt++) {
+        const called = await this.callAsync(client, turn.toJson(), `wait-${attempt}`, "teamrun_wait_sub_agents", { seconds: 30 });
+        const waited = JsonReader.parse(CodexDouble.textOf(called));
+        const ended = waited.readObjectArray("ended")[0];
+        if (!Object.isUndefined(ended)) {
+          this.answer(turn, `${CodexDouble.SUB_AGENT_PREFIX}${ended.readNullableString("summary") ?? "no summary"}`);
+          return;
+        }
+      }
+    }
+    finally {
+      client.stop();
+    }
+  }
+
+  private async askApprovalAsync(turn: DoubleTurn, command: string): Promise<void> {
+    this.askCounter += 1;
+    const id = `double-ask-${this.askCounter}`;
+    const answered = new Promise<JsonReader>(resolve => this.asks.set(id, resolve));
+    this.write({ id, method: "item/commandExecution/requestApproval", params: { ...turn.toJson(), itemId: id, command, cwd: process.cwd(), reason: null } });
+    const answer = await answered;
+    CodexDouble.log(`${CodexDouble.ASK_PREFIX}${JSON.stringify(answer.toJson())}`);
+    this.answer(turn, `${CodexDouble.ASK_PREFIX}${answer.hasField("decision") ? JSON.stringify(answer.readValue("decision")) : "no decision"}`);
+  }
+
   private async navigateAsync(turn: { threadId: string; turnId: string }, url: string): Promise<void> {
     const client = this.connect(turn.threadId);
     let outcome = "";
@@ -461,9 +555,76 @@ export class CodexDouble {
     this.answer(turn, CodexDouble.SIGN_IN_SENT);
   }
 
+  private static readScene(): JsonReader | null {
+    const file = process.env[CodexDouble.SCENE_VARIABLE];
+    return file === undefined || file.length === 0 ? null : JsonReader.parse(readFileSync(file, "utf8"));
+  }
+
+  private static isUnanswered(method: string): boolean {
+    const scene = CodexDouble.readScene();
+    return scene?.hasField("unanswered") === true && scene.readStringArray("unanswered").includes(method);
+  }
+
+  private sceneOf(method: string): Json | null {
+    const scene = CodexDouble.readScene();
+    const answers = scene?.hasField("answers") === true ? scene.readObject("answers") : null;
+    return answers?.hasField(method) === true ? answers.readObject(method).toJson() : null;
+  }
+
+  private scriptedTurnOf(prompt: string): JsonReader | null {
+    const scene = CodexDouble.readScene();
+    const turns = scene?.hasField("turns") === true ? scene.readObjectArray("turns") : [];
+    return turns.find(t => prompt.trim().endsWith(t.readString("asked").trim())) ?? null;
+  }
+
+  private async playAsync(turn: { threadId: string; turnId: string }, scripted: JsonReader): Promise<void> {
+    CodexDouble.log(`scene: ${scripted.readString("asked")}`);
+    for (const item of scripted.hasField("items") ? scripted.readObjectArray("items") : []) {
+      const shown = item.toJson();
+      this.notify("item/started", { ...turn, item: { ...shown, status: "inProgress" } });
+      this.notify("item/completed", { ...turn, item: shown });
+    }
+    const tools = scripted.hasField("tools") ? scripted.readObjectArray("tools") : [];
+    const command = scripted.hasField("command") ? scripted.readString("command") : null;
+    if (tools.length > 0 || command !== null) {
+      const client = this.connect(turn.threadId);
+      try {
+        await client.startAsync();
+        const kept = new Map<string, JsonReader>();
+        for (const [index, tool] of tools.entries()) {
+          const args = CodexDouble.resolved(tool.readObject("arguments").toJson(), kept);
+          if (tool.hasField("keep"))
+            kept.set(tool.readString("keep"),
+              JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, `scene-${index}`, tool.readString("name"), args))));
+          else
+            await this.callOrFailAsync(client, turn, `scene-${index}`, tool.readString("name"), args);
+        }
+        if (command !== null) {
+          const opened = await this.callAsync(client, turn, "scene-open", "terminal_open", { explanation: "Run the tests in a terminal of this chat." });
+          const terminalId = String(opened.readObject("structuredContent").readValue("terminal_id"));
+          await this.runOnceStartedAsync(client, turn,
+            { terminal_id: terminalId, command, explanation: "Run the project's tests to see what fails.", yield_ms: 2000 });
+        }
+      }
+      finally {
+        client.stop();
+      }
+    }
+    this.answer(turn, scripted.readString("answer"));
+  }
+
   private static askedOf(text: string): string {
     const asked = text.lastIndexOf(CodexDouble.PERSON_LINE);
     return CodexDouble.TEAMMATE_OPENINGS.some(t => text.startsWith(t)) && asked !== -1 ? text.slice(asked + CodexDouble.PERSON_LINE.length) : text;
+  }
+
+  private static resolved(args: Json, kept: ReadonlyMap<string, JsonReader>): Json {
+    return JSON.parse(JSON.stringify(args).replace(CodexDouble.REFERENCE, (_, key: string, field: string) => {
+      const found = kept.get(key);
+      if (found === undefined)
+        throw new Error(`The scene keeps no result named ${key}.`);
+      return String(found.readValue(field));
+    }));
   }
 
   private static textOf(result: JsonReader): string {
@@ -508,6 +669,14 @@ export class CodexDouble {
     CodexDouble.log(`transport: ${client.transport}`);
 
     return client;
+  }
+
+  private endHeld(threadId: string): void {
+    const turnId = this.held.get(threadId);
+    if (turnId === undefined)
+      return;
+    this.held.delete(threadId);
+    this.notify("turn/completed", { threadId, turn: { id: turnId, status: "interrupted" } });
   }
 
   private answer(turn: { threadId: string; turnId: string }, text: string): void {

@@ -53,12 +53,15 @@ A move, attach or detach is refused while a reply or a teammate's background wor
 Each chat has a scratch folder in TeamRun's data folder, separate from the folder you work in.
 Teammates use it for their own scripts, notes and temporary output.
 Ask the teammate to save anything you want to keep in the working folder.
+A picture in the scratch folder shows in a reply that names it by its full path, until you delete the chat.
 TeamRun removes the scratch folder when you delete the chat.
 
 ## Extra folders
 
 A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.
 Teammates read and edit in an extra folder as in the main folder, which stays the folder they start in.
+A reply's relative link to a file or image the main folder doesn't have opens from the first extra folder, in their order, that has it.
+When no folder has it, TeamRun names each path it looked at.
 
 Add one with **Add an extra folder…** in the chat's menu, or from the folder button in the chat's members bar.
 For a chat with an attached folder, that button shows the folder's name, and "+2" while the chat has two extra folders; its tooltip names them.
@@ -80,6 +83,8 @@ The **Edited files** panel shows them for the whole chat.
 
 - Files Git ignores, such as build output in `node_modules`, are left out of the list.
   While **Follow .gitignore files** is on, as it is by default, they stay out of checkpoints too; with it off, the checkpoint keeps every file.
+- When a reply clones a repository into the chat's folder, the comparison skips the new clone's files if Git confirms its history predates the reply.
+  Edits to the chat's own files and files in a project the reply starts with `git init` still appear.
 - A reply lists at most 1,000 changed files and 4 MiB of diffs.
   Past that, it says the list is incomplete.
 - Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Edited files panel.
@@ -87,6 +92,9 @@ The **Edited files** panel shows them for the whole chat.
 
 Checkpoints need no Git, so a folder without Git has them too.
 They never touch your project's own Git.
+
+Checkpoints never cover your home folder or a folder that holds it.
+A reply there says no checkpoint was taken and lists only the changes its tools reported, and a rewind there restores no files.
 
 ### A folder too large to checkpoint
 

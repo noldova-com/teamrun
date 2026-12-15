@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ApplicationRef, type ComponentRef, EnvironmentInjector, Injector, createComponent, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -25,11 +26,15 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
+import { HistoryMessageComponent } from "../../../src/app/components/history-message/history-message.component";
+import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../fixtures/part-reads.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -43,8 +48,78 @@ describe("ClippedContentService", () => {
 
   beforeEach(() => {
     context = new FakeWindowPartContext();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
-    service = TestBed.inject(ClippedContentService);
+    service = ClippedContentService.of(context);
+  });
+
+  it("reads through the context of the part its row is in, as Noldova Desktop builds a part, says a failed read and why, and loads it again", async () => {
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const start = new MessageDetail(0, DetailKind.Text, "Start", null, SampleData.timestamp, null, [clip]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [start]);
+    const environmentInjector = TestBed.inject(EnvironmentInjector);
+    const application = TestBed.inject(ApplicationRef);
+    const open = (part: FakeWindowPartContext): ComponentRef<HistoryMessageComponent> => {
+      const elementInjector = Injector.create({
+        providers: [
+          { provide: WindowPartTokens.context, useValue: part },
+          { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+          ChatStoreService.provider
+        ],
+        parent: environmentInjector
+      });
+      const row = createComponent(HistoryMessageComponent, { environmentInjector, elementInjector });
+      row.setInput("message", reply);
+      row.setInput("labelId", "label-1");
+      document.body.append(PartReads.elementOf(row.location.nativeElement));
+      application.attachView(row.hostView);
+      return row;
+    };
+    const parts = [SampleData.createContext(), SampleData.createContext()].map(t =>
+      t.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, reply.id))));
+    const rows = parts.map(open);
+    const roots = rows.map(t => PartReads.elementOf(t.location.nativeElement));
+    const line = Resources.formatClippedContentUnread(MethodName.MessageContentRead, clip.path, ErrorCode.NotFound, "Gone.");
+
+    await Wait.until(() => expect(roots.map(t => PartReads.text(t, ".clipped-retry"))).toEqual([Resources.retryLabel, Resources.retryLabel]));
+    const lines = parts.map(t => t.lines);
+    parts[0]?.answer(MethodName.MessageContentRead, () => new ContentRange("Start and the rest.", 19, true).toJson());
+    PartReads.one(Required.of(roots[0]), ".clipped-retry").click();
+    const texts = (): (string | undefined)[] => parts.map(t => ClippedContentService.of(t).withLoaded(reply).details[0]?.text);
+    await Wait.until(() => expect(texts()).toEqual(["Start and the rest.", "Start"]));
+
+    expect(lines).toEqual([[line], [line]]);
+    expect(parts.map(t => t.count(MethodName.MessageContentRead))).toEqual([2, 1]);
+    for (const row of rows)
+      row.destroy();
+    for (const part of parts)
+      ChatStoreService.release(part);
+  });
+
+  it("says a failed read and lets it load again when writing its log line fails too", async () => {
+    context.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1")));
+    const log = vi.spyOn(context, "log").mockImplementation(() => {
+      throw new Error("The log is closed.");
+    });
+
+    const rejections: unknown[] = [];
+    const record = (event: PromiseRejectionEvent): void => {
+      rejections.push(event.reason);
+      event.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", record);
+    onTestFinished(() => window.removeEventListener("unhandledrejection", record));
+    const clip = new ContentClip("$.\"text\"", output.length);
+    const text = message.withDetails([new MessageDetail(1, DetailKind.Text, "ooo", null, SampleData.timestamp, null, [clip])]);
+
+    service.loadShown(service, text);
+    await Wait.until(() => expect([service.stateOf("m1", [1]), log.mock.calls.length]).toEqual([ToolCallOutputState.Failed, 1]));
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    context.answer(MethodName.MessageContentRead, () => new ContentRange(output, output.length, true).toJson());
+    await service.loadAsync(text, [1]);
+
+    expect(rejections).toEqual([]);
+    expect(service.stateOf("m1", [1])).toBe(ToolCallOutputState.Idle);
+    expect(service.withLoaded(text).details[0]?.text).toBe(output);
   });
 
   it("reads a clipped value in ranges until its end and shows the message with the full value, the same message each time", async () => {
@@ -86,7 +161,7 @@ describe("ClippedContentService", () => {
     expect(Resources.formatOutputShown(8_388_608, 10_485_760)).toBe("Showing the first 8,388,608 of 10,485,760 characters.");
   });
 
-  it("says a clipped output is loading while it reads, and failed when a read fails or stops moving", async () => {
+  it("says a clipped output is loading while it reads, and failed and logged when a read fails or stops moving", async () => {
     const pending = new DeferredResponse();
     context.answer(MethodName.MessageContentRead, () => pending.promise);
 
@@ -98,10 +173,38 @@ describe("ClippedContentService", () => {
     context.answer(MethodName.MessageContentRead, () => new ContentRange("o", 0, false).toJson());
     await service.loadAsync(message, [1]);
 
+    const stalled = service.outputStateOf("m1", 1, []);
+    context.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Unexpected \"diff --git\" in JSON.", ErrorCode.Internal, "m1")));
+    await service.loadAsync(message, [1]);
+    context.answer(MethodName.MessageContentRead, () => Promise.reject("offline"));
+    await service.loadAsync(message, [1]);
+    const path = "$.\"payload\".\"output\"";
+
     expect(failed).toBe(ToolCallOutputState.Failed);
-    expect(service.outputStateOf("m1", 1, [])).toBe(ToolCallOutputState.Failed);
-    expect(context.count(MethodName.MessageContentRead)).toBe(2);
+    expect(stalled).toBe(ToolCallOutputState.Failed);
+    expect(context.count(MethodName.MessageContentRead)).toBe(4);
     expect(service.withLoaded(message)).toBe(message);
+    expect(context.lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone."),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, "ContentReadStalledException", Resources.formatContentReadStalled(path, 0)),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.Internal, ErrorCode.Internal),
+      Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, Resources.failureWithoutError, Resources.failureWithoutError)]);
+  });
+
+  it("logs one line by its kind alone when Core's answer to a clip or a cut can't be used, since the error may quote the content", async () => {
+    const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"cells\"", 5)])]);
+    context.answer(MethodName.MessageContentRead, () => ({ text: "diff --git", next: "diff --git", isEnd: true }));
+    context.answer(MethodName.MessageCutRead, () => ({ value: ["diff --git"], next: "diff --git", isEnd: true }));
+
+    await service.loadAsync(message, [1]);
+    const clip = service.stateOf("m1", [1]);
+    await service.loadAsync(cut, [1]);
+
+    expect([clip, service.stateOf("m1", [1])]).toEqual([ToolCallOutputState.Failed, ToolCallOutputState.Failed]);
+    expect(context.lines.length).toBe(2);
+    expect(context.lines[0]).toContain(`${MethodName.MessageContentRead} couldn't read $."payload"."output" (`);
+    expect(context.lines[1]).toContain(`${MethodName.MessageCutRead} couldn't read $."payload"."cells" (`);
+    expect(context.lines.join()).not.toContain("diff --git");
   });
 
   it("loads on its own a clipped reply text or image, and leaves a clipped tool output for the reader to open", async () => {

@@ -44,10 +44,12 @@ export class ClaudeHiddenListenerTests {
     await hidden.onObservedAsync(new ObservedSettings("claude", null, null, null));
     await hidden.onUsageAsync(new ReplyUsage(1, 2, null, null));
     await hidden.onPlanUsageAsync([], "2026-12-12T00:00:00.000Z");
-    await hidden.onTaskStartedAsync(new TaskStart("task-1", `serve ${key}`, () => Promise.reject(new Error(`stop refused ${key}`))));
+    await hidden.onTaskStartedAsync(new TaskStart("task-1", `serve ${key}`, () => Promise.reject(new Error(`stop refused ${key}`)), null, true,
+      `serve with ${key}`));
+    await hidden.onTaskStartedAsync(new TaskStart("task-3", "npm test", () => Promise.resolve()));
     hidden.onTaskOutput("task-1", `out ${key}`);
     await hidden.onTaskEndedAsync(new TaskEnd("task-1", BackgroundTaskStatus.Ended));
-    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`));
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`, false, true));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection, `reason ${key}`));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection));
     await hidden.onTitleAsync(`title ${key}`);
@@ -63,7 +65,8 @@ export class ClaudeHiddenListenerTests {
       (error: unknown) => error instanceof ProviderRefusedException ? error.message : null);
     const shown = JSON.stringify({ details: inner.details.map(t => [t.text, t.payload]),
       asks: inner.asks.map(t => [t.summary, t.payload, t.options.map(o => o.label)]),
-      questions: [...inner.questionAsks, ...inner.postedQuestions].map(t => t.questions.map(q => q.toJson())), tasks: inner.taskStarts.map(t => t.command),
+      questions: [...inner.questionAsks, ...inner.postedQuestions].map(t => t.questions.map(q => q.toJson())),
+      tasks: inner.taskStarts.map(t => [t.command, t.description]),
       outputs: inner.taskOutputs, wakes: inner.wakes, failures: inner.sharedFailures.map(t => t.reason), titles: inner.titles,
       retries: inner.retries.map(t => t?.reason ?? null), steered, stopped });
 
@@ -75,7 +78,10 @@ export class ClaudeHiddenListenerTests {
     const secret = Resources.hiddenProcessSecret;
     Assert.areEqual(JSON.stringify([`note ${secret}`, { [secret]: [`payload ${secret}`, 1] }]),
       JSON.stringify([inner.details[0]!.text, inner.details[0]!.payload]));
+    Assert.areEqual(JSON.stringify([[`serve ${secret}`, `serve with ${secret}`], ["npm test", null]]),
+      JSON.stringify(inner.taskStarts.map(t => [t.command, t.description])));
     Assert.isTrue(wake instanceof ClaudeHiddenWake);
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(inner.wakes.map(t => t.waitsItsTurn)));
     Assert.areEqual(JSON.stringify([`retry ${Resources.hiddenProcessSecret}`, null]), JSON.stringify(inner.retries.map(t => t?.reason ?? null)));
   }
 

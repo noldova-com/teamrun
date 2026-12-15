@@ -34,6 +34,7 @@ import {
   ApiKeyStore,
   ApiKeysService,
   InstructionsService,
+  PersonFlagsService,
   DatabaseContext,
   DraftsService,
   EventHub,
@@ -62,7 +63,8 @@ import {
 } from "@noldova/teamrun.core";
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { DataFolder, EventName, MessageSendParams, MethodName, WaitingMessageAddParams, WaitingMessageEditParams } from "@noldova/teamrun.protocol";
+import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
+  WaitingMessageEditParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -102,6 +104,7 @@ import { RequestedModeMethod } from "./requested-mode-method.js";
 import { RuntimeAppDescriptions } from "./runtime-app-descriptions.js";
 import { RuntimeProcessStarter } from "./runtime-process-starter.js";
 import { RuntimeCommandStarter } from "./runtime-command-starter.js";
+import { CommandStartTool } from "./command-start-tool.js";
 import { CommandTools } from "./command-tools.js";
 import { RuntimeRememberedAppGrants } from "./runtime-remembered-app-grants.js";
 import { McpHttpEndpoint } from "./mcp-http-endpoint.js";
@@ -125,6 +128,7 @@ import { WindowClients } from "./window-clients.js";
 import { TeamRunChanges } from "./teamrun-changes.js";
 import { TeamRunPagesHost } from "./teamrun-pages-host.js";
 import { Pages } from "./pages/pages.js";
+import { PersonFlagTool } from "./person-flag-tool.js";
 import { TeamRunTools } from "./teamrun-tools.js";
 import { WorkingMethod } from "./working-method.js";
 
@@ -255,7 +259,7 @@ export class RuntimePart implements IRuntimePart {
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
-    const apiKeyStore = new ApiKeyStore(database, context.secrets);
+    const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
     this.registry = registry;
     const events = new EventHub(context.log);
@@ -286,7 +290,7 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -304,6 +308,7 @@ export class RuntimePart implements IRuntimePart {
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
     await engine.reconcileAsync();
+    await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
     await database.database.connection.runInTransactionAsync(async transaction => {
       const usual = new Map<string, string | null>();
@@ -327,7 +332,7 @@ export class RuntimePart implements IRuntimePart {
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
-      new InstructionsService(database, events));
+      new InstructionsService(database, events), new PersonFlagsService(database, events));
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));
@@ -384,14 +389,17 @@ export class RuntimePart implements IRuntimePart {
     context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
     context.tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
+    context.tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
+      Resources.lineArgument, ProtocolResources.lineField));
+    context.tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
+      engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
     context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)
       context.tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
-    context.tools.register(CommandTools.run, new SubAgentTool(context.moduleId, CommandTools.run, handlerOf(MethodName.CommandStart), engine,
-      CommandTools.runParamsOf, Resources.commandNoRunningTurn));
+    context.tools.register(CommandTools.run, new CommandStartTool(context.moduleId, engine, engine));
   }
 
   public static handlerAt<T>(handlers: ReadonlyMap<string, T>, name: string): T {

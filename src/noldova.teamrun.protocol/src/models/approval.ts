@@ -14,6 +14,7 @@ import { ApprovalKind } from "../enums/approval-kind.js";
 import { ApprovalOutcome } from "../enums/approval-outcome.js";
 import { ApprovalStatus } from "../enums/approval-status.js";
 import { Resources } from "../resources.js";
+import { JsonDepth } from "../services/json-depth.js";
 import { ApprovalOption } from "./approval-option.js";
 import { ApprovalQuestion } from "./approval-question.js";
 import { QuestionAnswer } from "./question-answer.js";
@@ -64,7 +65,7 @@ export class Approval {
     this.kind = kind;
     this.nativeKind = nativeKind;
     this.summary = summary;
-    this.payload = payload;
+    this.payload = JsonDepth.limit(payload, Resources.payloadMaximumDepth);
     this.options = [...options];
     this.status = status;
     this.decision = decision;

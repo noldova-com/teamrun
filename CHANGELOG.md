@@ -7,6 +7,192 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.28
+
+### Added
+
+- **The open file is marked in the Git view:** the row of the file whose diff is the tab in front is marked, whichever way you opened the diff (#1352).
+  A file that's in both Changes and Staged is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
+
+### Changed
+
+- **A file's diff opens only in its tab:** the Git view's file rows no longer have the button that opened the diff inside the list (#1342).
+  Choose the file to open its diff.
+- **Empty texts stay out of the chat:** a finished reply to a message from another chat or to a background task no longer shows a last text that **Treat as an empty reply** lists, whatever else the reply did (#1359).
+  A reply to your own message always keeps its text.
+  With **Show only a reply's last text** on, a reply that ends on a step or a listed text still shows the last text it wrote before.
+  A reply that only thought now becomes a check on the message's line too, and a finished background task whose reply says nothing leaves no row.
+  A From line now stands as far under a folded To line, and under its group's line, as a reply stands under its From line.
+- **Shorter tooltips on the Git view's row buttons:** they say only Stage, Unstage or Discard changes, without the file's path (#1365).
+  While a row shows its buttons, its line counts are hidden whole instead of being cut.
+
+### Fixed
+
+- **The database stops growing with every change:** TeamRun keeps only the latest copy of a changed message or other item for sync, instead of a whole copy each time it changed, which grew a busy install's database by gigabytes a day (#1105).
+  The first start after the update deletes the older copies, and the file shrinks in the background once the window has opened, in one rewrite, about 8 seconds for 2 GB on our test Mac and longer on a slower disk, when more than half of it is free, at most 2 GB is left and the disk has room, otherwise in small steps that don't pause TeamRun.
+  A start that ends before the file shrank leaves the rest to the next one.
+- **Less to read with a long history:** TeamRun starts, opens a teammate's profile and deletes a chat without reading every message, approval or page saved before, and `teamrun search` finds messages through the search index instead of reading each one (#1302).
+  The first start after the update makes the indexes this needs, 10 to 40 seconds for a 10 GB database on our test Macs.
+- **Long command outputs take less memory:** when the text of a Codex teammate's command step already contains the command's output, and the output is 256 characters or longer, the window holds it once instead of twice (#1326).
+- **Long replies stay light while they run:** sorting a reply's steps no longer takes longer with each new step, and leaves much less temporary data behind, so a long reply keeps updating more often (#1326).
+- **A manager's chat says who waits for you:** when a teammate's reply waits for your answer, its manager's Organization chat shows a line that names the teammate and opens the chat, instead of "No text" (#1331).
+  Once the request is answered or withdrawn, the line says that the teammate waited.
+- **Even space around a note line:** a note right after a reply, such as a hand-off for usage, stands as close to the reply's text as one paragraph to the next, above the reply's footer (#1331).
+  A reply after a line of its own, such as a new session or a teammate's new model, stands as far below it as below another reply.
+- **No update held up by a closed session:** once TeamRun closes a Claude or Codex session, nothing starts its 30-minute wait again (#1340).
+  Before, such a wait could keep TeamRun's stopped runtime running, and an update could then fail because the runtime didn't exit in time.
+- **Pictures from a chat's other folders show in its replies:** a reply shows a picture saved in the chat's scratch folder or one of its extra folders, not only in its main folder (#1349).
+  For a picture anywhere else, the reply names the file and says that it's outside the chat's folders, instead of showing only its description.
+  Teammates are told which folders a picture can be in.
+- **A working reply always says so:** while any reply of a message runs, its status dot, "Working for" and Stop stay together on one line (#1358).
+  Before, a background task that ended with nothing to say could hide the line of the reply still at work and leave Stop alone on an empty one.
+  Replies that share one line now share its Stop too: it stops all of them that run.
+- **The last line's buttons show whole:** the check and the arrow on a chat's last line are no longer cut off above the message box (#1360).
+- **Staging one change puts it in its place:** Stage change and Unstage change in a diff no longer put the change's lines in the wrong order when it sits among lines that moved, such as code indented a level deeper (#1365).
+- **The rest of a long message loads:** the part of a long message, tool output, picture or diff that the chat left out now loads in the installed app (#1393).
+  Before, loading it always failed there, and the chat offered no Retry and wrote no reason to the log.
+
+### Security
+
+- **hono 4.13.16, @hono/node-server 2.1.6 and fast-uri 3.1.9:** TeamRun now installs these versions, which fix eleven published flaws in three packages that come with its MCP server (#1353).
+  TeamRun doesn't use the parts of them that the flaws are in.
+
+## 0.0.27
+
+### Added
+
+- **Empty replies become a check:** a finished reply to a message from another chat that says nothing becomes a check on that message's line (#1282).
+  So does an empty reply to a finished sub-agent or background command, on that task's line.
+  Point at the check to see who answered, when and how long it took, and select it to read the reply.
+  A reply with no text always counts; add others, such as a single period, under Settings › TeamRun › Treat as an empty reply.
+- **Messages from other chats fold into one line:** two or more in a row show as one line with how many there are, who sent them and when, which opens to all of them (#1283).
+  Settings › TeamRun › Group messages from other chats in a row turns it off.
+
+### Changed
+
+- **No Worked for line on a reply without steps:** a finished reply that ran no steps no longer shows a Worked for line that opens to nothing (#1284).
+  Its time stays in the reply's stats in the footer.
+- **One header for a run of replies to other chats:** a teammate that answers several messages from other chats in a row shows its avatar and name once (#1288).
+  Each reply sits closer to the message it answers, and the times of all messages from other chats line up.
+- **A reply's steps stand back from its text:** the rows of a reply's open steps have the size of the chat's other muted lines, such as "Working for" (#1321).
+  The step running now sits like the next row of the list, and it keeps its place when it ends.
+- **Background commands start without a card in the modes that ask for nothing:** in an unrestricted mode, such as Claude's Bypass permissions or Codex's Full Access, a teammate's `teamrun_run_in_background` starts at once (#1335).
+  Every other mode still shows the high-risk card, and a read-only mode still refuses the command.
+  When the mode changes to one that asks before the command has started, the command doesn't start.
+
+### Fixed
+
+- **A page shows the pictures next to it:** an image a page names by a path from its file, in an `img` or a CSS `url()`, now shows (#1266).
+  TeamRun keeps it in the page from the chat's folders when the page is shown, and refuses one that is missing or outside them, naming it.
+  A teammate who reads the page gets a short text for each picture, and an edit that leaves that text keeps the picture.
+- **Scrolling back through a large chat is faster:** each step back reads only about as much of the chat as it shows (#1308).
+  Before, each step read up to 50 messages in full, however large, to show the one or two that fit.
+
+## 0.0.26
+
+### Added
+
+- **A teammate as a sub-agent:** a teammate can hand part of its work to another teammate of the chat, on that teammate's own provider, model and role, and get its answer back as a helper's (#23).
+  It never runs in a mode above the one that started it: when its own mode is higher, TeamRun runs it in a lower one, and its row and its approvals say it was capped.
+  Turning Plan first on during the reply stops it unless it only reads, along with any background command it started, even one that outlives it, and its approvals offer only one-time answers unless it runs unrestricted.
+  A plain helper is capped the same way, at the mode the reply started in, on the provider the reply really runs on after a Sustain move.
+  Plan first also stops a running teammate that plans first on its own provider when the reply's provider can't plan.
+  A background command it started that won't stop is noted on the reply, stays tracked until it ends, and turning Plan first on again tries once more.
+  It can't start TeamRun sub-agents of its own.
+  One that runs in a read-only mode starts with no shared MCP servers and with its provider's own servers off.
+- **Pi on an API key:** a Pi provider can run on an Anthropic or OpenAI key from Settings, API keys instead of its own sign-in for that vendor (#1017).
+  Pi gets the key from TeamRun's key helper through an entry in the Pi folder's `auth.json` that holds no key.
+  The helper reads the provider's key afresh each time, so once the key is changed or cleared, or the provider is disabled, moved or removed, it gives Pi nothing more.
+  TeamRun removes the entry when Pi stops, and at once on such a change, which also stops a sign-in check still running; at start it removes any entry a crash left.
+  TeamRun never replaces your own Pi sign-in or a key helper of your own: when the Pi folder already has one for the key's vendor, the provider says to sign out of it with `pi auth logout` first.
+  An `auth.json` TeamRun can't read at that moment is left as it is, and the check or reply fails.
+- **Codex on an OpenAI API key:** a Codex provider can run on an OpenAI key from Settings, API keys instead of its ChatGPT sign-in (#1017).
+  Codex gets the key only over its own input and keeps it in memory, never in its environment, on its command line or in a file, so the commands, hooks and MCP servers it starts never see it.
+  A key has no plan, so the provider shows no plan usage, and Sign out signs out its own ChatGPT sign-in and leaves the key.
+  A turn whose key OpenAI refuses fails at once, naming the key, instead of after Codex's retries, and the Server address hint says an empty address uses the sign-in or the key.
+  Codex's own settings can't send the key to another address or keep it on disk, a provider whose key can't be read starts nothing instead of using the ChatGPT sign-in, errors never show Codex's own text, and turning a provider off, removing its key or deleting it stops its Codex at once.
+
+### Changed
+
+- **API key vendors:** Settings, API keys now takes only Anthropic and OpenAI keys, the vendors a provider type runs on (#1017).
+  A Google key added earlier is kept and listed as not used, and can be removed.
+- **Plan first stops a reply's helpers:** turning Plan first on during a reply now stops each of its helpers that could change files, running or queued, and withdraws the approvals they have open (#1082).
+  A helper that only reads, such as an explorer, carries on, and each stopped helper's row says why.
+  A helper still setting up when Plan first is turned on reads it again right before it launches, as a reply does, and stops without starting.
+- **Sub-agents after an approved plan:** once you approve a reply's plan and its provider confirms that the reply left its plan mode, the sub-agents it starts after that run in the reply's own mode again, rather than read-only until the reply ends (#1083).
+  When the provider refuses that switch or doesn't confirm it in time, they keep running read-only.
+- **Runnable hints on the command line:** `list-messages` ends each shortened text with the exact `teamrun teamrun read-content` or `read-cut` command that reads the rest, in place of an internal id (#1149).
+  A clipped tool output, such as a long command output, now gets a hint of its own, with its detail and path.
+  On Windows the command quotes the path for PowerShell, writing a single quote inside it twice; elsewhere it quotes it for a POSIX shell.
+- **A reply shows only the pictures it chose to show:** under a reply, only the images it wrote with its own file tools show, at most 4, besides those its text links (#1261).
+  Images that a branch switch, a build or a script changed stay in the reply's changed-files list.
+- **Noldova Desktop 0.0.53:** TeamRun ships Noldova Desktop 0.0.53, up from 0.0.51 (#1269).
+  When tabs sit in the window's title bar on macOS, the new-tab button and the other tab row buttons take clicks, and the window still drags by the row's empty space.
+  A web page's tab shows its icon when the page serves it from another host, and after a navigation cut off the first request for it.
+- **ui-components 0.0.83:** TeamRun ships ui-components 0.0.83, up from 0.0.82 (#1273).
+  A chat that follows its latest message rests exactly at its end.
+  A narrow running tool call keeps room for its title until its icon folds.
+- **A context window the provider names no limit for takes any size:** a Codex teammate, or a local model whose server reports no length, now takes any custom context window, such as 400K or 900K, instead of stopping at 128K (#1281).
+  Claude Code takes any size from 100K until a reply has reported the model's window, instead of stopping at 1M.
+  The provider decides what it takes; if it refuses a size, the reply shows its own error.
+  The smallest size is now named exactly, such as 2.048K, so typing it works.
+  A custom window stays when TeamRun reads the provider's models again, such as after a restart.
+- **Background tasks named by what they're for:** the Background tasks panel names each task by its description, as the teammate gave it or as its step in the reply is titled, with its command when you point at the task and when you open it (#1285).
+  A task with no description is named by its command, as before.
+  Moving a command to the background scrolls the panel to it.
+- **Claude Code and Pi start faster with an API key:** TeamRun now loads only what it needs to check Claude Code's managed settings and to hand over the key, instead of most of the app each time (#1294).
+- **Git 0.0.50:** TeamRun ships git 0.0.50, up from 0.0.47 (#1259, #1309).
+  A diff tab's header shows the file's whole path from the repository's top, with its folders muted; choosing a folder or the file shows it in the system's file manager.
+  The Git panel's rows no longer show a tooltip, which opened over the next row and took its click.
+  Staging or unstaging a file with the pointer no longer scrolls the Git pane.
+  Staging in a large repository is faster, and a row that was clicked and left no longer looks hovered.
+
+### Fixed
+
+- **Copy on an empty reply:** a reply that has no text, such as one that failed before it wrote anything, no longer shows Copy, which copied nothing; its stats button takes Copy's place, as on a reply still being written (#1096).
+- **Background commands ask first:** a teammate's `teamrun_run_in_background` now shows a high-risk card naming the command, its folder and what it's for before each start, in every mode, unrestricted ones included, and starts nothing that was denied, stopped, or whose folder or mode changed while the card waited; the card's wait doesn't count against the tool call's time, and in an unrestricted mode it says why it still asks (#1117).
+  Noldova Desktop resolves the folder once more right before the shell spawns, so a folder swapped for a link at the last moment starts nothing either.
+- **Sustain keeps a teammate's mode on another provider:** a teammate moved to another kind of provider when its usage runs out now runs in that provider's mode with the same authority or less, never more, so a Codex teammate in Read Only no longer runs in Claude's Accept edits; a provider with no mode that fits is skipped, and a usage hand-off can take the turn when no other entry is left; an added ACP agent, whose modes don't say what they allow, is taken only for a teammate whose own mode allows everything.
+  The mode is checked again right before the provider starts the turn, before a finished background task wakes the provider and again before TeamRun follows it up, before a message is steered into it, when you allow one of its asks and again as the answer reaches the provider, when a tool asks for permission or it sends to another chat, and as soon as you lower the teammate's mode, so lowering a teammate's mode after a turn was prepared stops it from running in the old one, and a teammate whose own mode only reads, or that plans first before its plan is approved, gets no permission; approving its plan is checked by the mode it goes on in, and again right before the provider leaves its plan mode, for a helper it starts as for itself (#1118).
+- **A task Grok wakes a chat with follows the chat's mode and Plan first:** the reply it starts runs in the chat's mode at that moment and plans first when Plan first is on, and TeamRun waits for Grok to confirm that mode before any tool runs.
+  If Grok was started to approve its own tools and the chat now asks for less, Grok can't switch, or Plan first is turned on while it switches, TeamRun stops the reply before it runs a tool and says why, and your next message starts Grok again in the chat's current mode (#1121).
+  When the chat's mode only reads and Grok's session offers TeamRun no way to check its tools, the woken reply is stopped the same way.
+- **A failed reply says why and offers a way on:** a reply that fails again in the session the teammate's last reply failed in says so, and **Start a new session** under it starts the teammate's next reply in a new session (#1148).
+  Grok's answer that its usage balance is exhausted now ends the reply as a usage limit, with the plan's reset when Grok gives it.
+  `list-messages` shows a failed reply's error after its text.
+  A failed reply's error carries the provider's error code, and the log names the code without the provider's text.
+  A reply stopped at a usage limit keeps the provider's words after the stopped line.
+  **Start a new session** resets only the session that failed and goes away once a later reply or a reset follows it.
+- **A mode lowered during a check is caught at its use:** lowering a teammate's mode while a message is being steered into its turn, or while TeamRun reads the mode for one of its tool's asks, now checks the turn again before the steer goes in or the ask is answered, so neither goes through on the mode it had before (#1198).
+- **Edited files** skips files in a repository cloned into the chat's folder during a reply, leaving room for the reply's own edits (#1223).
+- **Pages show their styles and fonts from the CDNs:** a page now loads stylesheets and fonts from cdnjs, jsDelivr and unpkg, as its instructions say (#1229).
+  Before, such a page showed unstyled.
+- **Codex wakes that fail at their end stop waiting:** a Codex wake whose turn fails while it finishes, such as when the wake of another sub-agent that ended during it can't start, now ends as failed, and its thread is released once it has been idle long enough (#1231).
+  The cause goes to the log instead of being lost, and so does each further failure at that turn's end.
+- **Relative links in a chat's extra folders:** a reply's relative link to a file or an image now opens and shows when the file is in one of the chat's extra folders, not only in its main folder (#1240).
+  TeamRun looks in the main folder first, then in each extra folder in order, and never follows a symbolic link out of the folder it is in.
+  Open and Show in folder use the file TeamRun finds at that moment, and when a file is found nowhere, the message names each path in the chat's folders that TeamRun looked at.
+- **A chat that jumped:** with Messages from other chats set to Open, a chat no longer jumps up and down, or shakes its scrollbar, as it opens, scrolls or switches the setting; it stays at its end, and a chat ending on a folded From line rests at its end instead of a few pixels short (#1254).
+- **Cut diffs say why they stop:** when the rest of a long diff can't be loaded, its card says "Couldn't load the rest of some diffs." with Retry, instead of blaming the diff's size (#1267).
+  TeamRun logs the failed read on both ends, with its method, path and error, never its content.
+  A long diff loads its rest faster, reading the stored reply once instead of once per part.
+
+### Security
+
+- **Plan first** turned on while a reply waits to start, such as on a shared account's card, now holds for that reply: it starts planning, without shared servers, instead of in the mode it read before it waited (#1119).
+  One turned on in the last moment before the provider is called starts nothing and leaves a note to send it again.
+- **Plan first stops work that can't switch to planning:** turning Plan first on while a reply runs no longer leaves it able to change files (#1120).
+  That holds when its provider refuses or misses the switch to planning, or can't switch a running reply.
+  TeamRun stops that reply, says why under it, and starts the teammate's next reply in a new session.
+- **A Claude Code wake TeamRun refuses can no longer call a tool first (#1123):** a session Claude Code wakes on its own kept running the woken turn after TeamRun refused it, and could still call a connected server's tool before it exited.
+  Every Claude Code tool call now first asks TeamRun, in every permission mode, whether a turn it runs owns the call; a call from a wake TeamRun has not opened waits until the wake is set up and Claude Code has confirmed its mode, and is denied when TeamRun refuses the wake, its setup fails or the decision takes longer than 45 seconds, and a refused wake now stops the session's process at once.
+- **Long terminal output hides a Claude key it cuts through:** a Claude Code step that runs a command in a TeamRun terminal now hides an API key in its output before cutting the output to its last part, so a key that crossed the cut no longer shows its end in the step (#1171).
+  A tool result whose text only reads as a key once TeamRun decodes it hides that key too.
+- **A handed teammate's asks follow its own Plan first:** with Plan first on, a teammate handed work by another reply can no longer have an ask approved while it still owes its own plan, even when the reply that handed it the work has its plan approved (#1264).
+  TeamRun denies such an ask, as it does in that teammate's own reply, until its plan is approved.
+- **cross-spawn 7.1.2:** TeamRun now installs cross-spawn 7.1.2, which fixes three published flaws in how it starts batch files on Windows, one of them critical (#1306).
+  TeamRun starts your MCP servers through its own launcher, not through cross-spawn.
+
 ## 0.0.25
 
 ### Added

@@ -11,9 +11,9 @@ import { once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
-import { type ForkRequest, type IProviderAdapter, type ITurnListener, type SessionCompaction, SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
+import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITurnListener, type SessionCompaction, SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart } from "@noldova/teamrun.core";
-import { AuthStatus, ForkedSession, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
+import { AuthStatus, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -31,7 +31,7 @@ import { ModelServer } from "./model-server.js";
 
 export class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false,
-    null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, null, true);
+    null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, [], true);
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command.", false, false, false, true),
     new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
@@ -97,7 +97,7 @@ export class LocalAdapter implements IProviderAdapter {
       await running;
     signal.throwIfAborted();
     const file = join(this.sessionsFolder(compaction.provider), `${compaction.nativeSessionId}.json`);
-    LocalSession.compact(file, compaction.summary, compaction.keptTokens);
+    LocalSession.compact(file, compaction.summary, compaction.keptTokens, CoreResources.formatInstruction(InstructionKey.LocalSummary, compaction.instructionEdits));
   }
 
   private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {
@@ -163,7 +163,7 @@ export class LocalAdapter implements IProviderAdapter {
   private static windowsOf(model: LocalModel): ProviderContextWindows {
     const length = model.facts.contextLength;
     if (Object.isNull(length))
-      return new ProviderContextWindows([], LocalResources.smallestWindow, LocalResources.largestWindow, false);
+      return new ProviderContextWindows([], LocalResources.smallestWindow, null, false);
     if (!Object.isNull(model.address) || length <= LocalResources.smallestWindow)
       return new ProviderContextWindows([length], length, length, true);
     return new ProviderContextWindows(LocalResources.windowPresets.filter(t => t < length).concat([length]), LocalResources.smallestWindow, length, true);

@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import { AbilityCell, AbilitySource, AttachmentInput, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
-  ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, MentionToken,
+  ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
   Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
   ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
   SharedMcpServerDefinition, SharedMcpTransport, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
@@ -30,14 +30,15 @@ export class ReplyTurnsTests {
     const settings = new RequestedSettings("fake", null, null);
     await host.engine.sendAsync(new MessageSendParams(chat.id, "keeps them", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    host.adapter.backgroundSubAgentsNote = "Wait for your sub-agents.";
+    host.adapter.backgroundSubAgentsNote = InstructionKey.SubAgentsCopilot;
     await host.engine.sendAsync(new MessageSendParams(chat.id, "ends them", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     const firstInstructions = Listed.at(host.adapter.requests, 0).instructions;
     Assert.isNotNull(firstInstructions);
-    Assert.isFalse(firstInstructions.includes("Wait for your sub-agents."));
-    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}\nWait for your sub-agents.`) === true);
+    const note = Resources.instructionDefaultOf(InstructionKey.SubAgentsCopilot);
+    Assert.isFalse(firstInstructions.includes(note));
+    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}\n${note}`) === true);
   }
 
   @TestMethod

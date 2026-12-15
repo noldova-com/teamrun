@@ -8,8 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
-import { createServer } from "node:net";
+import { createServer, request } from "node:http";
 import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -178,6 +177,7 @@ import { CheckpointsModule } from "../fixtures/checkpoints-module.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 import { FakeComputerUseApps } from "../fixtures/fake-computer-use-apps.fixture.js";
+import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
 import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture.js";
@@ -192,7 +192,8 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class RuntimePartTests {
-  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5 };
+  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5,
+    fx: 3, pi: 3, local: 3 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
@@ -232,19 +233,19 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(unowedContext, "teamrun.providerKindInstallationList", null);
     const markedUnowed = existsSync(owed);
     await first.deactivateAsync();
-    const mergedUnowed = database.statements.includes(Resources.mergeMessageTextStep);
+    const mergedUnowed = database.statements.includes(Resources.beginMessageTextMerge);
     writeFileSync(owed, "");
 
     const second = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const owedContext = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await second.activateAsync(owedContext);
     await RuntimePartTests.callAsync(owedContext, "teamrun.projectList", null);
-    const mergedBeforeCatalog = database.statements.includes(Resources.mergeMessageTextStep);
+    const mergedBeforeCatalog = database.statements.includes(Resources.beginMessageTextMerge);
     await RuntimePartTests.callAsync(owedContext, "teamrun.approvalListPending", null);
-    const mergedBeforeLastRead = database.statements.includes(Resources.mergeMessageTextStep);
+    const mergedBeforeLastRead = database.statements.includes(Resources.beginMessageTextMerge);
     const installations = await RuntimePartTests.callAsync(owedContext, "teamrun.providerKindInstallationList", null);
-    const mergedBeforeAnswer = database.statements.includes(Resources.mergeMessageTextStep);
-    await database.whenRunAsync(Resources.mergeMessageTextStep);
+    const mergedBeforeAnswer = database.statements.includes(Resources.beginMessageTextMerge);
+    await database.whenRunAsync(Resources.beginMessageTextMerge);
     await second.deactivateAsync();
 
     Assert.isFalse(markedUnowed);
@@ -253,7 +254,64 @@ export class RuntimePartTests {
     Assert.isFalse(mergedBeforeLastRead);
     Assert.areEqual("[]", JSON.stringify(installations));
     Assert.isFalse(mergedBeforeAnswer);
-    Assert.isTrue(database.statements.includes(Resources.mergeMessageTextStep));
+    Assert.isTrue(database.statements.includes(Resources.beginMessageTextMerge));
+  }
+
+  @TestMethod
+  public async startsAndSavesMessagesWhileTheDiskIsStillTooFullToMakeTheSearchIndexAgainAndMakesItOnceThereIsRoom(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const registry = new ProviderKindRegistry();
+    registry.register(new ReportingAdapter());
+    const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const earlier = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await earlier.activateAsync(first);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const provider = await RuntimePartTests.providerIdAsync(first, ReportingAdapter.id, directory.path);
+    const alice = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider, Harness.Provider, null, null).toJson()));
+    await earlier.deactivateAsync();
+    const insert = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, 'Completed', ?, 't', 't')";
+    for (let i = 0; i < 200; i++) {
+      const text = `saved ${Array.from({ length: 1_000 }, (_, j) => (i * 7_919 + j * 104_729).toString(36)).join(" ")}`;
+      const message = new Message(`m${i}`, chat.id, i, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, text, null, "t")],
+        null, "t", null, "t");
+      database.run(insert, message.id, chat.id, i, JSON.stringify(message.toJson()));
+    }
+    const last = Number(database.read("SELECT max(rowid) AS last FROM messages")?.["last"]);
+    database.run("DELETE FROM messageText");
+    database.run("INSERT INTO messageText (rowid, text) VALUES (?, 'a stale entry')", last + 1);
+    database.readAll(Resources.oweIndex);
+    database.run(Resources.vacuumStatement);
+    const pages = Number(database.read("PRAGMA page_count")?.["page_count"]);
+    database.readAll(`PRAGMA max_page_count = ${pages + 100}`);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+
+    await part.activateAsync(context);
+    const started = Number(database.read(Resources.selectOwedIndex)?.["position"]);
+    const refused = await Assert.throwsAsync(() => RuntimePartTests.searchSavedAsync(context), MethodFailureException);
+    await context.whenLogged(Resources.formatMessageTextNotRemade("ERR_SQLITE_ERROR, database or disk is full"));
+    database.readAll(`PRAGMA max_page_count = ${Number(database.read("PRAGMA page_count")?.["page_count"]) + 100}`);
+    const ended = context.whenAwakeEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      new MessageSendParams(chat.id, `@Alice ${ReportingAdapter.task}`, null, null, [], [alice.id]).toJson(), ShellClients.mainProcess);
+    await ended;
+    const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, 199).toJson()));
+    database.readAll(`PRAGMA max_page_count = ${pages * 10}`);
+    const remade = context.whenLogged(Resources.messageTextRemade);
+    await Assert.throwsAsync(() => RuntimePartTests.searchSavedAsync(context), MethodFailureException);
+    await remade;
+    const found = JSON.stringify(await RuntimePartTests.searchSavedAsync(context));
+    await part.deactivateAsync();
+
+    Assert.areEqual(0, started);
+    Assert.isTrue(listed.includes(ReportingAdapter.task) && listed.includes(ReportingAdapter.answer), listed);
+    Assert.isTrue(refused.message.includes(Resources.searchNotReady), refused.message);
+    Assert.isTrue(found.includes("\"messageId\":\"m199\""), found);
+    Assert.areEqual(0, database.readAll(Resources.selectOwedReclaims).length);
   }
 
   @TestMethod
@@ -324,20 +382,31 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const settings = new DeclaredSettings();
-    const port = await RuntimePartTests.freePortAsync();
-    settings.write("teamrun.outsidePort", port);
-    settings.write("teamrun.outsideSessions", true);
-    context.settings = settings;
-    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const server = await HeldPortServer.holdAsync();
+    const servers = [createServer(), server];
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3", undefined, t => new McpHttpEndpoint(t, servers.shift()));
+    try {
+      settings.write("teamrun.outsidePort", server.port);
+      settings.write("teamrun.outsideSessions", true);
+      context.settings = settings;
 
-    await part.activateAsync(context);
-    const outside = OutsideConnection.fromJson(await RuntimePartTests.callAsync(context, "teamrun.outsideConnectionRead", null));
-    const refused = await RuntimePartTests.statusOfAsync(outside.url);
-    await part.deactivateAsync();
+      await part.activateAsync(context);
+      try {
+        const outside = OutsideConnection.fromJson(await RuntimePartTests.callAsync(context, "teamrun.outsideConnectionRead", null));
+        const refused = await RuntimePartTests.statusOfAsync(outside.url);
 
-    Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
-    Assert.isTrue(outside.url.includes(`:${port}`));
-    Assert.areEqual(401, refused);
+        Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
+        Assert.isTrue(outside.url.includes(`:${server.port}`));
+        Assert.areEqual(401, refused);
+      }
+      finally {
+        await part.deactivateAsync();
+      }
+      Assert.isFalse(server.listening);
+    }
+    finally {
+      await server.releaseAsync();
+    }
   }
 
   @TestMethod
@@ -1186,9 +1255,9 @@ export class RuntimePartTests {
 
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
     Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
-      "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals",
+      "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_list_approvals",
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit",
-      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
+      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify(RuntimePartTests.itemsOf(listed).map(t => t.readString("name")).sort()));
     const described = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_list_messages");
@@ -1217,10 +1286,10 @@ export class RuntimePartTests {
       "computer_read_window", "computer_request_apps", "computer_screenshot", "computer_scroll", "computer_type", "computer_zoom",
       "git_branches", "git_commit", "git_create_branch", "git_diff", "git_github_pr_checks", "git_github_pr_create", "git_github_read", "git_log", "git_pull", "git_push",
       "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
-      "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
+      "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
       "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
       "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page",
-      "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
+      "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
       "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),
     JSON.stringify([...RuntimePartTests.toolsOf(adapter).approvedTools].sort()));
@@ -2276,7 +2345,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async runsABackgroundCommandWhereTheModeAllowsItLeavingTheAskToTheProviderAndRefusesItInAReadOnlyMode(): Promise<void> {
+  public async asksAHighCardBeforeABackgroundCommandExceptInAnUnrestrictedModeAndRefusesItInAReadOnlyMode(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -2287,11 +2356,7 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
-    };
+    const asked = RuntimePartTests.allowsCards(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
 
@@ -2314,7 +2379,7 @@ export class RuntimePartTests {
     }
     const written = process.platform === "win32" ? "\"npm run build\"" : "npm run build";
     Assert.areEqual(2, context.requests.filter(t => t.arguments.at(-1) === written).length);
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(JSON.stringify(["teamrun.runInBackground"]), JSON.stringify(asked));
     Assert.isFalse(approved.includes("teamrun_run_in_background"));
   }
 
@@ -2337,6 +2402,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const trees: { chatId: string; taskId: string; pids: number[] }[] = [];
@@ -2400,6 +2466,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "lasting" }));
@@ -2452,6 +2519,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }));
@@ -2521,7 +2589,16 @@ export class RuntimePartTests {
   @TestData("antigravity", 2)
   @TestData("antigravity", 3)
   @TestData("antigravity", 4)
-  public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachModeWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
+  @TestData("fx", 0)
+  @TestData("fx", 1)
+  @TestData("fx", 2)
+  @TestData("pi", 0)
+  @TestData("pi", 1)
+  @TestData("pi", 2)
+  @TestData("local", 0)
+  @TestData("local", 1)
+  @TestData("local", 2)
+  public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
     using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
@@ -2540,9 +2617,13 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
     };
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
@@ -2572,8 +2653,9 @@ export class RuntimePartTests {
 
     Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
     Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
-    Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
-    Assert.areEqual(0, asked.length);
+    Assert.isTrue(adapter.modes.some(t => t.unrestricted), adapter.modes.map(t => t.id).join());
+    Assert.isTrue(adapter.modes.some(t => !t.readOnly && !t.unrestricted), adapter.modes.map(t => t.id).join());
+    Assert.areEqual(mode.readOnly || mode.unrestricted ? "" : "teamrun.runInBackground", asked.join());
   }
 
   @TestMethod
@@ -2603,6 +2685,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, kind, directory.path);
       const mode = adapter.modes.find(t => !t.readOnly)?.id ?? null;
@@ -3032,18 +3115,6 @@ export class RuntimePartTests {
     return JsonReader.fromValue({ grants: value }).readObjectArray("grants").map(t => ComputerUseGrant.fromJson(t.toJson()));
   }
 
-  private static freePortAsync(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      const server = createServer();
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        const port = typeof address === "object" && address !== null ? address.port : 0;
-        server.close(() => resolve(port));
-      });
-    });
-  }
-
   private static statusOfAsync(url: string): Promise<number> {
     return new Promise((resolve, reject) => {
       const sent = request(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer wrong" } },
@@ -3100,6 +3171,25 @@ export class RuntimePartTests {
 
   private static isTaskOf(command: string, description: string): boolean {
     return description.endsWith(`'s background task ${command} is running.`);
+  }
+
+  private static allowsCards(context: RecordingPartContext): string[] {
+    const asked: string[] = [];
+    const published = context.onPublished;
+    context.onPublished = (name, payload) => {
+      published?.(name, payload);
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    return asked;
+  }
+
+  private static searchSavedAsync(context: RecordingPartContext): Promise<unknown> {
+    return RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {
@@ -3310,7 +3400,7 @@ class MentioningAdapter implements IProviderAdapter {
 
 class ServerPathAdapter extends MentioningAdapter {
   public override readonly descriptor: ProviderKind = new ProviderKind(MentioningAdapter.id, "Server path provider", true, false, null, null, false, null,
-    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, null, true);
+    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, [], true);
 }
 
 class ChangingAdapter implements IProviderAdapter {

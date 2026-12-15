@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Chat, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
-  ObservedSettings, Provenance, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
+  ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -111,7 +111,7 @@ export class WakeTurns {
     this.runningTasksAsync = callbacks.runningTasksAsync;
   }
 
-  public async startWakeAsync(source: Message, wake: TurnWake, ahead: boolean): Promise<WakeTurn | null> {
+  public async startWakeAsync(source: Message, wake: TurnWake): Promise<WakeTurn | null> {
     const chat = await this.chats.findAsync(source.chatId);
     if (Object.isNull(chat) || (wake.compaction && !await this.compactsWhenIdleAsync(chat)))
       return null;
@@ -143,9 +143,10 @@ export class WakeTurns {
     if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
       return null;
     const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
-      () => this.wakeReachAsync(source, provenance), plansFirst);
-    const step = this.replyHops.get(source.chatId)?.get(source.id);
-    if (Object.isUndefined(step) || this.state.closing)
+      () => this.wakeReachAsync(source, provenance), plansFirst, () => this.context.instructionEdits.readTextsAsync());
+    const steps = this.replyHops.get(source.chatId);
+    const step = steps?.get(source.id);
+    if (Object.isUndefined(steps) || Object.isUndefined(step) || this.state.closing)
       return null;
     const activity = this.context.projectActivity;
     const lease = activity.tryEnterTurn(folder.path);
@@ -157,7 +158,7 @@ export class WakeTurns {
       finally {
         release();
       }
-      return this.startWakeAsync(source, wake, ahead);
+      return this.startWakeAsync(source, wake);
     }
     const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
@@ -200,8 +201,10 @@ export class WakeTurns {
     if (!Object.isNull(group)) {
       this.state.join(group, [item]);
       activity.leave(lease);
-      if (ahead)
+      if (!wake.waitsItsTurn) {
+        steps.set(reply.id, step);
         this.followAhead(item, turn, folder);
+      }
       return turn;
     }
 
@@ -224,7 +227,8 @@ export class WakeTurns {
 
   public async followWithToolsAsync(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): Promise<void> {
     const requested = await this.startedRequestedAsync(item.message);
-    const run = this.createRun(item, folder, requested);
+    const run = this.createRun(item, folder, requested, item.message, new RequestedSettings(requested.kind, requested.model, requested.effort,
+      requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
     this.state.replyRuns.set(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])
@@ -232,7 +236,7 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       await run.followAsync(wake);
-      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
     finally {

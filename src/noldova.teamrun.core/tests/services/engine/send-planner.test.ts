@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
 import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
@@ -76,7 +76,7 @@ export class SendPlannerTests {
     const alice = Listed.at(team, 0);
     const bob = Listed.at(team, 1);
     const opus = Listed.at(team, 2);
-    const text = "In her \"@Opus hi\" chat, @Bob what changed?";
+    const text = "\"@Opus hi\" is her chat.\n@Bob what changed?";
     const crossed: Promise<MessageSendResult>[] = [];
     const refusals: unknown[] = [];
     host.adapter.afterDetails = async () => {
@@ -101,6 +101,103 @@ export class SendPlannerTests {
   }
 
   @TestMethod
+  @TestData("I asked @Bob about it.", "Bob", "Dan")
+  @TestData("I read both changes (@Bob's local commits) and found nothing.", "Bob", "Dan")
+  @TestData("Both changes are in.\n@Bob, please check them.", "Bob", "Bob")
+  @TestData("@Bob and @Carol, please check them.", "Bob,Carol", "Bob,Carol")
+  @TestData("@Bob, compare it with what @Carol wrote.", "Bob,Carol", "Bob")
+  @TestData("Please check:\n- **@Bob**: the code.\n- @Carol: the docs.", "Bob,Carol", "Bob,Carol")
+  public async startsOnlyTheTeammatesATeammatesSendAddressesAndKeepsEveryOtherNameAsAMention(text: string, named: string, started: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol", "Dan");
+    const alice = Listed.at(team, 0);
+    const dan = Listed.at(team, 3);
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, dan.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(dan.id)));
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (crossed.length === 0)
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, text, team.filter(t => named.split(",").includes(t.name)))));
+      await Promise.allSettled(crossed);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const result = await Listed.at(crossed, 0);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(started, result.replies.map(t => t.teammateName).join(","));
+    Assert.areEqual(named, (await SendPlannerTests.messageAsync(host, result.sent.id)).mentions.map(t => t.name).join(","));
+    Assert.areEqual(team.filter(t => t !== dan && started.split(",").includes(t.name)).map(t => t.id).join(","), result.addressedTeammateIds?.join(","));
+    for (const teammate of team.slice(1, 3)) {
+      const member = await host.chats.findMemberAsync(new ChatMemberParams(second.id, teammate.id));
+      Assert.areEqual(started.split(",").includes(teammate.name), !Object.isNull(member));
+    }
+  }
+
+  @TestMethod
+  public async saysWhomATeammatesSendAddressesWhenAFirstWordFitsTwoAndSaysNothingOfAPersonsSend(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Code Reviewer", "Code Writer", "Dan");
+    const alice = Listed.at(team, 0);
+    const dan = Listed.at(team, 3);
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, dan.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(dan.id)));
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (crossed.length === 0)
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Code, look at what @Code Reviewer wrote.", [Listed.at(team, 1)])));
+      await Promise.allSettled(crossed);
+    };
+
+    const asked = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const result = await Listed.at(crossed, 0);
+    await host.engine.waitForIdle();
+
+    Assert.isNull(asked.addressedTeammateIds);
+    Assert.areEqual("Dan", result.replies.map(t => t.teammateName).join(","));
+    Assert.areEqual("[]", JSON.stringify(result.addressedTeammateIds));
+  }
+
+  @TestMethod
+  public async handsOffToATeammateTheTurnsSendOnlyNamedInsideASentence(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
+    host.adapter.turnTexts = [["Sent.\n@Bob, please check it."], ["Checked."]];
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (crossed.length === 0)
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "I'll ask @Bob to check it.", [bob])));
+      await Promise.allSettled(crossed);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await Listed.at(crossed, 0)).replies.length);
+    Assert.areEqual([alice.id, bob.id].join(","), (await SendPlannerTests.chatAsync(host, first.id)).filter(t => t.author === MessageAuthor.Provider)
+      .map(t => t.teammateId).join(","));
+  }
+
+  @TestMethod
   public async neverStartsTheTeammateASendNamesAsItsSenderOrGivesAsItsResponderAndLetsTheGivenResponderAnswerWhenNoOneElseIsNamed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
@@ -118,7 +215,7 @@ export class SendPlannerTests {
       if (host.adapter.requests.length !== 1)
         return;
       const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
-      results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "Hi, this is @Alice from the other chat. @Bob what changed?", [alice, bob])));
+      results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "Hi, this is @Alice from the other chat.\n@Bob what changed?", [alice, bob])));
       results.push(host.engine.sendAsync(new MessageSendParams(second.id, "Hi, this is @Alice", null, null, [], [alice.id], carol.id, token)));
       results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "This is @Alice", [alice])));
       results.push(host.engine.sendAsync(new MessageSendParams(second.id, "Over to me", null, null, [], [], alice.id, token)));

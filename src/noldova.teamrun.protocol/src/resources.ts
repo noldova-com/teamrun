@@ -35,6 +35,7 @@ export class Resources {
   public static readonly invalidMentionToken: string = "A mention token's label is text without ] or a line break, and its teammate id is text without spaces or parentheses.";
   public static readonly defaultResponderSettingsRequired: string = "Provider settings are required when sending to the default teammate.";
   public static readonly mentionedTeammateIdsField: string = "mentionedTeammateIds";
+  public static readonly addressedTeammateIdsField: string = "addressedTeammateIds";
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly responderField: string = "responder";
   public static readonly defaultTeammateField: string = "defaultTeammate";
@@ -62,6 +63,7 @@ export class Resources {
   public static readonly defaultSenderNamePattern: RegExp = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,100}$/u;
   public static readonly outsideLabelPattern: RegExp = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}@]{1,40}$/u;
   public static readonly profilesDirectoryName: string = "profiles";
+  public static readonly scratchDirectoryName: string = "scratch";
   public static readonly profileFolderNameLimit: number = 60;
   public static readonly profileFolderUnsafePattern: RegExp = /[<>:"/\\|?*\u0000-\u001f]/gu;
   public static readonly profileFolderEdgePattern: RegExp = /^[. ]+|[. ]+$/gu;
@@ -86,12 +88,23 @@ export class Resources {
   public static readonly senderTokenField: string = "senderToken";
   public static readonly senderFromTokenOnly: string = "A send names its sender only by the token of the teammate's turn it comes from.";
   public static readonly wakeWhenDoneField: string = "wakeWhenDone";
+  public static readonly answeredFlagIdsField: string = "answeredFlagIds";
+  public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
+  public static readonly flagsField: string = "flags";
+  public static readonly flagIdField: string = "flagId";
+  public static readonly lineField: string = "line";
+  public static readonly messageSequenceField: string = "messageSequence";
+  public static readonly maximumPersonFlagLength: number = 200;
+  public static readonly maximumPersonFlags: number = 5;
+  public static readonly lineBreakPattern: RegExp = /[\n\r\u2028\u2029]/;
+  public static readonly personFlagNotOneLine: string = "A flag for the person is one line of at most 200 characters.";
+  public static readonly personFlagOfAnotherChat: string = "A chat's flags for the person are all its own.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly senderTokenVariable: string = "TEAMRUN_SENDER_TOKEN";
   public static readonly descriptionField: string = "description";
@@ -174,9 +187,11 @@ export class Resources {
   public static readonly maximumDiffLines: number = 400;
   public static readonly handOffSource: string = "handOff";
   public static readonly usageHandOffSource: string = "usageHandOff";
+  public static readonly handedOffField: string = "handedOff";
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly wentAheadSource: string = "wentAhead";
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";
@@ -251,6 +266,7 @@ export class Resources {
   public static readonly shellLanguageField: string = "shellLanguage";
   public static readonly shellOutputField: string = "shellOutput";
   public static readonly shellOutputLanguageField: string = "shellOutputLanguage";
+  public static readonly sharedOutputMinimumLength: number = 256;
   public static readonly readOutputLanguageField: string = "readOutputLanguage";
   public static readonly readOutputNumberedField: string = "readOutputNumbered";
   public static readonly patchField: string = "patch";
@@ -274,6 +290,8 @@ export class Resources {
   public static readonly deleteKind: string = "delete";
   public static readonly savedPathField: string = "savedPath";
   public static readonly storedPathField: string = "storedPath";
+  public static readonly parentSegment: string = "..";
+  public static readonly currentSegment: string = ".";
   public static readonly parentSegmentPattern: RegExp = /(?:^|\/)\.\.(?:\/|$)/;
   public static readonly imageDataField: string = "imageData";
   public static readonly writtenImagePathPattern: RegExp = /\.(?:png|jpe?g|gif|webp|svg)$/i;
@@ -333,6 +351,7 @@ export class Resources {
   public static readonly methodField: string = "method";
   public static readonly messageField: string = "message";
   public static readonly statusField: string = "status";
+  public static readonly completedStatus: string = "completed";
   public static readonly infoField: string = "info";
   public static readonly argumentsField: string = "arguments";
   public static readonly payloadPath: string = "$.payload";
@@ -343,6 +362,8 @@ export class Resources {
   public static readonly parentSequenceField: string = "parentSequence";
   public static readonly isBackgroundField: string = "isBackground";
   public static readonly isTeamRunField: string = "isTeamRun";
+  public static readonly teammateField: string = "teammate";
+  public static readonly cappedFromField: string = "cappedFrom";
   public static readonly toolUsesField: string = "toolUses";
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
@@ -538,6 +559,8 @@ export class Resources {
   public static readonly contentShortPreviewLength: number = 256;
   public static readonly contentRangeLength: number = 1_048_576;
   public static readonly messagePageLength: number = 1_048_576;
+  public static readonly payloadMaximumDepth: number = 48;
+  public static readonly storedJsonField: string = "storedJson";
   public static readonly frameLength: number = 16_777_216;
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
@@ -827,7 +850,7 @@ export class Resources {
   public static readonly referenceField: string = "reference";
   public static readonly vendorField: string = "vendor";
   public static readonly apiKeyIdField: string = "apiKeyId";
-  public static readonly apiKeyVendorField: string = "apiKeyVendor";
+  public static readonly apiKeyVendorsField: string = "apiKeyVendors";
   public static readonly setField: string = "set";
   public static readonly onField: string = "on";
   public static readonly grantIdField: string = "grantId";
@@ -865,7 +888,7 @@ export class Resources {
   public static readonly invalidSharedMcpSetting: string = "A teammate's setting is AsProvider, On or Off.";
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
-  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
+  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic or OpenAI.";
   public static readonly instructionKeyField: string = "key";
   public static readonly whenField: string = "when";
   public static readonly defaultTextField: string = "defaultText";
@@ -910,6 +933,10 @@ export class Resources {
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
 
+  public static formatNestedTooDeep(levels: number): string {
+    return `Nested more than ${levels} levels deep, so TeamRun left the rest out.`;
+  }
+
   public static formatContentPathKey(key: string): string {
     return `."${key.replace(Resources.contentPathSpecialPattern, `${Resources.contentPathEscape}$&`)}"`;
   }
@@ -927,7 +954,7 @@ export class Resources {
   }
 
   public static formatThousandTokens(thousands: number): string {
-    return `${Number(thousands.toFixed(1))}${Resources.thousandUnit}`;
+    return `${Number(thousands.toFixed(3))}${Resources.thousandUnit}`;
   }
 
   public static formatAbilityRefused(displayName: string, action: string, reason: string): string {

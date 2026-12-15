@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ChatEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
@@ -191,6 +191,7 @@ export class ReplySustainTests {
 
     Assert.areEqual([work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual(0, (await ReplySustainTests.notesAsync(host, chat)).length);
+    Assert.areEqual(2, host.log.lines.filter(t => t === Resources.formatReplyFailed("fake", work.id, Resources.usageLimitTurnKind)).length);
   }
 
   @TestMethod
@@ -207,6 +208,7 @@ export class ReplySustainTests {
 
     Assert.areEqual([work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual(0, (await ReplySustainTests.notesAsync(host, chat)).length);
+    Assert.isTrue(host.log.lines.includes(Resources.formatReplyFailed("fake", work.id, Resources.failedTurnKind)));
   }
 
   @TestMethod
@@ -222,8 +224,8 @@ export class ReplySustainTests {
     await host.adapter.lastListener?.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 100, reset)], new Date(host.timer.now()).toISOString());
 
     const resets = Resources.formatUsageLimitResets(Resources.formatSustainResetTime(reset, new Date()));
-    const stopped = Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), resets);
-    Assert.areEqual([stopped, Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), null)].join("|"), before.join("|"));
+    const stopped = ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), resets));
+    Assert.areEqual([stopped, ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), null))].join("|"), before.join("|"));
     Assert.areEqual([stopped, stopped].join("|"), (await ReplySustainTests.errorsAsync(host, chat)).join("|"));
     const payloads = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error))
       .map(t => ReplySustainTests.objectOf(t.payload));
@@ -246,7 +248,7 @@ export class ReplySustainTests {
     const now = new Date(host.timer.now());
     const allOut = ReplySustainTests.allOut("Work", [Resources.formatSustainEntryReset(ReplySustainTests.stopped("Work"), null, now, true),
       Resources.formatSustainEntryReset(ReplySustainTests.stopped("Spare"), null, now, false)]);
-    Assert.areEqual([Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Spare"), null), allOut, allOut].join("|"),
+    Assert.areEqual([ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Spare"), null)), allOut, allOut].join("|"),
       (await ReplySustainTests.errorsAsync(host, chat)).join("|"));
     Assert.areEqual(0, (await ReplySustainTests.notesAsync(host, chat)).length);
   }
@@ -1015,6 +1017,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "kept-ask");
     host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
     host.adapter.detailTexts = ["The work so far."];
+    await new InstructionsService(host.context, host.events).editAsync(new InstructionEditParams(InstructionKey.RoleNone, "You have no role here."));
     await ReplySustainTests.ask(host, chat, bob, "limit-ask");
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
@@ -1028,6 +1031,7 @@ export class ReplySustainTests {
     const summary = Resources.formatHandoverSummary("The work so far.");
     const countAsync = async (): Promise<number> => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT COUNT(*) AS n FROM handoverSummaries", [])))[0]?.readInteger("n") ?? -1;
     Assert.areEqual(`1|${spare.id}|${work.id}`, `${asked.length}|${asked[0]?.provider?.id}|${back?.provider?.id}`);
+    Assert.areEqual("null|You have no role here.", `${asked[0]?.instructions}|${asked[0]?.instructionEdits.get(InstructionKey.RoleNone)}`);
     Assert.isTrue((asked[0]?.prompt ?? String.empty).startsWith(Resources.formatOwnSummaryPrompt(String.empty)));
     Assert.isTrue(["first-ask", "summarized-ask", "compacting-ask"].every(t => asked[0]?.prompt.includes(t)));
     Assert.isFalse((asked[0]?.prompt ?? String.empty).includes("kept-ask"));
@@ -1725,7 +1729,11 @@ export class ReplySustainTests {
   }
 
   private static allOut(label: string, entries: readonly string[]): string {
-    return Resources.formatUsageLimitStopped(ReplySustainTests.stopped(label), Resources.formatSustainAllOut(entries));
+    return ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped(label), Resources.formatSustainAllOut(entries)));
+  }
+
+  private static said(stopped: string): string {
+    return Resources.formatUsageLimitStoppedSaying(stopped, "Fixture reached its usage limit");
   }
 
   private static async notesAsync(host: CoreHost, chat: Chat): Promise<readonly string[]> {

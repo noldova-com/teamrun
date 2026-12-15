@@ -88,6 +88,10 @@ export class ViewedImage {
     }
   }
 
+  public static nameOf(path: string): string {
+    return path.slice(Math.max(path.lastIndexOf(Resources.slash), path.lastIndexOf(Resources.backslash)) + 1);
+  }
+
   public toInstance(): string {
     return JSON.stringify({ key: this.key, chatId: this.conversationId, name: this.name, mediaType: this.mediaType, path: this.path, messageId: this.messageId });
   }
@@ -97,10 +101,6 @@ export class ViewedImage {
       return true;
     const size = ImageHeader.sizeOf(mediaType, data);
     return !Object.isNull(size) && size.width * size.height <= Resources.dataImagePixelLimit;
-  }
-
-  private static nameOf(path: string): string {
-    return path.slice(Math.max(path.lastIndexOf(Resources.slash), path.lastIndexOf(Resources.backslash)) + 1);
   }
 
   private static generatedNameOf(savedPath: string | null): string {

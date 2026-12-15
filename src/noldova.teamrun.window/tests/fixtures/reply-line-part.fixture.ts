@@ -11,12 +11,18 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonObject } from "@noldova/context.json";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { ReplyLineComponent } from "../../src/app/components/reply-line/reply-line.component";
+import { ConversationHistorySource } from "../../src/app/models/conversation-history-source";
+import { SourceChoices } from "../../src/app/models/source-choices";
+import { SourceLabels } from "../../src/app/models/source-labels";
+import { SourceRows } from "../../src/app/models/source-rows";
 import type { WakeReceived } from "../../src/app/models/wake-received";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { FormatterService } from "../../src/app/services/formatter.service";
+import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { Required } from "./required.fixture";
@@ -34,6 +40,9 @@ export class ReplyLinePart {
     this.fixture.componentRef.setInput("received", received);
     this.fixture.componentRef.setInput("reply", received.replies[index]);
     this.fixture.componentRef.setInput("replyIndex", index);
+    const source = new ConversationHistorySource(new MessagePage([message], false, false, 1), () => Promise.resolve([]));
+    this.fixture.componentRef.setInput("rows", new SourceRows(source, new SourceChoices(), ChatStoreService.of(context), TestBed.inject(FormatterService),
+      new SourceLabels(ChatStoreService.of(context), OrganizationCatalog.of(context)), () => false, () => received, () => false));
     this.fixture.componentRef.setInput("labelId", "reply-label");
     this.fixture.autoDetectChanges();
   }

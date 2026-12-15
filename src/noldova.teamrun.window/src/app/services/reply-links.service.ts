@@ -68,7 +68,7 @@ export class ReplyLinksService {
     const viewed = [...linked, ...images].filter((t, i, all) => all.findIndex(u => u.key === t.key) === i);
     const image = viewed.find(t => t.path === path);
     if (Object.isUndefined(image))
-      void this.openLinkedFileAsync(path, message);
+      void this.openLinkedFileAsync(path, message, false, true);
     else if (this.viewer.openMode() === ImageOpenMode.Tab)
       this.viewer.openTab(image);
     else
@@ -81,7 +81,7 @@ export class ReplyLinksService {
 
   private async showInFolderAsync(path: string, message: Message): Promise<void> {
     try {
-      await this.context.showInFolderAsync(path);
+      await this.context.showInFolderAsync((await this.store.locateLinkedFileAsync(message.chatId, path).catch(() => null))?.path ?? path);
     }
     catch {
       if (!this.store.isDeleted(message.chatId))
@@ -89,16 +89,27 @@ export class ReplyLinksService {
     }
   }
 
-  private async openLinkedFileAsync(path: string, message: Message, isShownOnly: boolean = false): Promise<void> {
+  private async openLinkedFileAsync(path: string, message: Message, isShownOnly: boolean = false, isInChat: boolean = false): Promise<void> {
+    let tried: readonly string[] = [];
     try {
       if (isShownOnly || await this.store.isLinkedFolderAsync(message, path))
         await this.context.showInFolderAsync(path);
-      else
-        await this.context.openFileAsync(path).catch(() => this.context.showInFolderAsync(path));
+      else {
+        const found = isInChat ? await this.store.locateLinkedFileAsync(message.chatId, path).catch((error: unknown) => {
+          tried = this.store.chatPathsOf(message.chatId, ChatStoreService.missingPathsOf(error));
+          return null;
+        }) : null;
+        const target = found?.path ?? path;
+        if (!Object.isNull(found))
+          tried = [target];
+        await this.context.openFileAsync(target).catch(() => this.context.showInFolderAsync(target));
+      }
     }
     catch {
+      const name = ReplyLinksService.nameOf(path);
       if (!this.store.isDeleted(message.chatId))
-        this.store.reportFailure(ChatAction.OpenFile, path, Resources.formatLinkedFileFailed(ReplyLinksService.nameOf(path)), message.chatId);
+        this.store.reportFailure(ChatAction.OpenFile, path, tried.length > 0 ? Resources.formatLinkedFileFailedAt(name, tried)
+          : Resources.formatLinkedFileFailed(name), message.chatId);
     }
   }
 }

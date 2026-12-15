@@ -28,6 +28,7 @@ Teammates can work with TeamRun itself:
   TeamRun refuses while you're typing.
 - **Pages and canvases:** show an HTML file from the chat's folder as a page, edit it, and lay out pages on a canvas.
 - **Approvals:** see which cards wait for you.
+- **Flags:** put one line in front of you, for something to decide or look at that can wait, and take it back; see [Flags for you](messages.md#flags-for-you).
 - **Helpers:** start a helper to share the work; see [below](#helpers).
 - **Background commands:** run a command in the background; see [Terminals](terminals.md#background-commands).
 - **Stop:** stop a chat's working replies.
@@ -57,7 +58,7 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 |---|---|
 | Never | Tools that only read, such as listing chats or reading messages. |
 | Medium risk | Sending a message to another chat (no card in an unrestricted mode), stopping another chat's replies, taking a teammate out of a chat, and adding or changing a teammate. |
-| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background command. |
+| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background command (no card in an unrestricted mode). |
 
 These cards offer **Allow once** and **Deny**.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.
@@ -73,6 +74,22 @@ You see all the artboards on its first page.
 Each artboard shows a version of a [page the teammate made](browser.md#pages-your-teammates-show-you).
 When the teammate revises an artboard or moves it, the open tab updates.
 
+### Zoom, focus and pan
+
+The canvas tab's toolbar names the canvas, with **Zoom out**, the zoom level, such as **100%**, and **Zoom in**.
+The zoom level opens a menu:
+
+- **Fit the canvas** zooms so the whole canvas shows in the tab.
+- **25%**, **50%**, **100%** and **200%** zoom to that level.
+- **Focus an artboard** lists the artboards by their titles: choosing one zooms to it, with a margin around it, and brings it into view.
+- **Focus the next artboard** goes to the one after it, and from the last back to the first.
+
+Any other zoom leaves the focused artboard.
+Each has a key: see [In a canvas tab](shortcuts.md#in-a-canvas-tab).
+
+To pan, drag the canvas's background with the left or middle button.
+Hold Space to drag over an artboard too.
+
 ## Helpers
 
 A teammate can start helpers of two kinds, to share its work:
@@ -85,6 +102,8 @@ A teammate can start helpers of two kinds, to share its work:
 
 A reply runs at most 4 at once, and only one helper works in a folder at a time: a second waits its turn.
 They show in the **Sub-agents** panel, each with **Stop sub-agent**.
+A sub-agent can't start sub-agents of its own: on Claude Code, Codex, Grok, OpenCode and GitHub Copilot, TeamRun turns that off for its turn.
+Antigravity, Cursor and an ACP agent you added can't turn it off for one turn, so there TeamRun refuses to start a sub-agent, and says why.
 
 ## Instruction files and memory
 

@@ -14,7 +14,6 @@ import {
 } from "@noldova/teamrun.protocol";
 import { LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { WakeReceived } from "../../../../src/app/models/wake-received";
@@ -134,6 +133,38 @@ describe("ReplyLineComponent", () => {
     }
   });
 
+  it("sets an open text's paragraphs, lists and lines with links and icons 1.5 times their size high, a space-2 under its line and between them", async () => {
+    const url = "https://github.com/octocat/hello-world/pull/42";
+    const icon = new LinkReferenceImage(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
+    const open = new LinkReferenceState("Open", new LinkReferenceColor("#1A7F37", "#1A7F3724"), new LinkReferenceColor("#3FB950", "#3FB9502E"));
+    const known = new Map([[url, new LinkReference("octocat/hello-world#42", "Pull request", icon, { state: open, title: "Fix it", itemHref: url })]]);
+    const withdraw = GitLinkReferences.provide(new FakeGitLinkReferences(new FakeLinkReferenceSource(known, new Map())));
+    try {
+      part = await ReplyLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Completed,
+        `It's done.\n\nIt closes ${url}, as [the page](https://example.com/a) says.\n\n- One item.\n- See ${url} too.`)], null, null), 0,
+      context => ChatDetails.register(context));
+      part.root.style.width = "60rem";
+      const line = PartReads.one(part.root, ".reply-line");
+      const folded = line.getBoundingClientRect().height;
+      await userEvent.click(PartReads.one(part.root, ".sent-toggle"));
+      await Wait.until(() => expect(part.root.querySelectorAll(".sent-text a.nol-link-reference-chip")).toHaveLength(2), MarkdownWait.coldImport);
+      const rows = [...part.root.querySelectorAll<HTMLElement>(".sent-text p, .sent-text li")];
+      const [first, second] = rows.map(t => t.getBoundingClientRect());
+
+      expect(rows).toHaveLength(4);
+      for (const row of rows) {
+        expect(getComputedStyle(row).fontSize).toBe(getComputedStyle(line).fontSize);
+        AppearanceFixture.expectPixels(row.getBoundingClientRect().height, 1.5 * Number.parseFloat(getComputedStyle(row).fontSize));
+      }
+      AppearanceFixture.expectPixels(line.getBoundingClientRect().height, folded);
+      AppearanceFixture.expectPixels(Required.of(first).top - line.getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-2"));
+      AppearanceFixture.expectPixels(Required.of(second).top - Required.of(first).bottom, AppearanceFixture.measureLook("space-2"));
+    } finally {
+      withdraw();
+    }
+  });
+
   it("opens with Messages from other chats set to Open", async () => {
     part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null), 0, context => {
       ChatDetails.register(context);
@@ -169,7 +200,7 @@ describe("ReplyLineComponent", () => {
     expect(part.texts(".sent-text .sent-markdown, .sent-text .clipped-note")).toEqual(["First", Resources.loadingRestLabel, "Middle", "Last", Resources.loadingRestLabel]);
 
     first.reject(new RefusedError("Gone.", ErrorCode.NotFound, message.id));
-    const content = TestBed.inject(ClippedContentService);
+    const content = ClippedContentService.of(part.context);
     await Wait.until(() => expect(part.text(".clipped-retry")).toBe(Resources.retryLabel));
     const preview = PartReads.one(part.root, ".sent-markdown").getBoundingClientRect();
     const note = PartReads.one(part.root, ".clipped-note").getBoundingClientRect();

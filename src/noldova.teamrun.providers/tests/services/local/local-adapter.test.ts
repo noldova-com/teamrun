@@ -13,7 +13,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
+import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, LocalAdapter, ProcessCommand } from "@noldova/teamrun.providers";
 
@@ -96,6 +96,14 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public namesWhatEachModeLetsTheModelDoSoAskRanksAsAskingBeforeEdits(): void {
+    const modes = new LocalAdapter({}, new TrackedProcessStarter()).modes;
+
+    Assert.areEqual(JSON.stringify([["ask", false, false, false, true], ["read-only", false, true, false, false], ["allow-all", true, false, false, false]]),
+      JSON.stringify(modes.map(t => [t.id, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));
+  }
+
+  @TestMethod
   public async writesTheToolsIntoThePromptAndReadsCallsFromTheTextWhenTheServerCannotParseThemAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" },
       { text: "Reading.<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"seen.txt\"}}\n</tool_call>" }, { text: "It says seen." });
@@ -157,6 +165,23 @@ export class LocalAdapterTests {
 
     Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING}\n\nEarlier work, in short.`, "user Third question."]),
       JSON.stringify(turn.server.messages(2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
+
+  @TestMethod
+  public async putsThePersonsEditOfTheSummaryMarkerInPlaceOfTheEarlierSummaryAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    const session = String(first.nativeSessionId);
+
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work.", 0),
+      new AbortController().signal);
+    for (const [summary, added] of [["Most of the work.", " (first)"], ["All the work.", " (second)"]])
+      await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, String(summary), 0,
+        new Map([[InstructionKey.LocalSummary, `${LocalAdapterTests.SUMMARY_HEADING}${String(added)}`]])), new AbortController().signal);
+    await turn.runAsync({ prompt: "Second question.", resume: session });
+
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING} (second)\n\nAll the work.`, "user Second question."]),
+      JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
   @TestMethod
@@ -276,7 +301,7 @@ export class LocalAdapterTests {
     const list = await turn.adapter.listModels(turn.managedProvider);
 
     Assert.areEqual(JSON.stringify([
-      ["this-pc/Old-Q4_0", { presets: [], minimum: 2048, maximum: 10000000, reported: false }],
+      ["this-pc/Old-Q4_0", { presets: [], minimum: 2048, maximum: null, reported: false }],
       ["this-pc/Tiny-Q4_0", { presets: [8192, 16384, 32768, 40960], minimum: 2048, maximum: 40960, reported: true }]]),
       JSON.stringify(list.models.map(t => [t.id, LocalAdapterTests.windowsOf(t)])));
   }
@@ -301,7 +326,7 @@ export class LocalAdapterTests {
     turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: false } });
     listed.push(await LocalAdapterTests.describeAsync(turn));
 
-    const unknown = { presets: [], minimum: 2048, maximum: 10000000, reported: false };
+    const unknown = { presets: [], minimum: 2048, maximum: null, reported: false };
     Assert.areEqual(JSON.stringify([
       [`On ${turn.server.address}`, false, unknown],
       [`On ${turn.server.address}`, true, { presets: [8192], minimum: 8192, maximum: 8192, reported: true }],
@@ -797,7 +822,7 @@ export class LocalAdapterTests {
 
     const list = await turn.adapter.listModels(turn.managedProvider);
 
-    const unknown = { presets: [], minimum: 2048, maximum: 10000000, reported: false };
+    const unknown = { presets: [], minimum: 2048, maximum: null, reported: false };
     Assert.areEqual(JSON.stringify([["this-pc/Cut-Q4_0", false, unknown], ["this-pc/Huge-Q4_0", false, unknown],
       ["this-pc/Long-Q4_0", false, { presets: [8192, 16384, 32768, 65536, 131072], minimum: 2048, maximum: 131072, reported: true }],
       ["this-pc/Odd-Q4_0", false, unknown], ["this-pc/Plain-Q4_0", false, unknown],
@@ -825,7 +850,7 @@ export class LocalAdapterTests {
     turn.server.tellText("GET", "/api/v0/models/fake-model", "not JSON");
     listed.push(await LocalAdapterTests.describeAsync(turn));
 
-    const unknown = [`On ${turn.server.address}`, false, { presets: [], minimum: 2048, maximum: 10000000, reported: false }];
+    const unknown = [`On ${turn.server.address}`, false, { presets: [], minimum: 2048, maximum: null, reported: false }];
     Assert.areEqual(JSON.stringify([unknown, unknown, unknown, unknown, unknown]), JSON.stringify(listed));
   }
 
@@ -1386,6 +1411,7 @@ class LocalTurn implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.adapter.shutdown();
+    await this.starter.closedAsync();
     await this.server[Symbol.asyncDispose]();
     this.directory[Symbol.dispose]();
     this.models[Symbol.dispose]();

@@ -7,6 +7,7 @@
  */
 
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
+import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import { BoundedOutput } from "../../models/bounded-output.js";
@@ -17,10 +18,12 @@ import { Resources } from "../../resources.js";
 export class CommandRunner {
   private readonly starter: IProcessStarter;
   private readonly maximumOutputLength: number;
+  private readonly timer: ITimer;
 
-  public constructor(starter: IProcessStarter, maximumOutputLength: number = Resources.maximumOutputLength) {
+  public constructor(starter: IProcessStarter, maximumOutputLength: number = Resources.maximumOutputLength, timer: ITimer = new NodeTimer()) {
     this.starter = starter;
     this.maximumOutputLength = maximumOutputLength;
+    this.timer = timer;
   }
 
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
@@ -39,17 +42,18 @@ export class CommandRunner {
       const stdout = new BoundedOutput(this.maximumOutputLength);
       const stderr = new BoundedOutput(this.maximumOutputLength);
       let timedOut = false;
-      const timer = Object.isNull(timeoutMilliseconds) ? undefined : setTimeout(() => {
-        timedOut = true;
-        delivery.abort();
-        child.kill();
-      }, timeoutMilliseconds);
+      const ended = new AbortController();
       const stop = (): void => {
         delivery.abort();
         child.kill();
       };
+      if (!Object.isNull(timeoutMilliseconds))
+        void this.timer.delayAsync(timeoutMilliseconds, ended.signal).then(() => {
+          timedOut = true;
+          stop();
+        }, () => undefined);
       const finish = (): void => {
-        clearTimeout(timer);
+        ended.abort();
         cancel?.removeEventListener(Resources.abortEvent, stop);
       };
       cancel?.addEventListener(Resources.abortEvent, stop, { once: true });

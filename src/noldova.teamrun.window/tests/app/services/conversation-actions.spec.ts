@@ -39,6 +39,7 @@ import { DocumentMark } from "../../fixtures/document-mark.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ConversationActions", () => {
@@ -100,6 +101,23 @@ describe("ConversationActions", () => {
 
     expect([context.openedDocuments.map(t => [t.name, t.instance, t.title, t.options?.breadcrumb]), marked, store.selectedConversationId(), store.focus()])
       .toEqual([[[Resources.conversationDocumentName, "c1", "First", ["repo"]]], "c1", "c1", new MessageFocus("c1", "m1", 0)]);
+  });
+
+  it("opens a flag's chat with its place and shows the message it came with", async () => {
+    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?"));
+
+    expect([context.openedDocuments.map(t => [t.name, t.instance, t.title, t.options?.breadcrumb]), store.selectedConversationId(), store.focus()])
+      .toEqual([[[Resources.conversationDocumentName, "c1", "First", ["repo"]]], "c1", new MessageFocus("c1", "m-f1", 2)]);
+  });
+
+  it("opens nothing for a flag whose chat is gone, and points at no message once another chat was opened meanwhile", async () => {
+    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?", "alice", "gone"));
+    const gone = context.openedDocuments.length;
+
+    const showing = ConversationActions.showFlagAsync(context, store, SampleFlags.of("f2", "Which branch?"));
+    await Promise.all([showing, store.selectConversation("c3")]);
+
+    expect([gone, store.selectedConversationId(), store.focus()]).toEqual([0, "c3", null]);
   });
 
   it("opens the chat a step away among the recent chats, and nothing when there are no chats", async () => {

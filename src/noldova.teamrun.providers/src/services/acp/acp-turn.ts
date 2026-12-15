@@ -45,6 +45,7 @@ import { ToolTitleReader } from "../tool-title.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 import { AcpBackgroundReplies } from "./acp-background-replies.js";
+import type { AcpClient } from "./acp-client.js";
 import { AcpSubAgents } from "./acp-sub-agents.js";
 
 export class AcpTurn implements IAcpClientListener {
@@ -64,7 +65,7 @@ export class AcpTurn implements IAcpClientListener {
   private readonly questions: IAcpQuestionReader | null;
   private readonly plans: IAcpPlanReader | null;
   private readonly toDoList: IAcpToDoListReader | null;
-  private readonly leavePlan: (sessionId: string) => Promise<void>;
+  private readonly leavePlan: (sessionId: string, reported: string | null) => Promise<string | null>;
   private readonly approvedTools: readonly string[];
   private readonly mcpToolOf: (tool: JsonReader) => AcpMcpTool | null;
   private readonly readOnlyTools: (signal: AbortSignal) => Promise<readonly string[]>;
@@ -77,6 +78,9 @@ export class AcpTurn implements IAcpClientListener {
   private readonly planMode: string | null;
   private refusesWrites: boolean = false;
   private restarting: boolean = false;
+  private updated: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private updatedClient: AcpClient | null = null;
+  private updatedAfter: number = 0;
   private readonly asking: Map<string, AbortController> = new Map();
   private readonly cancelled: Set<string> = new Set();
   private readonly grants: AcpTerminalGrant[] = [];
@@ -109,7 +113,7 @@ export class AcpTurn implements IAcpClientListener {
     teamRunTools: (signal: AbortSignal) => Promise<readonly string[]> = () => Promise.resolve([]),
     toDosOf: (tool: JsonReader, sessionId: string) => readonly PlanStep[] | null = () => null, imageFailureOf: (tool: JsonReader) => JsonObject | null = () => null,
     questions: IAcpQuestionReader | null = null, plans: IAcpPlanReader | null = null,
-    leavePlan: (sessionId: string) => Promise<void> = () => Promise.resolve(), approvedTools: readonly string[] = [],
+    leavePlan: (sessionId: string, reported: string | null) => Promise<string | null> = () => Promise.resolve(null), approvedTools: readonly string[] = [],
     mcpToolOf: (tool: JsonReader) => AcpMcpTool | null = () => null,
     readOnlyTools: (signal: AbortSignal) => Promise<readonly string[]> = () => Promise.resolve([]), allowsAll: boolean = false,
     planning: boolean = false, toDoList: IAcpToDoListReader | null = null, readOnlyChat: boolean = false, toolGate: IAcpToolGate | null = null,
@@ -152,6 +156,13 @@ export class AcpTurn implements IAcpClientListener {
 
   public restartAfterCancel(): void {
     this.restarting = true;
+  }
+
+  public whenUpdated(client: AcpClient): Promise<void> {
+    this.updated = Promise.withResolvers<void>();
+    this.updatedClient = client;
+    this.updatedAfter = client.receivedNotifications;
+    return this.updated.promise;
   }
 
   public switchingMode(settled: Promise<string | null>): void {
@@ -308,6 +319,8 @@ export class AcpTurn implements IAcpClientListener {
     }
     const update = params.readObject(Resources.acpUpdateField);
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
+    if (Resources.acpPromptWorkUpdates.includes(kind) && (this.updatedClient?.handlingNotification ?? 0) > this.updatedAfter)
+      this.updated.resolve(undefined);
     const status = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) : undefined;
     if (kind === Resources.acpCompactionUpdate ? status === Resources.acpCompactionInProgress : extension && kind === Resources.xaiAutoCompactStarted) {
       await this.flushContentAsync();
@@ -391,12 +404,14 @@ export class AcpTurn implements IAcpClientListener {
         await this.onChildUpdateAsync(owner, update);
       }
     }
-    else if (kind === Resources.acpCurrentModeUpdate && !Object.isNull(this.leavingPlan)
-      && (Object.isNull(this.planMode) || update.readOptionalString(Resources.acpCurrentModeField) !== this.planMode)) {
+    else if (kind === Resources.acpCurrentModeUpdate && !Object.isNull(this.leavingPlan)) {
       const leaving = this.leavingPlan;
+      const reported = update.readOptionalString(Resources.acpCurrentModeField);
+      if (Object.isNullOrUndefined(reported) || reported === this.planMode)
+        return;
       this.leavingPlan = null;
       this.listener.onPlanLeft?.();
-      void this.leavePlan(leaving).catch((error: unknown) => FailureDescriber.isClosedRun(error) ? undefined
+      void this.leavePlan(leaving, reported).then(t => this.reportLeftAsync(t)).catch((error: unknown) => FailureDescriber.isClosedRun(error) ? undefined
         : this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatChatModeKeptOut(this.providerName, FailureDescriber.describe(error)), null, null)));
     }
     else if (kind === Resources.acpPlanUpdate) {
@@ -569,14 +584,20 @@ export class AcpTurn implements IAcpClientListener {
       this.leavingPlan = sessionId;
     }
     else if (approved)
-      this.planning = await this.leavePlan(sessionId).then(() => {
+      this.planning = await this.leavePlan(sessionId, null).then(async t => {
         this.listener.onPlanLeft?.();
+        await this.reportLeftAsync(t);
         return false;
       }, async (error: unknown) => {
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatPlanModeKept(this.providerName, FailureDescriber.describe(error)), null, null));
         return true;
       });
     return reader.reply(params, approved);
+  }
+
+  private async reportLeftAsync(mode: string | null): Promise<void> {
+    if (!Object.isNull(mode))
+      await this.listener.onPlanLeftAsync(mode);
   }
 
   private readPlanAsync(params: JsonReader, reader: IAcpPlanReader): Promise<AcpPlan | null> {

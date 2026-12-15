@@ -561,7 +561,7 @@ export class ClaudeTurnTests {
     let left = 0;
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined, () => {
       left += 1;
-      return Promise.resolve();
+      return Promise.resolve(null);
     });
     const query = new FakeClaudeQuery([
       SdkMessages.init("s-8", "none", null, []),
@@ -599,7 +599,7 @@ export class ClaudeTurnTests {
       let left = 0;
       const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined, () => {
         left++;
-        return Promise.resolve();
+        return Promise.resolve(null);
       });
       const query = new FakeClaudeQuery([
         SdkMessages.init("s-8", "none", null, []),
@@ -641,7 +641,7 @@ export class ClaudeTurnTests {
   @TestMethod
   public async notesThatClaudeCodeKeptItsPlanModeWhenLeavingItFailsAfterThePersonApprovedThePlan(): Promise<void> {
     const listener = new RecordingTurnListener();
-    let failure: Promise<void> = Promise.resolve();
+    let failure: Promise<string | null> = Promise.resolve(null);
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined,
       () => failure = Promise.reject(new Error("Claude Code isn't reading input.")));
     const query = new FakeClaudeQuery([
@@ -665,7 +665,7 @@ export class ClaudeTurnTests {
   @TestMethod
   public async notesThatClaudeCodeKeptItsPlanModeWhenLeavingItDoesntAnswerWithinTheRequestTime(): Promise<void> {
     const listener = new RecordingTurnListener();
-    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, 5, undefined, undefined, () => new Promise<void>(() => undefined));
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, 5, undefined, undefined, () => new Promise<string | null>(() => undefined));
     const query = new FakeClaudeQuery([
       SdkMessages.init("s-8", "none", null, []),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Move the cache" })], "claude-opus-5"),
@@ -856,6 +856,30 @@ export class ClaudeTurnTests {
       JSON.stringify(listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.payload));
     Assert.areEqual(1, listener.details.filter(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-3\"") && t.text === "[]").length);
     Assert.isFalse(listener.details.some(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-1\"") && t.kind === DetailKind.Note));
+  }
+
+  @TestMethod
+  public async showsAToolUseThatNestsTooDeepWithTheRestLeftOutAndAllowsItWithItsWholeInput(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));
+    let deep: Record<string, unknown> = {};
+    for (let level = 1; level < 100; level++)
+      deep = { a: deep };
+
+    const decided = await turn.decide("Deep", deep, new AbortController().signal, "tu-1");
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-1", "none", "high", []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "Deep", deep), SdkMessages.toolUse("tu-2", "Bash", { command: "ls" })],
+        "claude-sonnet-5"),
+      SdkMessages.success("s-1", "All done")
+    ]));
+
+    const note = "Nested more than 64 levels deep, so TeamRun left the rest out.";
+    Assert.isTrue(decided.behavior === "allow" && decided.updatedInput === deep);
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes(note));
+    Assert.isTrue(listener.details.some(t => JSON.stringify(t.payload).includes(note)));
+    Assert.isTrue(listener.details.some(t => t.kind === DetailKind.Command));
   }
 
   @TestMethod

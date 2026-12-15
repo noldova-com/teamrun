@@ -61,6 +61,10 @@ export class RegistryToolsContext implements IToolsContext {
     return this.sessionOpened.promise;
   }
 
+  public isSessionActive(session: string): boolean {
+    return this.registry.isSessionActive(session);
+  }
+
   public onSessionEnded(listener: (session: string) => void): Registration {
     return this.registry.onSessionEnded(listener, this.log);
   }

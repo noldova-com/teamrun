@@ -188,7 +188,8 @@ export class FakeAcpAgent {
       }
       else if (value["id"] === "grok-plan-left" && !Object.isNull(this.planLeftPrompt)) {
         this.planLeftAnswer = value["result"] ?? value["error"] ?? null;
-        this.update({ sessionUpdate: "current_mode_update", currentModeId: "default" });
+        const reported = process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_MODE"] ?? "default";
+        this.update({ sessionUpdate: "current_mode_update", ...reported === "none" ? {} : { currentModeId: reported } });
         if (this.planLeftEndsFirst) {
           this.endPlanLeft(this.planLeftPrompt, "end_turn");
           return;
@@ -203,9 +204,13 @@ export class FakeAcpAgent {
         const prompt = this.planLeftPrompt;
         if (this.planLeftCancelled && process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD"] === "1") {
           const released = setInterval(() => {
+            if (existsSync(join(process.cwd(), "plan-left-exit.txt")))
+              process.exit(0);
             if (!existsSync(join(process.cwd(), "plan-left-released.txt"))) return;
             clearInterval(released);
             this.endPlanLeft(prompt, "cancelled");
+            if (process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE"] === "1")
+              this.whenReleased("late-update.txt", () => this.update({ sessionUpdate: "tool_call", toolCallId: "late-1", title: "Late tool", kind: "read", status: "pending" }));
           }, 10);
         }
         else if (this.planLeftCancelled)
@@ -458,6 +463,12 @@ export class FakeAcpAgent {
       const setsFile = process.env["TEAMRUN_FAKE_ACP_SETS"];
       if (!Object.isUndefined(setsFile))
         appendFileSync(setsFile, `mode=${params.readString("modeId")}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE"] === "queued" && this.planLeftCancelled) {
+        process.stdout.write([{ jsonrpc: "2.0", id, result: {} }, ...["Late tool", "Later tool"].map((t, i) => ({ jsonrpc: "2.0", method: "session/update",
+          params: { sessionId: this.sessionId, update: { sessionUpdate: "tool_call", toolCallId: `late-${i}`, title: t, kind: "read", status: "pending" } } }))]
+          .map(t => `${JSON.stringify(t)}\n`).join(""));
+        return;
+      }
       this.respond(id, {});
     }
     else if (method === "session/prompt" && !Object.isNull(this.held) && JSON.stringify(params.toJson()["_meta"] ?? null) === JSON.stringify({ fx: { steer: true } })) {
@@ -490,6 +501,10 @@ export class FakeAcpAgent {
         return;
       }
       if (prompt === "reject") { this.fail(id, "Prompt refused"); return; }
+      if (prompt === "exhausted") {
+        this.fail(id, "Internal error", -32603, { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" });
+        return;
+      }
       if (prompt.startsWith("refuse:")) {
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n\n${prompt.slice("refuse:".length)}` } });
         this.respond(id, { stopReason: "end_turn" });
@@ -563,9 +578,29 @@ export class FakeAcpAgent {
         this.startBackground(id, prompt);
         return;
       }
-      if (prompt === "Go ahead with the plan." && this.planLeftCancelled) {
+      if (this.planLeftCancelled) {
         this.planLeftCancelled = false;
+        if (parts.some(t => t.toJson()["text"] === "Answer never"))
+          process.exit(0);
+        if (parts.some(t => t.toJson()["text"] === "Exit when released")) {
+          writeFileSync(join(process.cwd(), "restart-received.txt"), "");
+          this.whenReleased("exit-released.txt", () => process.exit(0));
+          return;
+        }
+        if (parts.some(t => t.toJson()["text"] === "Retitle then exit")) {
+          this.update({ sessionUpdate: "session_info_update", title: "Late title" });
+          this.whenReleased("exit-released.txt", () => process.exit(0));
+          return;
+        }
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ restarted: parts.map(t => t.toJson()["text"] ?? null), sets: this.sets }) } });
+        if (parts.some(t => t.toJson()["text"] === "Answer later")) {
+          const released = setInterval(() => {
+            if (!existsSync(join(process.cwd(), "restart-released.txt"))) return;
+            clearInterval(released);
+            this.respond(id, { stopReason: "end_turn" });
+          }, 10);
+          return;
+        }
         this.respond(id, { stopReason: "end_turn" });
         return;
       }
@@ -822,7 +857,9 @@ export class FakeAcpAgent {
       this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "late after response" } });
     }
     else if (method === "_x.ai/interject" || method === "x.ai/interject") {
-      if (Object.isNull(this.held)) { this.fail(id, "No prompt is running"); return; }
+      if (Object.isNull(this.held) || params.toJson()["text"] === "Refuse this") { this.fail(id, "No prompt is running"); return; }
+      if (params.toJson()["text"] === "Answer never")
+        process.exit(0);
       this.respond(id, { status: "queued" });
       this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ text: params.toJson()["text"], content: params.toJson()["content"] }) } });
       this.respond(this.held, { stopReason: "end_turn" });
@@ -1245,6 +1282,14 @@ export class FakeAcpAgent {
       cancelled: this.planLeftCancelled }) } });
     this.respond(prompt, { stopReason });
     this.planLeftPrompt = null;
+  }
+
+  private whenReleased(file: string, then: () => void): void {
+    const released = setInterval(() => {
+      if (!existsSync(join(process.cwd(), file))) return;
+      clearInterval(released);
+      then();
+    }, 10);
   }
 
   private respond(id: number, result: JsonValue): void {

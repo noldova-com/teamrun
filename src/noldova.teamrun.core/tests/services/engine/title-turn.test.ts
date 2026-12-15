@@ -93,6 +93,7 @@ export class TitleTurnTests {
       await listener.onObservedAsync(TitleTurnTests.observed);
       await listener.onUsageAsync(new ReplyUsage(10, 20, null, null));
       await listener.onPlanUsageAsync([], "t1");
+      await listener.onPlanLeftAsync("acceptEdits");
       await listener.onTaskStartedAsync(new TaskStart("t", "npm run dev", () => Promise.resolve()));
       listener.onTaskOutput("t", "text");
       await listener.onTaskEndedAsync(new TaskEnd("t", BackgroundTaskStatus.Failed, 2));

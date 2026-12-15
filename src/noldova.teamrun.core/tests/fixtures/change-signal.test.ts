@@ -111,7 +111,7 @@ export class ChangeSignalTests {
       asked += 1;
       return answer.promise;
     });
-    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, host.log);
+    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, () => host.context.instructionEdits.readTextsAsync(), host.log);
     const waited = host.until("the title ask", () => asked === 1);
 
     await titles.beginAsync(chat.id, "Fix the login page", new TitleModel(null, "fake", "fake-small"));
@@ -130,7 +130,7 @@ export class ChangeSignalTests {
       signals.push(signal);
       return new Promise(() => undefined);
     });
-    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, host.log);
+    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, () => host.context.instructionEdits.readTextsAsync(), host.log);
     await titles.beginAsync(chat.id, "Fix the login page", new TitleModel(null, "fake", "fake-small"));
     await host.until("the title ask", () => signals.length === 1);
     const waited = host.until("the ended ask", () => signals[0]?.aborted === true);
@@ -180,7 +180,7 @@ export class ChangeSignalTests {
     await using host = await CoreHost.createAsync();
     const waited = host.until("the command", () => host.commands.started.length === 1);
 
-    host.commands.start("npm test", host.directory.path, () => undefined);
+    host.commands.start("npm test", host.directory.path, () => undefined, new AbortController().signal);
 
     await waited;
   }
@@ -188,7 +188,7 @@ export class ChangeSignalTests {
   @TestMethod
   public async wakesOnAStoppedCommand(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const command = host.commands.start("npm test", host.directory.path, () => undefined);
+    const command = host.commands.start("npm test", host.directory.path, () => undefined, new AbortController().signal);
     const waited = host.until("the stop", () => command.stops === 1);
 
     await command.stopAsync();

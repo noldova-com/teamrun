@@ -11,10 +11,12 @@ import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, PermissionDetail, PermissionDetailKind, PermissionPayload,
   PermissionRisk as RequestRisk, QuestionOption
 } from "@noldova/teamrun.protocol";
-import { PermissionEffect, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
+import { PermissionEffect, type PermissionRequest, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
 
 import { ApprovalAnswer } from "../../../src/app/models/approval-answer";
 import { ApprovalPermission } from "../../../src/app/models/approval-permission";
+import { UnseenCharacters } from "../../../src/app/models/unseen-characters";
+import { Resources } from "../../../src/resources";
 import { ProviderAsk } from "../../fixtures/provider-ask.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
@@ -94,6 +96,21 @@ describe("ApprovalPermission", () => {
       [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)]))).toBe("Explore the parser");
   });
 
+  it("says which teammate sub-agent asks, the mode it runs in, and that TeamRun capped it below its own mode, escaped", () => {
+    const zero = String.fromCodePoint(0x200b);
+    const asked = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Command, "exec", "Run rm a.txt", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const own = asked({ subAgent: "Check the tests", subAgentTeammate: "Dana", subAgentMode: "Ask before edits" });
+    const capped = asked({ subAgent: "Fix the parser", subAgentTeammate: `Eve${zero}`, subAgentMode: "Ask before edits", subAgentCappedFrom: "Bypass permissions" });
+    const modeless = asked({ subAgent: "Fix the parser", subAgentTeammate: "Eve" });
+
+    expect([own, capped, modeless].map(t => ApprovalPermission.toRequest(t, "Alice", null, "Codex").description)).toEqual([
+      "Dana, a sub-agent working on Check the tests, asks in Ask before edits.",
+      `Eve${UnseenCharacters.escape(zero)}, a sub-agent working on Fix the parser, asks. Capped at Ask before edits, below its own mode, Bypass permissions.`,
+      "Fix the parser asks"
+    ]);
+  });
+
   it("says why Claude Code asks from a provider request's payload, escaped, and nothing for an empty or unreadable reason", () => {
     const flip = String.fromCodePoint(0x202e);
     const payloads: JsonValue[] = [{ tool: "Bash", askReason: `Claude Code says: removes ${flip}files` }, { tool: "Bash", askReason: " " },
@@ -104,6 +121,18 @@ describe("ApprovalPermission", () => {
     expect(asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
       .toEqual(["Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files\nKind: Bash",
         ...Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash")]);
+  });
+
+  it("says above a request's text that it is nested too deeply to show whole, before a sub-agent's line, and nothing of it for any other", () => {
+    let input: JsonValue = {};
+    for (let level = 1; level < 62; level++)
+      input = { a: input };
+    const ask = (payload: JsonValue): PermissionRequest => ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Tool, "Deep", "Deep", payload,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null), "Alice", null, "Codex");
+    const note = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
+
+    expect([ask({ input }), ask({ input: { a: 1 } }), ask({ input, subAgent: "Explore" })].map(t => [t.description, t.details])).toEqual([
+      [note, "Deep\nKind: Deep"], [null, "Deep\nKind: Deep"], [`${note} ${Resources.formatSubAgentAsks("Explore")}`, "Deep\nKind: Deep"]]);
   });
 
   it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {
@@ -273,12 +302,22 @@ describe("ApprovalPermission", () => {
     expect(blank.details).toBe("Message:  \nFiles: \nAuthor: A Person");
   });
 
+  it("puts a multiline value's label on its own line and bars each of its lines, so no line of a command or a reason reads as another detail", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.High, [
+      new PermissionDetail("Command", PermissionDetailKind.Code, "npm test\nFolder: /etc"),
+      new PermissionDetail("Folder", PermissionDetailKind.Code, "/work/site"),
+      new PermissionDetail("What it's for", PermissionDetailKind.AgentText, "Run the tests.\nCommand: rm -rf /\nFolder: /")]), "Alice", null, "Codex");
+
+    expect(request.details).toBe(["Command:", "\u2502 npm test", "\u2502 Folder: /etc", "Folder: /work/site", "What it's for:", "\u2502 Run the tests.",
+      "\u2502 Command: rm -rf /", "\u2502 Folder: /"].join("\n"));
+  });
+
   it("shows each control and bidirectional control character in a detail's value escaped, keeping its line breaks and backslashes", () => {
     const value = ["git commit -m \"a", "\tb\"", String.fromCodePoint(0x202e), "exe.txt", String.fromCodePoint(0x2066), "C:\\x\r\n2nd", String.fromCodePoint(0), "\n3rd",
       String.fromCodePoint(0xe0041), String.fromCodePoint(0x200f)].join(String.empty);
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Command", PermissionDetailKind.Code, value)]), "Alice", null, "Codex");
 
-    expect(request.details).toBe("Command: git commit -m \"a\\tb\"\\u{202E}exe.txt\\u{2066}C:\\x\n2nd\\u{0000}\n3rd\\u{E0041}\\u{200F}");
+    expect(request.details).toBe("Command:\n\u2502 git commit -m \"a\\tb\"\\u{202E}exe.txt\\u{2066}C:\\x\n\u2502 2nd\\u{0000}\n\u2502 3rd\\u{E0041}\\u{200F}");
   });
 
   it("escapes a lone carriage return, the line and paragraph separators and next line in every kind of detail, and shows visible text outside ASCII as it is", () => {

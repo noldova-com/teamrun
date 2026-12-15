@@ -10,11 +10,12 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
-  SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult, type TurnSteer, type TurnTools, type WakeTurn }
+  SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult,
+  type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
   from "@noldova/teamrun.core";
-import { RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
+import { InstructionKey, RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
   ProviderIdentity, type ProviderKind, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
   SenderEnvironment, type SharedMcpServerDefinition, type ProviderSignInCommand } from "@noldova/teamrun.protocol";
 
@@ -137,7 +138,7 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.plans?.nativeKind ?? null;
   }
 
-  public get backgroundSubAgentsNote(): string | null {
+  public get backgroundSubAgentsNote(): InstructionKey | null {
     return this.agent.backgroundSubAgentsNote;
   }
 
@@ -349,14 +350,15 @@ export class AcpAdapter implements IProviderAdapter {
     const readOnlyMode = this.readOnlyModeOf(asked);
     const restarts = new Set<string>();
     const held: AcpHeldSteer[] = [];
-    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string) => Promise<void>) => (t: string): Promise<void> => {
+    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string, reported: string | null) => Promise<string | null>) =>
+      (t: string, reported: string | null): Promise<string | null> => {
       if (Object.isUndefined(this.readOnlyModeOf(policy)) || policy === planned || this.agent.plans?.leavesPlan !== true)
-        return this.leavePlan(client, t, policy, planned);
+        return this.leavePlan(client, t, policy, planned, reported);
       this.sessionModes.set(client, this.agent.defaultMode);
       restarts.add(t);
       turn.restartAfterCancel();
       client?.notify(Resources.acpSessionCancel, { sessionId: t });
-      return Promise.resolve();
+      return Promise.resolve(null);
     };
     const createTurn = (target: ITurnListener, turnSignal: AbortSignal, policy: TurnRequest = asked, planned: TurnRequest = request): AcpTurn =>
       new AcpTurn(kindId, this.descriptor.displayName, this.agent.toolTitle,
@@ -528,7 +530,7 @@ export class AcpAdapter implements IProviderAdapter {
       }
       const instructions = listed ? request.instructions : request.instructionsWithoutTools ?? request.instructions;
       const role = [home, instructions].filter((t): t is string => !Object.isNull(t)).join(Resources.lineSeparator + Resources.lineSeparator);
-      const opening = request.compacts ? CoreResources.compactCommand : command ?? Resources.formatRolePrompt(role.length === 0 ? null : role, text);
+      const opening = request.compacts ? CoreResources.compactCommand : command ?? Resources.formatRolePrompt(role.length === 0 ? null : role, text, request.instructionEdits);
       turn.noteSent(opening);
       turn.watchRefusals(t => this.agent.readRefusal?.(t) ?? null);
       if (request.isolated)
@@ -555,13 +557,18 @@ export class AcpAdapter implements IProviderAdapter {
       let result = JsonReader.fromValue(await client.request(Resources.acpSessionPrompt, { sessionId, prompt }, null));
       if (restarts.has(sessionId))
         try {
-          await this.leavePlan(client, sessionId, asked, request);
+          const left = await this.leavePlan(client, sessionId, asked, request);
+          if (!Object.isNull(left))
+            await listener.onPlanLeftAsync(left);
           if (!signal.aborted && result.readNonBlankString(Resources.acpStopReasonField) === Resources.acpCancelled) {
-            turn.noteSent(CoreResources.planApprovedPrompt);
-            const sending = [...held];
-            const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: await this.restartBlocksOf(sending) }, null);
+            const approved = CoreResources.formatInstruction(InstructionKey.PlanApproved, request.instructionEdits);
+            turn.noteSent(approved);
+            const sending = held.splice(0);
+            const blocks = await this.restartBlocksOf(approved, sending);
+            const updated = turn.whenUpdated(client);
+            const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: blocks }, null);
             restarts.delete(sessionId);
-            sending.forEach(t => t.sent.resolve(true));
+            void Promise.race([updated, answer]).then(() => sending.forEach(t => t.sent.resolve(true)), (error: unknown) => sending.forEach(t => t.sent.reject(error)));
             result = JsonReader.fromValue(await answer);
           }
         }
@@ -593,13 +600,16 @@ export class AcpAdapter implements IProviderAdapter {
       step = Resources.turnStepHandled;
       if (!Object.isNull(client))
         await client.whenHandledAsync();
+      const limited = !signal.aborted && this.isUsageLimit(error);
       if (!Object.isNull(client) && !signal.aborted)
-        await this.reportPlanAfterFailure(client, request.provider, listener, error);
+        await (limited ? this.reportPlanUsage(client, request.provider, listener, turn.lastText)
+          : this.reportPlanAfterFailure(client, request.provider, listener, error));
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
         : !Object.isNull(client) && this.stoppedForSignOut.has(client) ? Resources.formatTurnStoppedForSignOut(this.descriptor.displayName)
-        : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describe(error);
+        : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionId, this.unconfirmed(observed, request.requested), signal.aborted ? null : failure,
-        turn.nativeTurnId, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null);
+        turn.nativeTurnId, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
+        limited ? new UsageLimit(null) : null, !signal.aborted && error instanceof AcpRequestException ? error.code : null);
     }
     finally {
       listener.onSteerable?.(null);
@@ -746,7 +756,7 @@ export class AcpAdapter implements IProviderAdapter {
   private async settle(steers: readonly Promise<boolean>[]): Promise<void> {
     const elapsed = new AbortController();
     try {
-      await Promise.race([Promise.all(steers), this.timer.delayAsync(this.timings.requestTimeout, elapsed.signal)]);
+      await Promise.race([Promise.allSettled(steers), this.timer.delayAsync(this.timings.requestTimeout, elapsed.signal)]);
     }
     finally {
       elapsed.abort();
@@ -754,17 +764,27 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private async steer(client: AcpClient, steering: IAcpSteering, sessionId: string, steer: TurnSteer): Promise<boolean> {
+    let params: JsonObject | null;
     try {
-      const params = steering.paramsOf(sessionId, steer, await this.blocksOf(steer.text, steer.attachments));
-      return !Object.isNull(params) && steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+      params = steering.paramsOf(sessionId, steer, await this.blocksOf(steer.text, steer.attachments));
     }
     catch {
       return false;
     }
+    if (Object.isNull(params) || !client.isConnected)
+      return false;
+    try {
+      return steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+    }
+    catch (error) {
+      if (error instanceof AcpRequestException)
+        return false;
+      throw error;
+    }
   }
 
-  private async restartBlocksOf(steers: readonly AcpHeldSteer[]): Promise<JsonValue[]> {
-    const blocks = await this.blocksOf(CoreResources.planApprovedPrompt, []);
+  private async restartBlocksOf(approved: string, steers: readonly AcpHeldSteer[]): Promise<JsonValue[]> {
+    const blocks = await this.blocksOf(approved, []);
     for (const held of steers) {
       try {
         blocks.push(...await this.blocksOf(held.steer.text, held.steer.attachments));
@@ -975,19 +995,24 @@ export class AcpAdapter implements IProviderAdapter {
     return models.find(t => Object.isNull(model) ? t.isDefault : t.id === model)?.configuredEffort ?? null;
   }
 
-  private async leavePlan(client: AcpClient | null, sessionId: string, asked: TurnRequest, request: TurnRequest): Promise<void> {
+  private async leavePlan(client: AcpClient | null, sessionId: string, asked: TurnRequest, request: TurnRequest, reported: string | null = null)
+    : Promise<string | null> {
     const leaves = this.agent.plans?.leavesPlan === true;
     if (leaves)
-      this.sessionModes.set(client, this.agent.defaultMode);
+      this.sessionModes.set(client, reported ?? this.agent.defaultMode);
     if (asked === request || Object.isNull(client))
-      return;
+      return null;
     const wanted = this.agent.modes.find(t => t.id === asked.requested.mode && t.id !== this.planMode);
     const mode = Object.isUndefined(wanted) || this.runsInDefault(wanted.id) ? this.agent.defaultMode : wanted.id;
-    if (Object.isNull(mode) || (leaves && mode === this.agent.defaultMode))
-      return;
+    const worked = Object.isNull(asked.requested.mode) ? this.agent.defaultMode : asked.requested.mode;
+    if (Object.isNull(mode))
+      return null;
+    if (leaves && mode === this.agent.defaultMode)
+      return Object.isNull(reported) || reported === mode ? worked : null;
     await client.request(Resources.acpSessionSetMode, { sessionId, modeId: mode });
     if (leaves)
       this.sessionModes.set(client, mode);
+    return worked;
   }
 
   private async noteWakeModeAsync(client: AcpClient | null, planned: TurnRequest, wake: WakeTurn): Promise<void> {
@@ -1280,7 +1305,7 @@ export class AcpAdapter implements IProviderAdapter {
     if (Object.isUndefined(reader))
       return models;
     const launch = reader.launch(provider, environment);
-    const result = await new CommandRunner(this.starter, Resources.levelListOutputLength).run(launch.command.withOrigin(this.originOf(provider)),
+    const result = await new CommandRunner(this.starter, Resources.levelListOutputLength, this.timer).run(launch.command.withOrigin(this.originOf(provider)),
       launch.environment, this.timings.requestTimeout, null, launch.directory).catch(() => null);
     if (Object.isNull(result) || !result.succeeded)
       return models;
@@ -1500,6 +1525,10 @@ export class AcpAdapter implements IProviderAdapter {
       await channel?.endAsync();
     }
     this.clients.delete(client);
+  }
+
+  private isUsageLimit(error: unknown): boolean {
+    return error instanceof AcpRequestException && this.agent.isUsageLimit?.(error.code, FailureDescriber.describe(error)) === true;
   }
 
   private isAuthRequired(error: unknown): boolean {

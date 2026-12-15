@@ -20,6 +20,9 @@ LICENSE file in the root directory of this source tree.
   @if (expandable()) {
     <button type="button" class="wake-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   }
+  @if (checkRows(); as rows) {
+    <nol-teamrun-empty-reply-check [message]="message()" [rows]="rows" />
+  }
 </p>
 @if (isOpen() && expandable()) {
   <div class="wake-replies" role="region" [attr.aria-label]="regionLabel()">

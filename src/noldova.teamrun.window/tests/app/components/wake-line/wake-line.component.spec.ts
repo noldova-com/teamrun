@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Chat, ChatListParams, DetailKind, LinkedFile, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, MethodName,
+import { Chat, ChatListParams, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, MethodName,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -222,13 +222,13 @@ describe("WakeLineComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
-    it(`turns its chat link toward the text colour on hover with no underline, as a send line's place does (${mode})`, async () => {
+    it(`turns its chat's name to the link colour on hover with no underline, as a send line's place does (${mode})`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
       await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
       const chat = PartReads.one(part.root, ".wake-chat");
       const probe = part.root.appendChild(document.createElement("span"));
-      probe.style.color = "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      probe.style.color = "var(--nol-link)";
       const expected = getComputedStyle(probe).color;
       probe.remove();
       const resting = getComputedStyle(chat).color;
@@ -314,7 +314,8 @@ describe("WakeLineComponent", () => {
   it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a teammate's reply", async () => {
     part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed,
       "Read [the architecture](documents/ARCHITECTURE.md) first.")], null, null),
-      t => t.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson()));
+      t => t.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson()));
     await part.toggleAsync();
     await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
 
@@ -335,7 +336,8 @@ describe("WakeLineComponent", () => {
     part = await WakeLinePart.createPreparedAsync(new WakeReceived("c9", [new WakeReply("Alice", MessageStatus.Completed, "Read [the readme](README.md).")], null, null),
       t => t.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
         .answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()])
-        .answer(MethodName.LinkedFileRead, () => new LinkedFile("README.md", String.empty, "# Other", SampleData.timestamp).toJson()));
+        .answer(MethodName.LinkedFileRead, u => new LinkedFile("README.md", String.empty, "# Other", SampleData.timestamp,
+          LinkedFileReadParams.fromJson(u).path).toJson()));
     await Wait.until(() => expect(part.text(".wake-chat")).toBe("from Elsewhere"));
     await part.toggleAsync();
     await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);

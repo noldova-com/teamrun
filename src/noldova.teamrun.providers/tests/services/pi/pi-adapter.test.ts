@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -14,14 +14,16 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
   from "@noldova/teamrun.core";
-import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
+import { ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
-import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
@@ -62,6 +64,10 @@ export class PiAdapterTests {
       adapter.descriptor.supportsFork, adapter.descriptor.supportsSignIn, adapter.descriptor.profile?.variable, adapter.descriptor.profile?.signInCommand,
       adapter.descriptor.profile?.usualFolder]));
     Assert.isTrue(adapter.descriptor.abilities === ProviderAbilityTable.pi);
+    Assert.areEqual(JSON.stringify([[ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI], false, false, null, false, false, true, false, false]), JSON.stringify([
+      adapter.descriptor.apiKeyVendors, adapter.descriptor.namesChats, adapter.descriptor.confirmsSignInAtPrompt, adapter.descriptor.ownMcpServersShortNote,
+      adapter.descriptor.choosesServerPath, adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,
+      adapter.descriptor.takesServerAddress]));
     Assert.areEqual(JSON.stringify(["pi", false, "/logout", false]), JSON.stringify([adapter.descriptor.profile?.toolCommand, adapter.descriptor.supportsSignOut,
       adapter.descriptor.signOutCommand, adapter.descriptor.signOutEndsWithCommand]));
     Assert.areEqual(join(homedir(), "pi-elsewhere"), own.createAdapter().descriptor.profile?.usualFolder);
@@ -143,6 +149,189 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async checksAKeyedProviderWithTheKeyPiGetsFromTeamRunsHelperAndLeavesNoEntryAfterwards(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+
+    const check = await host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys()).checkSignIn(provider);
+
+    Assert.areEqual(AuthStatus.LoggedIn, check.authStatus);
+    Assert.areEqual(JSON.stringify([{ argv: ["auth", "check", "--provider", "anthropic", "--json"], agentDir: provider.profileDir,
+      key: NamedApiKeys.valueOf("k1") }]), JSON.stringify(host.records));
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsTheKeysEntryWhileAKeyedTurnsPiRunsAndRemovesItWhenPiCloses(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const result = await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    const kept = Object.keys(JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson());
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(host.records.filter(t => t["argv"] !== undefined).map(t => t["credentials"])[0]));
+    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(kept));
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async releasesAProvidersKeptPiAndItsEntryAtOnceAndLeavesOtherProvidersRunning(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
+    const started = host.programs.started.length;
+
+    await adapter.releaseProviderAsync(provider);
+    const afterRelease = host.programs.ended.length;
+    const again = await adapter.runTurn(host.createRequest("Again", provider), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.releaseProviderAsync(provider);
+
+    Assert.areEqual(started - 1, afterRelease);
+    Assert.areEqual(TurnOutcome.Completed, again.outcome);
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async failsAKeyedTurnWhosePiIsStillStartingWhenItsProviderIsReleasedAndWritesNoEntry(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    writeFileSync(join(provider.profileDir, "auth.json"), "{}");
+    const lock = `${realpathSync(join(provider.profileDir, "auth.json"))}.lock`;
+    mkdirSync(lock);
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const running = adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    await Wait.until(() => existsSync(host.directory.resolve("keys")) && readdirSync(host.directory.resolve("keys")).length > 0, "No key was granted.");
+    const releasing = adapter.releaseProviderAsync(provider);
+    rmSync(lock, { recursive: true });
+    const result = await running;
+    await releasing;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.piProviderReleased]), JSON.stringify([result.outcome, result.error]));
+    Assert.areEqual(0, host.records.length);
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async removesAnEntryACrashedRunLeftWhenItsProviderIsReleasedAtStartup(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    const tokenFile = join(host.directory.resolve("keys"), `${Resources.apiKeyFolderPrefix}old`, "token");
+    const own = { type: "api_key", key: `!sh /home/person/${Resources.apiKeyScriptName} 1 token` };
+    writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: `!sh x 1 ${Resources.formatPiKeyMarker(tokenFile)}'` },
+      openai: own }));
+
+    await host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys()).releaseProviderAsync(provider);
+
+    Assert.areEqual(JSON.stringify({ openai: own }), JSON.stringify(JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson()));
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhileItReadsPisVersionAndRunsNoCheck(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    const releasing: Promise<void>[] = [];
+    host.versionReader.versions = ["1.4.0"];
+    host.versionReader.onRead = () => releasing.push(adapter.releaseProviderAsync(provider));
+
+    const check = await adapter.checkSignIn(provider);
+    await Promise.all(releasing);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(1, releasing.length);
+    Assert.areEqual(0, host.records.length);
+    Assert.isFalse(existsSync(join(provider.profileDir, "auth.json")));
+    const keys = host.directory.resolve("keys");
+    Assert.isFalse(existsSync(keys) && readdirSync(keys).some(t => t.startsWith(Resources.apiKeyFolderPrefix)));
+  }
+
+  @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhileItTakesTheKeysHoldAndRunsNoCheck(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const keys = new NamedApiKeys();
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, keys);
+    const releasing: Promise<void>[] = [];
+    host.versionReader.versions = ["1.4.0"];
+    keys.beforeRead = () => {
+      if (releasing.length === 0)
+        releasing.push(adapter.releaseProviderAsync(provider));
+      return Promise.resolve();
+    };
+
+    const check = await adapter.checkSignIn(provider);
+    await Promise.all(releasing);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(1, releasing.length);
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async leavesANewKeysEntryAloneWhenAnUnkeyedCheckReleasedWhileItReadsPisVersionResumes(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    const tokenFile = join(host.directory.resolve("keys"), `${Resources.apiKeyFolderPrefix}new`, "token");
+    const entry = { type: "api_key", key: `!sh x 1 ${Resources.formatPiKeyMarker(tokenFile)}'` };
+    host.versionReader.versions = ["1.4.0"];
+    host.versionReader.beforeAnswerAsync = async () => {
+      await adapter.releaseProviderAsync(provider);
+      writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify({ anthropic: entry }));
+    };
+
+    const check = await adapter.checkSignIn(provider);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    const saved = JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson();
+    Assert.areEqual(JSON.stringify({ anthropic: entry }), JSON.stringify(saved));
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async stopsARunningSignInCheckWhoseProviderIsReleasedAndRemovesTheKeysEntryAtOnce(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const checking = adapter.checkSignIn(provider);
+    await Wait.until(() => host.records.length > 0, "Pi's check didn't start.");
+    const key = JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).readObject("anthropic").readString("key");
+    await adapter.releaseProviderAsync(provider);
+    const afterRelease = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+    const check = await checking;
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(NamedApiKeys.valueOf("k1"), host.records[0]?.["key"]);
+    Assert.areEqual("{}", afterRelease);
+    Assert.areEqual("1|", await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell));
+  }
+
+  @TestMethod
+  public async refusesAKeyedProviderWhoseProfileHasThePersonsOwnSignInForTheVendor(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const own = JSON.stringify({ anthropic: { type: "oauth", access: "a", refresh: "r", expires: 1 } });
+    writeFileSync(join(provider.profileDir, "auth.json"), own);
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const check = await adapter.checkSignIn(provider);
+    const result = await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.formatPiOwnSignIn("anthropic")]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.formatPiOwnSignIn("anthropic")]), JSON.stringify([result.outcome, result.error]));
+    Assert.areEqual(0, host.records.length);
+    Assert.areEqual(own, readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
   public async failsTheSignInCheckWhenAuthCheckRunsPastItsTime(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
 
@@ -171,19 +360,51 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData("text", true)
-  @TestData("no-state", false)
-  public async asksPiForTheProviderOfItsStartingModelWhenTheSettingsNameNoneSoAnEnvironmentKeyCounts(scenario: string, signedIn: boolean): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+  public async asksPiForTheProviderOfItsStartingModelWhenTheSettingsNameNoneSoAnEnvironmentKeyCounts(): Promise<void> {
+    await using host = new PiTestHost();
 
     const check = await host.createAdapter().checkSignIn(host.createProvider(null));
     const authChecks = host.records.filter(t => (t["argv"] as string[] | undefined)?.[0] === "auth").map(t => t["argv"]);
 
     await host.programs.endedAt(host.programs.started.length);
 
-    Assert.areEqual(signedIn ? AuthStatus.LoggedIn : AuthStatus.LoggedOut, check.authStatus);
-    Assert.areEqual(JSON.stringify(signedIn ? [["auth", "check", "--provider", "anthropic", "--json"]] : []), JSON.stringify(authChecks));
+    Assert.areEqual(AuthStatus.LoggedIn, check.authStatus);
+    Assert.areEqual(JSON.stringify([["auth", "check", "--provider", "anthropic", "--json"]]), JSON.stringify(authChecks));
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 300, "Pi did not answer get_state within the timeout.")
+  @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi exited (code 3")
+  @TestData("TEAMRUN_FAKE_PI_TURN", "no-state", 20_000, "Not ready")
+  public async failsTheSignInCheckWithItsReasonAndNeverSaysSignedOutWhenPiDoesntReportItsState(variable: string, value: string, limit: number,
+    reason: string): Promise<void> {
+    await using host = new PiTestHost({ [variable]: value });
+    const adapter = host.createAdapter(host.command, new ProviderTimings(5000, limit, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20));
+
+    const check = await adapter.checkSignIn(host.createProvider(null));
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(AuthStatus.Error, check.authStatus, check.error ?? "no error");
+    Assert.isTrue(check.error?.includes(reason) === true, check.error ?? "no error");
+    Assert.areNotEqual(Resources.piChooseModel, check.error);
+    Assert.isFalse(host.records.some(t => (t["argv"] as string[] | undefined)?.[0] === "auth"));
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhilePiStartsForItsState(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider(null);
+    const adapter = host.createAdapter();
+
+    const checking = adapter.checkSignIn(provider);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("state-held.txt")), checking);
+    await adapter.releaseProviderAsync(provider);
+    const check = await checking;
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.isFalse(host.records.some(t => (t["argv"] as string[] | undefined)?.[0] === "auth"));
   }
 
   @TestMethod
@@ -996,6 +1217,24 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async startsNoIdleLimitForAPiThatShutdownClosesWhileItsCompletedTurnEnds(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const closings: Promise<void>[] = [];
+    listener.onSteerable = t => {
+      if (Object.isNull(t))
+        closings.push(adapter.shutdown());
+    };
+
+    const result = await adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
+    await Promise.all(closings);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 1, 0]),
+      JSON.stringify([result.outcome, closings.length, host.programs.ended.length, host.idleTimer.pending]));
+  }
+
+  @TestMethod
   public async keepsEachSessionsPiApartIncludingACompactedOneAndClosesThemAllOnShutdown(): Promise<void> {
     await using host = new PiTestHost();
     const adapter = host.createAdapter();
@@ -1265,6 +1504,28 @@ export class PiAdapterTests {
 
     const [keptPi, , runningPi] = host.programs.started.map(t => t.processId);
     Assert.areEqual(JSON.stringify([[keptPi], [keptPi, runningPi], TurnOutcome.Completed]), JSON.stringify([first, host.programs.ended, result.outcome]));
+  }
+
+  @TestMethod
+  public async leavesASteerPiExitedWithoutAnsweringUnknown(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
+    await Wait.untilOrSettled(() => offers.length === 1, running);
+    const offered = offers[0];
+    const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
+    const failure = await Assert.throwsAsync(() => offered?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), PiRpcException);
+    const result = await running;
+    const late = await offered?.(new TurnSteer("Too late", []));
+
+    Assert.areEqual("false|false", [unread, late].join("|"));
+    Assert.isFalse(failure instanceof PiRefusedException);
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("Answer never", host.commands("steer").map(t => t["message"]).join());
   }
 
   @TestMethod

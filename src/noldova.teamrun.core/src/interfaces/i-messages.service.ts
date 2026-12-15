@@ -12,6 +12,7 @@ import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, Message
 
 export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
+  listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -23,6 +24,7 @@ export interface IMessagesService {
   readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
   clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
   findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
   findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
@@ -34,6 +36,7 @@ export interface IMessagesService {
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;

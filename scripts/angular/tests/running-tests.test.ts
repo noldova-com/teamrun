@@ -20,7 +20,8 @@ import { NodeDelays } from "../node-delays.ts";
 import { RunningTests } from "../running-tests.ts";
 
 const name = "app/history-message.component.spec.ts > HistoryMessageComponent > shows a tool call's output";
-const reported = `The test "${name}" has run for 60 s and not ended`;
+const reported = `The test "${name}" has run for 60 s and not ended.`;
+const running = `The test "${name}" is still running`;
 
 class PendingDelay {
   public readonly until: number;
@@ -140,7 +141,7 @@ describe("RunningTests", () => {
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
 
-    assert.deepEqual(context.logged, [`${reported}: its page answered, so the test waits on something that hasn't come.`]);
+    assert.deepEqual(context.logged, [reported, `${running}: its page answered, so the test waits on something that hasn't come.`]);
     assert.deepEqual(context.page.asked, ["true"]);
   });
 
@@ -152,11 +153,11 @@ describe("RunningTests", () => {
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
     await delays.advanceAsync(RunningTests.ANSWER_WAIT - 1);
 
-    assert.deepEqual(context.logged, []);
+    assert.deepEqual(context.logged, [reported]);
 
     await delays.advanceAsync(1);
 
-    assert.deepEqual(context.logged, [`${reported}: its page didn't answer within 10 s, so the page's main thread is busy or frozen.`]);
+    assert.deepEqual(context.logged, [reported, `${running}: its page didn't answer within 10 s, so the page's main thread is busy or frozen.`]);
   });
 
   it("says the run has lost the page when asking the page fails", async () => {
@@ -166,7 +167,7 @@ describe("RunningTests", () => {
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
 
-    assert.deepEqual(context.logged, [`${reported}: asking its page failed, so the run has lost the page: Target page, context or browser has been closed.`]);
+    assert.deepEqual(context.logged, [reported, `${running}: asking its page failed, so the run has lost the page: Target page, context or browser has been closed.`]);
   });
 
   it("gives a failure that isn't an Error as text", async () => {
@@ -176,8 +177,27 @@ describe("RunningTests", () => {
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
 
-    assert.deepEqual(context.logged, [`${reported}: asking its page failed, so the run has lost the page: closed.`]);
+    assert.deepEqual(context.logged, [reported, `${running}: asking its page failed, so the run has lost the page: closed.`]);
   });
+
+  for (const isPageLost of [true, false])
+    it(`says a test that ended while its page was asked is slow, not stuck, when the page ${isPageLost ? "was lost" : "answered"}`, async () => {
+      const delays = new ManualDelays();
+      const answer = Promise.withResolvers<unknown>();
+      const context = new FakeTestCommandContext(new FakeTestPage(() => answer.promise));
+      const tests = new RunningTests(delays);
+
+      tests.started(context, name);
+      await delays.advanceAsync(RunningTests.REPORTED_AFTER);
+      tests.ended(context, name);
+      if (isPageLost)
+        answer.reject(new Error("Target page, context or browser has been closed"));
+      else
+        answer.resolve(true);
+      await delays.advanceAsync(0);
+
+      assert.deepEqual(context.logged, [reported, `The test "${name}" ended while its page was asked, so it's slow, not stuck.`]);
+    });
 
   it("counts a test started again, as on a retry, from its new start", async () => {
     const delays = new ManualDelays();
@@ -193,7 +213,7 @@ describe("RunningTests", () => {
 
     await delays.advanceAsync(1);
 
-    assert.equal(context.logged.length, 1);
+    assert.deepEqual(context.logged, [reported, `${running}: its page answered, so the test waits on something that hasn't come.`]);
   });
 
   it("follows tests of different files apart", async () => {
@@ -207,7 +227,7 @@ describe("RunningTests", () => {
     tests.ended(context, other);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
 
-    assert.deepEqual(context.logged, [`${reported}: its page answered, so the test waits on something that hasn't come.`]);
+    assert.deepEqual(context.logged, [reported, `${running}: its page answered, so the test waits on something that hasn't come.`]);
   });
 });
 

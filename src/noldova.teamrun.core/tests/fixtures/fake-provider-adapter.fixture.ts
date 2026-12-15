@@ -33,7 +33,7 @@ import {
   UsageLimit
 } from "@noldova/teamrun.core";
 import { AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider, ProviderIdentity, ProviderKind, ProviderContextWindows, ProviderMode, ProviderModel, ProviderModelList,
-  ProviderProfile, type ProviderSignInCommand, ProviderSpeed }
+  ProviderProfile, type ProviderSignInCommand, ProviderSpeed, type InstructionKey }
   from "@noldova/teamrun.protocol";
 import { AbilityCell, AbilitySource, type ApiKeyVendor, type OwnMcpServer, ProviderAbilities, ProviderAbility, type ReplyAction, type ReplyUsage,
   RoleApplication, type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
@@ -89,11 +89,12 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public explorerMode?: string;
   public explorerUnavailable?: string;
   public subAgentUnavailable?: string;
-  public backgroundSubAgentsNote?: string | null;
+  public backgroundSubAgentsNote?: InstructionKey | null;
   public planMode: string | null = null;
   public planExitKind: string | null = null;
   public beforePlanLeaving: (() => Promise<unknown>) | null = null;
   public leavesPlanMode: boolean = true;
+  public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -116,6 +117,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public holdTurn: ((request: TurnRequest, signal: AbortSignal) => Promise<void>) | null = null;
   public outcome: TurnOutcome = TurnOutcome.Completed;
   public error: string | null = null;
+  public code: number | null = null;
   public action: ReplyAction | null = null;
   public readonly limits: Map<string, UsageLimit> = new Map<string, UsageLimit>();
   public failWith: unknown = null;
@@ -140,11 +142,20 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public refusedPlans: readonly string[] = [];
+  public planFailure: Error | null = null;
+  public plansFirst?: (nativeSessionIds: readonly string[]) => Promise<readonly string[]> = nativeSessionIds => {
+    this.plannedSessions.push(nativeSessionIds);
+    if (this.returnsToPlan)
+      this.lastListener?.onPlanReturned?.();
+    ChangeSignal.notify();
+    return Object.isNull(this.planFailure) ? Promise.resolve(nativeSessionIds.filter(t => this.refusedPlans.includes(t))) : Promise.reject(this.planFailure);
+  };
   public formatQuestionReply?: (replyTo: string, question: string, answer: string) => string;
 
   public constructor(id: string = "fake", supportsFork: boolean = false, supportsSignIn: boolean = false, usualFolder: string | null = null,
     ownMcpServersUnavailable: string | null = null, supportsSignOut: boolean = false, singleAccount: string | null = null,
-    choosesServerPath: boolean = false, reportsLimits: boolean = false, apiKeyVendor: ApiKeyVendor | null = null,
+    choosesServerPath: boolean = false, reportsLimits: boolean = false, apiKeyVendors: readonly ApiKeyVendor[] = [],
     takesServerAddress: boolean = false) {
     const works = AbilityCell.works(AbilitySource.Acp);
     const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works.toJson()])) }).cells;
@@ -153,7 +164,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
       [ProviderAbility.SeveralAccounts]: Object.isNull(singleAccount) ? works : AbilityCell.cannot(singleAccount) });
     this.descriptor = new ProviderKind(id, "Fake provider", true, supportsSignIn, null,
       Object.isNull(usualFolder) ? null : new ProviderProfile("FAKE_HOME", null, usualFolder), supportsSignOut, null, false, singleAccount, false, null, abilities,
-      false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits, true, false, apiKeyVendor,
+      false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits, true, false, apiKeyVendors,
       takesServerAddress);
     if (supportsSignOut)
       this.signOut = async provider => {
@@ -177,12 +188,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
   public runsIsolated(): void {
     this.askIsolated = (request, listener, signal) => this.runTurn(request, listener, signal);
-  }
-
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
-    this.plannedSessions.push(nativeSessionIds);
-    ChangeSignal.notify();
-    return Promise.resolve();
   }
 
   public forkSession(request: ForkRequest): Promise<ForkedSession> {
@@ -335,7 +340,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (!Object.isNullOrUndefined(limit))
       return new TurnResult(TurnOutcome.Failed, sessionId, observed, "Fixture reached its usage limit", turnId, null, limit);
 
-    return new TurnResult(this.outcome, sessionId, observed, this.error, turnId, this.action);
+    return new TurnResult(this.outcome, sessionId, observed, this.error, turnId, this.action, null, this.code);
   }
 
   public requested(count: number): Promise<void> {

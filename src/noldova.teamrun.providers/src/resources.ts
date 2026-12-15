@@ -9,7 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -21,6 +21,8 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
+import { ApiKeyResources } from "./services/keys/api-key-resources.js";
 
 export class Resources {
   public static readonly acpBase64Encoding: BufferEncoding = "base64";
@@ -189,6 +191,19 @@ export class Resources {
   public static readonly piSharedServersVariable: string = "TEAMRUN_PI_SHARED_SERVERS";
   public static readonly piOwnVariablePrefix: string = "TEAMRUN_PI_";
   public static readonly piAuthFile: string = "auth.json";
+  public static readonly piEmptyAuth: string = "{}";
+  public static readonly piAuthIndent: number = 2;
+  public static readonly piAuthLockSuffix: string = ".lock";
+  public static readonly piAuthLockAttempts: number = 600;
+  public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthStaleTime: number = 30000;
+  public static readonly piCommandPrefix: string = "!";
+  public static readonly piApiKeyType: string = "api_key";
+  public static readonly piCredentialTypeField: string = "type";
+  public static readonly piCredentialKeyField: string = "key";
+  public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
+  public static readonly piCheckReleased: string = "TeamRun stopped this check because the provider's API key or settings changed. Check again.";
+  public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
@@ -224,9 +239,9 @@ export class Resources {
     `    if (mode === ${JSON.stringify(Resources.piAllowAllMode)} || readOnlyTools.includes(event.toolName))`,
     "      return undefined;",
     `    if (mode === ${JSON.stringify(Resources.piReadOnlyMode)})`,
-    "      return { block: true, reason: \"TeamRun runs this Pi chat read-only.\" };",
+    `      return { block: true, reason: ${JSON.stringify(CoreResources.piReadOnlyDenied)} };`,
     `    const allowed = await ctx.ui.confirm(${JSON.stringify(Resources.piApprovalTitle)}, JSON.stringify({ toolName: event.toolName, input: event.input }));`,
-    "    return allowed ? undefined : { block: true, reason: \"The person refused this tool in TeamRun.\" };",
+    `    return allowed ? undefined : { block: true, reason: ${JSON.stringify(CoreResources.piToolRefused)} };`,
     "  });",
     "  const register = (name, config) => {",
     "    try {",
@@ -453,7 +468,6 @@ export class Resources {
   public static readonly codexTierNotServedReason: string = "tier_not_served";
   public static readonly codexModelContextWindowSetting: string = "model_context_window";
   public static readonly codexContextWindowMinimum: number = 64_000;
-  public static readonly codexUnreportedContextWindow: number = 128_000;
   public static readonly codexContextWindowPresets: readonly number[] = [128_000, 256_000, 500_000];
   public static readonly codexUsableWindowShare: number = 0.95;
   public static readonly codexWindowRounding: number = 1_000;
@@ -586,6 +600,8 @@ export class Resources {
   public static readonly acpToolCall: string = "tool_call";
   public static readonly acpToolUpdate: string = "tool_call_update";
   public static readonly acpPlanUpdate: string = "plan";
+  public static readonly acpPromptWorkUpdates: readonly string[] = [Resources.acpUserChunk, Resources.acpMessageChunk, Resources.acpThoughtChunk, Resources.acpToolCall,
+    Resources.acpToolUpdate, Resources.acpPlanUpdate];
   public static readonly acpCurrentModeUpdate: string = "current_mode_update";
   public static readonly acpEntriesField: string = "entries";
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>> = {
@@ -968,6 +984,7 @@ export class Resources {
   public static readonly claudeKindId: string = "claude";
   public static readonly claudeFastSpeed: string = "fast";
   public static readonly claudeFastSpeedName: string = "Fast";
+  public static readonly claudeOnlyTip: string = "TeamRun";
   public static readonly claudeStandardSpeed: string = "standard";
   public static readonly claudeStandardSpeedName: string = "Standard";
   public static readonly claudeFastModeOn: string = "on";
@@ -1281,6 +1298,7 @@ export class Resources {
   public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
   public static readonly codexOpenAiProviderId: string = "openai";
   public static readonly fulfilledStatus: "fulfilled" = "fulfilled";
+  public static readonly rejectedStatus: "rejected" = "rejected";
   public static readonly codexOpenAiBaseUrl: string = "https://api.openai.com/v1";
   public static readonly codexOpenAiBaseUrlSetting: string = "openai_base_url";
   public static readonly codexCredentialsStoreSetting: string = "cli_auth_credentials_store";
@@ -1436,17 +1454,15 @@ export class Resources {
     "A program reads its secret up to the first line break, so the secret can't hold a line break or a null character.";
   public static readonly hiddenProcessSecret: string = "[secret]";
   public static readonly claudeKeyDescriptorVersion: string = ProtocolResources.claudeKeyDescriptorVersion;
-  public static readonly anthropicApiAddress: string = "https://api.anthropic.com";
-  public static readonly claudeManagedSource: string = "managed";
   public static readonly claudeManagedRoute: string = "Claude Code's managed settings set where API requests go or which key they use, "
     + "so TeamRun didn't hand Claude Code the provider's API key.";
   public static readonly claudeManagedRouteUnread: string = "TeamRun couldn't read Claude Code's managed settings, "
     + "so it didn't hand Claude Code the provider's API key.";
   public static readonly claudeManagedHelper: string = "Claude Code's managed settings run an administrator's policy helper, which TeamRun can't check, "
     + "so TeamRun didn't hand Claude Code the provider's API key. Use the profile's own sign-in instead of the key, or ask your administrator.";
-  public static readonly claudePolicyClear: string = "clear";
-  public static readonly claudePolicyReroutes: string = "reroutes";
-  public static readonly claudePolicyHelper: string = "helper";
+  public static readonly claudePolicyClear: string = ClaudeKeyResources.policyClear;
+  public static readonly claudePolicyReroutes: string = ClaudeKeyResources.policyReroutes;
+  public static readonly claudePolicyHelper: string = ClaudeKeyResources.policyHelper;
   public static readonly claudePolicyVerdicts: readonly string[] = [Resources.claudePolicyClear, Resources.claudePolicyReroutes, Resources.claudePolicyHelper];
   public static readonly claudePolicyTimeout: number = 30_000;
   public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
@@ -1460,22 +1476,21 @@ export class Resources {
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
   public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
     + "Check the key in Settings, API keys.";
-  public static readonly claudeKeyTokenBytes: number = 32;
-  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
-  public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly apiKeyTokenBytes: number = 32;
+  public static readonly apiKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly apiKeyScriptName: string = "print-api-key.js";
+  public static readonly apiKeyTokenFile: string = "token";
   public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
-  public static readonly claudeKeyPath: string = "/";
-  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
-  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
-  public static readonly claudeKeyPrinterFailedExit: number = 1;
-  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly apiKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly apiKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly apiKeyServerWithoutPort: string = "TeamRun's API key server got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
   public static readonly ownerOnlyFolderMode: number = 0o700;
-  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly loopbackAddress: string = ApiKeyResources.loopbackAddress;
   public static readonly requestEvent: string = "request";
   public static readonly getMethod: string = "GET";
-  public static readonly okStatus: number = 200;
+  public static readonly okStatus: number = ApiKeyResources.okStatus;
   public static readonly notFoundStatus: number = 404;
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
@@ -1562,12 +1577,15 @@ export class Resources {
   public static readonly contentLengthHeader: RegExp = /^content-length: *(\d{1,9})$/i;
   public static readonly listSeparator: string = ", ";
   public static readonly requestIdSeparator: string = ":";
+  public static readonly lineBreakPattern: RegExp = /\r\n?|[\n\v\f\u0085\u2028\u2029]/;
+  public static readonly blockSeparator: string = "\n\n";
   public static readonly ellipsis: string = "…";
   public static readonly jsonObjectStart: string = "{";
   public static readonly maximumOutputLength: number = 512 * 1024;
   public static readonly levelListOutputLength: number = 16 * 1024 * 1024;
   public static readonly maximumStderrChunks: number = 50;
   public static readonly maximumSummaryLength: number = 500;
+  public static readonly maximumCodexResultLength: number = 8000;
   public static readonly maximumReasoningLength: number = 4000;
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
@@ -1695,6 +1713,7 @@ export class Resources {
   public static readonly grokShortHomeNameLength: number = 8;
   public static readonly grokShortHomeHash: string = "sha256";
   public static readonly grokShortHomeEncoding: "hex" = "hex";
+  public static readonly grokUsageLimitPattern: RegExp = /\bstatus 402\b|usage balance exhausted/iu;
   public static readonly grokImageNamePattern: RegExp = /^\d{1,6}\.(?:jpe?g|png|webp)$/i;
   public static readonly pathSeparatorPattern: RegExp = /[\\/]/;
   public static readonly executableSuffixPattern: RegExp = /\.exe$/;
@@ -2145,14 +2164,8 @@ export class Resources {
   public static readonly codexReadOnlyMode: string = "read-only";
   public static readonly codexReadOnlyModeName: string = "Read Only";
   public static readonly codexReadOnlyModeDescription: string = "Reads files in the workspace, and asks before edits and internet access.";
-  public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended, and its result is in this turn. "
-    + "Go on with the work it was for, or end your turn if nothing is left.";
   public static readonly acpSubAgentUnavailable: string = "It can't turn its own sub-agents off for one turn, "
     + "so a sub-agent there could start sub-agents of its own.";
-  public static readonly acpBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background ends when your turn ends, "
-    + "and nothing it finds reaches you after that, so wait for each one's result before you end your turn.";
-  public static readonly copilotBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background keeps your turn open until it ends, "
-    + "and its result reaches you in that turn, so no one can send you a message until then, and stopping your turn ends it.";
   public static readonly codexExplorerUnavailable: string = "Codex runs the commands your Codex rules allow outside its read-only sandbox, and TeamRun can't turn those rules off for one chat, so an explorer there could change files.";
   public static readonly codexDefaultMode: string = "auto";
   public static readonly codexDefaultModeName: string = "Default";
@@ -2473,7 +2486,6 @@ export class Resources {
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
   public static readonly claudeOwnServersNotSet: string = "Claude couldn't set this chat's MCP servers. Its reason isn't shown, since your own servers' settings can hold tokens.";
-  public static readonly claudeOtherMcpToolDenied: string = "TeamRun lets Claude use only TeamRun's own MCP tools and the shared servers turned on for it.";
   public static readonly claudeWakeToolsRefused: string = "TeamRun's tools are unavailable in this reply: TeamRun refused the chat's token for them, because it expired or the "
     + "teammate was added again. The next message resumes the chat on a new one.";
   public static readonly claudeChatEndedForTools: string = "Claude's open chat ended, and any background tasks with it, because TeamRun refused its token for "
@@ -2520,8 +2532,10 @@ export class Resources {
   public static readonly argumentsField: string = "arguments";
   public static readonly claudeStdioServerType: "stdio" = "stdio";
   public static readonly claudeHttpServerType: "http" = "http";
-  public static readonly authorizationHeader: string = "Authorization";
+  public static readonly authorizationHeader: string = ApiKeyResources.authorizationHeader;
   public static readonly claudeToolTimeout: number = 420_000;
+  public static readonly claudeToolGateLimit: number = 45_000;
+  public static readonly claudeToolGateHookSeconds: number = 60;
   public static readonly claudeInputCommandKey: string = "command";
   public static readonly claudeInputDescriptionKey: string = "description";
   public static readonly claudeInputPathKeys: readonly string[] = ["file_path", "path", "notebook_path"];
@@ -2607,23 +2621,16 @@ export class Resources {
   public static readonly claudeUtilizationField: string = "utilization";
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
-  public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
   public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
-  public static readonly claudeBaseUrlVariable: string = "ANTHROPIC_BASE_URL";
-  public static readonly claudeAuthTokenVariable: string = "ANTHROPIC_AUTH_TOKEN";
-  public static readonly claudeApiKeyVariable: string = "ANTHROPIC_API_KEY";
+  public static readonly claudeBaseUrlVariable: string = ClaudeKeyResources.baseUrlVariable;
+  public static readonly claudeAuthTokenVariable: string = ClaudeKeyResources.authTokenVariable;
+  public static readonly claudeApiKeyVariable: string = ClaudeKeyResources.apiKeyVariable;
   public static readonly claudeKeylessServerToken: string = "local";
   public static readonly claudeHostManagedVariable: string = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
   public static readonly claudeNoProxyVariables: readonly string[] = ["NO_PROXY", "no_proxy"];
   public static readonly claudeNoProxySeparator: string = ",";
-  public static readonly claudeServerClearedVariables: readonly string[] = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
-    "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "ANTHROPIC_BEDROCK_BASE_URL",
-    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",
-    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY",
-    "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"];
-  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = Object.fromEntries([
-    ...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeBaseUrlVariable, Resources.anthropicApiAddress],
-    [Resources.claudeAuthTokenVariable, String.empty], [Resources.claudeApiKeyVariable, String.empty]]);
+  public static readonly claudeServerClearedVariables: readonly string[] = ClaudeKeyResources.clearedVariables;
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = ClaudeKeyResources.keyRoute;
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
@@ -2791,6 +2798,7 @@ export class Resources {
   public static readonly toolResultBlockType: "tool_result" = "tool_result";
   public static readonly allowBehavior: "allow" = "allow";
   public static readonly denyBehavior: "deny" = "deny";
+  public static readonly preToolUseHookEvent: "PreToolUse" = "PreToolUse";
   public static readonly presetSystemPromptType: "preset" = "preset";
   public static readonly claudeCodePreset: "claude_code" = "claude_code";
   public static readonly claudeChatSettingSources: readonly ("user" | "project" | "local")[] = ["user", "project", "local"];
@@ -2894,6 +2902,7 @@ export class Resources {
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
+  public static readonly claudeUnownedToolDenied: string = "TeamRun stopped this: no turn it let run asked for the tool.";
 
   public static formatClaudeAskRule(rule: string): string {
     return `An ask rule in your Claude Code settings matches ${rule}.`;
@@ -3336,6 +3345,10 @@ export class Resources {
     return String.isNullOrWhitespace(stderr) ? Resources.acpDisconnected : `${Resources.acpDisconnected} The agent wrote: ${stderr.trim()}`;
   }
 
+  public static formatCodedFailure(message: string, code: number, rest: string): string {
+    return `${message} (code ${code})${rest}`;
+  }
+
   public static formatUnexplainedFailure(code: number | null): string {
     return Object.isNull(code) ? Resources.unexplainedFailure : `${Resources.unexplainedFailure.slice(0, -1)} (code ${code}).`;
   }
@@ -3455,10 +3468,6 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
-  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string {
-    return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
-  }
-
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
     return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
       + "launched with.";
@@ -3478,6 +3487,23 @@ export class Resources {
 
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
+  }
+
+  public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string {
+    return [prompt, ...results].join(Resources.blockSeparator);
+  }
+
+  public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
+    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
+      .slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
+    if (Object.isNull(result))
+      return `${ending}, without a message.`;
+    const quote = result.slice(0, Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern)
+      .map(t => `> ${t}`).join(Resources.lineSeparator);
+    const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
+    return result.length <= Resources.maximumCodexResultLength ? block
+      : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {
@@ -3517,6 +3543,10 @@ export class Resources {
     return `Codex thread ${threadId} ended a wake without recording all of it: ${error}`;
   }
 
+  public static formatCodexTurnEndStepFailed(threadId: string, error: string): string {
+    return `Another step at the end of a turn on Codex thread ${threadId} failed too: ${error}`;
+  }
+
   public static formatCodexHeldSenderRefused(threadId: string): string {
     return `The teamrun command from Codex's shell on thread ${threadId} doesn't act as the reply that runs on it: another reply still takes the `
       + "sender token the thread was loaded with.";
@@ -3542,7 +3572,8 @@ export class Resources {
   }
 
   public static formatClaudePlanModeNotReturned(sessionId: string | null, error: string): string {
-    return `Claude's open chat on session ${sessionId} stayed out of its plan mode when the chat started planning first again, so its next turn tries again: ${error}`;
+    return `Claude's open chat on session ${sessionId} stayed out of its plan mode when the chat started planning first again, `
+      + `so TeamRun stops its reply and starts its next turn in a new session: ${error}`;
   }
 
   public static formatClaudePlanModeStayed(error: string): string {
@@ -3674,7 +3705,7 @@ export class Resources {
   }
 
   public static formatBearerValue(token: string): string {
-    return `Bearer ${token}`;
+    return ApiKeyResources.formatBearerValue(token);
   }
 
   public static formatMcpToolCall(server: string, tool: string): string {
@@ -4798,6 +4829,23 @@ export class Resources {
     return `Pi ${version} is too old for TeamRun, which works with Pi ${Resources.piMinimumVersion.join(".")} and later. Update Pi, then check again.`;
   }
 
+  public static formatPiKeyHold(providerId: string, apiKeyId: string | null, profileDir: string): string {
+    return JSON.stringify([providerId, apiKeyId, profileDir]);
+  }
+
+  public static formatPiKeyMarker(tokenFolderStart: string): string {
+    return Resources.quotePosix(tokenFolderStart).slice(0, -1);
+  }
+
+  public static formatPiOwnSignIn(credential: string): string {
+    return `This Pi profile has your own ${credential} sign-in, so TeamRun won't use the provider's API key in its place. `
+      + `To use the key, sign out of ${credential} in this profile with \`pi auth logout ${credential}\`, then try again.`;
+  }
+
+  public static formatPiAuthLocked(path: string): string {
+    return `Pi kept its sign-in file ${path} locked, so TeamRun couldn't set the provider's API key in it. Try again.`;
+  }
+
   public static formatPiNotReady(provider: string): string {
     return `Pi isn't signed in to ${provider}: choose Sign in, which opens pi in a terminal, and type /login there.`;
   }
@@ -4860,8 +4908,8 @@ export class Resources {
     return `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`;
   }
 
-  public static formatRolePrompt(instructions: string | null, prompt: string): string {
-    const role = instructions ?? "No additional teammate role instructions.";
-    return `TeamRun teammate role for this turn (replaces any previous teammate role):\n${role}\n\nTask:\n\n${prompt}`;
+  public static formatRolePrompt(instructions: string | null, prompt: string, edits: ReadonlyMap<string, string> = CoreResources.noInstructionEdits): string {
+    const role = instructions ?? CoreResources.formatInstruction(InstructionKey.RoleNone, edits);
+    return CoreResources.formatInstruction(InstructionKey.RolePrompt, edits, new Map([[CoreResources.roleVariable, role], [CoreResources.messageVariable, prompt]]));
   }
 }

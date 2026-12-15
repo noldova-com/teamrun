@@ -7,9 +7,14 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <ng-template #taskRow let-task>
-  <div class="task" [attr.data-nol-teamrun-task]="task.id">
-    @if (calls().get(task.id); as call) {
-      <nol-tool-call [call]="call" [compact]="true" [views]="viewsOf(task, call)" (viewsChange)="remember(task, call, $event)" (cancel)="stop(task)" (outputRequest)="tasks.readOutput(task)" />
+  @let call = calls().get(task.id);
+  @let isOpen = !!call && viewsOf(task, call).isExpanded(call);
+  <div class="task" [class.task-marked]="marked().has(task.id)" [style.animation-duration.ms]="resources.taskMarkMilliseconds"
+    [attr.data-nol-teamrun-task]="task.id" [nolTooltip]="commandOf(task)" [nolTooltipDisabled]="task.description === null || isOpen"
+    [nolTooltipBeside]="resources.taskHeaderSelector">
+    @if (call) {
+      <nol-tool-call [call]="call" [compact]="true" [titleTooltip]="task.description === null && !isOpen ? above : null" [views]="viewsOf(task, call)"
+        (viewsChange)="remember(task, call, $event)" (cancel)="stop(task)" (outputRequest)="tasks.readOutput(task)" />
     }
     @if (tasks.stopErrors().get(task.id); as error) {
       <p class="task-error" role="alert">{{ error }}</p>

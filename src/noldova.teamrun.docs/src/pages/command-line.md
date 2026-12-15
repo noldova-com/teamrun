@@ -99,6 +99,12 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
 - `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 
+### Messages with no sender token
+
+A `send` with no teammate's sender token, such as one you type in your own terminal, is marked as from the command line.
+It shows as from "teamrun send", **from outside TeamRun**, with an **Outside** chip, and the teammate is told that no one checked who sent it.
+Before such a message starts a teammate in a mode that allows more than read-only, TeamRun asks you, and only **Allow once** starts it.
+
 ## Chat on the command line
 
 `chat` holds a conversation in a chat: type a message, and the reply's text prints as it streams, then type the next.
@@ -161,4 +167,6 @@ If you stop `live-check` before it ends, the reply keeps running in its chat, **
 ## Teammates use it too
 
 In a teammate's reply, `teamrun teamrun` works in its shell as well, and a `send` there goes out as that teammate.
+Such a message starts only the teammates it names with `@` at its start or at the start of a line, as [a message to another chat](messages.md#messages-to-other-chats) does.
+There, `flag-for-person <line>` puts one line in front of you, and `remove-flag <flagId>` takes it back: see [Flags for you](messages.md#flags-for-you).
 Those chains stop at **Teammate hand-offs**, in [Settings](settings.md#replies).

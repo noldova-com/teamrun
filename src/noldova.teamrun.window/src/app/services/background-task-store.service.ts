@@ -24,6 +24,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { AskedTasks } from "../models/asked-tasks";
 import { EngineResync } from "./engine-resync";
 
 export class BackgroundTaskStoreService {
@@ -44,10 +45,13 @@ export class BackgroundTaskStoreService {
   private readonly outputFailedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly unlistedSignal: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly loadingMoreSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly askedSignal: WritableSignal<AskedTasks | null> = signal(null);
   private readonly nexts: Map<string, string> = new Map();
   private readonly pagesFailed: Set<string> = new Set();
   private readonly outputChanged: Set<string> = new Set();
   private readonly loads: Map<string, number> = new Map();
+  private readonly moves: Map<string, number> = new Map();
+  private readonly movedTasks: Map<string, string> = new Map();
   private readonly subscriptions: readonly (() => void)[];
   private generation: number = 0;
 
@@ -58,11 +62,12 @@ export class BackgroundTaskStoreService {
   public readonly outputLoading: Signal<ReadonlySet<string>> = this.outputLoadingSignal.asReadonly();
   public readonly outputFailed: Signal<ReadonlySet<string>> = this.outputFailedSignal.asReadonly();
   public readonly loadingMore: Signal<ReadonlySet<string>> = this.loadingMoreSignal.asReadonly();
+  public readonly asked: Signal<AskedTasks | null> = this.askedSignal.asReadonly();
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
     this.subscriptions = [
-      context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskUpdated), t => this.put(BackgroundTask.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskUpdated), t => this.arrive(BackgroundTask.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskOutput), t => this.append(BackgroundTaskOutputPayload.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTasksCleared), t => this.remove(BackgroundTasksClearedPayload.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
@@ -110,12 +115,52 @@ export class BackgroundTaskStoreService {
     return this.tasksOf(conversationId).filter(t => Object.isNull(t.subAgentId));
   }
 
+  public runningOf(conversationId: string): readonly BackgroundTask[] {
+    return this.commandsOf(conversationId).filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  }
+
+  public finishedOf(conversationId: string): readonly BackgroundTask[] {
+    return this.commandsOf(conversationId).filter(t => !Object.isNull(t.endedAt)).sort((a, b) => String(a.endedAt).localeCompare(String(b.endedAt)));
+  }
+
   public subAgentTaskOf(conversationId: string, messageId: string, subAgentId: string | null): BackgroundTask | null {
     return this.tasksOf(conversationId).find(t => !Object.isNull(t.subAgentId) && t.subAgentId === subAgentId && t.isRunning && t.messageId === messageId) ?? null;
   }
 
   public runningCountOf(conversationId: string, messageId: string): number {
     return this.commandsOf(conversationId).filter(t => t.messageId === messageId && t.isRunning).length;
+  }
+
+  public askFor(conversationId: string, messageIds: readonly string[]): void {
+    const running = this.runningOf(conversationId).filter(t => messageIds.includes(t.messageId));
+    const shown = running.length > 0 ? running : this.finishedOf(conversationId).filter(t => messageIds.includes(t.messageId)).slice(-1);
+    const newest = shown.at(-1);
+    this.askedSignal.set(Object.isUndefined(newest) ? null : new AskedTasks(conversationId, shown.map(t => t.id), newest.id));
+  }
+
+  public settleAsked(): void {
+    this.askedSignal.set(null);
+  }
+
+  public expectMove(messageId: string): void {
+    this.moves.set(messageId, (this.moves.get(messageId) ?? 0) + 1);
+  }
+
+  public forgetMove(messageId: string): boolean {
+    const count = this.moves.get(messageId);
+    if (Object.isUndefined(count))
+      return false;
+    if (count > 1)
+      this.moves.set(messageId, count - 1);
+    else
+      this.moves.delete(messageId);
+    return true;
+  }
+
+  public takeMoved(conversationId: string): string | null {
+    const taskId = this.movedTasks.get(conversationId) ?? null;
+    this.movedTasks.delete(conversationId);
+    return taskId;
   }
 
   public async stop(task: BackgroundTask): Promise<void> {
@@ -244,6 +289,12 @@ export class BackgroundTaskStoreService {
   private replace(task: BackgroundTask): void {
     if (this.lists(task))
       this.put(task);
+  }
+
+  private arrive(task: BackgroundTask): void {
+    if (task.isRunning && Object.isNull(task.subAgentId) && !this.lists(task) && this.forgetMove(task.messageId))
+      this.movedTasks.set(task.chatId, task.id);
+    this.put(task);
   }
 
   private put(task: BackgroundTask): void {

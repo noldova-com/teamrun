@@ -30,6 +30,8 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly signals: (AbortSignal | undefined)[] = [];
   public readonly usages: ReplyUsage[] = [];
   public readonly planUsages: (readonly PlanWindow[])[] = [];
+  public readonly leftPlans: string[] = [];
+  public planReturns: number = 0;
   public readonly taskStarts: TaskStart[] = [];
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
@@ -44,6 +46,7 @@ export class RecordingTurnListener implements ITurnListener {
   public wakeTurn: WakeTurn | null = null;
   public readonly wakeTurns: WakeTurn[] = [];
   public heldWake: Promise<WakeTurn | null> | null = null;
+  public readonly wakeFailures: Error[] = [];
   public thinking: number = 0;
   public defaultDecision: string = "accept";
   public leavesPlan: boolean = true;
@@ -55,6 +58,7 @@ export class RecordingTurnListener implements ITurnListener {
   public heldAnswer: Promise<readonly QuestionAnswer[] | null> | null = null;
   public sharedFailureError: Error | null = null;
   public heldDetail: Promise<void> | null = null;
+  public heldDetailText: string | null = null;
   public refusedDetail: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
   private readonly textWaits: TextWait[] = [];
@@ -90,10 +94,11 @@ export class RecordingTurnListener implements ITurnListener {
     this.timeline.push(detail.text);
     for (const wait of this.textWaits.filter(t => t.text === detail.text))
       wait.resolve();
-    const held = this.heldDetail;
-    this.heldDetail = null;
-    if (!Object.isNull(held))
+    const held = Object.isNull(this.heldDetailText) || detail.text.includes(this.heldDetailText) ? this.heldDetail : null;
+    if (!Object.isNull(held)) {
+      this.heldDetail = null;
       await held;
+    }
     this.finishedDetails.push(detail);
   }
 
@@ -113,6 +118,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean> {
     this.planLeavings++;
     return Promise.resolve(this.leavesPlan);
+  }
+
+  public onPlanReturned(): void {
+    this.planReturns += 1;
   }
 
   public onPlanLeft(): void {
@@ -160,6 +169,11 @@ export class RecordingTurnListener implements ITurnListener {
     return Promise.resolve();
   }
 
+  public onPlanLeftAsync(mode: string): Promise<void> {
+    this.leftPlans.push(mode);
+    return Promise.resolve();
+  }
+
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.taskStarts.push(start);
     return Promise.resolve();
@@ -194,6 +208,9 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     this.wakes.push(wake);
+    const failure = this.wakeTurns.length === 0 ? this.wakeFailures.shift() : undefined;
+    if (!Object.isUndefined(failure))
+      return Promise.reject(failure);
     return this.heldWake ?? Promise.resolve(this.wakeTurns.shift() ?? this.wakeTurn);
   }
 

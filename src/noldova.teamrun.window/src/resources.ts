@@ -10,8 +10,8 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, type PersonFlag,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -22,6 +22,7 @@ import { ImageOpenMode } from "./app/enums/image-open-mode";
 import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
+import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -35,10 +36,12 @@ export class Resources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
@@ -66,6 +69,7 @@ export class Resources {
   public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
   public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
   public static readonly maximumDismissedCheckpointNotes: number = 200;
+  public static readonly maximumShownImages: number = 4;
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
@@ -194,6 +198,16 @@ export class Resources {
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
+  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
+  public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly groupSentMessagesSetting: string = "teamrun.groupSentMessages";
+  public static readonly defaultGroupSentMessages: boolean = true;
+  public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
+  public static readonly minimumGroupedMessages: number = 2;
+  public static readonly emptyReplyGlyph: IconName = "check";
+  public static readonly digitPattern: RegExp = /\d/gu;
+  public static readonly widestDigit: string = "0";
+  public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
@@ -238,6 +252,18 @@ export class Resources {
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
+  public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly messageIdAttribute: string = "data-message-id";
+  public static readonly messageIdSelector: string = "[data-message-id]";
+  public static readonly messageFooterSelector: string = ".nol-message-footer";
+  public static readonly statsButtonSelector: string = ".stats-button";
+  public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
+  public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
+  public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
+  public static readonly sentTextSelector: string = ".sent-text";
+  public static readonly lineField: string = "line";
+  public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
@@ -680,10 +706,15 @@ export class Resources {
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly foldedRowEnd: string = "folded";
+  public static readonly lineRowEnd: string = "line";
+  public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
-  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly linkCardSlot: string = "linkCard";
@@ -697,7 +728,6 @@ export class Resources {
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly outcomeSlot: string = "outcome";
-  public static readonly backgroundEndedSlot: string = "backgroundEnded";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
   public static readonly planActionsInset: string = "calc(var(--nol-space-2) + var(--nol-border-width) + (var(--nol-code-header-height) - var(--nol-icon-button-target)) / 2)";
@@ -742,7 +772,11 @@ export class Resources {
   public static readonly costLabel: string = "Cost";
   public static readonly contextLabel: string = "Context";
   public static readonly timeWorkedLabel: string = "Time worked";
+  public static readonly timeInBackgroundLabel: string = "Time in background";
+  public static readonly quietReplyLabel: string = "No text";
+  public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
+  public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
   public static readonly fullPercent: number = 100;
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
@@ -773,6 +807,7 @@ export class Resources {
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
+  public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
   public static readonly teammateColorCount: number = 8;
@@ -781,6 +816,9 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
+  public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
+  public static readonly tooManyRepliesNote: string = "There are more replies under this name than TeamRun reads at once. Only these are counted, and Copy takes only these.";
   public static readonly historyReadAhead: number = 8_000;
   public static readonly historyWarmUpTag: string = "nol-teamrun-history-warm-up";
   public static readonly historyWarmUpQuestion: string = "Warm up";
@@ -823,6 +861,9 @@ export class Resources {
   public static readonly sentTextField: string = "text";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
+  public static readonly sendingStepTitle: string = "Sending a message";
+  public static readonly sentStepTitle: string = "Sent a message";
+  public static readonly notSentStepTitle: string = "Couldn't send a message";
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
@@ -881,6 +922,13 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly subAgentTeammateField: string = "subAgentTeammate";
+  public static readonly subAgentModeField: string = "subAgentMode";
+  public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
+  public static readonly approvalCutNote: string = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
+  public static readonly stepCutNote: string = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
+  public static readonly stepOutputFields: readonly string[] = ["output", "rawOutput"];
+  public static readonly unreadableStepGlyph: IconName = "info";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -899,6 +947,7 @@ export class Resources {
   public static readonly styleAttribute: string = "style";
   public static readonly borderColorPattern: RegExp = /^#[0-9A-Fa-f]{6}$/;
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
+  public static readonly instructionCodeLanguages: readonly string[] = ["markdown"];
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
   public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
@@ -1012,9 +1061,10 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly workingTreeSource: string = "workingTree";
   public static readonly handOffSource: string = "handOff";
-  public static readonly handedOffField: string = "handedOff";
   public static readonly usageHandedOffGlyph: IconName = "arrow_forward";
   public static readonly usageStoppedGlyph: IconName = "info";
+  public static readonly waitingGlyph: IconName = "pan_tool";
+  public static readonly waitingChatGone: string = "a deleted chat";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly wakeSource: string = "wake";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -1047,6 +1097,8 @@ export class Resources {
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
+  public static readonly linkedPathTrailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly linkedPathLeadingSeparatorsPattern: RegExp = /^[\\/]+/u;
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffContextPrefix: string = " ";
@@ -1076,6 +1128,7 @@ export class Resources {
   public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
     + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
   public static readonly instructionsSearchLabel: string = "Search instructions";
+  public static readonly instructionSaveKey: string = "Mod+Enter";
   public static readonly resetAllInstructionsLabel: string = "Reset all edits";
   public static readonly instructionColumn: string = "Instruction";
   public static readonly instructionWhenColumn: string = "When it's sent";
@@ -1100,7 +1153,7 @@ export class Resources {
   public static readonly instructionDiscardLabel: string = "Discard";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1115,6 +1168,7 @@ export class Resources {
   public static readonly noApiKeys: string = "No API keys yet.";
   public static readonly readingApiKeys: string = "Reading the API keys…";
   public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly apiKeyVendorDropped: string = "Not used: TeamRun no longer offers this vendor";
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";
@@ -1201,6 +1255,11 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
+  public static readonly taskMarkMilliseconds: number = 1600;
+  public static readonly runningWorkSeparator: string = ", ";
+  public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
+  public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
+  public static readonly taskCommandLanguage: string = "shell";
   public static readonly noChangesText: string = "No files were edited in this chat.";
   public static readonly noFolderChangesText: string = "No files changed in this chat's folder.";
   public static readonly noActivityText: string = "No activity in this chat.";
@@ -1296,6 +1355,8 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
+  public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
+  public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
@@ -1423,6 +1484,7 @@ export class Resources {
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
+    [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block"
   };
   public static readonly providerActionTitles: Readonly<Record<ProviderAction, (name: string) => string>> = {
@@ -1485,8 +1547,8 @@ export class Resources {
   public static readonly organizationChatButton: string = "Chat";
   public static readonly organizationChatIcon: IconName = "forum";
   public static readonly organizationStatusKeyLabel: string = "Status key";
-  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.Idle,
-    TeammateStatus.Stopped];
+  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.ForYou,
+    TeammateStatus.Idle, TeammateStatus.CannotWork, TeammateStatus.UsageLimit];
   public static readonly organizationDepartmentNameLabel: string = "Unit name";
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
@@ -1572,16 +1634,18 @@ export class Resources {
   public static readonly teammateStatusLabels: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "Working",
     [TeammateStatus.WaitingForYou]: "Waiting for you",
+    [TeammateStatus.ForYou]: "For you, no rush",
     [TeammateStatus.Idle]: "Idle",
-    [TeammateStatus.UsageLimit]: "Usage limit",
-    [TeammateStatus.Stopped]: "Stopped"
+    [TeammateStatus.CannotWork]: "Can't work",
+    [TeammateStatus.UsageLimit]: "Usage limit"
   };
   public static readonly teammateStatusTones: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "working",
     [TeammateStatus.WaitingForYou]: "waiting",
+    [TeammateStatus.ForYou]: "for-you",
     [TeammateStatus.Idle]: "idle",
-    [TeammateStatus.UsageLimit]: "waiting",
-    [TeammateStatus.Stopped]: "stopped"
+    [TeammateStatus.CannotWork]: "stopped",
+    [TeammateStatus.UsageLimit]: "stopped"
   };
   public static readonly teammatesHint: string = "Create and configure teammates here. Add them to a chat using its member strip or an @mention.";
   public static readonly defaultTeammateHint: string = "The provider, model and effort a new chat starts with. Chats you already have keep their own.";
@@ -1646,6 +1710,12 @@ export class Resources {
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
+  public static readonly answerFlagLabel: string = "Answer";
+  public static readonly showFlagLabel: string = "Show what's for you";
+  public static readonly showFlagIcon: IconName = "chat";
+  public static readonly imageRole: string = "img";
+  public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
+  public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
   public static readonly notAddedLabel: string = "Not added";
   public static readonly addFoundLabel: string = "Add";
@@ -1874,6 +1944,10 @@ export class Resources {
   public static readonly serverAddressLabel: string = "Server address";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
+  public static readonly providerApiKeyHints: ReadonlyMap<string, string> = new Map([
+    ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+      + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
@@ -2071,12 +2145,6 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
-  public static formatUnconfirmedImages(count: number): string {
-    const one = count === 1;
-    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
-      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
-  }
-
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }
@@ -2173,6 +2241,10 @@ export class Resources {
     return `${kind}: ${title}`;
   }
 
+  public static formatClippedContentUnread(method: string, path: string, code: string, error: string): string {
+    return `${method} couldn't read ${path} (${code}): ${error}`;
+  }
+
   public static formatTeammateFolderUnread(folder: string, error: string): string {
     return `The teammate's pull requests leave out ${folder}, whose Git state couldn't be read: ${error}`;
   }
@@ -2199,6 +2271,39 @@ export class Resources {
 
   public static formatMoveDown(entry: string): string {
     return `Move ${entry} down`;
+  }
+
+  public static formatFlagQuote(flag: PersonFlag): string {
+    return `${Resources.flagQuoteStart}${flag.line}`;
+  }
+
+  public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
+    return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
+  }
+
+  public static formatMoreFlags(count: number): string {
+    return `${count} more`;
+  }
+
+  public static formatFlagStatus(label: string, works: boolean, lines: string | null): string {
+    return `${label}${works ? ", still working" : String.empty}${Object.isNull(lines) ? String.empty : `: ${lines}`}`;
+  }
+
+  public static formatUsageLimitUntil(time: string): string {
+    return `Usage limit until ${time}`;
+  }
+
+  public static formatStopReason(reason: TeammateStopReason, provider: string): string {
+    switch (reason) {
+      case TeammateStopReason.ProviderDeleted:
+        return "Its provider was deleted";
+      case TeammateStopReason.ProviderTurnedOff:
+        return `${provider} is turned off`;
+      case TeammateStopReason.SignedOut:
+        return `${provider} is signed out`;
+      default:
+        return `TeamRun doesn't know ${provider}'s kind of provider`;
+    }
   }
 
   public static formatOrganizationHeadcount(teammates: number, departments: number): string {
@@ -2397,6 +2502,10 @@ export class Resources {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
 
+  public static formatPermissionDetailHeading(label: string): string {
+    return `${label}:`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }
@@ -2471,8 +2580,29 @@ export class Resources {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
   }
 
+  public static formatSentGroup(count: number, names: readonly string[]): string {
+    return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
+  }
+
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
+  }
+
+  public static formatGroupedMessages(count: number, names: readonly string[], sentCount: number): string {
+    const sent = sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
+    return `${count} ${count === 1 ? "message" : "messages"} from ${names.join(", ")}${sent}`;
+  }
+
+  public static formatGroupedTimes(start: string, end: string): string {
+    return `· ${start === end ? start : `${start}–${end}`}`;
+  }
+
+  public static formatEmptyReply(name: string, time: string, duration: string): string {
+    return `${name} · ${time} · ${duration}`;
+  }
+
+  public static formatEmptyReplyLabel(name: string, time: string): string {
+    return `${name} reply at ${time}`;
   }
 
   public static formatSentChat(title: string): string {
@@ -2497,6 +2627,14 @@ export class Resources {
 
   public static formatUseOwnSettings(teammate: string): string {
     return `Use ${teammate}'s own model and effort`;
+  }
+
+  public static formatWaitingLine(teammate: string, waiting: boolean): string {
+    return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
+  }
+
+  public static formatNoteLineTime(time: string): string {
+    return `\u00b7 ${time}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
@@ -2663,6 +2801,23 @@ export class Resources {
     return `${name} could not be loaded.`;
   }
 
+  public static formatImageOutside(name: string): string {
+    return `${name} isn't shown: it's outside this chat's folders.`;
+  }
+
+  public static formatImageDescribed(alt: string): string {
+    return `The picture's description: ${alt}`;
+  }
+
+  public static formatScratchFolder(dataFolder: string, chatId: string): string {
+    const separator = dataFolder.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
+    return [dataFolder, ProtocolResources.scratchDirectoryName, chatId].join(separator);
+  }
+
+  public static formatImageLoadFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be loaded; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
   public static formatProfileFolderNotShown(reason: string): string {
     return `TeamRun couldn't show the profile folder. ${reason}`;
   }
@@ -2673,6 +2828,15 @@ export class Resources {
 
   public static formatLinkedFileFailed(name: string): string {
     return `${name} could not be opened or shown in its folder; it may have been moved or deleted.`;
+  }
+
+  public static formatLinkedFileFailedAt(name: string, paths: readonly string[]): string {
+    return `${name} could not be opened or shown in its folder; TeamRun looked for it at ${Resources.pathListOf(paths)}.`;
+  }
+
+  private static pathListOf(paths: readonly string[]): string {
+    const quoted = paths.map(t => `"${t}"`);
+    return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} and ${quoted.slice(-1).join(String.empty)}`;
   }
 
   public static formatLinkedFileRefused(name: string): string {
@@ -2803,7 +2967,13 @@ export class Resources {
     return `${label} (disabled)`;
   }
 
-  public static formatContextWindowBounds(minimum: string, maximum: string): string {
+  public static formatContextWindowBounds(minimum: string | null, maximum: string | null): string {
+    if (Object.isNull(minimum) && Object.isNull(maximum))
+      return "Type any size, with K or M after it; the provider decides what it takes.";
+    if (Object.isNull(maximum))
+      return `Type a size of ${minimum} or more, with K or M after it.`;
+    if (Object.isNull(minimum))
+      return `Type a size up to ${maximum}, with K or M after it.`;
     return `Type a size from ${minimum} to ${maximum}, with K or M after it.`;
   }
 
@@ -3066,6 +3236,14 @@ export class Resources {
     return parts.map(t => `${t}.`).join(" ");
   }
 
+  public static formatReplyCount(count: number): string {
+    return `${count} replies`;
+  }
+
+  public static formatReportedShare(reported: number, total: number): string {
+    return ` from ${reported} of ${total} replies`;
+  }
+
   public static formatWorkedFor(duration: string): string {
     return `Worked for ${duration}`;
   }
@@ -3158,6 +3336,15 @@ export class Resources {
     return `${name} asks`;
   }
 
+  public static formatTeammateSubAgentAsks(teammate: string, description: string, mode: string, cappedFrom: string | null): string {
+    const asks = `${teammate}, a sub-agent working on ${description}, asks`;
+    return Object.isNull(cappedFrom) ? `${asks} in ${mode}.` : `${asks}. Capped at ${mode}, below its own mode, ${cappedFrom}.`;
+  }
+
+  public static formatSubAgentModeNote(mode: string, cappedFrom: string | null): string {
+    return Object.isNull(cappedFrom) ? mode : `Capped at ${mode}, below its own ${cappedFrom}`;
+  }
+
   public static formatOtherStepCount(count: number, alone: boolean): string {
     if (alone)
       return Resources.formatSteps(count);
@@ -3170,18 +3357,23 @@ export class Resources {
   }
 
   public static formatRunningTasks(count: number): string {
-    return count === 1 ? "1 task running" : `${count} tasks running`;
+    return `${Resources.formatTaskCount(count)} running`;
   }
 
-  public static formatRunningWork(tasks: number, agents: number): string {
-    const agentCount = agents === 1 ? "1 agent" : `${agents} agents`;
-    if (agents === 0)
-      return Resources.formatRunningTasks(tasks);
-    return tasks === 0 ? `${agentCount} running` : `${tasks === 1 ? "1 task" : `${tasks} tasks`}, ${agentCount} running`;
+  public static formatTaskCount(count: number): string {
+    return count === 1 ? "1 task" : `${count} tasks`;
   }
 
-  public static formatBackgroundEnded(duration: string): string {
-    return `The background work went on for ${duration} after this reply.`;
+  public static formatRunningAgents(count: number): string {
+    return count === 1 ? "1 agent running" : `${count} agents running`;
+  }
+
+  public static formatOpenPanel(title: string): string {
+    return `Open ${title}`;
+  }
+
+  public static formatRunningWorkName(running: string, title: string): string {
+    return `${running}, open ${title}`;
   }
 
   public static formatSteps(count: number): string {
@@ -3189,7 +3381,7 @@ export class Resources {
   }
 
   public static formatDuration(milliseconds: number): string {
-    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    const seconds = Math.max(1, Math.round(milliseconds / 1000));
     if (seconds < 60)
       return `${seconds}s`;
     const minutes = Math.floor(seconds / 60);
@@ -3230,8 +3422,16 @@ export class Resources {
     return `steer-${messageId}`;
   }
 
+  public static formatNoteSlot(messageId: string): string {
+    return `note-${messageId}`;
+  }
+
   public static formatSentSlot(sequence: number): string {
     return `sent-${sequence}`;
+  }
+
+  public static formatSentGroupSlot(sequence: number): string {
+    return `sent-group-${sequence}`;
   }
 
   public static formatApprovalsSlot(key: number): string {
@@ -3378,8 +3578,12 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderVendorApiKeyOption(label: string, vendor: string): string {
+    return `The ${vendor} API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(kind: string, vendors: readonly string[]): string {
+    return `${Resources.providerApiKeyHints.get(kind) ?? Resources.providerApiKeyReplacesSignIn} Add ${vendors.join(" or ")} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null, throughHelper: boolean = false, updates: boolean = false): string {

@@ -76,6 +76,7 @@ export class SummaryTurnTests {
     await turn.onObservedAsync();
     await turn.onUsageAsync();
     await turn.onPlanUsageAsync();
+    await turn.onPlanLeftAsync();
     await turn.onTaskStartedAsync();
     turn.onTaskOutput();
     await turn.onTaskEndedAsync();

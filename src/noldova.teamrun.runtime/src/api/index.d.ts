@@ -62,11 +62,12 @@ import type {
   IOrganizationService,
   IOutsideMessages,
   IPermissionAsker,
+  IPreparedCommand,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
-  IRunningCommand,
   IRememberedAppGrants,
+  ISenderCommands,
   ISenderSends,
   ISenderTokens,
   ISharedMcpAccountConsent,
@@ -1033,6 +1034,28 @@ export declare class Resources {
   public static readonly moveCommandChatIdDescription: string;
   /** The refusal of `teamrun_move_command_to_background` when its turn has ended. */
   public static readonly moveCommandNoRunningTurn: string;
+  /** The name of the tool that raises a flag for the person. */
+  public static readonly flagTool: string;
+  /** The title of `teamrun_flag_for_person`. */
+  public static readonly flagTitle: string;
+  /** The description of `teamrun_flag_for_person`. */
+  public static readonly flagDescription: string;
+  /** The argument with a flag's line: `line`. */
+  public static readonly lineArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `line`. */
+  public static readonly flagLineDescription: string;
+  /** The name of the tool that takes a flag back. */
+  public static readonly removeFlagTool: string;
+  /** The title of `teamrun_remove_flag`. */
+  public static readonly removeFlagTitle: string;
+  /** The description of `teamrun_remove_flag`. */
+  public static readonly removeFlagDescription: string;
+  /** The argument with a flag's id: `flag_id`. */
+  public static readonly flagIdArgument: string;
+  /** The description of `teamrun_remove_flag`'s `flag_id`. */
+  public static readonly flagIdDescription: string;
+  /** The refusal of a flag tool from a call whose turn has ended. */
+  public static readonly flagNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -1430,6 +1453,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly briefArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly teammateArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly subAgentIdArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly subAgentIdsArgument: string;
@@ -1441,6 +1466,8 @@ export declare class Resources {
   public static readonly subAgentDescriptionDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly briefDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly teammateDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly subAgentIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1506,6 +1533,8 @@ export declare class Resources {
    * key server starts.
    */
   public static readonly claudeKeySegments: readonly string[];
+  /** Where Pi's key token folders go, under the data folder, like `claudeKeySegments`. */
+  public static readonly piKeySegments: readonly string[];
   /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */
@@ -2302,6 +2331,10 @@ export declare class TeamRunChanges {
   public static readonly resetSession: IToolDescriptor;
   /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
   public static readonly moveCommand: IToolDescriptor;
+  /** `teamrun_flag_for_person`: puts one line in front of the person, for something that can wait, without asking. */
+  public static readonly flag: IToolDescriptor;
+  /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
+  public static readonly removeFlag: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2438,6 +2471,33 @@ export declare class MethodTool implements IToolHandler {
 }
 
 /**
+ * Handles `teamrun_run_in_background`: starts the command through Core's in-process start, which runs every check, and asks the person
+ * through the call's own permission request where Core would show its card, so the call's deadline waits for the answer.
+ */
+export declare class CommandStartTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param senders What gives a running turn's sender token.
+   * @param commands What starts a command whose ask the caller makes.
+   */
+  public constructor(moduleId: string, senders: ISenderTokens, commands: ISenderCommands);
+
+  /**
+   * Starts the command under the turn's sender token. Where Core says the command needs the person's answer, it asks first, with a High
+   * request with Allow once and Deny that names the command, the folder's real path and what the command is for; in a mode that asks for
+   * nothing it starts without a request. Core then checks again that the turn runs, its mode isn't read-only, the folder is the same and a
+   * command that needed no answer still needs none, right before it starts the command. A start Core would refuse raises no request. The
+   * call marks sending right before the start.
+   * @param call The call.
+   * @returns The running task as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when
+   * they didn't allow it, and Core's failure as `MethodFailures.of` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
  * Handles `teamrun_send_message`: asks the person first through the call's own permission request, so the call's deadline waits for the
  * answer, then sends as the teammate whose running turn opened the call's session, through Core's in-process send that skips Core's own ask.
  */
@@ -2468,7 +2528,7 @@ export declare class SendTool implements IToolHandler {
    * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
-   * @param text The text, which may mention teammates as `@<name>`.
+   * @param text The text, which starts the teammates it addresses with `@<name>` at its start or at the start of a line.
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
@@ -2576,6 +2636,32 @@ export declare class CommandMoveTool implements IToolHandler {
 }
 
 /**
+ * Handles `teamrun_flag_for_person` and `teamrun_remove_flag`: raises or takes back a flag for the person, through `MethodName.PersonFlagAdd` or
+ * `MethodName.PersonFlagRemove` with the calling turn's token.
+ */
+export declare class PersonFlagTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param descriptor The tool's descriptor.
+   * @param handler The method's handler.
+   * @param senders The source of the calling turn's token.
+   * @param argument The tool's one argument.
+   * @param field The method's parameter that takes it.
+   */
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string);
+
+  /**
+   * Calls the method with the argument.
+   * @param call The call.
+   * @returns The method's answer as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
  * Handles `teamrun_reset_session`: resets the session of a teammate in the caller's chat, or the caller's own, through
  * `MethodName.ChatSessionReset` with the calling turn's token.
  */
@@ -2640,10 +2726,9 @@ export declare class SubAgentTool implements IToolHandler {
    * @param handler The method's handler.
    * @param senders What gives a running turn's sender token.
    * @param paramsOf Turns the call's arguments and the turn's sender token into the method's parameters.
-   * @param noRunningTurn The refusal when the session's turn has ended; `Resources.subAgentNoRunningTurn` by default.
    */
   public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens,
-    paramsOf: (input: JsonObject, token: string) => JsonObject, noRunningTurn?: string);
+    paramsOf: (input: JsonObject, token: string) => JsonObject);
 
   /**
    * Calls the method under the turn's sender token.
@@ -3228,6 +3313,9 @@ export declare class TeamRunPagesHost implements IPagesHost {
    * @throws JsonException when the session has no work folder.
    */
   public folderOf(call: ToolCall): string;
+
+  /** @inheritdoc */
+  public extraFoldersOfAsync(call: ToolCall): Promise<readonly string[]>;
 
   /** @inheritdoc */
   public authorOf(call: ToolCall): PageAuthor;
@@ -4103,14 +4191,13 @@ export declare class RuntimeCommandStarter implements ICommandStarter {
   public refusalOf(command: string): string | null;
 
   /**
-   * Starts the command.
+   * Reads the person's current environment and picks its shell, so the prepared command's `start` spawns it in the same call.
    * @param command The command line.
-   * @param directory The folder it runs in.
-   * @param output Receives its output and errors as text as they come.
-   * @returns The running command, whose `exited` gives its exit code and signal once its output is read, or the error of the
-   * environment's read or of the start; a stop before the environment is read starts nothing.
+   * @returns The prepared command, whose `start` takes the folder and an output that receives its output and errors as text as they
+   * come, and gives the running command, whose `exited` gives its exit code and signal once its output is read, or the error of the start.
+   * @throws Error The environment's read error; nothing starts.
    */
-  public start(command: string, directory: string, output: (text: string) => void): IRunningCommand;
+  public prepareAsync(command: string): Promise<IPreparedCommand>;
 }
 
 /**
@@ -4133,9 +4220,12 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param directory The program's working folder, or `null` for the work folder.
    * @param signal Passed to Noldova Desktop, which stops the program when it is aborted; `null` for none. A spent secret fails the start without asking
    * Desktop.
+   * @param expectedFolder Passed to Noldova Desktop as the request's expected folder, which refuses the start, through the process's failure,
+   * when `directory` no longer resolves to it right before the spawn; `null` for no check.
    * @returns The process.
    */
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
 
   /**
    * Reads the person's current environment from Noldova Desktop, as `IRuntimePartContext.readEnvironmentAsync` gives it, in place of the one
@@ -4255,6 +4345,13 @@ export interface IPagesHost {
   folderOf(call: ToolCall): string;
 
   /**
+   * The chat's other folders, from which a page's images may also be read.
+   * @param call The call.
+   * @returns The folders' paths, none when the chat has none or is gone.
+   */
+  extraFoldersOfAsync(call: ToolCall): Promise<readonly string[]>;
+
+  /**
    * Who is calling, recorded as a page's author.
    * @param call The call.
    * @returns The author.
@@ -4270,9 +4367,15 @@ export interface IPagesHost {
 }
 
 /**
- * The waits Pages' ping takes between its rounds, so a test can run them on its own clock.
+ * The time and the waits of Pages' ping, so a test can run them on its own clock.
  */
 export interface IPagesClock {
+  /**
+   * Tells the time.
+   * @returns The time in milliseconds, which the ping compares only with other times of this clock.
+   */
+  now(): number;
+
   /**
    * Waits the given time.
    * @param milliseconds How long to wait.
@@ -4367,11 +4470,13 @@ export declare class Pages {
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
-   * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
+   * restore makes its next version, `pageStopped` when an open view of it misses its ping and `pageAnswered` when none of its views is
+   * missing its ping any more; registers the page methods, each taking a
    * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
    * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
    * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
-   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout, once its page has loaded or 10 seconds
+   * after it opened or began to load again. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

@@ -30,6 +30,19 @@ export class WrittenImageReader {
     return [...found.values()];
   }
 
+  public shownPathsOf(message: Message, rootPath: string): readonly string[] {
+    const failed = new Set(message.details.filter(t => WrittenImageReader.isFailed(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
+    const answered = new Set(message.details.filter(t => WrittenImageReader.isSucceeded(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
+    const own = message.details.filter(t => {
+      const id = WrittenImageReader.toolUseIdOf(t);
+      return !WrittenImageReader.isWorkingTree(t) && !WrittenImageReader.isFailed(t)
+        && (Object.isNull(id) || (!failed.has(id) && (!Object.isNull(WrittenImageReader.statusOf(t)) || answered.has(id))));
+    });
+    const keys = new Set([...new FileChangeReader().editsIn(own).map(t => t.path), ...own.flatMap(t => WrittenImageReader.filesOf(t))]
+      .map(t => WrittenImageReader.normalize(t, rootPath)));
+    return this.pathsOf(message, rootPath).filter(t => keys.has(WrittenImageReader.normalize(t, rootPath)));
+  }
+
   public unconfirmedPathsOf(message: Message, rootPath: string): readonly string[] {
     if (!message.details.some(t => WrittenImageReader.isPartialNote(t)))
       return [];
@@ -72,6 +85,29 @@ export class WrittenImageReader {
     return Resources.writtenImagePathPattern.test(path) ? WrittenImageReader.projectPathOf(path, rootPath) : null;
   }
 
+  public markdownImagePathsIn(message: Message, rootPath: string, otherFolders: readonly string[]): readonly string[] {
+    return this.markdownImageSourcesOf(message).map(t => this.markdownImagePathIn(t, rootPath, otherFolders))
+      .filter((t, i, all): t is string => !Object.isNull(t) && all.indexOf(t) === i);
+  }
+
+  public markdownImagePathIn(source: string, rootPath: string, otherFolders: readonly string[]): string | null {
+    const path = WrittenImageReader.decode(source.trim());
+    const folders = Resources.absolutePathPattern.test(path) ? [rootPath, ...otherFolders] : [rootPath];
+    return folders.map(t => this.markdownImagePathOf(source, t)).find(t => !Object.isNull(t))
+      ?? WrittenImageReader.followedPathOf(path, rootPath, [rootPath, ...otherFolders]);
+  }
+
+  public outsideMarkdownImagePathOf(source: string, rootPath: string, otherFolders: readonly string[]): string | null {
+    const path = WrittenImageReader.decode(source.trim());
+    if (!Resources.writtenImagePathPattern.test(path) || Resources.controlCharacterPattern.test(path)
+      || (Resources.uriSchemePattern.test(path) && !Resources.drivePathPattern.test(path)))
+      return null;
+    const full = WrittenImageReader.fullPathOf(path, rootPath);
+    const isInside = [rootPath, ...otherFolders].some(t =>
+      WrittenImageReader.isUnder(WrittenImageReader.collapse(WrittenImageReader.normalize(full, t)), WrittenImageReader.rootOf(t)));
+    return isInside ? null : full;
+  }
+
   public markdownLinkImagePathsOf(message: Message, rootPath: string): readonly string[] {
     return WrittenImageReader.addressesOf(message, Resources.markdownLinkSearches).map(t => this.linkedPathOf(WrittenImageReader.decode(t.trim()), rootPath))
       .filter((t, i, all): t is string => !Object.isNull(t) && Resources.writtenImagePathPattern.test(t) && all.indexOf(t) === i);
@@ -100,7 +136,38 @@ export class WrittenImageReader {
   private excludedOf(message: Message, rootPath: string): ReadonlySet<string> {
     const generated = message.details.flatMap(t => [Resources.savedPathField, Resources.storedPathField].map(u => WrittenImageReader.pathFieldOf(t, u)))
       .filter((t): t is string => !Object.isNull(t));
-    return new Set([...generated, ...this.markdownImagePathsOf(message, rootPath)].map(t => WrittenImageReader.normalize(t, rootPath)));
+    return new Set([...generated, ...this.markdownImagePathsIn(message, rootPath, [])].map(t => WrittenImageReader.normalize(t, rootPath)));
+  }
+
+  private static isWorkingTree(detail: MessageDetail): boolean {
+    return WrittenImageReader.isJsonObject(detail.payload) && detail.payload[Resources.sourceField] === Resources.workingTreeSource;
+  }
+
+  private static isFailed(detail: MessageDetail): boolean {
+    const payload = detail.payload;
+    const status = WrittenImageReader.statusOf(detail);
+    if (!WrittenImageReader.isJsonObject(payload))
+      return false;
+    return payload[Resources.deniedField] === true || payload[Resources.isErrorField] === true || (!Object.isNull(status) && status !== Resources.completedStatus);
+  }
+
+  private static statusOf(detail: MessageDetail): string | null {
+    const status = WrittenImageReader.isJsonObject(detail.payload) ? detail.payload[Resources.statusField] : null;
+    return Object.isString(status) ? status : null;
+  }
+
+  private static isSucceeded(detail: MessageDetail): boolean {
+    return WrittenImageReader.isJsonObject(detail.payload) && detail.payload[Resources.isErrorField] === false;
+  }
+
+  private static filesOf(detail: MessageDetail): string[] {
+    const payload = detail.payload;
+    if (!WrittenImageReader.isJsonObject(payload) || detail.kind !== DetailKind.FileChange)
+      return [];
+    const files = payload[Resources.filesField];
+    const input = payload[Resources.inputField] ?? null;
+    const path = WrittenImageReader.isJsonObject(input) ? input[Resources.pathField] : null;
+    return [...Array.isArray(files) ? files : [], path ?? null].filter((t): t is string => Object.isString(t));
   }
 
   private static isToolStep(detail: MessageDetail): boolean {
@@ -233,14 +300,41 @@ export class WrittenImageReader {
   }
 
   private static projectPathOf(path: string, rootPath: string): string | null {
-    if (String.isNullOrWhitespace(path) || Resources.controlCharacterPattern.test(path) || Resources.networkPathPattern.test(path)
-      || (Resources.uriSchemePattern.test(path) && !Resources.drivePathPattern.test(path)))
+    if (!WrittenImageReader.isLocal(path))
       return null;
-    const separator = rootPath.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
-    const full = Resources.absolutePathPattern.test(path) ? path
-      : `${rootPath.replace(Resources.trailingSeparatorsPattern, String.empty)}${separator}${path.replace(Resources.leadingCurrentSegmentsPattern, String.empty)}`;
+    const full = WrittenImageReader.fullPathOf(path, rootPath);
     const key = WrittenImageReader.normalize(full, rootPath).replace(Resources.currentSegmentsPattern, Resources.slash);
     return WrittenImageReader.isUnder(key, WrittenImageReader.rootOf(rootPath)) ? full : null;
+  }
+
+  private static followedPathOf(path: string, rootPath: string, folders: readonly string[]): string | null {
+    if (!Resources.writtenImagePathPattern.test(path) || !WrittenImageReader.isLocal(path))
+      return null;
+    const full = WrittenImageReader.collapse(WrittenImageReader.fullPathOf(path, rootPath).replaceAll(Resources.backslash, Resources.slash));
+    if (!folders.some(t => WrittenImageReader.isUnder(WrittenImageReader.normalize(full, t), WrittenImageReader.rootOf(t))))
+      return null;
+    return rootPath.includes(Resources.backslash) ? full.replaceAll(Resources.slash, Resources.backslash) : full;
+  }
+
+  private static isLocal(path: string): boolean {
+    return !String.isNullOrWhitespace(path) && !Resources.controlCharacterPattern.test(path) && !Resources.networkPathPattern.test(path)
+      && (!Resources.uriSchemePattern.test(path) || Resources.drivePathPattern.test(path));
+  }
+
+  private static fullPathOf(path: string, rootPath: string): string {
+    const separator = rootPath.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
+    return Resources.absolutePathPattern.test(path) ? path
+      : `${rootPath.replace(Resources.trailingSeparatorsPattern, String.empty)}${separator}${path.replace(Resources.leadingCurrentSegmentsPattern, String.empty)}`;
+  }
+
+  private static collapse(path: string): string {
+    const kept: string[] = [];
+    for (const [index, segment] of path.split(Resources.slash).entries())
+      if (segment === Resources.parentSegment)
+        kept.splice(Math.max(kept.length - 1, 1));
+      else if (segment !== Resources.currentSegment && (segment.length > 0 || index < 2 && kept.every(t => t.length === 0)))
+        kept.push(segment);
+    return kept.join(Resources.slash);
   }
 
   private static linkPathOf(target: string): string {

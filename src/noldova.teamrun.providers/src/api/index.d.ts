@@ -62,7 +62,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
-import type { MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
+import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
  * How a shell quotes its words and joins its commands.
@@ -895,6 +895,16 @@ export declare class PiRpcException extends ProvidersException {
 }
 
 /**
+ * Pi didn't take a command: it refused it, or it wasn't running, so the command was never sent.
+ */
+export declare class PiRefusedException extends PiRpcException {
+  /**
+   * The exception's name, `"PiRefusedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+}
+
+/**
  * The Codex app-server is not running, did not answer in time, or exited.
  */
 export declare class AppServerUnavailableException extends ProvidersException {
@@ -1143,9 +1153,13 @@ export interface IProcessStarter {
    * @param environment The program's environment.
    * @param directory The program's working directory, or `null` for the host's choice.
    * @param signal Stops the program when aborted, and refuses to hand over its secret once aborted; `null` for none.
+   * @param expectedFolder The real folder `directory` must still resolve to right before the program spawns, such as the folder a person
+   * approved a command for; a host that checks it refuses the start, through the returned process's failure, when the folder now resolves
+   * elsewhere. `null` or left out for no check.
    * @returns The process, whose streams take and give data before the program has started.
    */
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
 
   /**
    * Reads the environment a provider's program builds its own from when it starts now, read again for each start so that a variable set
@@ -1913,6 +1927,11 @@ export declare class Deadline {
    * Ends the wait without calling back, even when its limit passed just before.
    */
   public stop(): void;
+
+  /**
+   * Stops the deadline for good, as when what it limits is closed: a later start does nothing.
+   */
+  public end(): void;
 }
 
 /**
@@ -2957,16 +2976,13 @@ export declare class Resources {
    */
   public static readonly codexModelContextWindowSetting: string;
   /**
-   * The smallest context window TeamRun offers a Codex model, in tokens, since `model/list` names none: 64K.
+   * The smallest context window TeamRun takes for a Codex model, in tokens: 64K. Codex names no largest, so TeamRun sets none.
    */
   public static readonly codexContextWindowMinimum: number;
   /**
-   * The only context window offered, and the maximum, until a thread started without a window reports the model's own: 128K.
-   * Codex lowers a larger size to the model's maximum only when its model catalog names one, so a larger size waits for the model's window.
-   */
-  public static readonly codexUnreportedContextWindow: number;
-  /**
-   * The context windows offered by name, in tokens: 128K, 256K and 500K, each below the model's own window, which is offered last once reported.
+   * The context windows offered by name, in tokens: 128K, 256K and 500K, with the model's own window among them once a thread started without a
+   * window reports it. Codex's `model/list` names no window, so TeamRun sets no maximum and takes any size from the minimum; Codex lowers a size
+   * above the model's maximum to it when its own catalog names one.
    */
   public static readonly codexContextWindowPresets: readonly number[];
   /**
@@ -3431,6 +3447,7 @@ export declare class Resources {
    * The ACP session update that sends the agent's plan: `plan`.
    */
   public static readonly acpPlanUpdate: string;
+  public static readonly acpPromptWorkUpdates: readonly string[];
   public static readonly acpCurrentModeUpdate: string;
   public static readonly acpEntriesField: string;
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>>;
@@ -3529,10 +3546,9 @@ export declare class Resources {
   public static readonly claudeUtilizationField: string;
   public static readonly claudeResetsAtField: string;
   /**
-   * The sizes Claude Code's `autoCompactWindow` setting takes, in tokens: from 100K to 1M, which it caps at the model's window.
+   * The smallest size Claude Code's auto-compact window takes, in tokens: 100K. TeamRun sets no largest one: Claude Code caps a size at what it takes.
    */
   public static readonly claudeAutoCompactWindowMinimum: number;
-  public static readonly claudeAutoCompactWindowMaximum: number;
   /**
    * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
    * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
@@ -3606,7 +3622,7 @@ export declare class Resources {
   public static readonly claudePolicyTimeout: number;
   /** The variable that has TeamRun's runtime run a script as Node. */
   public static readonly electronRunAsNodeVariable: string;
-  /** The key `ClaudeKeyServer.issueAsync` refuses when blank. */
+  /** The key `ApiKeyServer.issueAsync` refuses when blank. */
   public static readonly keyParameterName: string;
   /**
    * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
@@ -4229,6 +4245,8 @@ export declare class Resources {
   public static readonly claudeFastSpeed: string;
   /** The name of `claudeFastSpeed`: Fast. */
   public static readonly claudeFastSpeedName: string;
+  /** The one spinner tip a Claude Code session gets, which TeamRun never shows: without its own tips, Claude Code doesn't look for running editors. */
+  public static readonly claudeOnlyTip: string;
   /** The speed id TeamRun gives Claude's standard speed, which a model with fast mode offers beside it and runs at by default: `standard`. */
   public static readonly claudeStandardSpeed: string;
   /** The name of `claudeStandardSpeed`: Standard. */
@@ -4992,11 +5010,17 @@ export declare class Resources {
   public static readonly listSeparator: string;
   public static readonly requestIdSeparator: string;
   public static readonly ellipsis: string;
+  /** What separates the blocks of a prompt: an empty line. */
+  public static readonly blockSeparator: string;
+  /** Matches one line break: of any system, or one of Unicode's, such as its line and paragraph separators. */
+  public static readonly lineBreakPattern: RegExp;
   public static readonly jsonObjectStart: string;
   public static readonly maximumOutputLength: number;
   public static readonly levelListOutputLength: number;
   public static readonly maximumStderrChunks: number;
   public static readonly maximumSummaryLength: number;
+  /** How much of a Codex sub-agent's result a wake's prompt quotes: 8,000 characters. */
+  public static readonly maximumCodexResultLength: number;
   public static readonly maximumReasoningLength: number;
   public static readonly maximumCommandOutputLength: number;
   public static readonly maximumToolResultLength: number;
@@ -5295,6 +5319,7 @@ export declare class Resources {
   public static readonly toolResultBlockType: "tool_result";
   public static readonly allowBehavior: "allow";
   public static readonly denyBehavior: "deny";
+  public static readonly preToolUseHookEvent: "PreToolUse";
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -5670,19 +5695,10 @@ export declare class Resources {
   /** Why Codex runs no Explorer sub-agent, which the refusal of one gives the person. */
   public static readonly codexExplorerUnavailable: string;
   /**
-   * The prompt of the turn TeamRun starts on a Codex thread when a background sub-agent of an ended turn ends, since Codex keeps the sub-agent's
-   * result for the thread's next turn and starts none itself.
-   */
-  public static readonly codexWakePrompt: string;
-  /**
    * Why no TeamRun sub-agent runs on an ACP agent with sub-agents of its own and no switch to turn them off for one turn: Antigravity, Cursor and a
    * general ACP agent.
    */
   public static readonly acpSubAgentUnavailable: string;
-  /** The line the instructions of an ACP agent whose tasks TeamRun doesn't follow add: its background sub-agents end with its turn, so it waits for them. */
-  public static readonly acpBackgroundSubAgentsNote: string;
-  /** Tells Copilot its background sub-agents keep its turn open until they end, since its ACP prompt answers only then, and that a stop ends them. */
-  public static readonly copilotBackgroundSubAgentsNote: string;
   /** The id of Codex's Default preset, which TeamRun runs Codex in by default: the workspace-write sandbox, asking on request. */
   public static readonly codexDefaultMode: string;
   /** The name of `codexDefaultMode`: Default. */
@@ -6205,6 +6221,7 @@ export declare class Resources {
   public static readonly grokShortHomeNameLength: number;
   public static readonly grokShortHomeHash: string;
   public static readonly grokShortHomeEncoding: "hex";
+  public static readonly grokUsageLimitPattern: RegExp;
   public static readonly grokImageNamePattern: RegExp;
   public static readonly pathSeparatorPattern: RegExp;
   public static readonly executableSuffixPattern: RegExp;
@@ -6452,7 +6469,6 @@ export declare class Resources {
   public static readonly structuredContentField: string;
   public static readonly argumentsField: string;
   public static readonly claudeOwnServersNotSet: string;
-  public static readonly claudeOtherMcpToolDenied: string;
   /** The note on a Claude wake whose tools refused the chat's kept token. */
   public static readonly claudeWakeToolsRefused: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because its tools refused the chat's kept token. */
@@ -6468,6 +6484,8 @@ export declare class Resources {
   public static readonly claudeHttpServerType: "http";
   public static readonly authorizationHeader: string;
   public static readonly claudeToolTimeout: number;
+  public static readonly claudeToolGateLimit: number;
+  public static readonly claudeToolGateHookSeconds: number;
   /**
    * What the own-MCP-servers switch covers for Codex beyond the servers it lists: the apps connected to the account.
    */
@@ -6532,6 +6550,18 @@ export declare class Resources {
   public static readonly piAgentDirectoryName: string;
   public static readonly piModeVariable: string;
   public static readonly piAuthFile: string;
+  /** What Pi's lock folder adds to `auth.json`'s real path. */
+  public static readonly piAuthLockSuffix: string;
+  /** How old Pi's lock folder must be, in milliseconds, before Pi and TeamRun take it as stale. */
+  public static readonly piAuthStaleTime: number;
+  /** The script TeamRun's key helper runs, which marks an `auth.json` entry as TeamRun's. */
+  public static readonly apiKeyScriptName: string;
+  /** The start of each grant's token folder's name. */
+  public static readonly apiKeyFolderPrefix: string;
+  /** The failure of a Pi turn still starting when its provider was released. */
+  public static readonly piProviderReleased: string;
+  /** The failure of a Pi sign-in check whose provider was released while it ran. */
+  public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
   public static readonly piExtensionFile: string;
   public static readonly piMinimumVersion: readonly number[];
@@ -6837,6 +6867,7 @@ export declare class Resources {
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
+  public static readonly claudeUnownedToolDenied: string;
   /**
    * Why Claude Code asks when an ask rule in the person's settings matched.
    * @param rule The rule, as the tool or the tool with its content.
@@ -6898,6 +6929,10 @@ export declare class Resources {
 
   public static formatPiUnsupported(version: string): string;
 
+  public static formatPiKeyHold(providerId: string, apiKeyId: string | null, profileDir: string): string;
+  public static formatPiKeyMarker(tokenFolderStart: string): string;
+  public static formatPiOwnSignIn(credential: string): string;
+  public static formatPiAuthLocked(path: string): string;
   public static formatPiNotReady(provider: string): string;
 
   public static formatPiAuthInvalid(provider: string, timedOut: boolean): string;
@@ -6927,7 +6962,11 @@ export declare class Resources {
 
   public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
 
-  public static formatRolePrompt(instructions: string | null, prompt: string): string;
+  /**
+   * The role wrapper for a provider that takes the role inside the message: the person's edit of it, or the default, with the role, or the
+   * no-role line when there is none, and the message filled in.
+   */
+  public static formatRolePrompt(instructions: string | null, prompt: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Explains the native sign-in required for the dedicated profile.
@@ -7892,6 +7931,15 @@ export declare class Resources {
   public static formatAcpDisconnected(stderr: string): string;
 
   /**
+   * Puts a JSON-RPC error code after an error's message, before the rest of its description.
+   * @param message The error's message.
+   * @param code The error code.
+   * @param rest The rest of the description after the message, such as `: ` and the reason its data gave.
+   * @returns The text.
+   */
+  public static formatCodedFailure(message: string, code: number, rest: string): string;
+
+  /**
    * Says a provider failed without saying why, with the JSON-RPC error code when there is one.
    * @param code The error code, or `null`.
    * @returns The text.
@@ -8083,15 +8131,6 @@ export declare class Resources {
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
 
   /**
-   * The message TeamRun sends Claude Code for a background task that ended after a turn's last request.
-   * @param shown The task's description, or its command or id.
-   * @param status How the task ended.
-   * @param outputFile Where the task's output is.
-   * @returns The text.
-   */
-  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string;
-
-  /**
    * The log line for a Claude chat that asks for a wake for background tasks that ended after its turn's last request.
    * @param sessionId The chat's Claude session.
    * @param taskIds The tasks' ids, comma-separated.
@@ -8146,6 +8185,14 @@ export declare class Resources {
   public static formatCodexWakeFailed(threadId: string, error: string): string;
 
   /**
+   * Formats the log line for a step at a Codex turn's end that failed after an earlier one had, whose failure the turn rethrows.
+   * @param threadId The thread.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatCodexTurnEndStepFailed(threadId: string, error: string): string;
+
+  /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
    * @param kind The provider's name.
    * @param sessionId The session.
@@ -8163,6 +8210,25 @@ export declare class Resources {
    */
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string;
   public static formatProcessEnvironmentPath(processId: number): string;
+
+  /**
+   * Formats the prompt of a Codex wake's turn: the instruction, then each ended sub-agent's result, since Codex may hand a result over only
+   * after the turn started.
+   * @param prompt The instruction the turn starts with, as the person left it in Settings.
+   * @param results The results, as {@link formatCodexSubAgentResult} writes them.
+   * @returns The prompt.
+   */
+  public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string;
+
+  /**
+   * Formats an ended Codex sub-agent's result for a wake's prompt: its task, cut to `maximumInputValueLength`, how it ended and its result, each line
+   * quoted with `> `. A result longer than `maximumCodexResultLength` is cut there, and a last line says so.
+   * @param description The sub-agent's task.
+   * @param status How it ended.
+   * @param result Its last message or its error, or `null` when it left none.
+   * @returns The text.
+   */
+  public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
@@ -9181,7 +9247,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only as `ClaudeKeyHandoffs` hands it over, never in its
    * environment or command line; none by default.
-   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
+   * @param keyFolder Where `ApiKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
    * TeamRun's data folder; a folder of this process's own in the system's temporary folder by default.
    * @param platform The platform whose key route Claude Code takes: `apiKeyHelper` on `win32`, file descriptor 3 elsewhere; this process's by default.
    */
@@ -9264,8 +9330,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Lists the models Claude Code offers, with whether its account answer says it is signed in.
    * @param provider The provider, or `null` for the default profile.
    * @returns The models from `supportedModels()`, and the sign-in state from `accountInfo()`, read on its own: `null` when it fails or misses the timeout.
-   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or up to
-   * `Resources.claudeAutoCompactWindowMaximum` before one did, with the presets that fit; none when that window is below the minimum.
+   * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
+   * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
 
@@ -9321,12 +9387,13 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
-   * Returns each open chat of these sessions that isn't in plan mode to it now, so a turn one starts on its own, when a background task ends, runs in
-   * plan mode from its start; a chat that doesn't switch is logged and returned there by that turn instead.
+   * Returns each open chat of these sessions that isn't in plan mode, or is still leaving it for an approved plan, to it now, so a turn one starts on its
+   * own, when a background task ends, runs in plan mode from its start; a chat whose switch is refused or times out is logged and its session returned,
+   * for the engine to stop its reply.
    * @param nativeSessionIds The sessions whose member plans first again.
-   * @returns When every such chat has switched or failed to.
+   * @returns The sessions whose chat didn't switch.
    */
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void>;
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Closes each open chat of these sessions once it runs no turn, background task or wake: an idle one now, a busy one when that work ends
@@ -9381,15 +9448,16 @@ export declare class ClaudeAdapter implements IProviderAdapter {
 }
 
 /**
- * The grant that lets one Claude Code process ask `ClaudeKeyServer` for its provider's API key: the server's loopback port, the process's token and
- * the owner-only file that holds the token, so neither the key nor the token is in a command line or an environment.
+ * The grant that lets one tool process, such as Claude Code or Pi, ask `ApiKeyServer` for its provider's API key: the server's loopback port,
+ * the process's token and the owner-only file that holds the token, so neither the key nor the token is in a command line, an environment or a
+ * tool's settings.
  */
-export declare class ClaudeKeyGrant {
+export declare class ApiKeyGrant {
   /** The key server's port on 127.0.0.1. */
   public readonly port: number;
   /** The process's token; never logged. */
   public readonly token: string;
-  /** The owner-only file holding the token, in a folder of its own that `ClaudeKeyServer.revokeAsync` removes. */
+  /** The owner-only file holding the token, in a folder of its own that `ApiKeyServer.revokeAsync` removes. */
   public readonly tokenFile: string;
   /**
    * @param port The key server's port.
@@ -9400,7 +9468,7 @@ export declare class ClaudeKeyGrant {
 }
 
 /**
- * How one Claude Code process gets its provider's API key: on Windows and below `Resources.claudeKeyDescriptorVersion` a `ClaudeKeyGrant` and the
+ * How one Claude Code process gets its provider's API key: on Windows and below `Resources.claudeKeyDescriptorVersion` a `ApiKeyGrant` and the
  * `apiKeyHelper` settings that use it, elsewhere the key as a secret on file descriptor 3 and the `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variable
  * that names it; either way with `Resources.claudeKeyRoute` pinned in the flag settings, so no user, project or local setting sends the key elsewhere;
  * `none` for a process without a key.
@@ -9409,7 +9477,7 @@ export declare class ClaudeKeyHandoff {
   /** The handoff for a process without a key. */
   public static readonly none: ClaudeKeyHandoff;
   /** The key server's grant on the helper route; `null` on file descriptor 3. */
-  public readonly grant: ClaudeKeyGrant | null;
+  public readonly grant: ApiKeyGrant | null;
   /** The key, for file descriptor 3; `null` on the helper route. */
   public readonly secret: ProcessSecret | null;
   /** The settings Claude Code gets: `apiKeyHelper` on the helper route, none on file descriptor 3. */
@@ -9428,7 +9496,7 @@ export declare class ClaudeKeyHandoff {
    * @param environment The variables added to Claude Code's environment.
    * @param mask Finds the key in text.
    */
-  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
+  public constructor(grant: ApiKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
     environment: Readonly<Record<string, string>>, mask: SecretMask | null);
 
   /** Whether the process gets a key. */
@@ -9685,6 +9753,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onObservedAsync(observed: ObservedSettings): Promise<void>;
   public onUsageAsync(usage: ReplyUsage): Promise<void>;
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  public onPlanLeftAsync(mode: string): Promise<void>;
   public onTaskStartedAsync(start: TaskStart): Promise<void>;
   public onTaskOutput(taskId: string, text: string): void;
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
@@ -9699,6 +9768,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   /** Passes the check on; `false` when the listener under it doesn't check. */
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
+  public onPlanReturned(): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -9719,7 +9789,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
 
 /**
  * Hands a provider's API key to one Claude Code process: on Windows, and for a Claude Code below `Resources.claudeKeyDescriptorVersion` or whose
- * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
+ * version is unread, through `ApiKeyServer` and `ApiKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
  * descriptor 3, read once when the process starts. It refuses the key when Claude Code's managed settings, as the process's own environment and
  * profile folder resolve them, reroute it or run an administrator's policy helper, and when they or the key can't be read.
  */
@@ -9733,7 +9803,7 @@ export declare class ClaudeKeyHandoffs {
    * @param readPolicy Reads the verdict on Claude Code's managed settings for a process's environment; `readPolicyAsync` by default.
    * @param diagnostics Keeps the mask of each key the moment it is read, so every text the adapter passes on hides it; diagnostics of its own by default.
    */
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand,
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ApiKeyServer, command?: ApiKeyCommand,
     readPolicy?: (environment: NodeJS.ProcessEnv) => Promise<string>, diagnostics?: ClaudeDiagnostics);
 
   /**
@@ -9745,28 +9815,6 @@ export declare class ClaudeKeyHandoffs {
    * @throws InvalidOperationException with `Resources.claudeManagedRouteUnread` when the reader fails, runs out of time or answers anything else.
    */
   public static readPolicyAsync(environment: NodeJS.ProcessEnv, script?: string): Promise<string>;
-
-  /**
-   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
-   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
-   * @param managed The managed settings, each source's own.
-   * @returns The verdict.
-   */
-  public static verdictOf(managed: readonly Settings[]): string;
-
-  /**
-   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
-   * @param options What the SDK resolves; no user, project or local settings by default.
-   * @returns The managed settings, each source's own.
-   */
-  public static readManagedAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
-
-  /**
-   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
-   * @param settings The settings.
-   * @returns Whether they reroute the key.
-   */
-  public static reroutes(settings: Settings): boolean;
 
   /**
    * Tells whether a Claude Code reads its key on file descriptor 3: never on Windows, and from `Resources.claudeKeyDescriptorVersion` on elsewhere.
@@ -9813,11 +9861,11 @@ export declare class ClaudeKeyHandoffs {
 }
 
 /**
- * Hands an API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /` with a
- * granted token as a bearer, the loopback host and no origin with the key that grant was issued for, and answers 404 to anything else. Its server
- * doesn't keep TeamRun running.
+ * Hands an API key to the tool process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /` with a granted
+ * token as a bearer, the loopback host and no origin with the key that grant was issued for, or the key its reader gives at that moment, and
+ * answers 404 to anything else. Its server doesn't keep TeamRun running.
  */
-export declare class ClaudeKeyServer {
+export declare class ApiKeyServer {
   /**
    * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
    * process that ended without revoking left there.
@@ -9832,19 +9880,27 @@ export declare class ClaudeKeyServer {
    * @returns The grant.
    * @throws ArgumentException when the key is blank.
    */
-  public issueAsync(key: string): Promise<ClaudeKeyGrant>;
+  public issueAsync(key: string): Promise<ApiKeyGrant>;
+
+  /**
+   * Starts listening the first time, then grants one process a new random token for the key `read` gives at each request, written to an
+   * owner-only file; a request answers 404 when `read` gives no key or a blank one, fails, or the grant is revoked before it gives one.
+   * @param read Reads the key at each request, such as the provider's live row with `IProviderApiKeys.readCurrentAsync`.
+   * @returns The grant.
+   */
+  public issueReadingAsync(read: () => Promise<string | null>): Promise<ApiKeyGrant>;
 
   /**
    * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
    * @param grant The grant, or `null` for none.
    */
-  public revokeAsync(grant: ClaudeKeyGrant | null): Promise<void>;
+  public revokeAsync(grant: ApiKeyGrant | null): Promise<void>;
 }
 
 /**
- * What `ClaudeKeyPrinter` needs of its process: where the key goes and how it exits.
+ * What `ApiKeyPrinter` needs of its process: where the key goes and how it exits.
  */
-export interface IClaudeKeyPrinterHost {
+export interface IApiKeyPrinterHost {
   /** Where the key goes. */
   readonly stdout: Writable;
   /**
@@ -9855,15 +9911,15 @@ export interface IClaudeKeyPrinterHost {
 }
 
 /**
- * Claude Code's `apiKeyHelper` for a chosen API key, run as `print-claude-key.js <port> <token file>`: it reads the token from the file, asks
- * `ClaudeKeyServer` on 127.0.0.1 for the key and prints only the key; it prints nothing and exits with 1 for wrong arguments or a refused,
- * empty or failed answer.
+ * The key helper a tool runs for a chosen API key, such as Claude Code's `apiKeyHelper` or a Pi `auth.json` entry's `!` command, run as
+ * `print-api-key.js <port> <token file>`: it reads the token from the file, asks `ApiKeyServer` on 127.0.0.1 for the key and prints only the key;
+ * it prints nothing and exits with 1 for wrong arguments or a refused, empty or failed answer.
  */
-export declare class ClaudeKeyPrinter {
+export declare class ApiKeyPrinter {
   /**
    * @param host Its process; `process` by default.
    */
-  public constructor(host?: IClaudeKeyPrinterHost);
+  public constructor(host?: IApiKeyPrinterHost);
 
   /**
    * Prints the key, or exits with 1; does nothing when the script was only loaded.
@@ -9874,16 +9930,44 @@ export declare class ClaudeKeyPrinter {
 }
 
 /**
+ * Claude Code's managed settings and whether they let TeamRun hand it a chosen API key. `read-claude-policy.js` loads it in a process of its own
+ * before every start with a key, so it imports only the Agent SDK and the few values it needs, never the package's `Resources`.
+ */
+export declare class ClaudeManagedPolicy {
+  /**
+   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
+   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
+   * @param managed The managed settings, each source's own.
+   * @returns The verdict.
+   */
+  public static verdictOf(managed: readonly Settings[]): string;
+
+  /**
+   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
+   * @param options What the SDK resolves; no user, project or local settings by default.
+   * @returns The managed settings, each source's own.
+   */
+  public static readAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
+
+  /**
+   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
+   * @param settings The settings.
+   * @returns Whether they reroute the key.
+   */
+  public static reroutes(settings: Settings): boolean;
+}
+
+/**
  * Claude Code's managed-settings check for a chosen API key, run as `read-claude-policy.js` in the environment Claude Code gets: it resolves the
- * managed settings through the Agent SDK, prints `ClaudeKeyHandoffs.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
+ * managed settings through the Agent SDK, prints `ClaudeManagedPolicy.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
  * can't be read.
  */
 export declare class ClaudePolicyReader {
   /**
    * @param host Its process; `process` by default.
-   * @param readManaged Reads the managed settings; `ClaudeKeyHandoffs.readManagedAsync` by default.
+   * @param readManaged Reads the managed settings; `ClaudeManagedPolicy.readAsync` by default.
    */
-  public constructor(host?: IClaudeKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
+  public constructor(host?: IApiKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
 
   /**
    * Prints the verdict, or exits with 1; does nothing when the script was only loaded.
@@ -9893,34 +9977,35 @@ export declare class ClaudePolicyReader {
 }
 
 /**
- * The `apiKeyHelper` setting that has Claude Code run `ClaudeKeyPrinter` through TeamRun's runtime as Node, quoted for the shell Claude Code
- * runs it in.
+ * The command line that has a tool, such as Claude Code or Pi, run `ApiKeyPrinter` through TeamRun's runtime as Node, quoted for the shell the
+ * tool runs it in.
  */
-export declare class ClaudeKeyCommand {
+export declare class ApiKeyCommand {
   /** The program that runs the helper, TeamRun's runtime. */
   public readonly program: string;
-  /** The helper's script, `print-claude-key.js` beside this class. */
+  /** The helper's script, `print-api-key.js` beside this class. */
   public readonly script: string;
   /**
-   * @param platform The platform Claude Code runs on.
+   * @param platform The platform the tool runs on.
    * @param program The program; `process.execPath` by default.
    * @param script The script; the one beside this class by default.
    */
   public constructor(platform: string, program?: string, script?: string);
 
   /**
-   * The command line for a grant: the runtime as Node, the script, the port and the token file; never the key or the token.
+   * The command line for a grant, for `sh` or, on Windows, `cmd`: the runtime as Node, the script, the port and the token file; never the key or
+   * the token.
    * @param grant The grant.
    * @returns The command line.
    */
-  public commandOf(grant: ClaudeKeyGrant): string;
+  public commandOf(grant: ApiKeyGrant): string;
 
   /**
-   * Claude Code settings that set `apiKeyHelper` to `commandOf(grant)`.
+   * The same command line for `sh` on every platform, for a tool that runs it through a POSIX shell, such as Pi with Git Bash on Windows.
    * @param grant The grant.
-   * @returns The settings.
+   * @returns The command line.
    */
-  public settingsOf(grant: ClaudeKeyGrant): Settings;
+  public posixCommandOf(grant: ApiKeyGrant): string;
 }
 
 /**
@@ -10534,6 +10619,11 @@ export declare class ClaudeChat {
   public get isPlanning(): boolean;
 
   /**
+   * Whether the chat is switching its query out of its plan mode (`setPermissionMode`) and Claude Code hasn't answered yet.
+   */
+  public get isLeavingPlan(): boolean;
+
+  /**
    * Sets whether the person lets the chat compact while idle, from the turn about to run: it does once that turn ends with no work left, when
    * the turn's context is large and on the one-hour prompt cache.
    * @param allowed Whether idle compaction is allowed.
@@ -10590,8 +10680,26 @@ export declare class ClaudeChat {
   public setPermissionMode(mode: PermissionMode): Promise<void>;
 
   /**
+   * Switches the attached query out of its plan mode into the mode, as `setPermissionMode`, for a turn whose plan the person approved.
+   * @param mode The mode.
+   * @returns The mode, once Claude Code took it, which the turn reports to its listener's `onPlanLeftAsync`.
+   * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
+   */
+  public leavePlan(mode: PermissionMode): Promise<string>;
+
+  /**
+   * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
+   * returned to plan mode during it; nothing when the chat isn't in plan mode or the mode is plan mode itself.
+   * @param mode The mode the turn runs in.
+   * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
+   * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
+   */
+  public leaveReturnedPlan(mode: PermissionMode): Promise<string | null>;
+
+  /**
    * Switches the attached query back to its plan mode, for a chat that plans first again, keeping the mode it left for a turn of its own whose plan
-   * the person approves.
+   * the person approves. A switch out of plan mode still pending is waited for first, whether it lands or fails, so the query ends in plan mode; once
+   * it does, the chat's turn listener hears that it returned (`onPlanReturned`).
    * @returns When Claude Code took the plan mode.
    * @throws Error when Claude Code refuses it, and the chat keeps its mode, or doesn't take it within the request timeout, and the chat counts its
    * mode as unknown; either way, a turn that doesn't plan first switches the query to the mode it left.
@@ -10659,6 +10767,15 @@ export declare class ClaudeChat {
     reason?: string | null): Promise<PermissionResult>;
 
   /**
+   * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
+   * or a sub-agent's request. A call Claude Code makes on its own waits until TeamRun has opened that wake and Claude Code has confirmed the wake's mode,
+   * and is refused once TeamRun refuses or ends it, the wake's setup or mode switch fails, Claude Code's turn ends, or the chat closes.
+   * @param subAgent Whether a sub-agent asks.
+   * @returns `true` to leave the call to the usual permission checks, `false` to deny it.
+   */
+  public admitsToolAsync(subAgent: boolean, signal: AbortSignal): Promise<boolean>;
+
+  /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
    * Code runs a turn of its own first, once this turn's reply begins; with `perTaskStopAffordance` declared, the tasks keep running.
    * @param turn The turn to stop.
@@ -10700,7 +10817,9 @@ export declare class ClaudeTurn {
    * @param subAgents The chat's sub-agents: the turn starts one for each sub-agent tool call and reports each one's own steps, plan and text under it,
    * its text as notes so it never reads as the reply's, and never its thinking; a new set by default.
    * @param leavePlan Leaves Claude Code's plan mode once the person allowed the reply's own `ExitPlanMode` call and it succeeded, a failure
-   * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
+   * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that never leaves plan
+   * mode. Only once it resolves with a mode within `requestTimeout` does the turn report that mode to its listener's `onPlanLeftAsync`, so a
+   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it; `null` reports nothing.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
@@ -10719,7 +10838,7 @@ export declare class ClaudeTurn {
    * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
-    tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
+    tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
     diagnostics?: ClaudeDiagnostics);
 
@@ -11704,7 +11823,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * @param itemReader Reads the children's items.
    * @param requestTimeout How long a stop request may take, in milliseconds.
    * @param woken Called when a child's turn ends, completed or failed, after the parent's turn has ended and unless TeamRun stopped it, with the
-   * wake naming the row and its description.
+   * wake naming the row and its description, and the child's result as `Resources.formatCodexSubAgentResult` writes it.
    * @param platform The platform, as `process.platform`; `process.platform` by default.
    * @param sweep On Linux, ends what a child's `thread/backgroundTerminals/clean` leaves running outside the app-server, since bubblewrap runs a
    * sandboxed command in a session of its own that Codex's kill misses ([openai/codex#57863](https://github.com/openai/codex/issues/57863)): when the
@@ -11713,7 +11832,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * @param log Where the processes the sweep ended are named; nowhere by default.
    */
   public constructor(client: AppServerClient, turn: CodexTurn, threads: Map<string, JsonObject>, listener: ITurnListener, itemReader: CodexItemReader,
-    requestTimeout: number, woken: (wake: TurnWake) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
+    requestTimeout: number, woken: (wake: TurnWake, result: string) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
 
   /**
    * Whether the turn ended and no sub-agent still runs, or the app-server exited.
@@ -12006,6 +12125,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @returns Whether it was denied.
    */
   public hasDeclined(itemId: string): boolean;
+
+  /**
+   * Writes the text still buffered in the turn's stream; a failure to write it fails the turn once it completes.
+   */
+  public flushAsync(): Promise<void>;
 }
 
 /**
@@ -12414,6 +12538,14 @@ export declare class FailureDescriber {
    * @returns The description.
    */
   public static describe(error: unknown): string;
+
+  /**
+   * Describes a turn's failure as `describe` does, with the JSON-RPC code after the message of an `AcpRequestException` whose text doesn't
+   * hold it yet, such as `Internal error (code -32603): …`.
+   * @param error The thrown value.
+   * @returns The description.
+   */
+  public static describeTurn(error: unknown): string;
 
   /**
    * Whether a thrown value is Core's refusal of a run that is no longer open: an error whose `info.name` is `Conflict`.
@@ -12828,8 +12960,9 @@ export declare class CommandRunner {
    * @param starter Starts the commands, and stops those that exceed their timeout.
    * @param maximumOutputLength The characters it keeps of each of a command's stdout and stderr, which `BoundedOutput` cuts beyond;
    * `Resources.maximumOutputLength`, 512K, by default.
+   * @param timer Measures the commands' timeouts; a `NodeTimer` by default.
    */
-  public constructor(starter: IProcessStarter, maximumOutputLength?: number);
+  public constructor(starter: IProcessStarter, maximumOutputLength?: number, timer?: ITimer);
 
   /**
    * Reads the environment a command started now builds its own from, as `IProcessStarter.readEnvironmentAsync` says.
@@ -13249,9 +13382,10 @@ export declare class SharedMcpCommand {
 
 /**
  * A program an `IProcessStarter` started, shaped like a child process and like the Agent SDK's `SpawnedProcess`.
- * Its streams take and give data before the program has started, and pass it on once it has.
+ * Its input takes data before the program has started and passes it on once it has. Its output arrives as soon as it is connected, which
+ * can be before `spawn`.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
- * signal when it ended, and `close` with them once its output has been read to the end.
+ * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
  */
 export declare class StartedProcess extends EventEmitter {
   /**
@@ -13297,7 +13431,8 @@ export declare class StartedProcess extends EventEmitter {
   public get hasExited(): boolean;
 
   /**
-   * Connects the started program, emitting `spawn`; a stop asked for before it started happens now.
+   * Connects the started program, emitting `spawn`; a stop asked for before it started happens now. It is {@link StartedProcess.listen}
+   * and then {@link StartedProcess.attachInput}, for a starter that has nothing to do between them.
    * @param processId The program's process id.
    * @param input The program's input.
    * @param output The program's output.
@@ -13305,6 +13440,24 @@ export declare class StartedProcess extends EventEmitter {
    * @param stop Stops the program.
    */
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void;
+
+  /**
+   * Connects the program's output, without emitting `spawn`, so that what it writes is kept also when it ends before its input is connected.
+   * Call it once, as soon as the program runs and before {@link StartedProcess.attachInput}; its output can then arrive before `spawn`.
+   * When the input is never connected, call {@link StartedProcess.end} only once both streams have ended.
+   * @param output The program's output.
+   * @param errors The program's error output.
+   */
+  public listen(output: Readable, errors: Readable): void;
+
+  /**
+   * Connects the program's input, emitting `spawn`; a stop asked for before it started happens now. Call it once, after
+   * {@link StartedProcess.listen}, when the program may read its input.
+   * @param processId The program's process id.
+   * @param input The program's input.
+   * @param stop Stops the program.
+   */
+  public attachInput(processId: number, input: Writable, stop: () => Promise<void>): void;
 
   /**
    * Reports that the program could not start, or failed after it did, emitting `error`; a start that failed is ended
@@ -13315,7 +13468,8 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end.
+   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end and every stop asked for before has
+   * finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
@@ -13619,6 +13773,16 @@ export declare class AcpClient {
   public get isStopping(): boolean;
 
   /**
+   * How many notifications have arrived from the agent; each gets the next number as it is read, before it waits its turn to be handled.
+   */
+  public get receivedNotifications(): number;
+
+  /**
+   * The number the notification being handled now got on arrival, or 0 before the first.
+   */
+  public get handlingNotification(): number;
+
+  /**
    * Settles once the agent's process has closed.
    */
   public get processClosed(): Promise<void>;
@@ -13875,6 +14039,101 @@ export declare class OpencodeAdapter extends AcpAdapter {
 }
 
 /**
+ * Pi's `auth.json` in a profile folder, changed the way Pi changes it: under Pi's lock, the folder `auth.json.lock` beside the file's real path
+ * that Pi takes as stale after 30 seconds, written as Pi writes it, with the file owner-only when it's created.
+ */
+export declare class PiAuthFile {
+  /** The `auth.json` file. */
+  public readonly path: string;
+  /**
+   * @param folder The profile folder.
+   * @param attempts How many times it tries to take the lock, 50 ms apart; `Resources.piAuthLockAttempts` by default.
+   */
+  public constructor(folder: string, attempts?: number);
+
+  /**
+   * The entries, by Pi's provider name, without the lock.
+   * @returns The entries; none when there's no file.
+   */
+  public readAsync(): Promise<Map<string, JsonValue>>;
+
+  /**
+   * Creates the folder and file when missing, takes the lock, reads the entries, and writes them back when `change` says it changed them.
+   * @param change Changes the entries in place; returns whether it changed them.
+   * @throws InvalidOperationException when the lock stayed taken for every attempt.
+   */
+  public changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void>;
+}
+
+/**
+ * One `PiApiKeys` hold: the `auth.json` entry written for a provider with one key and profile folder, shared by that provider's Pi processes.
+ */
+export declare class PiKeyHold {
+  /** The hold's key, `Resources.formatPiKeyHold` of the provider's id, key id and profile folder. */
+  public readonly key: string;
+  /** The provider as it was when the hold was made. */
+  public readonly provider: Provider;
+  /** The entry once it's written, or `null` for a provider without a key. */
+  public readonly ready: Promise<PiKeyEntry | null>;
+  /** How many processes hold it. */
+  public count: number;
+  public constructor(key: string, provider: Provider, ready: Promise<PiKeyEntry | null>);
+}
+
+/**
+ * The `auth.json` entry `PiApiKeys` wrote: its grant, Pi's credential name for the key's vendor and the entry's `!` command.
+ */
+export declare class PiKeyEntry {
+  public readonly grant: ApiKeyGrant;
+  public readonly credential: string;
+  public readonly value: string;
+  public constructor(grant: ApiKeyGrant, credential: string, value: string);
+}
+
+/**
+ * Lets the Pi processes of a provider that runs on an API key use it: while any of that provider's processes runs, the profile's `auth.json` has
+ * an entry for the key's vendor (`anthropic` or `openai`) whose key is `!` and `ApiKeyCommand.posixCommandOf` a grant of `ApiKeyServer` that reads
+ * the provider's live row with `IProviderApiKeys.readCurrentAsync` at each request, so Pi runs TeamRun's key helper, never sees the key in a file,
+ * an environment or a command line, and gets nothing once the provider's key, folder or state changed. An entry is TeamRun's only when its command
+ * names a token file in TeamRun's own key folder; it never replaces any other entry: the person's own sign-in for that vendor, or a helper of
+ * their own, fails the run with a message to sign out of it first. Holds are kept by the provider's id, key id and profile folder; the last
+ * process's end removes the entry and revokes the grant, and a run of a provider without a key removes any entry TeamRun left.
+ */
+export declare class PiApiKeys {
+  /**
+   * @param apiKeys Reads a provider's key and its vendor; `null` when TeamRun has none, which leaves every `auth.json` alone.
+   * @param folder Where the key server keeps its token folders, which marks an entry as TeamRun's.
+   * @param command Builds the helper's command; one for this platform by default.
+   * @param server Grants the keys; one on `folder` by default.
+   */
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, command?: ApiKeyCommand, server?: ApiKeyServer);
+
+  /**
+   * Counts one more process for the provider's key and, for its first, writes the entry, or removes TeamRun's entries when it has no key.
+   * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
+   * @returns The hold to release, or `null` when there's nothing to hold.
+   * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
+   * live row no longer has that key; a failed key read or lock throws as well.
+   */
+  public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
+
+  /**
+   * Counts one process fewer and, after the last, removes the entry when it's still TeamRun's and revokes the grant; does nothing more for a
+   * hold `dropAsync` dropped.
+   * @param hold The hold `holdAsync` gave, or `null` or `undefined` for none.
+   */
+  public releaseAsync(hold: PiKeyHold | null | undefined): Promise<void>;
+
+  /**
+   * Drops every hold of the provider at once, so a later `holdAsync` makes a new one, removes their entries and revokes their grants, and then
+   * removes every other entry TeamRun left in the provider's `auth.json` unless a new hold was made meanwhile; does nothing without API keys. For a
+   * provider released or found at startup.
+   * @param provider The provider, as it was before the change.
+   */
+  public dropAsync(provider: Provider): Promise<void>;
+}
+
+/**
  * Pi integration through the person's own `pi --mode rpc`: one Pi for each turn, list or fork, in the chat's folder, with the profile folder as
  * `PI_CODING_AGENT_DIR` so the sessions stay in the person's own Pi sessions. TeamRun installs none of Pi's packages.
  */
@@ -13893,7 +14152,7 @@ export declare class PiAdapter implements IProviderAdapter {
   /** `true`: TeamRun's extension adds TeamRun's MCP server to a turn's Pi through `pi.registerMcpServer`, with the turn's tools token. */
   public readonly takesTeamRunTools: boolean;
   /** `null`: Pi has no sub-agents of its own. */
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
 
   /**
    * Creates the adapter.
@@ -13904,10 +14163,23 @@ export declare class PiAdapter implements IProviderAdapter {
    * @param locate Finds `pi` again while it is missing; none by default.
    * @param promptTimeout How long Pi may take to answer a prompt, which it does only after any compaction that must run first; `Resources.piCompactTimeout` by default.
    * @param idleTimer Tells the time a kept session has had no turn, for `timings.idleLimit`; a `NodeTimer` by default.
+   * @param npm The update of a Pi installed with npm, or `null`, the default, for none.
+   * @param apiKeys Reads the API key a provider runs on, which Pi gets only through `PiApiKeys`' entry in the profile's `auth.json`, never in its
+   * environment or command line; none by default.
+   * @param keyFolder Where the key server keeps its token folders, a folder only the person's account can read, such as one under TeamRun's data
+   * folder; a folder of this process's own in the system's temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter, runner: CommandRunner,
     timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer,
-    npm?: NpmFoundInstallation | null);
+    npm?: NpmFoundInstallation | null, apiKeys?: IProviderApiKeys | null, keyFolder?: string);
+
+  /**
+   * Stops every Pi process of the provider, kept or running, fails one still starting with `Resources.piProviderReleased` and a running sign-in
+   * check with `Resources.piCheckReleased`, and at once drops the provider's key holds, removing the key's entry and any other TeamRun left in its
+   * `auth.json`.
+   * @param provider The provider, as it was before its key, folder or state changed.
+   */
+  public releaseProviderAsync(provider: Provider): Promise<void>;
 
   /**
    * `npm` while the Pi found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`.
@@ -13920,8 +14192,9 @@ export declare class PiAdapter implements IProviderAdapter {
   public readSignInCommand(provider: Provider): Promise<ProviderSignInCommand | null>;
 
   /**
-   * An error without `pi` or with a Pi older than the minimum, naming both versions; signed out with "choose a model in Pi" when the profile's
-   * `settings.json` names no `defaultProvider`; otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
+   * An error without `pi` or with a Pi older than the minimum, naming both versions. When the profile's `settings.json` names no `defaultProvider`, the
+   * provider of the model Pi reports in its state counts: signed out with "choose a model in Pi" when it reports none, and an error with the reason when
+   * it doesn't answer in time or fails. Otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
    * 1 signed out, anything else an error.
    */
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
@@ -14035,7 +14308,8 @@ export declare class PiRpcClient {
 
   /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
-   * @throws {PiRpcException} When Pi isn't running, refuses the command, exits first or doesn't answer within the timeout.
+   * @throws {PiRefusedException} When Pi refuses the command, or isn't running, so the command isn't sent.
+   * @throws {PiRpcException} When Pi exits first or doesn't answer within the timeout, so it may have taken the command.
    */
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader>;
 
@@ -14620,7 +14894,7 @@ export declare class CopilotAgent implements IAcpAgent {
   /** Copilot's `Info:` lines, which its `--available-tools` adds to the session's text. */
   public readonly titleSessionNotice: RegExp;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -14850,6 +15124,11 @@ export interface IAcpAgent {
    */
   isSignedOutRefusal?(code: number | null, message: string): boolean;
   /**
+   * Whether a failed turn's error means the person's plan or balance with the provider is used up, such as Grok's `402 Payment Required`; the reply then
+   * ends with the usage-limit note and the plan's usage is read again for its reset. Absent when the agent's errors don't say so.
+   */
+  isUsageLimit?(code: number | null, message: string): boolean;
+  /**
    * The config option apart from the `mode` option that turns one of the listed modes on, such as Copilot's `allow_all`; a turn turns it on when
    * that mode is the one chosen, and off when another is and the session starts with it on. `null` when the agent has none.
    */
@@ -14926,7 +15205,7 @@ export interface IAcpAgent {
    * turn the agent starts on its own when one ends.
    */
   readonly followsTasks: boolean;
-  readonly backgroundSubAgentsNote: string | null;
+  readonly backgroundSubAgentsNote: InstructionKey | null;
   /**
    * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
    * turns them off when it delegates nothing, or one without them.
@@ -15259,8 +15538,8 @@ export interface IAcpToolGate {
 
 /**
  * How an ACP agent's running turn takes a person's message. `AcpAdapter` offers it once its turn's prompt is sent and withdraws it when the
- * turn ends; a request that fails counts as refused. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
- * up to the request timeout, before the agent's process closes, so a steer the agent took isn't counted as refused and sent again.
+ * turn ends; a request the agent answers with an error counts as refused, and one it never answers is unknown. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
+ * up to the request timeout, before the agent's process closes, which makes it unknown, so it isn't sent again by itself.
  */
 export interface IAcpSteering {
   /**
@@ -15885,10 +16164,10 @@ export declare class AcpAdapter implements IProviderAdapter {
   /** The native kind of the card that approves a plan, its `plans` reader's, or `null` when the agent has none. */
   public readonly planExitKind: string | null;
   /**
-   * The agent's own `backgroundSubAgentsNote`, what its teammates' instructions say of background sub-agents past the turn, or `null` when they
-   * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
+   * The agent's own `backgroundSubAgentsNote`, the instruction its teammates' instructions add on background sub-agents past the turn, or `null`
+   * when they need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** The agent's own `subAgentUnavailable`. A turn's `delegates` reaches the agent's launch and is part of a kept session's key. */
   public readonly subAgentUnavailable: string | undefined;
 
@@ -16163,7 +16442,7 @@ export declare class GrokAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16224,6 +16503,8 @@ export declare class GrokAgent implements IAcpAgent {
   public formatUnsupported(version: string | null): string | null;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
+  /** Whether Grok's error is its `status 402` or `usage balance exhausted` answer, `Resources.grokUsageLimitPattern`, whatever its code. */
+  public isUsageLimit(code: number | null, message: string): boolean;
 }
 
 /**
@@ -16263,7 +16544,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: whether a general ACP agent has sub-agents of its own, and a switch for them, is unknown. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -16401,7 +16682,7 @@ export declare class OpencodeAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16528,7 +16809,7 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -16686,7 +16967,7 @@ export declare class FxAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16818,7 +17099,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -19091,11 +19372,14 @@ export declare class AcpTurn implements IAcpClientListener {
    * @param plans Reads the agent's own plan requests; none by default. A plan request of the turn's session reports its plan text, and its
    * to-dos as the reply's plan, asks the person to Approve plan or Keep planning, reports the plan text again as approved or refused, and
    * answers the agent with the person's choice; a dismissed or stopped ask answers as cancelled.
-   * @param leavePlan Called once the person approved a plan to switch the session out of its plan mode, into the chat's own mode; nothing by
-   * default. It is called before the agent is answered, and when it fails, the turn reports a note with `Resources.formatPlanModeKept` and the
+   * @param leavePlan Called once the person approved a plan to switch the session out of its plan mode, into the chat's own mode, with `null` as
+   * its second argument; nothing by default. It is called before the agent is answered, and when it fails, the turn reports a note with `Resources.formatPlanModeKept` and the
    * plan is still approved. When the reader's `leavesPlan` says the agent leaves its plan mode by itself, for its default mode, once answered,
-   * it is called instead at the session's next `current_mode_update`, without waiting for it, and a failure other than the run closing reports
-   * a note with `Resources.formatChatModeKeptOut`; for such an agent the mode it asks for applies from the agent's next turn.
+   * it is called instead at the session's next `current_mode_update` that names a mode other than the plan mode, with that mode as its second
+   * argument, without waiting for it, while an update that names no mode or the plan mode leaves the turn waiting; and a failure other than the run closing reports
+   * a note with `Resources.formatChatModeKeptOut`; for such an agent the mode it asks for applies from the agent's next turn. It resolves with
+   * the mode the turn's reply now works in, which the turn reports to its listener's `onPlanLeftAsync` once the session left its plan mode, or
+   * with `null` to report nothing; a failure reports nothing either.
    * @param approvedTools The names of TeamRun's tools the person approved for every call; none by default.
    * @param mcpToolOf Reads which MCP server and tool a permission request is for, as `IAcpAgent.mcpToolOf`; none by default. A request it reads
    * as TeamRun's server, `teamrun`, and a tool `readOnlyTools` lists is allowed once without asking; one for another tool of that server is asked
@@ -19124,7 +19408,7 @@ export declare class AcpTurn implements IAcpClientListener {
     savedImageOf?: (tool: JsonReader, sessionId: string) => SavedImage | null, routedMcpTool?: string | null,
     teamRunTools?: (signal: AbortSignal) => Promise<readonly string[]>, toDosOf?: (tool: JsonReader, sessionId: string) => readonly PlanStep[] | null,
     imageFailureOf?: (tool: JsonReader) => JsonObject | null, questions?: IAcpQuestionReader | null, plans?: IAcpPlanReader | null,
-    leavePlan?: (sessionId: string) => Promise<void>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
+    leavePlan?: (sessionId: string, reported: string | null) => Promise<string | null>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
     readOnlyTools?: (signal: AbortSignal) => Promise<readonly string[]>, allowsAll?: boolean, planning?: boolean,
     toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null, planMode?: string | null);
 
@@ -19182,6 +19466,16 @@ export declare class AcpTurn implements IAcpClientListener {
    * go on in a new prompt in the chat's mode: that answer ends the text so far without finishing the turn.
    */
   public restartAfterCancel(): void;
+
+  /**
+   * Resolves at the first `session/update` for the turn's own session that `client` received after this call and that carries the prompt's own work
+   * (an echoed user message, text, thinking, a tool call or a plan), so the adapter can count steers held for a restarted prompt as taken once the agent
+   * has begun answering it; a usage, title, mode or compaction update doesn't count, and each call starts a new wait. It goes by the number the client gave
+   * each notification on arrival, not by when it is handled, so the adapter calls it in the same step as it sends the prompt, and an update for the
+   * cancelled prompt that arrived before, even one handled later behind a slow save, never counts.
+   * @param client The client the prompt is sent on.
+   */
+  public whenUpdated(client: AcpClient): Promise<void>;
 
   /**
    * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,

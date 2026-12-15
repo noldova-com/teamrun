@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 
 import { DetailKind } from "../enums/detail-kind.js";
 import { Resources } from "../resources.js";
+import { JsonDepth } from "../services/json-depth.js";
 import { ContentClip } from "./content-clip.js";
 
 export class MessageDetail {
@@ -37,7 +38,7 @@ export class MessageDetail {
     this.sequence = sequence;
     this.kind = kind;
     this.text = text;
-    this.payload = payload;
+    this.payload = JsonDepth.limit(payload, Resources.payloadMaximumDepth);
     this.createdAt = createdAt;
     this.parentSequence = parentSequence;
     this.clips = [...clips];
@@ -50,6 +51,10 @@ export class MessageDetail {
 
   public get isPartial(): boolean {
     return this.clips.length > 0 || this.cuts.length > 0;
+  }
+
+  public get isUnreadable(): boolean {
+    return this.kind === DetailKind.Note && MessageDetail.isJsonObject(this.payload) && Object.isString(this.payload[Resources.storedJsonField]);
   }
 
   public static repeatsCommand(title: string, command: string): boolean {
@@ -66,11 +71,14 @@ export class MessageDetail {
   }
 
   public static fromReader(reader: JsonReader): MessageDetail {
+    const sequence = reader.readInteger(Resources.sequenceField);
+    const kind = reader.readOneOf(Resources.kindField, Object.values(DetailKind));
+    const text = reader.readString(Resources.textField);
     return new MessageDetail(
-      reader.readInteger(Resources.sequenceField),
-      reader.readOneOf(Resources.kindField, Object.values(DetailKind)),
-      reader.readString(Resources.textField),
-      reader.readValue(Resources.payloadField),
+      sequence,
+      kind,
+      text,
+      MessageDetail.withSharedOutput(reader.readValue(Resources.payloadField), text),
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null,
       reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
@@ -88,5 +96,27 @@ export class MessageDetail {
       ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
       ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) })
     };
+  }
+
+  private static withSharedOutput(payload: JsonValue, text: string): JsonValue {
+    if (!MessageDetail.isJsonObject(payload))
+      return payload;
+    const output = payload[Resources.shellOutputField];
+    if (!Object.isString(output) || output.length < Resources.sharedOutputMinimumLength)
+      return payload;
+    const start = text.lastIndexOf(output);
+    const length = output.length;
+    if (start < 0)
+      return payload;
+    return {
+      ...payload,
+      get [Resources.shellOutputField](): string {
+        return text.substring(start, start + length);
+      }
+    };
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }

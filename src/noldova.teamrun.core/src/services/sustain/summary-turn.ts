@@ -74,6 +74,10 @@ export class SummaryTurn implements ITurnListener {
     return Promise.resolve();
   }
 
+  public onPlanLeftAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
   public onTaskStartedAsync(): Promise<void> {
     return Promise.resolve();
   }

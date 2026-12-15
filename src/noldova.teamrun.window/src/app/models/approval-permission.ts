@@ -13,6 +13,7 @@ import {
   ApprovalKind,
   ApprovalOutcome,
   ApprovalScope,
+  JsonDepth,
   type PermissionDetail,
   PermissionDetailKind,
   PermissionPayload,
@@ -56,10 +57,12 @@ export class ApprovalPermission {
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
     const lines = [UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval)),
       ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))]];
+    const descriptions = [...JsonDepth.isCut(approval.payload) ? [Resources.approvalCutNote] : [],
+      ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
       details: ApprovalPermission.withNativeKind(lines, approval.nativeKind),
-      ...Object.isNull(subAgent) ? {} : { description: Resources.formatSubAgentAsks(UnseenCharacters.escape(subAgent)) },
+      ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
       ...ApprovalPermission.state(answer)
     });
@@ -67,6 +70,16 @@ export class ApprovalPermission {
 
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
+  }
+
+  private static subAgentAsksOf(approval: Approval, subAgent: string): string {
+    const teammate = ApprovalPermission.payloadTextOf(approval, Resources.subAgentTeammateField);
+    const mode = ApprovalPermission.payloadTextOf(approval, Resources.subAgentModeField);
+    if (Object.isNull(teammate) || Object.isNull(mode))
+      return Resources.formatSubAgentAsks(UnseenCharacters.escape(subAgent));
+    const cappedFrom = ApprovalPermission.payloadTextOf(approval, Resources.subAgentCappedFromField);
+    return Resources.formatTeammateSubAgentAsks(UnseenCharacters.escape(teammate), UnseenCharacters.escape(subAgent), UnseenCharacters.escape(mode),
+      Object.isNull(cappedFrom) ? null : UnseenCharacters.escape(cappedFrom));
   }
 
   private static payloadTextOf(approval: Approval, field: string): string | null {
@@ -80,9 +93,14 @@ export class ApprovalPermission {
       return Resources.formatPermissionDetail(detail.label, null);
     const value = UnseenCharacters.escape(detail.value);
     if (!ApprovalPermission.isShownBare(detail))
-      return Resources.formatPermissionDetail(detail.label, value);
+      return value.includes(Resources.lineBreak) ? [Resources.formatPermissionDetailHeading(detail.label), ApprovalPermission.marked(value)].join(Resources.lineBreak)
+        : Resources.formatPermissionDetail(detail.label, value);
     if (detail.kind !== PermissionDetailKind.AgentText)
       return value;
+    return ApprovalPermission.marked(value);
+  }
+
+  private static marked(value: string): string {
     return value.split(Resources.lineBreak).map(t => `${Resources.agentTextLinePrefix}${t}`).join(Resources.lineBreak);
   }
 

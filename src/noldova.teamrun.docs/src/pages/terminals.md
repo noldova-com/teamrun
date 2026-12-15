@@ -56,5 +56,5 @@ Ctrl+click a link in a terminal (Cmd+click on macOS) to open it.
 
 A teammate can also run a command unseen, in the background, such as a build or a server.
 It shows in the **Background tasks** panel, with its output and a Stop, and wakes the chat when it ends.
-It's high risk, so it asks you first in every mode, unrestricted ones included, and it's refused in a read-only mode.
+It's high risk, so it asks you first, except in an unrestricted mode, which asks for nothing, and it's refused in a read-only mode.
 More is on [Following and approving the work](approving.md#background-tasks).

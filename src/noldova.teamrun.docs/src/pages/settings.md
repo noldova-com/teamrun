@@ -36,7 +36,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 
 - **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line at the reply's top.
   Off, a reply's live step and then its **Working for** line sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
-  On, the line sits at the reply's top, under its name.
+  On, the line sits at the reply's top, under its name; when several replies stand under one name, it sits at the top of the newest.
 - **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
 - **Why a reply started**, off by default, opens a reply you didn't ask for with what started it, such as "Started when the background task Run the probes ended.", or a session compacted while it sat idle.
@@ -48,12 +48,21 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
+- **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that only send messages to other chats.
+- **Group messages sent to other chats in a row**, on by default, folds two or more **To** lines in a row in a reply into [one line](messages.md#messages-to-other-chats) that opens to all of them.
+  Off, each message has its own line.
+- **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
+  A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
+  A reply to your own message always keeps its text.
+  When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Show a message's footer**, **On hover** by default or **Always**, shows the footer line under each message, with how long a reply worked, Copy, the stats button and Rewind to here, only while you point at or focus the message, or always.
   A working reply's **Stop** shows either way.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
+
+![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
 
 ## Composer
 
@@ -123,13 +132,17 @@ For a project whose path is longer than 200 characters, Claude Code ends the fol
 
 ## API keys
 
-Open **Settings › API keys** to manage keys by vendor.
+Open **Settings › API keys** to manage keys by vendor, Anthropic or OpenAI.
 Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll recognise, enter the **Key** and choose **Add key**.
-For [Claude Code](providers.md#claude-code), choose Anthropic.
+For [Claude Code](providers.md#claude-code), choose Anthropic; for [Codex](providers.md#codex), OpenAI; [Pi](providers.md#pi) takes either.
 
 Above the form, the page lists each key by name with its value hidden and shows which providers use it.
 TeamRun keeps the value in your system's secret store.
 You can rename a key or remove it.
+A key saved under a vendor TeamRun no longer offers, such as Google, stays in the list as "Not used: TeamRun no longer offers this vendor", with only **Remove**, and no provider can use it.
+
+![Settings › API keys: an Anthropic key used by a provider, and a Google key marked as not used with only Remove](/screenshots/settings-api-keys-dropped.png)
+
 Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
 If your system's secret store is locked, removal is refused; unlock it and remove the key again.
 
@@ -158,7 +171,10 @@ What TeamRun keeps there is on [Privacy and network](privacy.md).
 
 ## Instructions
 
-Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives, such as its notes after a teammate's role, the line before a message it awaits a reply to, and the prompts of its own summary and title turns.
+Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives.
+They include its notes after a teammate's role, the lines around a message, the wakes when work a teammate started ends, the handover and compaction texts, the messages TeamRun sends as you, and the prompts of its own summary and title turns.
+The texts a provider's own code sends, such as the role wrapper of providers that take the role inside the message, or Codex's and Claude's wake prompts, are there too.
+A teammate's role isn't here, since you edit it in **Teams**, and neither are the descriptions of TeamRun's own tools.
 
 ![Settings › Instructions: the table of texts with when each is sent and its status, and an edited text opened beside the new default](/screenshots/settings-instructions.png)
 
@@ -169,6 +185,7 @@ A text that names a variable, such as `{scratch folder}`, must keep it, since Te
 **Reset** brings back one text's default, and **Reset all edits** brings back every default.
 
 Locked texts tell a teammate who really sent a message, or what it may not do, so they always follow TeamRun's default.
+Some texts lock only their first words, such as the Organization view's sender sentence, the opening of a wake that a restart lost, or the marker before a local model's summary: an edit keeps those words and can change the rest.
 
 When a new version of TeamRun changes the default of a text you edited, its row says **default changed**.
 Click it to see your text beside the new default, with the changes marked, then **Keep mine**, **Use the new default**, or **Edit**.

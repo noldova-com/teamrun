@@ -33,6 +33,7 @@ export class FakeCodexAppServer {
   private readonly acceptedInterrupts: { threadId: string; turnId: string }[] = [];
   private subAgentResult: string | null = null;
   private afterSubAgentEnd: (() => void) | null = null;
+  private nestedChildren: readonly string[] = [];
   private interrupts: number = 0;
   private heldStart: (() => void) | null = null;
   private readonly heldAnswers: (() => void)[] = [];
@@ -56,6 +57,7 @@ export class FakeCodexAppServer {
   private streamsDuringFlush: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
+  private forkTries: number = 0;
   private signedIn: boolean = false;
   private signedOut: boolean = false;
   private loginApiKey: string | null = null;
@@ -239,6 +241,11 @@ export class FakeCodexAppServer {
           FakeCodexAppServer.holdUntilReleased("fork", id, () => this.respond(id, { thread: { id: "fork-held" }, model: "gpt-5.6-sol", reasoningEffort: null }));
         else if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
+        else if (params["threadId"] === "busy") {
+          this.forkTries += 1;
+          FakeCodexAppServer.mark("fork-tries", String(this.forkTries));
+          this.fail(id, -32600, "thread busy already has an active writer");
+        }
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived"))) {
           this.lastForkParams = params;
           this.respond(id, {
@@ -270,7 +277,9 @@ export class FakeCodexAppServer {
         this.handleReviewStart(id, params);
         break;
       case "thread/unarchive":
-        if (this.archivedThreads.has(String(params["threadId"])))
+        if (process.env["TEAMRUN_FAKE_CODEX_UNARCHIVE"] === "hold" && !existsSync(join(String(process.env["CODEX_HOME"]), "unarchive-release")))
+          FakeCodexAppServer.holdUntilReleased("unarchive", id, () => this.handleRequest(id, method, params));
+        else if (this.archivedThreads.has(String(params["threadId"])))
           this.handleUnarchive(id, params);
         else if (params["threadId"] === "archived") {
           this.unarchived.add("archived");
@@ -857,8 +866,16 @@ export class FakeCodexAppServer {
         this.notify("item/completed", { threadId, turnId, item: { id: "wake-held", type: "agentMessage", text: "Waking" } });
         return;
       }
+      if (process.env["TEAMRUN_FAKE_CODEX_WAKE"]?.startsWith("nested")) {
+        this.endChildren(threadId, turnId, this.nestedChildren, "completed");
+        this.nestedChildren = [];
+        this.completeOnSignal(threadId, turnId, `${String(process.env["TEAMRUN_FAKE_CODEX_SUB_AGENT_END"])}-wake`,
+          process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "nestedLate" ? prompt : String(this.subAgentResult));
+        return;
+      }
       const woken = process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "policy" ? JSON.stringify({ sandboxPolicy: params["sandboxPolicy"] ?? null })
-        : `Woken with: ${String(this.subAgentResult)}`;
+        : process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "prompt" ? prompt
+          : `Woken with: ${process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "late" ? prompt : String(this.subAgentResult)}`;
       this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: woken } });
       this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
       return;
@@ -880,7 +897,8 @@ export class FakeCodexAppServer {
       return;
     }
     this.holding.delete(threadId);
-    this.respond(id, { turnId });
+    if (!JSON.stringify(params["input"]).includes("Answer never"))
+      this.respond(id, { turnId });
     this.notify("item/completed", { threadId, turnId, item: { id: "steered", type: "agentMessage", text: JSON.stringify(params["input"]) } });
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
   }
@@ -1050,6 +1068,11 @@ export class FakeCodexAppServer {
         break;
       case "exit":
         process.exit(1);
+      case "deep":
+        process.stdout.write(`{"method":"item/completed","params":{"threadId":"${threadId}","turnId":"${turnId}","item":{"id":"deep","type":"mcpToolCall","server":"s","tool":"t",`
+          + `"status":"completed","arguments":${"{\"a\":".repeat(99)}{}${"}".repeat(99)}}}}\n`);
+        this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
+        break;
       case "garbage":
         this.emitGarbageScenario(threadId, turnId);
         break;
@@ -1111,6 +1134,12 @@ export class FakeCodexAppServer {
           this.notify("thread/tokenUsage/updated", { threadId, turnId, tokenUsage: { total: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
             last: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 }, modelContextWindow: 200_000 } });
         this.emitSubAgentScenario(threadId, turnId);
+        this.endSubAgentOnSignal(threadId, turnId);
+        break;
+      case "subAgentNested":
+      case "subAgentNestedPair":
+        this.nestedChildren = scenario === "subAgentNestedPair" ? ["child-2", "child-3"] : ["child-2"];
+        this.emitSubAgentScenario(threadId, turnId, ["child", ...this.nestedChildren]);
         this.endSubAgentOnSignal(threadId, turnId);
         break;
       case "subAgentWakesLate":
@@ -1244,19 +1273,34 @@ export class FakeCodexAppServer {
       clearInterval(polling);
       this.holding.delete("child");
       this.subAgentResult = status === "completed" ? "notes.txt says hello." : null;
-      for (const child of children) {
-        if (status === "completed")
-          this.notify("item/completed", { threadId: child, turnId: `${child}-turn`, item: { type: "agentMessage", id: `${child}-msg`, text: this.subAgentResult } });
-        this.notify("turn/completed", { threadId: child, turn: { id: `${child}-turn`, status, error: status === "failed" ? { message: "The child failed." } : null,
-          durationMs: 500 } });
-        if (status === "completed")
-          for (const method of ["item/started", "item/completed"])
-            this.notify(method, { threadId, turnId, item: { type: "subAgentActivity", id: `subagent-completed-${child}-turn`, kind: "completed",
-              agentThreadId: child, agentPath: `/root/${child}` } });
-      }
+      this.endChildren(threadId, turnId, children, status);
       const after = this.afterSubAgentEnd;
       this.afterSubAgentEnd = null;
       after?.();
+    }, 20);
+  }
+
+  private endChildren(threadId: string, turnId: string, children: readonly string[], status: string): void {
+    for (const child of children) {
+      if (status === "completed")
+        this.notify("item/completed", { threadId: child, turnId: `${child}-turn`,
+          item: { type: "agentMessage", id: `${child}-msg`, text: child === "child" ? this.subAgentResult : `${child}.txt says hello.` } });
+      this.notify("turn/completed", { threadId: child, turn: { id: `${child}-turn`, status,
+        error: status === "failed" ? { message: "The child failed." } : null, durationMs: 500 } });
+      if (status === "completed")
+        for (const method of ["item/started", "item/completed"])
+          this.notify(method, { threadId, turnId, item: { type: "subAgentActivity", id: `subagent-completed-${child}-turn`, kind: "completed",
+            agentThreadId: child, agentPath: `/root/${child}` } });
+    }
+  }
+
+  private completeOnSignal(threadId: string, turnId: string, signal: string, result: string): void {
+    const polling = setInterval(() => {
+      if (!existsSync(signal))
+        return;
+      clearInterval(polling);
+      this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: `Woken with: ${result}` } });
+      this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
     }, 20);
   }
 

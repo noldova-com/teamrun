@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
@@ -118,7 +119,8 @@ describe("SubAgentsViewComponent", () => {
       });
     clock = new FakeClock(now);
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+        { provide: ClockService, useValue: clock }]
     });
     fixture = TestBed.createComponent(SubAgentsViewComponent);
     store = ChatStoreService.of(context);
@@ -194,6 +196,19 @@ describe("SubAgentsViewComponent", () => {
     expect([finding, checking].map(t => card(t.description).querySelector(".sub-agent-status[role='img'] nol-teamrun-teammate-status") === null)).toEqual([false, false]);
     expect([drafting, reviewing, failing].map(t => card(t.description).querySelector(".sub-agent-glyph")?.textContent?.trim()))
       .toEqual(["block", "check_circle", "error"]);
+  });
+
+  it("shows a teammate sub-agent's name and the mode it runs in, and says when TeamRun capped it below its own mode", async () => {
+    const own = new SubAgent("t7", "Dana", "Check the tests", null, SubAgentStatus.Completed, true, null, null, 4000, null, true, "Dana", "Ask before edits");
+    const capped = new SubAgent("t8", "Eve", "Fix the parser", null, SubAgentStatus.Completed, true, null, null, 5000, null, true, "Eve", "Ask before edits",
+      "Bypass permissions");
+    replies[1] = reply("r2", 3, MessageStatus.Completed, [agent(0, -100, own), agent(1, -90, capped)]);
+    await create();
+    await Wait.until(() => expect(element().querySelectorAll(".sub-agent")).toHaveLength(7));
+
+    expect(meta(own.description)).toEqual(["Dana", "Ask before edits", "4s"]);
+    expect(meta(capped.description)).toEqual(["Eve", Resources.formatSubAgentModeNote("Ask before edits", "Bypass permissions"), "5s"]);
+    expect(Resources.formatSubAgentModeNote("Ask before edits", "Bypass permissions")).toBe("Capped at Ask before edits, below its own Bypass permissions");
   });
 
   it("names a sub-agent's model by the display name of its reply's provider's model list once that list is loaded", async () => {

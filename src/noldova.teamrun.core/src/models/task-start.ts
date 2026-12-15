@@ -17,8 +17,10 @@ export class TaskStart {
   public readonly stop: () => Promise<void>;
   public readonly subAgentId: string | null;
   public readonly hasOwnStop: boolean;
+  public readonly description: string | null;
 
-  public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId: string | null = null, hasOwnStop: boolean = true) {
+  public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId: string | null = null, hasOwnStop: boolean = true,
+    description: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(taskId, Resources.taskIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(command, Resources.commandParameterName);
 
@@ -27,5 +29,6 @@ export class TaskStart {
     this.stop = stop;
     this.subAgentId = String.isNullOrWhitespace(subAgentId) ? null : subAgentId;
     this.hasOwnStop = hasOwnStop;
+    this.description = String.isNullOrWhitespace(description) ? null : description;
   }
 }

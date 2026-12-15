@@ -1,0 +1,59 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Docs shots
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/docs-shots.yml
+      - src/noldova.teamrun/tests/e2e/docs-shots.config.ts
+      - src/noldova.teamrun/tests/e2e/docs-shots-test.config.ts
+      - src/noldova.teamrun/tests/e2e/playwright.config.ts
+      - src/noldova.teamrun/tests/e2e/docs-shots/**
+      - src/noldova.teamrun/tests/e2e/fixtures/**
+      - src/noldova.teamrun.docs/public/screenshots/**
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux
+    uses: noldova-com/.github/.github/workflows/flake-proof.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
+    permissions:
+      contents: read
+      packages: read
+    with:
+      script: test:e2e:docs-shots
+      prepare: install:app build:app
+      display: true
+      reports: _build/e2e
+      runs: '1'
+      jobs: '1'
+      timeout-minutes: '55'
+      targets: linux-x64
+
+  windows-and-macos:
+    name: Windows and macOS
+    uses: noldova-com/.github/.github/workflows/flake-proof.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
+    permissions:
+      contents: read
+      packages: read
+    with:
+      script: test:e2e:docs-shots
+      prepare: install:app build:app
+      display: false
+      reports: _build/e2e
+      runs: '1'
+      jobs: '1'
+      timeout-minutes: '55'
+      targets: windows-x64 macos-arm64

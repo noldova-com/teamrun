@@ -45,6 +45,7 @@ Antigravity's **YOLO** starts the Antigravity CLI with its own `--dangerously-sk
 Choosing a mode that lifts the provider's restrictions asks you first, such as **Use Bypass permissions?**: the provider won't ask you before it acts, so choose it only for work you'd let it do unattended.
 
 In such a mode, a teammate runs commands and sends keys without asking in a terminal it opened itself, inside its chat's folder, as it runs its provider's own shell.
+It also starts a [background command](approving.md#background-tasks) without asking; the command shows in **Background tasks**, where you can stop it.
 Even then, some requests still wait for you, each with a **Why you're asked** line that says what the mode doesn't cover:
 
 - any other request TeamRun rates as high risk, such as one that acts outside the teammate's own terminals;
@@ -73,6 +74,8 @@ With it on:
 
 Plan first holds for each teammate on its own: once one teammate's plan is approved, its later replies run as usual, while the others in the chat still plan first.
 Turning Plan first on again makes every teammate plan first again.
+
+Turning Plan first on while a reply works stops that reply's sub-agents that could change files, and the background commands they started, when the reply's provider or the sub-agent's own provider has a plan mode; [When Plan first is turned on](approving.md#when-plan-first-is-turned-on) says which ones and when the reply notes it.
 
 How each provider shows its plan and asks for approval is on [Following and approving the work](approving.md#plans-and-plan-first).
 

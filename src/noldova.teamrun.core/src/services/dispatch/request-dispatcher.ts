@@ -25,6 +25,7 @@ import {
   ChatPlanFirstParams,
   TeammateCreateParams,
   TeammateUpdateParams,
+  type Teammate,
   TeammateIdParams,
   TeammatePlaceParams,
   SharedMcpProviderSetParams,
@@ -103,6 +104,10 @@ import {
   MessageSendParams,
   MethodName,
   PanelAnsweredParams,
+  PersonFlagAddParams,
+  PersonFlagIdParams,
+  PersonFlagList,
+  PersonFlagRemoveParams,
   type Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -140,6 +145,7 @@ import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IProviderKindsService } from "../../interfaces/i-provider-kinds.service.js";
+import type { IPersonFlagsService } from "../../interfaces/i-person-flags.service.js";
 import type { IReadingPositionsService } from "../../interfaces/i-reading-positions.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -165,6 +171,9 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+  ]);
+  private static readonly defaultModeChanges: ReadonlySet<string> = new Set([
+    MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
   ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
     MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatRemoveMember,
@@ -192,6 +201,7 @@ export class RequestDispatcher {
   private readonly log: ILog | null;
   private readonly apiKeys: IApiKeysService | null;
   private readonly instructions: IInstructionsService | null;
+  private readonly personFlags: IPersonFlagsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -215,10 +225,12 @@ export class RequestDispatcher {
     organization: IOrganizationService | null = null,
     log: ILog | null = null,
     apiKeys: IApiKeysService | null = null,
-    instructions: IInstructionsService | null = null) {
+    instructions: IInstructionsService | null = null,
+    personFlags: IPersonFlagsService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
+    this.personFlags = personFlags;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -243,6 +255,8 @@ export class RequestDispatcher {
   public async dispatch(request: Request, signal?: AbortSignal): Promise<Response> {
     try {
       const payload = await this.invoke(request.method, request.payload, signal);
+      if (RequestDispatcher.defaultModeChanges.has(request.method))
+        this.engine.cancelCommandLaunches(null);
       if (RequestDispatcher.catalogMutations.has(request.method))
         this.publish(new Event(EventName.StateInvalidated, null));
       return Response.success(request.id, payload);
@@ -267,6 +281,20 @@ export class RequestDispatcher {
     return new ServiceResponseInfo(ErrorCode.Internal, error instanceof Error ? error.message : String(error));
   }
 
+  private async readContentAsync(method: string, params: MessageContentReadParams): Promise<JsonValue> {
+    try {
+      if (method === MethodName.MessageCutRead)
+        return (await this.messages.readCutAsync(params)).toJson();
+      return (await this.messages.readContentAsync(params)).toJson();
+    }
+    catch (error) {
+      if (!Object.isNull(this.log))
+        this.log.write(Resources.formatContentReadFailed(method, params.path, RequestDispatcher.describe(error).name,
+          error instanceof ServiceException ? error.info.message : Resources.formatFailureKind(error)));
+      throw error;
+    }
+  }
+
   private async invoke(method: string, payload: JsonValue, signal: AbortSignal | undefined): Promise<JsonValue> {
     switch (method) {
       case MethodName.TeammateList:
@@ -284,18 +312,19 @@ export class RequestDispatcher {
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
         if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return (await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params))).toJson();
+          return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params))).toJson();
         const next = params.applyTo(current, current.updatedAt);
         if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
           await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        return (await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
+        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
         const departed = await this.teammates.deleteAsync(params);
+        this.engine.cancelTeammateLaunches(params.teammateId);
         if (!Object.isNull(this.organization))
           for (const organizationId of departed)
             await this.publishOrganizationAsync(this.organization, organizationId);
@@ -403,21 +432,30 @@ export class RequestDispatcher {
         await this.chats.removeMemberAsync(params);
         this.tasks?.stopTeammate(params.teammateId, params.chatId);
         this.engine.forgetTeammate(params.teammateId, params.chatId);
+        this.engine.cancelCommandLaunches(params.chatId);
         return null;
       }
       case MethodName.ChatSetMemberMode: {
         const params = ChatMemberModeParams.fromJson(payload);
-        return (await this.regatedAsync(params.teammateId, params.chatId, () => this.chats.setMemberModeAsync(params))).toJson();
+        const member = await this.regatedAsync(params.teammateId, params.chatId, () => this.chats.setMemberModeAsync(params));
+        this.engine.cancelCommandLaunches(params.chatId);
+        return member.toJson();
       }
-      case MethodName.ChatSetMemberSettings:
-        return (await this.engine.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
+      case MethodName.ChatSetMemberSettings: {
+        const params = ChatMemberSettingsParams.fromJson(payload);
+        const member = await this.engine.setMemberSettingsAsync(params);
+        this.engine.cancelCommandLaunches(params.chatId);
+        return member.toJson();
+      }
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
         this.engine.modeChanged(null, params.chatId);
         const chat = await this.chats.setPlanFirstAsync(params);
         this.engine.modeChanged(null, params.chatId);
-        if (params.planFirst)
+        if (params.planFirst) {
+          this.engine.cancelCommandLaunches(params.chatId);
           await this.engine.planFirstAsync(params.chatId);
+        }
         return chat.toJson();
       }
       case MethodName.AttachmentPrepare:
@@ -545,8 +583,12 @@ export class RequestDispatcher {
         return (await this.chats.renameAsync(ChatRenameParams.fromJson(payload))).toJson();
       case MethodName.ChatTouch:
         return (await this.chats.touchAsync(ChatIdParams.fromJson(payload))).toJson();
-      case MethodName.ChatResponderSet:
-        return (await this.engine.setResponderAsync(ChatResponderParams.fromJson(payload))).toJson();
+      case MethodName.ChatResponderSet: {
+        const params = ChatResponderParams.fromJson(payload);
+        const chat = await this.engine.setResponderAsync(params);
+        this.engine.cancelCommandLaunches(params.chatId);
+        return chat.toJson();
+      }
       case MethodName.ChatMove: {
         const params = ChatMoveParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
@@ -602,7 +644,7 @@ export class RequestDispatcher {
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:
-        return (await this.messages.listAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.messages.listFirstAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.MessageListOpen:
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
@@ -622,9 +664,8 @@ export class RequestDispatcher {
         return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => t.kind !== DetailKind.Text)).toJson();
       }
       case MethodName.MessageContentRead:
-        return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageCutRead:
-        return (await this.messages.readCutAsync(MessageContentReadParams.fromJson(payload))).toJson();
+        return this.readContentAsync(method, MessageContentReadParams.fromJson(payload));
       case MethodName.MessageDetailsPage:
         return (await this.messages.readDetailsPageAsync(MessageDetailsPageParams.fromJson(payload)))?.toJson() ?? null;
       case MethodName.MessageDetailsAfter: {
@@ -699,8 +740,22 @@ export class RequestDispatcher {
         return (await this.engine.waitSubAgents(SubAgentWaitParams.fromJson(payload))).toJson();
       case MethodName.SubAgentStop:
         return (await this.engine.stopSubAgent(SubAgentStopParams.fromJson(payload))).toJson();
+      case MethodName.PersonFlagList:
+        return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
+      case MethodName.PersonFlagAdd: {
+        const params = PersonFlagAddParams.fromJson(payload);
+        return (await RequestDispatcher.require(this.personFlags, method).addAsync(this.engine.runningReplyOf(params.senderToken), params.line)).toJson();
+      }
+      case MethodName.PersonFlagRemove: {
+        const params = PersonFlagRemoveParams.fromJson(payload);
+        await RequestDispatcher.require(this.personFlags, method).removeAsync(this.engine.runningReplyOf(params.senderToken), params.flagId);
+        return null;
+      }
+      case MethodName.PersonFlagDone:
+        await RequestDispatcher.require(this.personFlags, method).endAsync(PersonFlagIdParams.fromJson(payload));
+        return null;
       case MethodName.CommandStart:
-        return (await this.engine.startCommandAsync(CommandStartParams.fromJson(payload))).toJson();
+        return (await this.engine.startCommandAsync(CommandStartParams.fromJson(payload), signal)).toJson();
       case MethodName.WindowFocused:
         RequestDispatcher.require(this.windows, method).focus(WindowFocusedParams.fromJson(payload));
         return null;
@@ -728,6 +783,12 @@ export class RequestDispatcher {
       throw new ServiceException(ErrorCode.InvalidParams, refusal.reason, [refusal.field]);
   }
 
+  private narrowedLaunches(params: TeammateUpdateParams, updated: Teammate): Teammate {
+    if (!Object.isUndefined(params.mode))
+      this.engine.cancelTeammateLaunches(params.teammateId);
+    return updated;
+  }
+
   private async requireContextWindow(providerId: string, model: string | null, contextWindow: number | null): Promise<void> {
     const provider = await this.providers.findAsync(providerId);
     if (Object.isNull(contextWindow) || Object.isNull(provider))
@@ -738,7 +799,11 @@ export class RequestDispatcher {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.contextWindowUnavailable, [ProtocolResources.contextWindowField]);
     if (!windows.allows(contextWindow))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatContextWindowOutOfBounds(contextWindow,
-        ProviderContextWindows.nameOf(windows.minimum), ProviderContextWindows.nameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
+        RequestDispatcher.windowNameOf(windows.minimum), RequestDispatcher.windowNameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
+  }
+
+  private static windowNameOf(tokens: number | null): string | null {
+    return Object.isNull(tokens) ? null : ProviderContextWindows.nameOf(tokens);
   }
 
   private async requireSustain(providerId: string, model: string | null, effort: string | null, sustain: boolean,

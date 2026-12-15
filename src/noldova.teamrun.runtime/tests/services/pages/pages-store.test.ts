@@ -8,17 +8,20 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { DataDirectory, MethodFailureException, ModuleDatabase } from "@noldova/desktop.runtime";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Pages } from "@noldova/teamrun.runtime";
 
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
 import { PagesServing } from "../../fixtures/pages-serving.fixture.js";
 import { RecordingOutput } from "../../fixtures/recording-output.fixture.js";
+
+const makesPosixLinks = process.platform === "win32" ? Skip("A file link on Windows needs a right this account may lack.") : (): void => undefined;
 
 @TestClass
 export class PagesStoreTests {
@@ -149,7 +152,7 @@ export class PagesStoreTests {
     writeFileSync(join(outside, "x.html"), "x");
     symlinkSync(outside, join(pages.work, "linked"), "junction");
 
-    for (const path of [join(outside, "x.html"), "../outside/x.html", "linked/x.html"])
+    for (const path of [join(outside, "x.html"), "../outside/x.html", "linked/x.html", join(outside, "gone.html"), "../outside/gone.html", "linked/gone.html"])
       Assert.areEqual(PagesStoreTests.OUTSIDE_FOLDER, await pages.failureAsync(PagesHarness.show, { path, title: "X" }));
     Assert.areEqual(0, (await pages.callAsync(PagesHarness.list, {})).readObjectArray("pages").length);
   }
@@ -370,6 +373,489 @@ export class PagesStoreTests {
     finally {
       await pages.pages.closeAsync();
     }
+  }
+
+  @TestMethod
+  public async keepsTheImagesAPageNamesByAPathFromItsFileInTheShownPageAndLeavesOtherSourcesAlone(): Promise<void> {
+    using pages = new PagesHarness();
+    const before = Buffer.from([1, 2, 3]);
+    const after = Buffer.from([4, 5, 6]);
+    const percent = Buffer.from([7, 8]);
+    const spaced = Buffer.from([9]);
+    pages.file("before.png", before);
+    mkdirSync(join(pages.work, "shots"));
+    writeFileSync(join(pages.work, "shots", "after.JPG"), after);
+    pages.file("100%.gif", percent);
+    pages.file("my shot.svg", spaced);
+    pages.file("report.html", "<img src=\"before.png\" alt=\"b\"><img alt='a' src='shots/after.JPG?v=2'><img src=100%.gif>"
+      + "<img src=\"my%20shot.svg\"><div style=\"background: url('before.png')\"></div><style>.x { background: url( shots/after.JPG#top ) }</style>"
+      + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g); filter: url('#h') }</style>");
+    const data = (type: string, name: string, content: Buffer): string => `data:${type};name=${name};base64,${content.toString("base64")}`;
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "report.html", title: "Report" });
+
+    const html = `<img src="${data("image/png", "before.png", before)}" alt="b"><img alt='a' src="${data("image/jpeg", "after.JPG", after)}">`
+      + `<img src="${data("image/gif", "100%25.gif", percent)}">`
+      + `<img src="${data("image/svg+xml", "my%20shot.svg", spaced)}"><div style="background: url('${data("image/png", "before.png", before)}')"></div>`
+      + `<style>.x { background: url(${data("image/jpeg", "after.JPG", after)}#top) }</style>`
+      + "<img src=\"https://example.com/x.png\"><img src=\"data:image/png;base64,AA==\"><img src=\"\"><style>.y { fill: url(#g); filter: url('#h') }</style>";
+    Assert.areEqual(html, readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+    Assert.areEqual(Buffer.byteLength(html), page.readInteger("bytes"));
+  }
+
+  @TestMethod
+  public async readsAnImageFromTheChatsExtraFolderAndRefusesEveryImageOutsideItsFoldersMissingOrNotAnImageNamingEach(): Promise<void> {
+    using pages = new PagesHarness();
+    const extra = pages.directory.resolve("extra");
+    const outside = pages.directory.resolve("outside");
+    mkdirSync(extra);
+    mkdirSync(outside);
+    writeFileSync(join(extra, "shot.webp"), Buffer.from([1]));
+    writeFileSync(join(outside, "x.png"), Buffer.from([2]));
+    symlinkSync(outside, join(pages.work, "linked"), "junction");
+    mkdirSync(join(pages.work, "folder.png"));
+    pages.file("notes.txt", "text");
+    pages.host.extras = [extra, pages.directory.resolve("gone")];
+    pages.file("extra.html", "<img src=\"../extra/shot.webp\">");
+    pages.file("bad.html", "<img src=\"../outside/x.png\"><img src=\"linked/x.png\"><img src=\"missing.png\"><img src=\"folder.png\">"
+      + "<img src=\"notes.txt\"><img src=\"missing.png\"><img src=\"../extra/shot.webp\">");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "extra.html", title: "Extra" });
+
+    Assert.areEqual(`<img src="data:image/webp;name=shot.webp;base64,${Buffer.from([1]).toString("base64")}">`,
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+    Assert.areEqual("Refused The page names images TeamRun can't keep in it: ../outside/x.png isn't in the chat's folders; "
+      + "linked/x.png isn't in the chat's folders; missing.png doesn't exist or isn't a file; folder.png doesn't exist or isn't a file; "
+      + "notes.txt isn't a PNG, JPEG, GIF, WebP, SVG, AVIF, BMP or ICO image. "
+      + "Keep each image in the chat's folders and name it by its path from the page, such as shots/before.png.",
+    await pages.failureAsync(PagesHarness.show, { path: "bad.html", title: "Bad" }));
+    Assert.areEqual(1, (await pages.callAsync(PagesHarness.list, {})).readObjectArray("pages").length);
+  }
+
+  @TestMethod
+  public async refusesAPageOver5MegabytesOnceItsImagesAreKeptAndAnImageOver5OnItsOwn(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("big.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES + 1));
+    pages.file("half.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2));
+    pages.file("third.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 3));
+    pages.file("big.html", "<img src=\"big.png\">");
+    pages.file("halves.html", "<img src=\"half.png\"><img src=\"half.png\"><div style=\"background: url(third.png)\"></div>");
+    pages.file("half.html", "<img src=\"half.png\">");
+
+    Assert.areEqual(PagesStoreTests.picturesTooLargeOf("big.png (5.0 MB)"), await pages.failureAsync(PagesHarness.show, { path: "big.html", title: "B" }));
+    Assert.areEqual(PagesStoreTests.picturesTooLargeOf("half.png (2.5 MB)"), await pages.failureAsync(PagesHarness.show, { path: "halves.html", title: "H" }));
+    Assert.isTrue((await pages.callAsync(PagesHarness.show, { path: "half.html", title: "H" })).readInteger("bytes") > PagesStoreTests.MAXIMUM_BYTES / 2);
+  }
+
+  @TestMethod
+  public async answersTheSameForAnImageOutsideTheFoldersWhetherItExistsOrNot(): Promise<void> {
+    using pages = new PagesHarness();
+    const outside = pages.directory.resolve("outside");
+    const beside = pages.directory.resolve("workshop");
+    for (const folder of [outside, beside]) {
+      mkdirSync(folder);
+      writeFileSync(join(folder, "x.png"), Buffer.from([2]));
+    }
+    symlinkSync(outside, join(pages.work, "linked"), "junction");
+    symlinkSync(pages.directory.resolve("nowhere"), join(pages.work, "dangling"), "junction");
+    const sources = ["../outside/x.png", "../outside/gone.png", "%2e%2e/outside/x.png", "../workshop/x.png", "../workshop/gone.png", "linked/x.png",
+      "linked/gone.png", "dangling/x.png", "shots/../../outside/x.png"];
+
+    for (const source of sources) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} isn't in the chat's folders`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+  }
+
+  @TestMethod
+  @makesPosixLinks
+  public async refusesAnAbsolutePathAndAFileLinkOutsideTheFoldersAndFollowsALinkInsideThem(): Promise<void> {
+    using pages = new PagesHarness();
+    const outside = pages.directory.resolve("outside.png");
+    writeFileSync(outside, Buffer.from([2]));
+    const inside = Buffer.from([3]);
+    pages.file("real.png", inside);
+    symlinkSync(outside, join(pages.work, "away.png"));
+    symlinkSync("real.png", join(pages.work, "near.png"));
+    symlinkSync(pages.work, join(pages.work, "self"));
+    const refused = ["away.png", outside, `${outside}.gone`, "/etc/hosts"];
+    const followed = ["near.png", join(pages.work, "real.png"), "self/self/near.png"];
+
+    for (const source of refused) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} isn't in the chat's folders`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+    pages.file("page.html", followed.map(t => `<img src="${t}">`).join(String.empty));
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+    Assert.areEqual(["near.png", "real.png", "near.png"].map(t => `<img src="${PagesStoreTests.dataOf(t, inside)}">`).join(String.empty),
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async refusesALinkThatLeadsToItselfOrToAFolderAndANameNoFileCanHaveAsMissing(): Promise<void> {
+    using pages = new PagesHarness();
+    symlinkSync(join(pages.work, "loop.png"), join(pages.work, "loop.png"), "junction");
+    symlinkSync(pages.work, join(pages.work, "self"), "junction");
+
+    for (const source of ["loop.png", "self", "a%00b.png"]) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} doesn't exist or isn't a file`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+  }
+
+  @TestMethod
+  public async keepsTheViewEachSourceNamesInAnSvgImage(): Promise<void> {
+    using pages = new PagesHarness();
+    const sprite = Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"><view id=\"a\"/><view id=\"b\"/></svg>");
+    pages.file("sprite.svg", sprite);
+    pages.file("page.html", "<img src=\"sprite.svg#a\"><img src=\"sprite.svg?v=1#svgView(viewBox(0,0,8,8))\">"
+      + "<style>.b { background: url('sprite.svg#b') } .c { background: url(sprite.svg#c\\(\\<d) }</style><img src=\"sprite.svg#e&amp;f&quot;\">");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "Views" });
+
+    const data = `data:image/svg+xml;name=sprite.svg;base64,${sprite.toString("base64")}`;
+    Assert.areEqual(`<img src="${data}#a"><img src="${data}#svgView(viewBox(0,0,8,8))">`
+      + `<style>.b { background: url('${data}#b') } .c { background: url(${data}#c\\(%3Cd) }</style><img src="${data}#e&amp;f%22">`,
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async readsThePageAsABrowserDoesAndLeavesEverythingElseAsItWasWritten(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.png", Buffer.from([1]));
+    const data = `data:image/png;name=a.png;base64,${Buffer.from([1]).toString("base64")}`;
+    pages.file("page.html", PagesStoreTests.pageOf("src= ' a.png '"));
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(PagesStoreTests.pageOf(`src="${data}"`), readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsOnlyThePicturesAStyleNamesAndLeavesItsCommentsFontsAndImports(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.png", Buffer.from([1]));
+    const data = `data:image/png;name=a.png;base64,${Buffer.from([1]).toString("base64")}`;
+    pages.file("page.html", PagesStoreTests.stylesheetOf("url(a.png)", "\"a.png\""));
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(PagesStoreTests.stylesheetOf(`url(${data})`, `"${data}"`), readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsThePicturesOfStylesInDrawingsAndOfAnElementTheParserRepeats(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a&b.png", Buffer.from([1]));
+    const data = `data:image/png;name=a%26b.png;base64,${Buffer.from([1]).toString("base64")}`;
+    pages.file("page.html", "<svg><style>g > a { fill: url(a&amp;b.png) } <g></g></style></svg>"
+      + "<b style=\"background: url(&quot;a&amp;b.png&quot;)\"><p>1</b>2</p>");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(`<svg><style>g > a { fill: url(${data}) } <g></g></style></svg><b style="background: url(&quot;${data}&quot;)"><p>1</b>2</p>`,
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  public async stopsAtTheSizeLimitWhenAPageRepeatsAnImageThatFitsOnceBeforeItLooksForTheNext(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("half.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2));
+    pages.file("once.html", "<img src=\"half.png\"><img src=\"gone.png\">");
+    pages.file("gallery.html", "<img src=\"half.png\"><img src=\"half.png\"><img src=\"gone.png\">");
+
+    Assert.areEqual(PagesStoreTests.refusalOf("gone.png doesn't exist or isn't a file"),
+      await pages.failureAsync(PagesHarness.show, { path: "once.html", title: "O" }));
+    Assert.areEqual(PagesStoreTests.picturesTooLargeOf("half.png (2.5 MB)"), await pages.failureAsync(PagesHarness.show, { path: "gallery.html", title: "G" }));
+  }
+
+  @TestMethod
+  public async takesAPageOfExactly5MegabytesWithItsImageAndRefusesOneByteMoreNamingItsLargestPictures(): Promise<void> {
+    using pages = new PagesHarness();
+    const image = Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2);
+    const sizes = [1, 2, 3, 4, 5];
+    pages.file("half.png", image);
+    for (const size of sizes)
+      pages.file(`${String(size)}.png`, Buffer.alloc(size * 1024));
+    const stored = [Buffer.byteLength(`<img src="${PagesStoreTests.dataOf("half.png", image)}">`),
+      ...sizes.map(t => Buffer.byteLength(`<img src="${PagesStoreTests.dataOf(`${String(t)}.png`, Buffer.alloc(t * 1024))}">`))].reduce((t, u) => t + u, 0);
+    const html = `${sizes.map(t => `<img src="${String(t)}.png">`).join(String.empty)}<img src="half.png">`;
+    const rest = "a".repeat(PagesStoreTests.MAXIMUM_BYTES - stored);
+    pages.file("full.html", `${html}${rest}`);
+    pages.file("over.html", `${html}${rest}a`);
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "full.html", title: "F" });
+
+    Assert.areEqual(PagesStoreTests.MAXIMUM_BYTES, page.readInteger("bytes"));
+    Assert.areEqual(PagesStoreTests.picturesTooLargeOf("half.png (2.5 MB), 5.png (5 KB), 4.png (4 KB), 3.png (3 KB), 2.png (2 KB)"),
+      await pages.failureAsync(PagesHarness.show, { path: "over.html", title: "O" }));
+  }
+
+  @TestMethod
+  public async keepsAnImageNamedByItsFullPathOrAFileAddressAndRefusesOneOutsideTheFoldersOnEverySystem(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    const inside = pages.file("my shot.png", content);
+    const outside = pages.directory.resolve("outside.png");
+    writeFileSync(outside, content);
+    pages.file("page.html", `<img src="${inside}"><img src="${pathToFileURL(inside).href}?v=1#top">`);
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    const data = PagesStoreTests.dataOf("my%20shot.png", content);
+    Assert.areEqual(`<img src="${data}"><img src="${data}#top">`, readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+    for (const source of [outside, pathToFileURL(outside).href, "file://server/share/x.png", "file:///x.png", "FILE:x.png"]) {
+      pages.file("page.html", `<img src="${source}">`);
+
+      Assert.areEqual(PagesStoreTests.refusalOf(`${source} isn't in the chat's folders`), await PagesStoreTests.refusedPageAsync(pages));
+    }
+    pages.file("page.html", "<img src=\"Q:\\gone\\x.png\">");
+    Assert.isTrue((await PagesStoreTests.refusedPageAsync(pages)).startsWith("Refused The page names images TeamRun can't keep in it: Q:\\gone\\x.png "));
+  }
+
+  @TestMethod
+  public async keepsThePictureOfABodyStyleAfterAByteOrderMarkAndRefusesOneOfATagThatComesAfterTheContentStarts(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    pages.file("a.png", content);
+    pages.file("marked.html", "\uFEFF<html><body style=\"background: url(a.png)\"><img src=\"a.png\">");
+    pages.file("page.html", "<p>1</p><html style=\"background: url(b.png)\"><body style=\"background: url( 'a.png' ), url(https://example.com/x.png)\">");
+    pages.file("plain.html", "<p>1</p><body style=\"color: red\" class=\"a\">");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "marked.html", title: "M" });
+    const plain = await pages.callAsync(PagesHarness.show, { path: "plain.html", title: "P" });
+
+    const data = PagesStoreTests.dataOf("a.png", content);
+    Assert.areEqual(`\uFEFF<html><body style="background: url(${data})"><img src="${data}">`,
+      readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+    Assert.areEqual("<p>1</p><body style=\"color: red\" class=\"a\">", readFileSync(pages.copyOf("c1", plain.readNonBlankString("id")), "utf8"));
+    const late = "is in the style of an html or body tag that comes after the page's content starts, so put that tag first";
+    Assert.areEqual(PagesStoreTests.refusalOf(`b.png ${late}; a.png ${late}`), await PagesStoreTests.refusedPageAsync(pages));
+  }
+
+  @TestMethod
+  public async readsAPictureAsAShortTextAndKeepsItWhereAnEditOrANewHtmlOrTheShownFileLeavesThatText(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.alloc(3000, 1);
+    const own = "<img src=\"data:image/png;base64,AA==\">";
+    pages.file("it's (1).svg", content);
+    pages.file("page.html", `<p>one</p><img src="it's (1).svg#v"><style>.a { background: url("it's (1).svg") }</style>${own}`);
+    const id = (await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" })).readNonBlankString("id");
+    const data = `data:image/svg+xml;name=it%27s%20%281%29.svg;base64,${content.toString("base64")}`;
+
+    const read = (await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html");
+    const mark = /kept-image:[^"#]+/u.exec(read)?.[0] ?? String.empty;
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [
+      { find: `<p>one</p><img src="${mark}#v">`, replace: `<img src="${mark}#w">` }
+    ] }, "Sol");
+    const edited = readFileSync(pages.copyOf("c1", id), "utf8");
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 2, html: `<b>${mark}</b><img src="${mark}">` }, "Sol");
+    const rewritten = readFileSync(pages.copyOf("c1", id), "utf8");
+    pages.file("page.html", `<img src="${mark}"><img src="it's (1).svg">`);
+    await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P", page_id: id, base_version: 3 });
+
+    Assert.isTrue(/^kept-image:[0-9a-f]{16}\/it%27s%20%281%29\.svg\/3000-bytes$/u.test(mark));
+    Assert.areEqual(`<p>one</p><img src="${mark}#v"><style>.a { background: url("${mark}") }</style>${own}`, read);
+    Assert.areEqual(`<img src="${data}#w"><style>.a { background: url("${data}") }</style>${own}`, edited);
+    Assert.areEqual(`<b>${data}</b><img src="${data}">`, rewritten);
+    Assert.areEqual(`<img src="${data}"><img src="${data}">`, readFileSync(pages.copyOf("c1", id), "utf8"));
+  }
+
+  @TestMethod
+  @TestData("<div style='background: url(\"a.png\")'>2</div>", "<div style=\"background: url(&quot;*&quot;)\">2</div>")
+  @TestData("<div style=\"background: url('a.png')\">2</div>", "<div style=\"background: url('*')\">2</div>")
+  @TestData("<div style=\"background: url(a.png)\">2</div>", "<div style=\"background: url(*)\">2</div>")
+  @TestData("<style>.a { background: url(\"a.png\") }</style>", "<style>.a { background: url(\"*\") }</style>")
+  @TestData("<style>.a { background: url('a.png') }</style>", "<style>.a { background: url('*') }</style>")
+  @TestData("<style>.a { background: url(a.png) }</style>", "<style>.a { background: url(*) }</style>")
+  public async keepsAStylesPictureHoweverItsAddressIsQuotedWhenAnotherPartOfThePageIsEdited(shown: string, stored: string): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    const picture = stored.replace("*", PagesStoreTests.dataOf("a.png", content));
+    pages.file("a.png", content);
+    pages.file("page.html", `<p>one</p>${shown}`);
+    const id = (await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" })).readNonBlankString("id");
+
+    const read = (await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html");
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [{ find: "one", replace: "two" }] }, "Sol");
+    const edited = readFileSync(pages.copyOf("c1", id), "utf8");
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 2, html: read }, "Sol");
+
+    const mark = /kept-image:.*?-bytes/u.exec(read)?.[0] ?? String.empty;
+    Assert.areEqual(`<p>one</p>${stored.replace("*", mark)}`, read);
+    Assert.areEqual(`<p>two</p>${picture}`, edited);
+    Assert.areEqual(`<p>one</p>${picture}`, readFileSync(pages.copyOf("c1", id), "utf8"));
+  }
+
+  @TestMethod
+  public async endsAPictureTextAtItsSizeWhateverFollowsItAndRefusesAnIncompleteOne(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    pages.file("a.png", content);
+    pages.file("a.html", "<img src=\"a.png\">");
+    const id = await pages.showAsync();
+    const mark = /kept-image:[^"]+/u.exec((await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html"))?.[0] ?? String.empty;
+    const data = PagesStoreTests.dataOf("a.png", content);
+    const unknown = "kept-image:0123456789abcdef/a.png/3-bytes";
+    const incomplete = mark.slice(0, -"-bytes".length);
+
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b>` }, "Sol");
+
+    Assert.areEqual(`<b>${data}. ${data}&amp;${data}|${data}/a</b>`, readFileSync(pages.copyOf("c1", id), "utf8"));
+    for (const refused of [unknown, incomplete, "kept-image:", "kept-image:\u2026"])
+      for (const html of [
+        `<img src="${refused}">`, `<img src = '${refused}'>`, `<img src=${refused}>`, `<b style="background: url(&quot;${refused}&quot;)">1</b>`,
+        `<style>.a { background: url( "${refused}" ) }</style>`, `<style>.a { background: url(${refused}) }</style>`
+      ])
+        Assert.areEqual(`Refused The page's current version keeps no picture ${refused}. Copy the text exactly as teamrun_read_page gives it, `
+          + "or show the page from a file that names the picture by its path.",
+          await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html }, "Sol"), html);
+    Assert.areEqual(`<b>${mark}. ${mark}&amp;${mark}|${mark}/a</b> 2`, await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  @TestData("<style>:root { --kept-image: none }</style>")
+  @TestData("<style>:root{--kept-image:none;--my-kept-image:url(#a)}</style>")
+  @TestData("<b style=\"--kept-image:none\">1</b>")
+  @TestData("<style>.kept-image:hover { color: red }</style>")
+  @TestData("<p>A read gives kept-image: and the picture's name.</p>")
+  @TestData("<code>&lt;img src=\"kept-image:\"&gt;</code><!-- <img src=\"kept-image:\"> --><a href=\"#kept-image:\">1</a>")
+  @TestData("<img alt=\"kept-image: 1x\" srcset=\"https://example.com/a.png?kept-image: 1x, https://example.com/b.png (kept-image:, 2x) 2x\">")
+  public async keepsAPagesOwnNamesThatOnlyLookLikeAPictureText(html: string): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.html", html);
+
+    const id = await pages.showAsync();
+    const shown = await PagesStoreTests.currentAsync(pages, id);
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `${html}<p>2</p>` }, "Sol");
+
+    Assert.areEqual(`${html} 1`, shown);
+    Assert.areEqual(`${html}<p>2</p> 2`, await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  @TestData("<img src=\"&Tab;*\">", "kept-image:")
+  @TestData("<img src=\" kept-&#10;image:\">", "kept-image:")
+  @TestData("<img src=\"*\">", "KEPT-IMAGE:0123")
+  @TestData("<a href=\"&Tab;*\">1</a>", "kept-image:")
+  @TestData("<svg><image xlink:href=\"&Tab;*\"/></svg>", "kept-image:")
+  @TestData("<video src=\"*\"></video>", "kept-image:")
+  @TestData("<template><img src=\"*\"></template>", "kept-image:")
+  @TestData("<video poster=\"&Tab;*\"></video>", "kept-image:")
+  @TestData("<body background=\"*\">", "kept-image:")
+  @TestData("<object data=\"*\"></object>", "kept-image:")
+  @TestData("<img srcset=\"* 1x\">", "kept-image:")
+  @TestData("<img srcset=\"*\">", "kept-image:")
+  @TestData("<img srcset=\"data:image/png;base64,AA== 1x,&#10;* 2x\">", "kept-image:")
+  @TestData("<picture><source srcset=\"https://example.com/a.png, , *,\"></picture>", "kept-image:")
+  @TestData("<img src=\"kept-image&#58;0123456789abcdef/a.png/1-bytes\">", "kept-image:0123456789abcdef/a.png/1-bytes")
+  @TestData("<img srcset=\"kept-image&colon;0123456789abcdef/a.png/1-bytes 2x\">", "kept-image:0123456789abcdef/a.png/1-bytes")
+  @TestData("<b style=\"background: url(kept-image\\3a 0123456789abcdef/a.png/1-bytes)\">1</b>", "kept-image:0123456789abcdef/a.png/1-bytes")
+  @TestData("<b style=\"background: url(&Tab;*)\">1</b>", "kept-image:")
+  @TestData("<style>.a { background: url(\"\\6b ept-image:\") }</style>", "kept-image:")
+  @TestData("<b>*</b>", "kept-image:0123456789abcdef")
+  @TestData("<b>*</b>", "kept-image:0123456789abcdef/a.png")
+  public async refusesACutPictureTextInAnAddressHoweverItIsWrittenOrWithItsIdAnywhere(html: string, cut: string): Promise<void> {
+    using pages = new PagesHarness();
+    const refusal = `Refused The page's current version keeps no picture ${cut}. Copy the text exactly as teamrun_read_page gives it, `
+      + "or show the page from a file that names the picture by its path.";
+    const page = html.replace("*", cut);
+    pages.file("a.html", "<p>1</p>");
+    pages.file("new.html", page);
+    const id = await pages.showAsync();
+
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.show, { path: "new.html", title: "N" }));
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.show, { path: "new.html", title: "N", page_id: id, base_version: 1 }));
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: page }, "Sol"));
+    Assert.areEqual(refusal,
+      await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [{ find: "<p>1</p>", replace: page }] }, "Sol"));
+    Assert.areEqual("<p>1</p> 1", await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  public async keepsAPictureInAPosterAndASrcsetAndRefusesItsTextWrittenInAnotherWay(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    pages.file("a.png", content);
+    pages.file("a.html", "<img src=\"a.png\">");
+    const id = await pages.showAsync();
+    const mark = /kept-image:[^"]+/u.exec(await PagesStoreTests.currentAsync(pages, id))?.[0] ?? String.empty;
+    const data = PagesStoreTests.dataOf("a.png", content);
+    const pageOf = (address: string): string => `<video poster="${address}"></video><img srcset="${address} 1x, ${address} 2x">`;
+    const refusal = `Refused The page's current version keeps no picture ${mark}. Copy the text exactly as teamrun_read_page gives it, `
+      + "or show the page from a file that names the picture by its path.";
+
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: pageOf(mark) }, "Sol");
+    const kept = readFileSync(pages.copyOf("c1", id), "utf8");
+    const encoded = mark.replace(":", "&#58;");
+    const answers: string[] = [];
+    const refused = [`<img src="${encoded}">`, `<video poster="${encoded}"></video>`,
+      `<img srcset="${mark} 1x, ${encoded} 2x">`, `<img srcset="${mark} 1x, kept-image: 2x">`];
+    for (const html of refused) {
+      pages.file("a.html", html);
+      answers.push(await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 2, html }, "Sol"),
+        await pages.failureAsync(PagesHarness.show, { path: "a.html", title: "A", page_id: id, base_version: 2 }));
+    }
+
+    Assert.areEqual(pageOf(data), kept);
+    const cut = refusal.replace(mark, "kept-image:");
+    Assert.areEqual([...Array.from({ length: 6 }, () => refusal), cut, cut].join("\n"), answers.join("\n"));
+    Assert.areEqual(`${pageOf(mark)} 2`, await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  @TestMethod
+  public async refusesAPictureTextThePagesCurrentVersionDoesntKeepAndOneRepeatedPastTheLimit(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("half.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2));
+    pages.file("a.html", "<img src=\"half.png\">");
+    const id = await pages.showAsync();
+    const read = (await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html");
+    const unknown = "kept-image:0123456789abcdef/a.png/3-bytes";
+    const refusal = `Refused The page's current version keeps no picture ${unknown}. Copy the text exactly as teamrun_read_page gives it, `
+      + "or show the page from a file that names the picture by its path.";
+    pages.file("new.html", `<img src="${unknown}">`);
+
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: `<img src="${unknown}">` }, "Sol"));
+    Assert.areEqual(refusal, await pages.failureAsync(PagesHarness.show, { path: "new.html", title: "N" }));
+    Assert.areEqual(PagesStoreTests.picturesTooLargeOf("half.png (2.5 MB)"),
+      await pages.failureAsync(PagesHarness.edit, { page_id: id, base_version: 1, html: read.repeat(1000) }, "Sol"));
+    Assert.areEqual(`${read} 1`, await PagesStoreTests.currentAsync(pages, id));
+  }
+
+  private static dataOf(name: string, content: Buffer): string {
+    return `data:image/png;name=${name};base64,${content.toString("base64")}`;
+  }
+
+  private static picturesTooLargeOf(largest: string): string {
+    return "TooLarge The page is over 5 MB with its pictures, each counted every time the page names it, a third larger than its file. "
+      + `The largest: ${largest}. Use smaller or more compressed pictures, or fewer of them.`;
+  }
+
+  private static async refusedPageAsync(pages: PagesHarness): Promise<string> {
+    return pages.failureAsync(PagesHarness.show, { path: "page.html", title: "P" });
+  }
+
+  private static pageOf(image: string): string {
+    return "<!doctype html>\r\n<!-- \u{1f600} <img src=\"gone.png\"> -->\r\n"
+      + `<p title="<img src='gone.png'>">\u{1f600}<IMG alt="A > B"\r\n ${image} alt=again>`
+      + "<script>const t = '<img src=\"gone.png\">';</script><textarea><img src=\"gone.png\"></textarea>"
+      + `<template><img ${image}></template><img alt="none"><img data-src="gone.png" ${image}>`
+      + "\r\n<svg><style>.s { color: red }</style></svg><b style=\"color: red\"><p>1</b>2</p></body>\r\n";
+  }
+
+  private static stylesheetOf(image: string, quoted: string): string {
+    return "<style>@import url(gone.css);\r\n@import url('gone.css') print;\r\n@namespace url(gone);\r\n"
+      + "/* background: url(gone.png) */ @font-face { font-family: F; src: url(gone.woff2), url( \"gone.woff\" ) }\r\n"
+      + `@media print { .a { background: ${image} } } .b { background: URL( ${quoted} ) no-repeat; content: "url(gone.png)" }\r\n`
+      + "@supports (background: url(gone.png)) { .c { color: red } } .d { content: format(\"gone.png\") }</style>";
+  }
+
+  private static refusalOf(reason: string): string {
+    return `Refused The page names images TeamRun can't keep in it: ${reason}. `
+      + "Keep each image in the chat's folders and name it by its path from the page, such as shots/before.png.";
   }
 
   private static async currentAsync(pages: PagesHarness, id: string, chatId: string = "c1"): Promise<string> {

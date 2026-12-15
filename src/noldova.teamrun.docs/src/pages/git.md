@@ -8,6 +8,7 @@ The Git view also shows a repository's pull request and checks from GitHub or Az
 The **Git** view, a tab beside **Explorer** on the left, shows the repositories that the chat on screen works in.
 Its picker lists the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside it.
 The repository you pick stays for each chat, after a restart too.
+**Add repositories** doesn't look inside protected folders such as Desktop, Documents and Downloads on macOS, and Git never watches a worktree that is your home folder or holds it.
 
 ## Sign in to GitHub
 
@@ -39,8 +40,18 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
 During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
 Choose a file to open its diff, where each change's actions sit in the gutter.
+While its diff is the tab in front, the file's row is marked in the list, whichever way you opened the diff.
+A file that's in both **Changes** and **Staged** is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
+
+![The Git view beside a diff: greeting.ts is in both Staged and Changes, and its row under Changes is marked](/screenshots/git-marked-file.png)
+
+The diff's header shows the file's path from the repository's top: each folder, then the file's name in stronger text.
+A long path folds its first folders into a **More** button and keeps the file's name whole.
+Choose a folder or the file to show it in your file manager, or the arrow after a folder to list the changed files and folders under it; a file or folder that was deleted shows its nearest folder instead.
 The colour of a line number and a stripe at the edge of the gutter mark a changed line.
 Choose **Show 12 unchanged lines**, for example, to see the lines between two changes.
+
+![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
 
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
   A folder's buttons act on every file under it.
@@ -90,6 +101,10 @@ A link to a GitHub Actions run, one of its jobs, or a commit shows as a chip too
 Signed out, offline, or with the GitHub module off, a link stays a plain link, and nothing asks you to sign in.
 
 ![A reply with a pull request chip, its card open: Open, the repository and number, the title, the author, and the changes](/screenshots/git-chip.png)
+
+![A reply with chips for a GitHub Actions run and a commit, the run's card open: Passed, the repository, branch and commit, CI, who started it, 2 passed jobs and how long it took](/screenshots/git-run-card.png)
+
+![The same reply with the commit's card open: Commit, the repository and commit, Fix the greeting, its author, +12 −3 and 2 files](/screenshots/git-commit-card.png)
 
 ## In the Organization view
 
