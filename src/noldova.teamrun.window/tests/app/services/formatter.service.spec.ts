@@ -1086,6 +1086,16 @@ describe("FormatterService", () => {
       .toEqual(["waiting for your answer"]);
   });
 
+  it("notes \"waiting for your answer\" on a step of text typed into a page while its text is still hidden", () => {
+    const served = { servedTool: "browser_type", servedInput: { reference: "e5", text: "••••••••" } };
+    const waiting = reply([detail(0, DetailKind.Note, "browser_type", { tool: "mcp__teamrun__browser_type", toolUseId: "c1", ...served })],
+      MessageStatus.AwaitingApproval);
+    const noteOf = (reference: string): string | null | undefined => formatter().callsOf(waiting, formatter().activity(waiting), null, false, false, null,
+      undefined, [new PermissionPayload("browser", "p1", PermissionRisk.Medium, [], { tool: "browser_type", input: { reference, text: "shoes" } })])[0]?.note;
+
+    expect([noteOf("e5"), noteOf("e6")]).toEqual(["waiting for your answer", null]);
+  });
+
   it("notes \"waiting for your answer\" on a step of keys sent to a terminal, whose keys it hides, and of a command run in one", () => {
     const noteOf = (tool: string, servedInput: JsonObject, input: JsonObject): string | null | undefined => {
       const step = detail(0, DetailKind.Command, "$ a", { tool, toolUseId: "c1", status: "inProgress", servedTool: tool, servedInput });

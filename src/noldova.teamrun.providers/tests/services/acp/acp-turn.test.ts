@@ -2001,7 +2001,7 @@ export class AcpTurnTests {
         await AcpTurnTests.sendCall(turn, `other-${index}`, { sessionUpdate: "tool_call", title: "Reads", status: "pending" });
     const update = { sessionUpdate: "tool_call_update", title: "Typed hunter2" };
     await AcpTurnTests.sendCall(turn, "a", end === "failed" ? { ...update, status: "failed", rawOutput: "Couldn't type hunter2" }
-      : { ...update, title: "Types hunter2", status: "completed", rawOutput: end === "served" ? "Typed." : "Typed hunter2" });
+      : { ...update, title: "Types hunter2", status: "completed", rawOutput: end === "served" || end === "denied" ? "Typed." : "Typed hunter2" });
   }
 
   private static grokSelected(optionId: string): JsonObject {

@@ -32,7 +32,8 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
+  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileChangeSummary, type FileEdit, MentionResolver,
+  type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
   AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
   WrittenImageReader
 } from "@noldova/teamrun.protocol";
@@ -278,6 +279,7 @@ export class HistoryMessageComponent implements OnInit {
     this.hasWorkLine() ? this.formatter.stoppableOf([this.lineHead(), ...this.lineFollowers()]) : []);
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
+  private readonly isStopAsked: Signal<boolean> = computed(() => this.stoppable().some(t => this.store.isCancelling(t.id)));
   protected readonly isAsking: Signal<boolean> = computed(() => this.headers.isAsking(this.message()));
   protected readonly askers: Signal<ReadonlySet<string | null> | null> = computed(() => this.headers.askersOf(this.message()));
   protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.store.pendingApprovalsOf(this.message().id)
@@ -379,10 +381,21 @@ export class HistoryMessageComponent implements OnInit {
     const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
   });
-  protected readonly edits: Signal<readonly FileEdit[]> = computed(() => {
-    const reader = new FileChangeReader();
+  protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => {
     const message = this.message();
-    return [...reader.editedFilesOf(message), ...reader.commandOutputsOf(message).filter(t => ProtocolResources.writtenImagePathPattern.test(t.path))];
+    if (!Object.isNull(message.files))
+      return message.files.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path));
+    return message.hasEarlierDetails || this.clippedChanges().length > 0 ? [] : this.readEdits();
+  });
+  private readonly openFiles: Signal<readonly string[]> = computed(() => {
+    const expansion = this.state().expansion;
+    const files = Object.isNull(this.message().files) || !expansion.fileList() ? [] : this.edits();
+    return files.map(t => t.path).filter(t => expansion.files().has(t));
+  });
+  protected readonly openEdits: Signal<readonly FileEdit[]> = computed(() => {
+    const message = this.message();
+    const whole = message.hasEarlierDetails ? [] : this.openFiles().filter(t => this.clipped.changesLeftOf(message, t).length === 0);
+    return whole.length === 0 ? [] : this.readEdits().filter(t => whole.includes(t.path));
   });
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
     if (t.kind === DetailKind.Plan && t.clips.length > 0)
@@ -394,7 +407,8 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
-    this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
+    Object.isNull(this.message().files) ? this.clipped.changesLeftOf(this.message())
+      : [...new Set(this.openFiles().flatMap(t => this.clipped.changesLeftOf(this.message(), t)))]);
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
     const rootPath = this.rootPath();
@@ -672,7 +686,7 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.lineHead();
     const live = this.formatter.liveOf(message, this.lineFollowers());
     const id = Object.isNull(live) ? message.id : live.id;
-    const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(id) ? ReplyActivity.SavingCheckpoint
+    const activity = this.isStopAsked() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(id) ? ReplyActivity.SavingCheckpoint
       : this.store.compactingReplies().has(id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(id) ? ReplyActivity.Thinking : null;
 
     return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers(), this.store.retryingReplies().get(id) ?? null);
@@ -838,17 +852,24 @@ export class HistoryMessageComponent implements OnInit {
     });
     effect(() => {
       const message = this.message();
-      untracked(() => this.clipped.loadShown(this, message));
+      untracked(() => this.clipped.loadShown(this, message, Object.isNull(message.files)));
+    });
+    effect(() => {
+      const message = this.message();
+      const changes = this.openFiles().length > 0 ? this.clippedChanges() : [];
+      untracked(() => void this.clipped.loadAsync(message, changes));
     });
     effect(() => {
       if (this.hasOutsideImage())
         untracked(() => void this.store.learnDataFolder());
     });
-    effect(() => {
+    effect(onCleanup => {
       const before = this.readableBefore();
       const rows = this.rows();
+      const left = new AbortController();
+      onCleanup(() => left.abort());
       if (!Object.isNull(before) && !Object.isNull(rows))
-        untracked(() => void this.readEarlierAsync(rows, before).catch(() => undefined));
+        untracked(() => void this.readEarlierAsync(rows, before, left.signal).catch(() => undefined));
     });
     effect(() => {
       const id = this.message().id;
@@ -1432,7 +1453,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.pagesSlot));
     if (this.edits().length > 0)
       blocks.push(new MessageSlot(Resources.filesSlot));
-    if (this.edits().length > 0 && this.clippedChanges().length > 0)
+    if (this.clippedChanges().length > 0)
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
     if (this.writtenImages().length > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
@@ -1544,18 +1565,26 @@ export class HistoryMessageComponent implements OnInit {
     return this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
   }
 
-  private readEarlierAsync(rows: SourceRows, before: number): Promise<void> {
-    return rows.source.readEarlierAsync(Math.max(0, before - ProtocolResources.maximumPageSize, this.message().sequence - Resources.joinedRepliesReach), before);
+  private readEarlierAsync(rows: SourceRows, before: number, left: AbortSignal): Promise<void> {
+    const start = Math.max(0, before - ProtocolResources.maximumPageSize, this.message().sequence - Resources.joinedRepliesReach);
+    return rows.source.readEarlierAsync(start, before, left);
   }
 
   private async wholeCopyTextAsync(): Promise<string | null> {
     const rows = this.rows();
+    const kept = new AbortController().signal;
     for (let before = this.readableBefore(), last = Infinity; !Object.isNull(rows) && !Object.isNull(before) && before < last; last = before, before = this.readableBefore())
-      await this.readEarlierAsync(rows, before).catch(() => undefined);
+      await this.readEarlierAsync(rows, before, kept).catch(() => undefined);
     const messages = this.copied();
     await Promise.all(messages.filter(t => this.partialsOf(t).length > 0).map(t => this.clipped.loadAsync(t, this.partialsOf(t))));
     const loaded = messages.map(t => this.clipped.withLoaded(t));
     return loaded.some(t => this.partialsOf(t).length > 0) || !Object.isNull(this.readableBefore()) ? null : this.copyTextsOf(loaded);
+  }
+
+  private readEdits(): readonly FileEdit[] {
+    const reader = new FileChangeReader();
+    const message = this.message();
+    return [...reader.editedFilesOf(message), ...reader.commandOutputsOf(message).filter(t => ProtocolResources.writtenImagePathPattern.test(t.path))];
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {

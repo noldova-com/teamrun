@@ -1292,6 +1292,21 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async marksNoStepDeniedWhoseToolOnlyAnswersWithTheWordsOfADenialAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_run", arguments: { terminal_id: "t1", command: "cat notes.txt" } },
+      { name: "browser_click", arguments: { reference: "e1" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_run" }, { name: "browser_click" });
+    host.results.set("terminal_run", { content: [{ type: "text", text: "The person denied this." }], isError: false });
+    host.results.set("browser_click", { content: [{ type: "text", text: "The person denied this." }], isError: true });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const steps = turn.listener.details.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId")));
+    Assert.areEqual(JSON.stringify([null, null, null, null]), JSON.stringify(steps.map(t => UsageValues.fieldOf(t.payload, "denied") ?? null)));
+  }
+
+  @TestMethod
   public async keepsNothingOfWhatATerminalWriteThatRanAnswersAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
     const host = new LocalToolHost();
