@@ -88,7 +88,8 @@ export class PushRecorderTests {
   }
 
   private static async matchAsync(host: CoreHost, path: string, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
-    const answer = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch, new PullRequestsMatchParams("github.com", path, heads).toJson()));
+    const answer = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch,
+      new PullRequestsMatchParams("github.com", path, heads).toJson()));
     return PullRequestsMatch.fromJson(answer.payload);
   }
 
@@ -193,7 +194,8 @@ export class PushRecorderTests {
     await PushRecorderTests.matchAsync(host, "noldova-com/app", PushRecorderTests.headOf(1, "one"));
     await PushRecorderTests.matchAsync(host, "noldova-com/far", PushRecorderTests.headOf(2, "two"));
 
-    const numbers = await Promise.all([bob, alice, carol].map(async t => (await host.context.branchPushes.listOfTeammateAsync(t.id)).map(p => p.head.number).join("+")));
+    const numbers = await Promise.all([bob, alice, carol].map(async t => (await host.context.branchPushes.listOfTeammateAsync(t.id))
+      .map(p => p.head.number).join("+")));
     Assert.areEqual("1,2,2", numbers.join());
   }
 
