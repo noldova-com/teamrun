@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonObject } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -46,17 +46,19 @@ export class DeniedBrowserStep {
 
   private readonly context: FakeWindowPartContext;
   private readonly fixture: ComponentFixture<ConversationComponent>;
+  private readonly shown: WritableSignal<boolean>;
 
-  private constructor(context: FakeWindowPartContext, fixture: ComponentFixture<ConversationComponent>) {
+  private constructor(context: FakeWindowPartContext, fixture: ComponentFixture<ConversationComponent>, shown: WritableSignal<boolean>) {
     this.context = context;
     this.fixture = fixture;
+    this.shown = shown;
   }
 
   public get element(): HTMLElement {
     return PartReads.elementOf(this.fixture.nativeElement);
   }
 
-  public static async createAsync(): Promise<DeniedBrowserStep> {
+  public static create(): DeniedBrowserStep {
     const at = SampleData.timestamp;
     const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, "Reserve a spot on the ridge hike.")], null, at, null, at);
@@ -85,20 +87,22 @@ export class DeniedBrowserStep {
     const fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Ridge hike");
-    const step = new DeniedBrowserStep(context, fixture);
-    step.element.style.width = "426px";
-    step.element.style.height = "1400px";
-    step.element.style.zoom = "2";
-    fixture.detectChanges();
-    const store = ChatStoreService.of(context);
+    return new DeniedBrowserStep(context, fixture, shown);
+  }
+
+  public async showAsync(): Promise<void> {
+    this.element.style.width = "426px";
+    this.element.style.height = "1400px";
+    this.element.style.zoom = "2";
+    this.fixture.detectChanges();
+    const store = ChatStoreService.of(this.context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
-    shown.set(true);
+    this.shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => {
-      fixture.detectChanges();
-      expect(step.element.querySelector(".activity-toggle")).not.toBeNull();
+      this.fixture.detectChanges();
+      expect(this.element.querySelector(".activity-toggle")).not.toBeNull();
     }, MarkdownWait.coldImport);
-    return step;
   }
 
   public async expandAsync(): Promise<void> {

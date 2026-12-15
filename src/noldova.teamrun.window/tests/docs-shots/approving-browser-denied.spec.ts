@@ -21,14 +21,15 @@ describe("A denied Browser step and the same step tried again, on the Following 
   beforeEach(async () => {
     await page.viewport(1200, 1500);
     DocsShot.showColumn();
-    step = await DeniedBrowserStep.createAsync();
+    step = DeniedBrowserStep.create();
+    await step.showAsync();
   });
 
   afterEach(async () => {
     await page.viewport(viewportWidth, viewportHeight);
     DocsShot.hideColumn();
-    step.release();
     AppearanceFixture.reset();
+    step.release();
   });
 
   it("shows who decided each of the two steps, and the page and the button only on the one that ran", async () => {
