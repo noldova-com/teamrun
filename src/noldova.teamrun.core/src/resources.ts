@@ -281,6 +281,77 @@ export class Resources {
   public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
+  public static readonly branchPushesMigrationId: string = "20261215100000_BranchPushes";
+  public static readonly branchPushesTable: string = "branchPushes";
+  public static readonly teammatePullRequestsTable: string = "teammatePullRequests";
+  public static readonly earlierPushesTable: string = "earlierPushes";
+  public static readonly createBranchPushes: readonly string[] = ["CREATE INDEX IX_branchPushes_host_path_branch ON branchPushes (host, path, branch)",
+    "INSERT INTO earlierPushes (position) VALUES ('')"];
+  public static readonly insertBranchPush: string =
+    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome) "
+    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) AND (? IS NULL OR EXISTS (SELECT 1 FROM teammates WHERE id = ?))";
+  public static readonly selectSamePushes: string =
+    "SELECT id, isHome FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
+  public static readonly deleteOtherPushes: string =
+    "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
+  public static readonly selectPushedRepositories: string =
+    "SELECT host, path, folder, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+  public static readonly selectBranchPushers: string = "SELECT DISTINCT branch, chatId, teammateId FROM branchPushes WHERE host = ? AND path = ?";
+  public static readonly selectPushedBranches: string =
+    "SELECT branch, max(pushedAt) AS pushedAt FROM branchPushes WHERE host = ? AND path = ? GROUP BY branch ORDER BY pushedAt DESC, branch";
+  public static readonly selectPullRequestsCreatedWithin: string =
+    "SELECT json FROM createdPullRequests WHERE chatId = ? AND createdAt >= ? AND createdAt <= ?";
+  public static readonly insertTeammatePullRequest: string =
+    "INSERT OR IGNORE INTO teammatePullRequests (teammateId, url, json, createdAt) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?)";
+  public static readonly selectTeammatePullRequests: string = "SELECT json FROM teammatePullRequests WHERE teammateId = ? ORDER BY createdAt DESC, rowid DESC";
+  public static readonly releaseChatPushes: string = "UPDATE branchPushes SET chatId = NULL WHERE chatId = ? AND teammateId IS NOT NULL";
+  public static readonly deleteChatPushes: string = "DELETE FROM branchPushes WHERE chatId = ?";
+  public static readonly deleteTeammatePushes: string = "DELETE FROM branchPushes WHERE teammateId = ?";
+  public static readonly deleteTeammatePullRequests: string = "DELETE FROM teammatePullRequests WHERE teammateId = ?";
+  public static readonly selectChatWorkFolders: string =
+    "SELECT COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder, json_object('extraFolders', json(COALESCE(json_extract(c.json, '$.extraFolders'), '[]'))) AS json "
+    + "FROM chats c LEFT JOIN projects p ON p.id = c.projectId WHERE c.id = ?";
+  public static readonly selectEarlierPushes: string = "SELECT position FROM earlierPushes";
+  public static readonly selectEarlierReplies: string =
+    "SELECT id, instr(json, 'push') > 0 OR instr(json, ' -> ') > 0 OR instr(json, 'gh pr create') > 0 AS mayPush FROM messages WHERE id > ? ORDER BY id LIMIT ?";
+  public static readonly advanceEarlierPushes: string = "UPDATE earlierPushes SET position = ?";
+  public static readonly forgetEarlierPushes: string = "DELETE FROM earlierPushes";
+  public static readonly earlierRepliesStep: number = 5;
+  public static readonly openedPullRequestLag: number = 5_000;
+  public static readonly pushRemotesWait: number = 10_000;
+  public static readonly unmatchedBranchLimit: number = 20;
+  public static readonly hostColumn: string = "host";
+  public static readonly branchColumn: string = "branch";
+  public static readonly isHomeColumn: string = "isHome";
+  public static readonly mayPushColumn: string = "mayPush";
+  public static readonly missingPathCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
+  public static readonly remoteLogsPath: string = "logs/refs/remotes";
+  public static readonly remoteRefsPath: string = "refs/remotes";
+  public static readonly gitCommonFolderFileName: string = "commondir";
+  public static readonly gitLinkPattern: RegExp = /^gitdir: (.+?)\s*$/mu;
+  public static readonly pushLogPattern: RegExp = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
+  public static readonly gitPushPattern: RegExp = /\bgit\b[^\n;|&]*?\bpush\b([^\n;|&<>]*?)(?=\s\d?[<>]|[\n;|&<>]|$)/gu;
+  public static readonly pullRequestCreatePattern: RegExp = /\bgh\s+pr\s+create\b/gu;
+  public static readonly pullRequestToolPattern: RegExp = /(?:^|_)git_github_pr_create$/u;
+  public static readonly pushToolPattern: RegExp = /(?:^|_)git_(?:push|github_pr_create)$/u;
+  public static readonly pushValueOptions: readonly string[] = ["-o", "--push-option", "--repo", "--receive-pack", "--exec"];
+  public static readonly enteredFolderPattern: RegExp =
+    /(?:(?:^|[\n;|&({]|\bdo\b|\bthen\b)\s*(?:cd|pushd|Set-Location)|\bgit\b[^\n;|&]*?\s-C)\s+("[^"]*"|'[^']*'|[^\s;|&)]+)/gu;
+  public static readonly unknownBranchPattern: RegExp = /[$`*]/u;
+  public static readonly pushedRefPrefixPattern: RegExp = /^(?:\+|refs\/heads\/)+/u;
+  public static readonly fetchSourcePattern: RegExp = /^From \S/u;
+  public static readonly pushTargetPattern: RegExp = /^To \S/u;
+  public static readonly pushedRefPattern: RegExp = /^\s*[+*]?\s*(?:[0-9a-f]{4,}\.{2,3}([0-9a-f]{4,})|\[new branch\])\s+\S+\s+->\s+(\S+)/u;
+  public static readonly quotePattern: RegExp = /["']/gu;
+  public static readonly blankPattern: RegExp = /\s+/u;
+  public static readonly optionMark: string = "-";
+  public static readonly referenceSeparator: string = ":";
+  public static readonly backslash: string = "\\";
+  public static readonly pathSeparator: string = "/";
+  public static readonly exitCodeField: string = "exitCode";
+  public static readonly runInBackgroundField: string = "run_in_background";
+  public static readonly terminalRunTool: string = "terminal_run";
+  public static readonly runningStepStatuses: readonly string[] = ["pending", "in_progress", "inProgress"];
   public static readonly personFlagsMigrationId: string = "20261214210000_PersonFlags";
   public static readonly personFlagsTable: string = "personFlags";
   public static readonly insertPersonFlag: string = "INSERT INTO personFlags (id, chatId, messageId, json) VALUES (?, ?, ?, ?)";
@@ -2269,6 +2340,22 @@ export class Resources {
 
   public static formatFailureReason(error: unknown): string {
     return error instanceof Error ? Resources.errorCodeOf(error) ?? error.name : Resources.typeNameOf(error);
+  }
+
+  public static formatRemoteHead(remote: string): string {
+    return `ref: ${Resources.remoteRefsPath}/${remote}/`;
+  }
+
+  public static formatPushLogUnread(folder: string): string {
+    return `The push log of ${folder} couldn't be read, so its pushes may be missing from a teammate's pull requests.`;
+  }
+
+  public static formatPushesNotRecorded(messageId: string, reason: string): string {
+    return `The pushes of the reply ${messageId} weren't recorded: ${reason}.`;
+  }
+
+  public static formatEarlierPushesNotRead(reason: string): string {
+    return `Reading the pushes of earlier replies stopped and goes on at the next start: ${reason}`;
   }
 
   public static formatDatabaseFailure(error: unknown): string {

@@ -261,6 +261,7 @@ export class Resources {
   public static readonly ownerField: string = "owner";
   public static readonly repositoryField: string = "repository";
   public static readonly numberField: string = "number";
+  public static readonly pushRemoteTimeout: number = 30_000;
   public static readonly createdPullRequestTextMissing: string = "The tool's answer has no text.";
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
   public static readonly gitFolderBinding: string = "git.folder";

@@ -85,7 +85,9 @@ import type {
   RequestDispatcher,
   SharedMcpAccess,
   TeammateCommand,
-  ToolCallRecord
+  ToolCallRecord,
+  IPushRemotes,
+  PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
@@ -686,6 +688,8 @@ export declare class Resources {
   public static readonly repositoryField: string;
   /** Name of the reference's number field: `number`. */
   public static readonly numberField: string;
+  /** How long reading the address of a pushed clone's remote may take: 30 seconds. */
+  public static readonly pushRemoteTimeout: number;
   /** Why an opened pull request's answer can't be read: it has no text. */
   public static readonly createdPullRequestTextMissing: string;
   /** The binding of a session's working folder for the Git modules' tools, `git.folder`. */
@@ -2837,6 +2841,14 @@ export declare class InProcessCliContext implements ICliPartContext {
    * @throws RuntimePartException when the part registers no such method; the method's own failure reaches the caller.
    */
   public requestAsync(method: string, payload: JsonValue, signal: AbortSignal): Promise<JsonValue>;
+}
+
+/** Reads the address of a pushed clone's remote through the Git module. */
+export declare class PushRemotes implements IPushRemotes {
+  /** @param find Finds the Git module's repositories, or gives `null` while the module isn't running. */
+  public constructor(find: () => IGitRepositories | null);
+  public get isReady(): boolean;
+  public readAsync(folder: string, remote: string): Promise<PushRemote | null>;
 }
 
 /**

@@ -1,0 +1,41 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Event, EventName, PullRequestsMatch, type PullRequestsMatchParams, PushedRepositoryList } from "@noldova/teamrun.protocol";
+
+import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
+import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+
+export class BranchPushesService implements IBranchPushesService {
+  private readonly context: DatabaseContext;
+  private readonly events: IEventSink;
+
+  public constructor(context: DatabaseContext, events: IEventSink) {
+    this.context = context;
+    this.events = events;
+  }
+
+  public async listRepositoriesAsync(): Promise<PushedRepositoryList> {
+    return new PushedRepositoryList(await this.context.branchPushes.listRepositoriesAsync());
+  }
+
+  public async matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch> {
+    const store = this.context.branchPushes;
+    const found = new Set(params.pullRequests.map(t => t.branch));
+    const unmatched: string[] = [];
+    const created = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      unmatched.push(...(await store.listBranchesAsync(params.host, params.path, transaction)).filter(t => !found.has(t)));
+      return await store.matchAsync(params, new Date().toISOString(), transaction);
+    });
+    for (const pullRequest of created)
+      this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
+    return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit));
+  }
+}
