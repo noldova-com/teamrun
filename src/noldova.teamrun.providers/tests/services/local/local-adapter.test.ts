@@ -592,6 +592,19 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async startsItsLlamaServerThoughItRefusesTheFirstHealthRequestAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync(null, FakeLlamaServer.REFUSES_FIRST);
+    LocalAdapterTests.download(turn);
+
+    const result = await turn.runAsync({ managed: true });
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isTrue(existsSync(FakeLlamaServer.refusalOf(turn.record)));
+    Assert.areEqual(1, turn.serverStarts);
+    Assert.areEqual(1, turn.server.bodies.length);
+  }
+
+  @TestMethod
   public async endsALeftoverServerWaitsForOneStartingAndFailsTheTurnsOfAServerThatEndsBeforeItIsReadyAsync(): Promise<void> {
     await using turn = await LocalTurn.startWithFakeServerAsync(9);
     LocalAdapterTests.download(turn);
@@ -1501,7 +1514,7 @@ class LocalTurn implements AsyncDisposable {
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
-    const startTimeout = Object.isNull(health) || health === LocalTurn.HELD ? undefined : 600;
+    const startTimeout = Object.isNull(health) || [LocalTurn.HELD, FakeLlamaServer.REFUSES_FIRST].includes(health) ? undefined : 600;
     this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, startTimeout, commandTimeout);
   }
 
