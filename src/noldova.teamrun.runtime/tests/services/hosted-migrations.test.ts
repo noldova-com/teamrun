@@ -49,7 +49,8 @@ export class HostedMigrationsTests {
       "20261213110000-coalescedchanges",
       "20261213120000-historyindexes",
       "20261213130000-pageteammates",
-      "20261214110000-openreplysteps"
+      "20261214110000-openreplysteps",
+      "20261215090000-draftwrites"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }

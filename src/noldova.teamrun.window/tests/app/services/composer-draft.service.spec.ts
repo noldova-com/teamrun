@@ -540,7 +540,7 @@ describe("ComposerDraftService", () => {
 
   it("waits a second for a waiting message's edit that is being saved, then refuses the close once and lets the next one close", async () => {
     const drafts = services.provide();
-    const box = await DraftBox.openAsync(drafts);
+    await DraftBox.openAsync(drafts);
     new EditWatch(drafts).start("c1", true);
     const refused = expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillSaving));
 
