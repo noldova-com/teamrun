@@ -18084,6 +18084,23 @@ export declare class ParticipantContext {
   public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
 
   /**
+   * Builds the prompt of TeamRun's own summary of the teammate's session after one of its replies, for a session TeamRun compacts itself. A message
+   * whose reply by the teammate hasn't started is left out, since its own turn brings it.
+   * @param reply The reply that ended, the last message the summary covers.
+   * @param triggerId The message that asked for the compaction, left out of the summary, or null.
+   * @param windowTokens The session's window.
+   * @returns The prompt and the reply's sequence number, or null when not even the left-out line fits.
+   */
+  public createCompactionPromptAsync(reply: Message, triggerId: string | null, windowTokens: number): Promise<SummaryPrompt | null>;
+
+  /**
+   * Returns the texts of the chat up to a reply since the teammate's last compaction, that compaction's own summary first, to estimate how full its
+   * session is. It leaves out the messages `createCompactionPromptAsync` leaves out.
+   * @param reply The last message to take.
+   */
+  public transcriptSinceCompactionAsync(reply: Message): Promise<string>;
+
+  /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,
    * so a handover asks for the session's summary only then.
    * @param reply The reply the handover is for.
