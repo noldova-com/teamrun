@@ -3481,6 +3481,34 @@ describe("ChatStoreService", () => {
     expect(context.count(MethodName.MessageCancel)).toBe(2);
   });
 
+  it.each([
+    { name: "a reply", isChat: false, asked: MethodName.MessageCancel, again: 2 },
+    { name: "a chat", isChat: true, asked: MethodName.ChatCancel, again: 1 }
+  ])("goes on stopping $name past a request's time limit, and stops no reply that started after the press", async target => {
+    const overdue = new DeferredResponse();
+    const held = new DeferredResponse();
+    const ids: string[] = [];
+    const later = new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
+      null);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
+      .answer(MethodName.ChatCancel, () => overdue.promise)
+      .answer(MethodName.MessageCancel, t => {
+        ids.push(MessageIdParams.fromJson(t).messageId);
+        return !target.isChat && ids.length === 1 ? overdue.promise : held.promise;
+      });
+    await store.initialize();
+
+    const stopping = target.isChat ? store.stop("c1") : store.cancel(SampleData.reply.id);
+    context.emit(EventName.MessageCreated, later.toJson());
+    overdue.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long."));
+    await Wait.until(() => expect(context.count(MethodName.MessageCancel)).toBe(target.again));
+    const whileHeld = [store.isCancelling(SampleData.reply.id), context.noticeText()];
+    held.resolve(SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+
+    expect([await stopping, whileHeld, store.isCancelling(SampleData.reply.id), context.noticeText()]).toEqual([true, [true, null], false, null]);
+    expect([context.count(target.asked), [...new Set(ids)]]).toEqual([target.again, [SampleData.reply.id]]);
+  });
+
   it("asks once to stop a chat whose stop is under way, takes every reply it answers with, and asks again once it ends", async () => {
     const stop = new DeferredResponse();
     const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);

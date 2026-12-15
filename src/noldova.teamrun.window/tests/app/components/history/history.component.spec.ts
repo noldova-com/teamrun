@@ -2835,6 +2835,40 @@ describe("HistoryComponent", () => {
       expect(rows.replyOf("Started the build.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
     });
 
+    it.each([{ name: "default fold", isLastTextOnly: false }, { name: "last text only", isLastTextOnly: true }])(
+      "$name: says a stopped reply is stopping until it ends, and offers Stop for the turn Claude Code runs before it", async group => {
+        context.changeSetting(Resources.showLastTextOnlySetting, group.isLastTextOnly);
+        const asked = WakeChat.asked("q0", 0, "Carry on.", 0);
+        const waiting = WakeChat.reply("r1", 1, "q0", "Reading the notes.", 0, null, []);
+        const own = WakeChat.woken([new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, WakeChat.at(1))]);
+        const cancels: string[] = [];
+        const held = new DeferredResponse();
+        context
+          .answer(MethodName.MessageCancel, t => {
+            cancels.push(MessageIdParams.fromJson(t).messageId);
+            return held.promise;
+          })
+          .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage([asked, waiting], false, false, 2).toJson() : listed.pageOf(t));
+        const stops = (): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(".cancel")];
+        const labels = (): readonly (string | undefined)[] => [...feed.element().querySelectorAll(".activity-label")].map(t => t.textContent.trim());
+
+        fixture.componentRef.setInput("chatId", "c3");
+        await feed.openAsync("c3");
+        await Wait.until(() => expect(stops()).toHaveLength(1));
+        Required.of(stops()[0]).click();
+        await Wait.until(() => expect([labels(), stops().map(t => t.getAttribute("aria-disabled"))]).toEqual([[Resources.stoppingLabel], ["true"]]));
+        Required.of(stops()[0]).click();
+        const asksOfOne = [...cancels];
+        context.emit(EventName.MessageCreated, own.toJson());
+
+        await Wait.until(() => expect(stops().some(t => Object.isNull(t.getAttribute("aria-disabled")))).toBe(true));
+        const labelsWithOwnTurn = labels();
+        stops().find(t => Object.isNull(t.getAttribute("aria-disabled")))?.click();
+        await Wait.until(() => expect(stops().every(t => t.getAttribute("aria-disabled") === "true")).toBe(true));
+
+        expect([asksOfOne, cancels, labelsWithOwnTurn]).toEqual([["r1"], ["r1", own.id], [Resources.stoppingLabel]]);
+      });
+
     it.each([
       { name: "default fold, a finished wake joined", isLastTextOnly: false, running: "r1" },
       { name: "last text only, a finished wake joined", isLastTextOnly: true, running: "r1" },

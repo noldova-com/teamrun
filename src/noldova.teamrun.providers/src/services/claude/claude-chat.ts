@@ -377,13 +377,12 @@ export class ClaudeChat {
       return;
     if (!Object.isNull(pending.held))
       this.settleHeld(pending);
-    else if (this.runsPending(pending) || (pending.isSent && Object.isNull(this.replying) && !this.waking))
+    else if (pending.isSent)
       this.stopPending(pending);
   }
 
   public abortStopped(turn: ClaudeTurn): void {
-    const pending = this.pending;
-    if (pending?.turn === turn && (this.running || this.waking) && !this.runsPending(pending))
+    if (this.pending?.turn === turn && this.waking && this.waker?.turn.isInterrupted === false)
       return;
     this.abort.abort();
   }
@@ -565,6 +564,8 @@ export class ClaudeChat {
       pending.held = null;
       await this.release(query, pending, held);
     }
+    else
+      this.restartStop();
     this.closeWhenIdle();
   }
 
@@ -600,7 +601,7 @@ export class ClaudeChat {
       this.running = message.state === Resources.runningSessionState;
       if (this.idleReported) {
         await this.endOpenWakeAsync(Resources.claudeWakeWentIdle, query);
-        if (this.waking && Object.isNull(this.waker) && !Object.isNullOrUndefined(this.pending?.held))
+        if (this.waking && Object.isNull(this.waker))
           await this.afterTurnAsync(query);
       }
       else
@@ -646,8 +647,7 @@ export class ClaudeChat {
     else if (state === Resources.idleSessionState && pending.isTaken)
       await this.settleInOwnTurnAsync(pending);
     else if (state === Resources.idleSessionState) {
-      if (pending.turn.isInterrupted)
-        pending.interrupted();
+      this.restartStop();
       void this.closeStepAsync(this.checkTakenAsync(pending, query));
     }
   }
@@ -708,11 +708,11 @@ export class ClaudeChat {
   }
 
   private runsPending(pending: ClaudePendingRun): boolean {
-    return this.replying === pending.turn || pending.isOwnTurn || this.infersPending(pending);
+    return pending.isOwnTurn || (this.replying === pending.turn && (this.stamped || this.tellsStates)) || this.infersPending(pending);
   }
 
   private infersPending(pending: ClaudePendingRun): boolean {
-    return !Object.isNull(this.init) && !this.tellsStates && !this.waking && this.applied === pending.turn
+    return (!Object.isNull(this.init) || this.replying === pending.turn) && !this.tellsStates && !this.waking && this.applied === pending.turn
       && (!this.running || (pending.ranAfterWrite === true && this.ended.length === 0));
   }
 
@@ -986,9 +986,13 @@ export class ClaudeChat {
       pending.isStopSent = true;
       this.interruptQuery();
     }
-    else if (this.running)
-      return;
     pending.interrupted();
+  }
+
+  private restartStop(): void {
+    const pending = this.pending;
+    if (!Object.isNull(pending) && pending.isSent && pending.turn.isInterrupted)
+      pending.interrupted();
   }
 
   private sendStop(): void {
@@ -1059,6 +1063,8 @@ export class ClaudeChat {
     if (Object.isNull(pending))
       return;
     this.pending = null;
+    if (this.replying === pending.turn)
+      this.replying = null;
     if (!Object.isNull(failure))
       pending.turn.fail(failure);
     try {
@@ -1245,6 +1251,7 @@ export class ClaudeChat {
     this.applied = turn;
     wake.onInterrupt(() => {
       turn.markInterrupted();
+      this.restartStop();
       const current = this.waker?.turn === turn;
       if (current && !this.admitted)
         this.denyUnadmitted();

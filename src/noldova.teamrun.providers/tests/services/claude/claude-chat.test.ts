@@ -1418,28 +1418,74 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async abortsClaudeCodeForAStoppedMessageOnlyWhileItRunsNoOtherTurn(runsAnother: boolean): Promise<void> {
+  @TestData("idle", 1, true)
+  @TestData("silent", 1, true)
+  @TestData("answering", 1, false)
+  @TestData("stopped", 2, true)
+  @TestData("ended", 2, true)
+  public async abortsClaudeCodeForAStoppedMessageUnlessItRunsATurnWithAStopOfItsOwn(state: string, waits: number, aborts: boolean): Promise<void> {
     const gate = new GateStep();
-    const query = new FakeClaudeQuery([new WaitForInputStep(), ...runsAnother ? [SdkMessages.sessionState("s-1496", "running")] : [], gate]);
+    const later = new GateStep();
+    const answers = state !== "idle" && state !== "silent";
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      ...state === "idle" ? [] : [SdkMessages.sessionState("s-1496", "running")],
+      ...answers ? [SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
+        SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5")] : [],
+      gate,
+      ...state === "ended" ? [SdkMessages.success("s-1496", "Its own"), later] : []
+    ]);
     const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     query.prompt = chat.input;
     chat.attach(query, "acceptEdits");
     const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const stopsWake = new AbortController();
+    const wake = listener.wakeTurn.follow(new RecordingTurnListener(), stopsWake.signal);
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks);
-    let timed = 0;
-    const running = chat.run(turn, SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => timed += 1);
+    let waited = 0;
+    const running = chat.run(turn, SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => waited += 1);
     await gate.reached;
 
     chat.interrupt(turn);
+    if (state === "stopped")
+      stopsWake.abort();
+    if (state === "ended") {
+      gate.open();
+      await later.reached;
+    }
     chat.abortStopped(turn);
-    const seen = JSON.stringify([timed, query.interruptCount, chat.abort.signal.aborted]);
+    const seen = JSON.stringify([waited, chat.abort.signal.aborted]);
     gate.open();
+    later.open();
     await running;
+    if (answers)
+      await wake;
 
-    Assert.areEqual(JSON.stringify([runsAnother ? 0 : 1, 0, !runsAnother]), seen);
+    Assert.areEqual(JSON.stringify([waits, aborts]), seen);
     Assert.areEqual(TurnOutcome.Interrupted, turn.outcome);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsAStoppedMessageWhenClaudeCodeStallsBeforeAnyFrameNamesTheTurnItRuns(ranItsOwn: boolean): Promise<void> {
+    const gate = new GateStep();
+    const stop = new AbortController();
+    const query = ClaudeChatTests.restarted([
+      ...ranItsOwn ? [SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5")] : [],
+      gate,
+      ...ranItsOwn ? [SdkMessages.success("s-1496", "Its own")] : []
+    ]);
+
+    const { result, listener, interrupts } = await ClaudeChatTests.answerAfterRestart(query, async () => {
+      await gate.reached;
+      stop.abort();
+      gate.open();
+    }, stop.signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, ranItsOwn ? 1 : 0, 0, true]),
+      JSON.stringify([result.outcome, listener.wakes.length, interrupts, query.options?.abortController?.signal.aborted]));
   }
 
   @TestMethod
@@ -1469,10 +1515,13 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async sendsAMessageHeldForATurnNobodyWantedOnceClaudeCodeGoesIdleWithoutItsResult(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async sendsAMessageAfterATurnNobodyWantedOnceClaudeCodeGoesIdleWithoutItsResult(comesAfterIdle: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const began = new GateStep();
+    const idle = new GateStep();
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
@@ -1481,6 +1530,7 @@ export class ClaudeChatTests {
       SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5"),
       began,
       SdkMessages.sessionState("s-1496", "idle"),
+      idle,
       new WaitForInputStep(),
       SdkMessages.sessionState("s-1496", "running"),
       ...ClaudeChatTests.taken("The answer"),
@@ -1492,12 +1542,98 @@ export class ClaudeChatTests {
     try {
       await adapter.runTurn(host.createRequest("First"), new RecordingTurnListener(), new AbortController().signal);
       await began.reached;
+      if (comesAfterIdle) {
+        began.open();
+        await idle.reached;
+      }
+      const inputs = query.inputs.length;
       const next = adapter.runTurn(host.createRequest("Second", null, "s-1496"), second, new AbortController().signal);
       await Wait.until(() => second.starts.length === 1, "The second message did not reach the chat.");
-      const held = query.inputs.length;
+      const held = comesAfterIdle ? inputs : query.inputs.length;
       began.open();
+      idle.open();
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 2]), JSON.stringify([(await next).outcome, second.texts, held, query.inputs.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async givesTheNextReplyItsOwnAnswerAfterATurnThatWentIdleWithoutAResultFromAClaudeCodeThatStampsNothing(drops: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.sessionState("s-1496", "running"),
+      SdkMessages.init("s-1496", "none", "high", [], Resources.claudeMessageStatesVersion),
+      new MessageStateStep("started"),
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Half")], "claude-opus-5"),
+      ...drops ? [new MessageStateStep("cancelled")] : [],
+      SdkMessages.sessionState("s-1496", "idle"),
+      new WaitForInputStep(),
+      SdkMessages.sessionState("s-1496", "running"),
+      new MessageStateStep("started"),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The answer")], "claude-opus-5"),
+      SdkMessages.success("s-1496", "The answer"),
+      new MessageStateStep("completed"),
+      SdkMessages.sessionState("s-1496", "idle"),
+      new WaitForCloseStep()
+    ]);
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    try {
+      const failed = await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
+      const result = await adapter.runTurn(host.createRequest("Second", null, "s-1496"), second, new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, drops ? Resources.claudeMessageDropped : Resources.claudeNoResult, ["Half"]]),
+        JSON.stringify([failed.outcome, failed.error, first.texts]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 0]), JSON.stringify([result.outcome, second.texts, first.wakes.length + second.wakes.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async leavesATurnAlreadyRunningWhenAStoppedMessageCameRunningWhenClaudeCodeDoesNotSayWhatItTook(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const began = new GateStep();
+    const sent = new GateStep();
+    const worked = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.sessionState("s-1496", "running"),
+      SdkMessages.init("s-1496", "none", "high", [], "2.1.205"),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("First answer")], "claude-opus-5"),
+      SdkMessages.success("s-1496", "First answer"),
+      SdkMessages.sessionState("s-1496", "idle"),
+      SdkMessages.sessionState("s-1496", "running"),
+      began,
+      new WaitForInputStep(),
+      sent,
+      SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.text("Its own")], "claude-opus-5"),
+      worked,
+      SdkMessages.success("s-1496", "Its own"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const stop = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), new RecordingTurnListener(), new AbortController().signal);
+      await began.reached;
+      began.open();
+      const next = adapter.runTurn(host.createRequest("Second", null, "s-1496"), new RecordingTurnListener(), stop.signal);
+      await sent.reached;
+      stop.abort();
+      sent.open();
+      await worked.reached;
+      const interrupts = query.interruptCount;
+      worked.open();
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 0]), JSON.stringify([(await next).outcome, interrupts]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -1514,6 +1650,72 @@ export class ClaudeChatTests {
     }, stop.signal);
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, 0]), JSON.stringify([result.outcome, listener.wakes.length, interrupts]));
+  }
+
+  @TestMethod
+  public async notesOnceThatClaudeCodeAnsweredInItsOwnTurnWhenItGoesIdleAgainWhileTheNoteIsBeingSaved(): Promise<void> {
+    const noted = new GateStep();
+    const ended = new GateStep();
+    const query = ClaudeChatTests.restarted([
+      SdkMessages.sessionState("s-1496", "idle"),
+      noted,
+      SdkMessages.sessionState("s-1496", "running"),
+      { ...SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5"),
+        user_message_uuid: "99999999-9999-9999-9999-999999999999" },
+      new MessageStateStep("started"),
+      SdkMessages.sessionState("s-1496", "idle"),
+      ended
+    ], "2.1.205", true, false);
+    const note = Promise.withResolvers<void>();
+    const listener = new RecordingTurnListener();
+    listener.heldDetail = note.promise;
+    listener.heldDetailText = Resources.claudeAnsweredInOwnTurn;
+
+    const { result } = await ClaudeChatTests.answerAfterRestart(query, async () => {
+      await listener.textAsync(Resources.claudeAnsweredInOwnTurn);
+      noted.open();
+      await ended.reached;
+      note.resolve();
+      ended.open();
+    }, undefined, listener);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, [Resources.claudeAnsweredInOwnTurn], 1]), JSON.stringify([result.outcome, listener.texts, listener.wakes.length]));
+  }
+
+  @TestMethod
+  public async sendsNothingForAHeldMessageStoppedWhileItsTurnIsBeingPrepared(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const began = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
+      new StampedStep(SdkMessages.success("s-1496", "First answer")),
+      SdkMessages.sessionState("s-1496", "running"),
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5"),
+      began,
+      SdkMessages.sessionState("s-1496", "idle"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const second = new RecordingTurnListener();
+    const stop = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), new RecordingTurnListener(), new AbortController().signal);
+      await began.reached;
+      const next = adapter.runTurn(host.createRequest("Second", null, "s-1496"), second, stop.signal);
+      await Wait.until(() => second.starts.length === 1, "The second message did not reach the chat.");
+      const apply = query.applyFlagSettings.bind(query);
+      query.applyFlagSettings = settings => {
+        stop.abort();
+        return apply(settings);
+      };
+      began.open();
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1]), JSON.stringify([(await next).outcome, query.inputs.length]));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod
@@ -2580,7 +2782,7 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async keepsTheChatOpenWhenAFrameComesForAReplyWhoseTurnClaudeAnsweredItselfAfterTheNextTurnEndedTheSameWay(): Promise<void> {
+  public async keepsTheChatOpenWhenAFrameThatNamesNoTurnComesAfterTwoTurnsWentIdleWithoutAResultAndTakesItForATurnOfClaudeCodesOwn(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const query = new FakeClaudeQuery([
@@ -2603,10 +2805,10 @@ export class ClaudeChatTests {
     try {
       await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
       const next = await adapter.runTurn(host.createRequest("Second", null, "s-220"), second, new AbortController().signal);
-      await Wait.until(() => first.texts.includes("Late"), "The late frame did not reach the reply it belongs to.");
+      await Wait.until(() => second.wakes.length === 1, "The late frame opened no turn of its own.");
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, [Resources.claudeAnsweredInOwnTurn], 0, 1]),
-        JSON.stringify([next.outcome, second.texts, query.closeCount, host.factory.queries.length]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["First"], [Resources.claudeAnsweredInOwnTurn], 0, 1]),
+        JSON.stringify([next.outcome, first.texts, second.texts, query.closeCount, host.factory.queries.length]));
     }
     finally { await adapter.shutdown(); }
   }
