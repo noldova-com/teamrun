@@ -554,7 +554,8 @@ export class AcpTurn implements IAcpClientListener {
 
   private hiddenRequestOf(tool: JsonReader, scope: string | null, subAgent: string | null): HiddenRequest | null {
     const call = this.hiddenCallOf(tool, scope);
-    return !call.isTyped ? null : new HiddenRequest(AcpTurn.cleaned(this.titleOf(JsonReader.fromValue(call.tool))), { [Resources.acpToolCallField]: call.tool,
+    return !call.isTyped ? null : new HiddenRequest(AcpTurn.cleaned(this.titleOf(JsonReader.fromValue(call.tool))), {
+      [Resources.acpToolCallField]: { ...call.tool, [Resources.acpRawInputField]: call.endedInput },
       ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent } });
   }
 

@@ -287,7 +287,7 @@ export class PiTurn {
     const ask = new ApprovalAsk(id, PiTurn.classify(tool), tool, PiTurn.summarize(tool, input), { tool, input }, [
       new ApprovalOption(Resources.piAllowDecision, Resources.allowLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
       new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)],
-    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.input }) : null);
+    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.endedInput }) : null);
     let decision: string;
     try {
       decision = await this.listener.onApprovalRequested(ask, controller.signal);

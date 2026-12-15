@@ -81,7 +81,7 @@ export class TypedCallReader {
   }
 
   private static written(call: TypedCall): TypedCall {
-    return Object.isNull(call.input) ? call : new TypedCall(call.name, JSON.stringify(call.input), call.text);
+    return Object.isNull(call.input) ? call : new TypedCall(call.name, JSON.stringify(call.input), call.text, JSON.stringify(call.endedInput));
   }
 
   private static readObject(value: JsonObject, name: string | null, dispatcher: TypedDispatcher | undefined): TypedCall {
@@ -100,8 +100,9 @@ export class TypedCallReader {
     const call = TypedCallReader.read(value[dispatcher.input] ?? null, name);
     if (!call.isTyped)
       return new TypedCall(null, value, null);
-    const kept = Object.entries(value).filter(([field]) => field === dispatcher.server || field === dispatcher.name);
-    return new TypedCall(name, { ...Object.fromEntries(kept), ...Object.isNull(call.input) ? {} : { [dispatcher.input]: call.input } }, call.text);
+    const kept = Object.fromEntries(Object.entries(value).filter(([field]) => field === dispatcher.server || field === dispatcher.name));
+    return new TypedCall(name, { ...kept, ...Object.isNull(call.input) ? {} : { [dispatcher.input]: call.input } }, call.text,
+      { ...kept, [dispatcher.input]: call.endedInput });
   }
 
   private static routedNameOf(value: JsonObject, dispatcher: TypedDispatcher): string | null {

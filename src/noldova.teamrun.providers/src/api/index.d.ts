@@ -12955,8 +12955,11 @@ export declare class TypedCall {
   public readonly input: JsonValue;
   /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
   public readonly text: string | null;
+  /** The input an ended request keeps: `input`, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(name: string | null, input: JsonValue, text: string | null);
+  /** @param endedInput `input`, or fixed words when it is `null`, by default. */
+  public constructor(name: string | null, input: JsonValue, text: string | null, endedInput?: JsonValue);
 
   /** Whether the call types text with one of TeamRun's tools. */
   public get isTyped(): boolean;
@@ -13023,8 +13026,10 @@ export declare class AcpTypedCall {
   public readonly isUnread: boolean;
   /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
   public readonly isTyped: boolean;
+  /** The input an ended request keeps, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean, endedInput: JsonValue);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.

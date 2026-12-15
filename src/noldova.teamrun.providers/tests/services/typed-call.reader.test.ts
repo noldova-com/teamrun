@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { TypedCallReader } from "@noldova/teamrun.providers";
+import { Resources, TypedCallReader } from "@noldova/teamrun.providers";
 
 @TestClass
 export class TypedCallReaderTests {
@@ -318,5 +318,18 @@ export class TypedCallReaderTests {
       TypedCallReader.read({ reference: "e1", text: "Ada" }, "browser_type")].map(t => TypedCallReader.keepsOutput(t))));
     Assert.areEqual(JSON.stringify({ server: "teamrun" }),
       JSON.stringify(TypedCallReader.withoutCopies({ server: "teamrun", actions: ["hunter2"], text: "hunter2" }, "computer_batch")));
+  }
+
+  @TestMethod
+  public givesAnEndedRequestFixedWordsForATypingInputItCantRead(): void {
+    const words = Resources.unreadTypedInput;
+    const inputs = (input: JsonValue, tool: string): string => JSON.stringify([TypedCallReader.read(input, tool).endedInput]);
+
+    Assert.areEqual(JSON.stringify([words]), inputs({ terminal_id: "t1", keys: 5 }, "terminal_write"));
+    Assert.areEqual(JSON.stringify([words]), inputs("hunter2", "terminal_write"));
+    Assert.areEqual(JSON.stringify([{ terminal_id: "t1", keys: "••••••••" }]), inputs({ terminal_id: "t1", keys: "hunter2" }, "terminal_write"));
+    const routed = { tool_name: "teamrun__terminal_write", tool_input: { keys: ["hunter2"] } };
+    Assert.areEqual(JSON.stringify([{ ...routed, tool_input: words }]), inputs(routed, "use_tool"));
+    Assert.areEqual(JSON.stringify([JSON.stringify({ ...routed, tool_input: words })]), inputs(JSON.stringify(routed), "use_tool"));
   }
 }

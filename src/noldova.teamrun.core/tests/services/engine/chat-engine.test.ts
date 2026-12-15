@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CaptureOutcome, ChangeStatus, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
-import { ApprovalAsk, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
+import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import {
   Approval,
   AttachmentContent,
@@ -46,6 +46,7 @@ import {
   FileChangeReader,
   EventName,
   Harness,
+  HiddenRequest,
   Message,
   MessageAuthor,
   MessageIdParams,
@@ -83,6 +84,7 @@ import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fix
 import { ImagePayload } from "../../fixtures/image-payload.fixture.js";
 import { TreeChanges } from "../../fixtures/tree-changes.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
 export class ChatEngineTests {
@@ -213,6 +215,9 @@ export class ChatEngineTests {
   private static readonly decline: ApprovalOption = new ApprovalOption("decline", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once);
   private static readonly ask: ApprovalAsk =
     new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run npm test", { command: "npm test" }, [ChatEngineTests.accept, ChatEngineTests.decline]);
+  private static readonly keysAsk: ApprovalAsk = new ApprovalAsk("req-k", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
+    { tool: "terminal_write", input: { keys: "hunter2" } }, [ChatEngineTests.accept, ChatEngineTests.decline],
+    new HiddenRequest("terminal_write", { tool: "terminal_write", input: { keys: "••••••••" } }));
 
   @TestMethod
   public async finalizesRepliesWhenEventDeliveryFailsAndReleasesTheProject(): Promise<void> {
@@ -1277,6 +1282,65 @@ export class ChatEngineTests {
     Assert.areEqual(ErrorCode.InvalidParams, (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(fresh.id, "accept", [new QuestionAnswer("q", ["Yes"], null)])),
       ServiceException)).info.name);
     Assert.areEqual(ErrorCode.NotFound, (await ChatEngineTests.rejection(host.engine.cancelAsync(new MessageIdParams("nope")))).info.name);
+  }
+
+  @TestMethod
+  public async givesEveryWindowAndAReloadTheKeysOfAWaitingRequestFromTheStoredRequestAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
+    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM __changes"));
+    await using window = await TestDatabase.openAsync(host.directory.path);
+
+    const reloaded = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    const second = await new ApprovalsService(window).listPendingAllAsync();
+
+    Assert.areEqual(JSON.stringify([ChatEngineTests.keysAsk.payload, ChatEngineTests.keysAsk.payload]),
+      JSON.stringify([...reloaded, ...second].map(t => t.payload)));
+    Assert.areEqual(JSON.stringify(ChatEngineTests.keysAsk.payload),
+      JSON.stringify(Approval.fromJson(host.listener.events.find(t => t.name === EventName.ApprovalCreated)?.payload).payload));
+    await host.engine.decideAsync(new ApprovalDecideParams(approval.id, "accept"));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  public async keepsTheKeysOfAWaitingRequestUntilTheNextRuntimeEndsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
+    await using restarted = await TestDatabase.openAsync(host.directory.path);
+    const approvals = new ApprovalsService(restarted);
+
+    const before = await approvals.findAsync(approval.id);
+    await host.engine.reconcileAsync();
+    const after = await approvals.findAsync(approval.id);
+
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Pending, ChatEngineTests.keysAsk.payload]), JSON.stringify([before?.status, before?.payload]));
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Cancelled, ChatEngineTests.keysAsk.hidden?.payload, null]),
+      JSON.stringify([after?.status, after?.payload, after?.hidden]));
+    await host.engine.cancelAsync(new MessageIdParams(approval.messageId));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  @TestData("accept")
+  @TestData("decline")
+  @TestData(null)
+  public async leavesNoTypedKeysInTheDatabaseFileOnceTheRequestEndedAndTheLogWasWrittenBack(decision: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
+    await ChatEngineTests.writeBackAsync(host);
+    const waiting = ChatEngineTests.databaseBytes(host);
+
+    await (Object.isNull(decision) ? host.engine.cancelAsync(new MessageIdParams(approval.messageId))
+      : host.engine.decideAsync(new ApprovalDecideParams(approval.id, decision)));
+    await host.engine.waitForIdle();
+    await ChatEngineTests.writeBackAsync(host);
+
+    Assert.isTrue(waiting.includes("hunter2"));
+    Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
+    Assert.areNotEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(approval.id))?.status);
   }
 
   @TestMethod
@@ -2902,6 +2966,22 @@ export class ChatEngineTests {
     if (Object.isNull(reply))
       throw new Error("The send's first reply is not stored.");
     return reply;
+  }
+
+  private static async keysAskedAsync(host: CoreHost, chatId: string): Promise<Approval> {
+    host.adapter.approvalAsk = ChatEngineTests.keysAsk;
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chatId, "Type it"));
+    await host.until("the approval", async () => (await host.approvals.listAsync(new ChatIdParams(chatId))).length === 1, host.runs());
+    return Listed.at(await host.approvals.listAsync(new ChatIdParams(chatId)), 0);
+  }
+
+  private static async writeBackAsync(host: CoreHost): Promise<void> {
+    await host.context.database.connection.queryAsync(new SqlQuery("PRAGMA wal_checkpoint(TRUNCATE)"));
+  }
+
+  private static databaseBytes(host: CoreHost): string {
+    const file = join(host.directory.path, TestDatabase.FILE_NAME);
+    return [file, `${file}-wal`].map(t => readFileSync(t).toString("latin1")).join("");
   }
 
   private static replyId(sent: MessageSendResult): string {

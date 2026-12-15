@@ -21,12 +21,14 @@ export class AcpTypedCall {
   public readonly text: string | null;
   public readonly isUnread: boolean;
   public readonly isTyped: boolean;
+  public readonly endedInput: JsonValue;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean) {
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean, endedInput: JsonValue) {
     this.tool = tool;
     this.text = text;
     this.isUnread = isUnread;
     this.isTyped = isTyped;
+    this.endedInput = endedInput;
   }
 
   public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false,
@@ -36,7 +38,7 @@ export class AcpTypedCall {
       : mcp.server === ProtocolResources.mcpServerName ? mcp.tool : null;
     const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, named));
     if (Object.isNull(call.name))
-      return new AcpTypedCall(tool, null, false, false);
+      return new AcpTypedCall(tool, null, false, false, tool[Resources.acpRawInputField] ?? null);
     const name = call.name;
     const status = tool[Resources.statusField];
     const isDone = status === Resources.acpCompletedStatus;
@@ -48,7 +50,7 @@ export class AcpTypedCall {
       [Resources.titleField]: AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? name,
       ...status === Resources.acpFailedStatus ? { [Resources.acpRawOutputField]: AcpTypedCall.failureOf(tool, call, isDenied) } : {},
       ...isDone && Object.isNull(call.text) ? { [Resources.acpRawOutputField]: TypedCallReader.outputOf(call, name, false, false) } : {}
-    }, call.text, TypedCallReader.isUnreadPage(call), true);
+    }, call.text, TypedCallReader.isUnreadPage(call), true, call.endedInput);
   }
 
   private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {

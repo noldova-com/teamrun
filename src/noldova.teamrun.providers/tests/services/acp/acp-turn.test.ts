@@ -430,12 +430,15 @@ export class AcpTurnTests {
     await ask("Types hunter2", { reference: "e1", text: "hunter2" });
     await ask("teamrun__terminal_write", { terminal_id: "t1", keys: "hunter2" });
     await ask("Looks up", { query: "parser" });
+    await ask("teamrun__terminal_write", { terminal_id: "t1", keys: ["hunter2"] });
 
     Assert.areEqual("Types hunter2", listener.asks[0]?.summary);
-    Assert.areEqual("browser_type,teamrun__terminal_write,", listener.asks.map(t => t.hidden?.summary ?? "").join(","));
+    Assert.areEqual("browser_type,teamrun__terminal_write,,teamrun__terminal_write", listener.asks.map(t => t.hidden?.summary ?? "").join(","));
     Assert.isFalse(JSON.stringify(listener.asks.map(t => t.hidden)).includes("hunter2"));
     const typed = JsonReader.fromValue(listener.asks[0]?.hidden?.payload ?? null).readObject("toolCall").readObject("rawInput");
     Assert.areEqual("••••••••", typed.readString("text"));
+    Assert.areEqual(Resources.unreadTypedInput,
+      JsonReader.fromValue(listener.asks[3]?.hidden?.payload ?? null).readObject("toolCall").readString("rawInput"));
   }
 
   @TestMethod

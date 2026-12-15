@@ -1198,7 +1198,7 @@ export class ClaudeTurnTests {
     Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
     Assert.areEqual(JSON.stringify([
       { summary: write, payload: { tool: write, input: { terminal_id: "t1", keys: "••••••••" }, subAgent: "Explore" } },
-      { summary: write, payload: { tool: write, input: null } }, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+      { summary: write, payload: { tool: write, input: Resources.unreadTypedInput } }, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
   }
 
   @TestMethod

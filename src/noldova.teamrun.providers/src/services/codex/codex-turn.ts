@@ -393,7 +393,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       { server, message, tool: approval[Resources.codexToolTitleField] ?? null, arguments: approval[Resources.codexToolParamsField] ?? null,
         ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once),
-      server === ProtocolResources.mcpServerName ? CodexTurn.hiddenOf(tool, toolParams, subAgent) : null), signal);
+      server === ProtocolResources.mcpServerName ? CodexTurn.hiddenOf(tool, approval[Resources.codexToolParamsField] ?? null, subAgent) : null), signal);
     if (decision !== Resources.declineDecision)
       return { [Resources.acpActionField]: Resources.acpAcceptAction, [Resources.contentField]: {},
         [Resources.acpMetaField]: decision === Resources.acceptForSessionDecision ? { [Resources.codexPersistField]: Resources.codexPersistSession } : null };
@@ -403,14 +403,16 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return { [Resources.acpActionField]: Resources.acpDeclineAction };
   }
 
-  private static hiddenOf(tool: string | undefined, input: JsonObject | null, subAgent: string | null): HiddenRequest | null {
+  private static hiddenOf(tool: string | undefined, input: JsonValue, subAgent: string | null): HiddenRequest | null {
     const typed = TypedCallReader.read(input, tool ?? TypedCallReader.nameFitting(input));
-    const mayType = Object.isUndefined(tool) && Resources.typedCallFields.some(t => Object.hasOwn(input ?? {}, t));
+    const value = TypedCallReader.parsed(input);
+    const mayType = Object.isUndefined(tool) && !Object.isNull(value)
+      && (!TypedCallReader.isJsonObject(value) || Resources.typedCallFields.some(t => Object.hasOwn(value, t)));
     if (!typed.isTyped && !mayType)
       return null;
     const name = typed.name ?? Resources.unnamedTypedCall;
     return new HiddenRequest(name, { server: ProtocolResources.mcpServerName, message: name, tool: typed.name,
-      arguments: typed.isTyped ? typed.input : null, ...CodexTurn.askerOf(subAgent) });
+      arguments: typed.isTyped ? typed.endedInput : Resources.unreadTypedInput, ...CodexTurn.askerOf(subAgent) });
   }
 
   private runningCall(server: string): string | null {

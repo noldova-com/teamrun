@@ -227,7 +227,7 @@ export class LocalTurn {
     const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
       new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)],
-    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.input }) : null);
+    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.endedInput }) : null);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
   }
 

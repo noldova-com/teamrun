@@ -437,7 +437,7 @@ export class CodexTurnTests {
   public async sendsAHiddenVersionOnlyWithARequestForATeamRunCallThatTypesOrMayType(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = CodexTurnTests.createTurn(listener);
-    const ask = async (server: string, input: JsonObject): Promise<void> => {
+    const ask = async (server: string, input: JsonValue): Promise<void> => {
       await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval(server, { tool_params: input }),
         new AbortController().signal);
     };
@@ -449,13 +449,16 @@ export class CodexTurnTests {
     await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { ...item, status: "completed" } }));
     await ask("teamrun", keys);
     await ask("teamrun", { ...keys, extra: 1 });
+    await ask("teamrun", "hunter2");
+    await ask("teamrun", null);
     await ask("teamrun", { url: "https://example.com" });
     await ask("other", keys);
 
     const masked = { summary: "terminal_write", payload: { server: "teamrun", message: "terminal_write", tool: "terminal_write",
       arguments: { terminal_id: "t1", keys: "••••••••" } } };
-    const unnamed = { summary: Resources.unnamedTypedCall, payload: { server: "teamrun", message: Resources.unnamedTypedCall, tool: null, arguments: null } };
-    Assert.areEqual(JSON.stringify([masked, masked, unnamed, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+    const unnamed = { summary: Resources.unnamedTypedCall, payload: { server: "teamrun", message: Resources.unnamedTypedCall, tool: null,
+      arguments: Resources.unreadTypedInput } };
+    Assert.areEqual(JSON.stringify([masked, masked, unnamed, unnamed, null, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
   }
 
   @TestMethod

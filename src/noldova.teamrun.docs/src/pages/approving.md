@@ -295,6 +295,8 @@ When Claude Code says why it asks, the card shows a **Why you're asked** line: t
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 When the teammate runs on Pi, a model server or an ACP agent, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
 Text a teammate types on the computer is always stored masked, on its own or among several steps at once.
+A card that asks to send keys to a terminal or to type into an app shows that text in full while it waits for you; once the request has ended, whichever way, TeamRun keeps it masked, and for a call it can't read it keeps only a note that the input is hidden.
+Requests that ended before you updated stay as they were stored.
 An ACP agent may not name the tool it calls, so TeamRun recognizes its own typing calls by what they send, and hides the text of any call with the same fields until it knows whose call it is.
 When another server's call with the same fields fails, its text stays hidden too.
 TeamRun can't recognize a call when the agent changes what it shows of the input, or writes the text only into the step's title or a message.

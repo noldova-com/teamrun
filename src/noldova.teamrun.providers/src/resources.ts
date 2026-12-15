@@ -2577,6 +2577,7 @@ export class Resources {
   ];
   public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
   public static readonly unnamedTypedCall: string = "A TeamRun tool that types";
+  public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
   public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";

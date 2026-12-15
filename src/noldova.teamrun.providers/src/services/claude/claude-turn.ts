@@ -215,7 +215,7 @@ export class ClaudeTurn {
     const typed = TypedCallReader.read(payload, toolName);
     const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary,
       { tool: toolName, input: payload, ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
-      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.input, ...asker }) : null);
+      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
