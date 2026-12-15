@@ -55,7 +55,7 @@ test("Stop ends a child that an added ACP agent's command, run once from its car
   await expect(teammate).toBeHidden();
 
   await app.sendAsync("Start the server");
-  const ask = page.locator("nol-permission-card").filter({ hasText: "FORK_PIDS=" });
+  const ask = page.locator("nol-permission-card").filter({ hasText: "Variable: FORK_PIDS=" });
   await expect(ask).toBeVisible({ timeout: 60_000 });
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });

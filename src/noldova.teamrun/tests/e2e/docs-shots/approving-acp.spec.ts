@@ -49,7 +49,7 @@ test("the approving page's ACP shot: an added ACP agent's Run a command card wit
   await expect(teammate).toBeHidden();
 
   await app.sendAsync("Start the server");
-  const ask = page.locator("nol-permission-card").filter({ hasText: "FORK_PIDS=" });
+  const ask = page.locator("nol-permission-card").filter({ hasText: "Variable: FORK_PIDS=" });
   await expect(ask).toBeVisible({ timeout: 60_000 });
   await DocsShot.takeAsync(page, "approving-terminal-card", ask);
   await ask.getByRole("button", { name: "Don't run", exact: true }).click();

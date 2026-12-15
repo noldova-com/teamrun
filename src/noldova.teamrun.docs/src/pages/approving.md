@@ -340,7 +340,7 @@ No command answers one.
 ### An added ACP agent's command
 
 An added ACP agent that runs a command in TeamRun's terminal asks on its own **Run a command** card, with **Run once** and **Don't run**.
-The card shows the command, the folder it runs in and every environment variable the agent sets for it, such as `FORK_PIDS=/tmp/fork.pid`.
+The card shows the command, the folder it runs in and every environment variable the agent sets for it, such as `Variable: FORK_PIDS=/tmp/fork.pid`.
 
 ![A Run a command card for an added ACP agent's command, with its folder, the variable it sets, Run once and Don't run](/screenshots/approving-terminal-card.png)
 

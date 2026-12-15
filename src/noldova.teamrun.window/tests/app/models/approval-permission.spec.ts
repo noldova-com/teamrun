@@ -165,7 +165,7 @@ describe("ApprovalPermission", () => {
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null));
 
     expect(cards.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Agent").details)).toEqual([
-      `${command}\nFolder: /w\nenv: {\"NODE_OPTIONS\":\"--require=./x.js\",\"PATH\":\"/tmp\"}`, `${command}\nFolder: /w`,
+      `${command}\nFolder: /w\nVariable: NODE_OPTIONS=--require=./x.js\nVariable: PATH=/tmp`, `${command}\nFolder: /w`,
       `${command}`, `${command.slice(0, 499)}…`]);
   });
 

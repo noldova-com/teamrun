@@ -38,8 +38,10 @@ export class ApprovalInputs {
     this.kind = approval.kind;
     this.nativeKind = approval.nativeKind;
     this.tool = request[Resources.approvalToolField] ?? null;
-    this.heading = ApprovalInputs.wordedOf(this.headingOf(request, inputs, summary));
-    this.title = this.titleOf(this.heading);
+    const heading = this.headingOf(request, inputs, summary);
+    const isCommand = heading !== this.tool && [request, inputs].some(t => Resources.approvalRawCommandFields.some(name => t[name] === heading));
+    this.heading = isCommand ? heading : ApprovalInputs.wordedOf(heading);
+    this.title = isCommand ? heading : this.titleOf(this.heading);
 
     this.isTyping = Object.hasOwn(inputs, Resources.approvalTerminalIdField);
     const isDescribed = Object.keys(inputs).length > 0;
@@ -49,18 +51,30 @@ export class ApprovalInputs {
       && !(key === Resources.approvalCallArgumentsField && ApprovalInputs.isSame(value, toolCall[Resources.approvalRawInputField]))
       && !(key === Resources.approvalCallTitleField && Object.isString(value) && summary.startsWith(value))
       && key !== Resources.approvalCallContentField && !(isDescribed && key === Resources.approvalCallLocationsField));
-    const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key));
+    const variables = this.variablesOf(request);
+    const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key)
+      && !(variables.length > 0 && key === Resources.approvalVariablesField));
     this.details = [
       ...names,
       ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => this.detailOf(key, label, labelled[key] ?? null)),
       ...ApprovalInputs.changesOf(request[Resources.approvalChangesField]),
       ...this.contentOf(toolCall[Resources.approvalCallContentField], inputs),
+      ...variables,
       ...[...Object.entries(ApprovalInputs.objectIn(request, Resources.approvalOtherFieldsField)), ...others, ...call]
         .map(([key, value]) => ApprovalInputs.isNetworkOnly(key, value)
           ? new ApprovalDetail(Resources.approvalFurtherPermissionsLabel, Resources.approvalNetworkAccess) : this.detailOf(key, key, value)),
       ...this.inputsOf(inputs),
       ...ApprovalInputs.isObject(payload) || Object.isNull(payload) ? [] : [new ApprovalDetail(Resources.approvalInputLabel, payload)]
     ].filter(t => !Object.isNull(t));
+  }
+
+  private variablesOf(request: JsonObject): readonly ApprovalDetail[] {
+    const isTerminal = this.nativeKind === Resources.approvalTerminalNativeKind && Object.isString(request[Resources.approvalCommandField])
+      && Object.isString(request[Resources.approvalCwdField]);
+    const entries = Object.entries(ApprovalInputs.objectIn(request, Resources.approvalVariablesField));
+    const variables = entries.flatMap(([name, value]) => Object.isString(value)
+      ? [new ApprovalDetail(Resources.approvalVariableLabel, Resources.formatVariable(name, value))] : []);
+    return isTerminal && variables.length === entries.length ? variables : [];
   }
 
   private headingOf(request: JsonObject, inputs: JsonObject, summary: string): string {

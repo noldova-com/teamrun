@@ -1079,6 +1079,8 @@ export class Resources {
   public static readonly approvalNetworkAccess: string = "network access";
   public static readonly approvalUnnamedKinds: readonly string[] = ["commandExecution", "fileChange", "elicitation", "execute"];
   public static readonly approvalTerminalNativeKind: string = "execute";
+  public static readonly approvalVariablesField: string = "env";
+  public static readonly approvalVariableLabel: string = "Variable";
   public static readonly approvalNameLabels: Readonly<Record<string, string>> = {
     [Resources.approvalMessageField]: "Message",
     [Resources.approvalServerField]: "Server",
@@ -2739,6 +2741,10 @@ export class Resources {
 
   public static formatApprovalTarget(tool: string): string {
     return `${tool}: `;
+  }
+
+  public static formatVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatQuoted(text: string): string {

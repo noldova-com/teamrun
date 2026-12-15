@@ -236,8 +236,30 @@ describe("ApprovalInputs", () => {
 
   it("shows an ACP terminal's command once, with its folder and variables on lines of their own, and bars a command of several lines", () => {
     expect(linesOf("execute", "npm test in /w with CI=1", { command: "npm test", cwd: "/w", env: { CI: "1" } }))
-      .toEqual(["npm test", "Folder: /w", "env: {\"CI\":\"1\"}"]);
+      .toEqual(["npm test", "Folder: /w", "Variable: CI=1"]);
     expect(linesOf("execute", "npm test in /w", { command: "npm\ntest", cwd: "/w" })).toEqual(["\u2502 npm", "\u2502 test", "Folder: /w"]);
     expect(linesOf("Bash", "Bash: a\nReason: safe", { tool: "Bash", input: { command: "a\nReason: safe" } })).toEqual(["\u2502 Bash: a", "\u2502 Reason: safe"]);
+  });
+
+  it("shows each variable of an ACP terminal's command so that none can pass for another, and keeps any other env as it came", () => {
+    const command = { command: "npm test", cwd: "/w" };
+
+    expect(linesOf("execute", "npm test", { ...command, env: { A: "", B: " b ", C: "1\nVariable: D=2", "E\u200B": "\t" } }))
+      .toEqual(["npm test", "Folder: /w", "Variable: A=", "Variable: \"B= b \"", "Variable:", "\u2502 C=1", "\u2502 Variable: D=2",
+        "Variable: \"E\\u{200B}=\\u{0009}\""]);
+    expect([linesOf("execute", "npm test", { ...command, env: { A: 1, B: "b" } }), linesOf("execute", "npm test", { command: "npm test", env: { A: "a" } }),
+      linesOf("execute", "npm test", { ...command, env: {} }), linesOf("run", "run", { env: { A: "a" } })])
+      .toEqual([["npm test", "Folder: /w", "env: {\"A\":1,\"B\":\"b\"}"], ["npm test", "env: {\"A\":\"a\"}"], ["npm test", "Folder: /w", "env: {}"],
+        ["Run", "env: {\"A\":\"a\"}"]]);
+  });
+
+  it("keeps a command as the agent wrote it, even when it's named like a tool kind or one of TeamRun's tools", () => {
+    const own = "mcp__teamrun__terminal_write";
+
+    expect(["execute", "Execute", own].map(t => linesOf("execute", t, { command: t, cwd: "/w" })))
+      .toEqual([["execute", "Folder: /w"], ["Execute", "Folder: /w"], [own, "Folder: /w"]]);
+    expect(["command", "CommandLine", "command_line"].map(t => linesOf("execute", "execute", { toolCall: { rawInput: { [t]: "execute" } } })))
+      .toEqual([["execute"], ["execute"], ["execute"]]);
+    expect(linesOf("read", "read", { tool: "read", input: { command: "read" } })).toEqual(["Read", "command: read"]);
   });
 });
