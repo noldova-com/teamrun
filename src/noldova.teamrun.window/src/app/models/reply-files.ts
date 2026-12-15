@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { FileChangeReader, type FileChangeSummary, FileEdit, type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { FileChangeReader, FileChangeSummary, FileEdit, type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 export class ReplyFiles {
   private static readonly reader: FileChangeReader = new FileChangeReader();
@@ -20,10 +20,13 @@ export class ReplyFiles {
     this.files = files;
   }
 
-  public static of(reply: Message, isLoading: boolean): ReplyFiles {
-    if (!Object.isNull(reply.files))
-      return new ReplyFiles(reply, reply.files.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path)));
-    return new ReplyFiles(reply, isLoading ? [] : ReplyFiles.editsIn(reply));
+  public static of(reply: Message): ReplyFiles {
+    return new ReplyFiles(reply, Object.isNull(reply.files) ? ReplyFiles.editsIn(reply)
+      : reply.files.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path)));
+  }
+
+  public get counts(): readonly FileChangeSummary[] {
+    return this.files.map(t => t instanceof FileEdit ? FileChangeSummary.fromEdit(t) : t);
   }
 
   public changes(path: string): boolean {
@@ -31,8 +34,7 @@ export class ReplyFiles {
   }
 
   public editsOf(path: string): readonly FileEdit[] {
-    const edits = Object.isNull(this.reply.files) ? this.files.filter(t => t instanceof FileEdit) : ReplyFiles.editsIn(this.reply);
-    return edits.filter(t => ReplyFiles.reader.isSameFile(t.path, path));
+    return ReplyFiles.editsIn(this.reply).filter(t => ReplyFiles.reader.isSameFile(t.path, path));
   }
 
   private static editsIn(reply: Message): readonly FileEdit[] {

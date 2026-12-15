@@ -199,6 +199,7 @@ import { TeammateModelSettings } from "../models/teammate-model-settings";
 import { UnsentMessage } from "../models/unsent-message";
 import type { ProviderAction } from "../types/provider-action";
 import { BackgroundTaskStoreService } from "./background-task-store.service";
+import { ClippedContentService } from "./clipped-content.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
@@ -3602,7 +3603,7 @@ export class ChatStoreService {
       const history = window.history();
       const held = history?.find(payload.messageId) ?? null;
       if (!Object.isNull(history) && !Object.isNull(held))
-        history.upsert(ChatStoreService.withAppliedDetail(held, payload.detail));
+        history.upsert(ClippedContentService.of(this.context).withDetail(held, payload.detail));
     }
   }
 
@@ -4059,11 +4060,6 @@ export class ChatStoreService {
     for (const message of [...first, ...second])
       byId.set(message.id, message);
     return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence);
-  }
-
-  private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
-    return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence),
-      message.hasEarlierDetails);
   }
 
   private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {

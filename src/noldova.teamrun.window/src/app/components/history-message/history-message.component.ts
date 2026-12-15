@@ -94,7 +94,7 @@ import type { HeaderGroups } from "../../models/header-groups";
 import { MessageHeaders } from "../../models/message-headers";
 import { JoinedFileEdit } from "../../models/joined-file-edit";
 import type { ReplyExpansion } from "../../models/reply-expansion";
-import { ReplyFiles } from "../../models/reply-files";
+import type { ReplyFiles } from "../../models/reply-files";
 import { LinePlace } from "../../models/line-place";
 import { LinkCard } from "../../models/link-card";
 import { FileMenuTarget } from "../../models/file-menu-target";
@@ -1591,7 +1591,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private filesOf(message: Message): ReplyFiles {
-    return ReplyFiles.of(message, message.hasEarlierDetails || this.clipped.changesLeftOf(message).length > 0);
+    return this.clipped.filesOf(message);
   }
 
   private loadNewChanges(): void {

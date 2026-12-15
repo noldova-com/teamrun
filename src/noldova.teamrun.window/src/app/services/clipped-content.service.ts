@@ -12,14 +12,15 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type Message, MessageContentReadParams, MessageDetail, MethodName,
-  Resources as ProtocolResources
+  ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileChangeSummary, type Message, MessageContentReadParams,
+  MessageDetail, MethodName, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { ContentReadStalledException } from "../exceptions/content-read-stalled.exception";
 import { LoadedDetail } from "../models/loaded-detail";
+import { ReplyFiles } from "../models/reply-files";
 import { ShownMessage } from "../models/shown-message";
 
 export class ClippedContentService {
@@ -41,6 +42,7 @@ export class ClippedContentService {
   private readonly holders: Map<object, string> = new Map();
   private readonly changeHolders: Map<object, readonly string[]> = new Map();
   private readonly requested: Map<string, string> = new Map();
+  private readonly knownFiles: Map<string, readonly FileChangeSummary[]> = new Map();
 
   private constructor(context: IWindowPartContext) {
     this.context = context;
@@ -65,6 +67,20 @@ export class ClippedContentService {
     const shown = this.filled(message, loaded);
     this.shown.set(message, new ShownMessage(loaded, shown));
     return shown;
+  }
+
+  public withDetail(held: Message, detail: MessageDetail): Message {
+    const others = held.details.filter(t => t.sequence !== detail.sequence);
+    const next = held.withDetails([...others, detail].toSorted((a, b) => a.sequence - b.sequence), held.hasEarlierDetails);
+    if (![detail, ...held.details.filter(t => t.sequence === detail.sequence)].some(t => ClippedContentService.mayChangeFiles(t)))
+      return next.withFiles(held.files);
+    this.knownFiles.set(held.id, this.filesOf(this.withLoaded(held)).counts);
+    return next;
+  }
+
+  public filesOf(message: Message): ReplyFiles {
+    const isUnread = Object.isNull(message.files) && (message.hasEarlierDetails || this.changesLeftOf(message).length > 0);
+    return isUnread ? new ReplyFiles(message, this.knownFiles.get(message.id) ?? []) : ReplyFiles.of(message);
   }
 
   private filled(message: Message, loaded: ReadonlyMap<string, LoadedDetail>): Message {
@@ -257,6 +273,11 @@ export class ClippedContentService {
     return JSON.stringify([...detail.clips, ...detail.cuts].map(t => t.toJson()));
   }
 
+  private static mayChangeFiles(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.FileChange || ClippedContentService.changes.mayChangeFiles(detail.payload)
+      || detail.cuts.some(t => t.path === ContentClip.pathOf([ProtocolResources.payloadField]));
+  }
+
   private static holdsChange(detail: MessageDetail): boolean {
     const patch = ContentClip.pathOf([ProtocolResources.payloadField, ProtocolResources.patchField]);
     return ClippedContentService.changes.sequencesOf([detail]).length > 0 || detail.clips.some(t => t.path === patch);
@@ -264,7 +285,7 @@ export class ClippedContentService {
 
   private static showsImage(detail: MessageDetail): boolean {
     const images = detail.clips.filter(t => ClippedContentService.isImage(t.segments()));
-    return detail.kind === DetailKind.Note ? images.length > 0 : images.length === detail.clips.length;
+    return images.length > 0 && (detail.kind === DetailKind.Note || images.length === detail.clips.length);
   }
 
   private static isImage(segments: readonly (string | number)[]): boolean {

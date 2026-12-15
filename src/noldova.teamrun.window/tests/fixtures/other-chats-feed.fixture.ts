@@ -10,8 +10,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender,
-  MessageStatus, MethodName, Teammate
+  Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
+  MessageSender, MessageStatus, MethodName, Teammate
 } from "@noldova/teamrun.protocol";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -264,6 +264,15 @@ export class OtherChatsFeed {
     const shortened = this.messageAt(moment.sequence).withFiles(files);
     this.messages[moment.sequence] = shortened;
     this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, shortened.toJson());
+    await this.view.settleAsync();
+  }
+
+  public async appendAsync(sequence: number, detail: MessageDetail): Promise<void> {
+    const { details } = this.messageAt(sequence);
+    const others = details.filter(t => t.sequence !== detail.sequence);
+    this.messages[sequence] = this.messageAt(sequence).withDetails([...others, detail]);
+    this.context.emit(others.length === details.length ? EventName.DetailAppended : EventName.DetailUpdated,
+      new DetailEventPayload(`m${sequence}`, detail).toJson());
     await this.view.settleAsync();
   }
 

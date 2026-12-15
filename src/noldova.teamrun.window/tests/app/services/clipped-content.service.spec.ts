@@ -213,13 +213,14 @@ describe("ClippedContentService", () => {
   it("loads on its own a clipped reply text or image, and leaves a clipped tool output for the reader to open", async () => {
     const text = new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 5)]);
     const image = new MessageDetail(3, DetailKind.Note, "image", { imageData: "i" }, SampleData.timestamp, null, [new ContentClip("$.\"payload\".\"imageData\"", 5)]);
-    const shown = message.withDetails([...message.details, text, image]);
+    const drawn = new MessageDetail(4, DetailKind.Command, "Drew", { imageData: "i" }, SampleData.timestamp, null, image.clips);
+    const shown = message.withDetails([...message.details, text, image, drawn]);
     context.answer(MethodName.MessageContentRead, () => new ContentRange("whole", 5, true).toJson());
 
     service.loadShown(service, shown);
-    await Wait.until(() => expect(service.withLoaded(shown).details.map(t => t.clips.length)).toEqual([0, 1, 0, 0]));
+    await Wait.until(() => expect(service.withLoaded(shown).details.map(t => t.clips.length)).toEqual([0, 1, 0, 0, 0]));
 
-    expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).sequence).toSorted()).toEqual([2, 3]);
+    expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).sequence).toSorted()).toEqual([2, 3, 4]);
     expect(service.withLoaded(shown).details[2]?.text).toBe("whole");
     expect(service.withLoaded(shown).details[3]?.payload).toEqual({ imageData: "whole" });
   });
@@ -485,6 +486,23 @@ describe("ClippedContentService", () => {
     await endAsync();
 
     expect([...counts, context.count(MethodName.MessageContentRead)]).toEqual([1, 1, 2, 3]);
+  });
+
+  it("applies a live detail that changes no file with the files held, and one that may with the counts last known until it is read", async () => {
+    const files = [new FileChangeSummary("a.ts", "update", 7, 2, true)];
+    const held = JoinedFiles.replyOf(1, "Done.", JoinedFiles.edit("a.ts", "@@ -1 +1 @@\n-one\n+two\n")).withFiles(files);
+    const cutPayload = new MessageDetail(0, DetailKind.Command, "$ run", null, SampleData.timestamp, null, [],
+      [new ContentClip(ContentClip.pathOf(["payload"]), 3)]);
+    const countsOf = (reply: Message): readonly string[] => service.filesOf(reply).files.map(t => `${t.path} +${t.additions} -${t.deletions}`);
+
+    const said = service.withDetail(held, JoinedFiles.said("Done now.", 3));
+    const grown = service.withDetail(said, JoinedFiles.cutList("a.ts", 1));
+    const unknown = service.withDetail(JoinedFiles.replyOf(2, "Done."), JoinedFiles.cutList("a.ts", 1));
+    const replaced = service.withDetail(held, JoinedFiles.said("No edit.", 0));
+
+    expect([said.details.map(t => t.sequence), said.files]).toEqual([[0, 2, 3], files]);
+    expect([grown.files, service.withDetail(held, cutPayload).files]).toEqual([null, null]);
+    expect([countsOf(said), countsOf(grown), countsOf(unknown), countsOf(replaced)]).toEqual([["a.ts +7 -2"], ["a.ts +7 -2"], [], []]);
   });
 
   it("says a cut detail failed when a cut read stops moving", async () => {
