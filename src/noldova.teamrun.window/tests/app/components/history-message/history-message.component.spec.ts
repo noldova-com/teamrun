@@ -578,6 +578,24 @@ describe("HistoryMessageComponent", () => {
     expect([outcome(), Object.isNull(element().querySelector(".activity-line"))]).toEqual([[], true]);
   });
 
+  it("shows no thought in the place of a textless reply's answer, only its Worked for line and the line of the message it sent, and the thought in the opened list, with only a reply's last text shown", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const thought = "Nothing to answer here.";
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson())),
+      detail(2, DetailKind.Reasoning, thought)
+    ]));
+    await Wait.until(() => expect(textOf(".sent-toggle")).toBe("To Bob"));
+    const labels = (): string[] => [...element().querySelectorAll<HTMLElement>("p.activity-label")].map(t => t.textContent?.trim() ?? "");
+
+    expect([labels(), element().querySelectorAll(".activity-toggle").length]).toEqual([[], 1]);
+    expect(element().textContent).not.toContain(thought);
+    await click(element().querySelector(".activity-toggle"));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")?.textContent ?? "").toContain(thought));
+  });
+
   it("shows every text of a finished reply in its place, folds each run of steps around them into its own closed line that opens to just that run, and lists the files it edited", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
 
@@ -4940,7 +4958,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(marked()).toEqual(["late"]));
 
     release();
-    await store().linkedFoldersAsync(SampleData.reply, [early]);
+    await store().linkedFoldersAsync(SampleData.reply.chatId, [early]);
     await fixture.whenStable();
 
     expect(marked()).toEqual(["late"]);

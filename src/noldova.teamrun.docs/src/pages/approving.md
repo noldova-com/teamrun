@@ -362,6 +362,7 @@ If they do, the waiting reply says “Later replies went ahead while this one wa
 The teammate that asked still waits before starting its own next reply.
 For a question in an Organization chat, TeamRun also tells the teammate's manager which chat is waiting.
 This notice goes to the manager's Organization chat only if it already exists and the question is in a different chat.
+You can also answer the question from that notice; see [When a teammate waits for you](organization-messages.md#when-a-teammate-waits-for-you).
 
 Once answered, the card folds to each question with its answer.
 A secret answer shows as hidden and is never stored.
