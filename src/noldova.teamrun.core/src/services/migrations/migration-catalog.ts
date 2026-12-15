@@ -77,5 +77,5 @@ export class MigrationCatalog {
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
-    new MessageChangeIdsMigration(), new PersonFlagsMigration()];
+    new PersonFlagsMigration(), new MessageChangeIdsMigration()];
 }

@@ -12,7 +12,7 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, MessageChangeCut, Resources } from "@noldova/teamrun.core";
-import { Message } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageDetail } from "@noldova/teamrun.protocol";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
@@ -50,6 +50,25 @@ export class MessageChangeCutTests {
     ].join("\n"), (await host.readFeedAsync()).join("\n"));
     Assert.areEqual(5, cut.keptCount);
     Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  public async keepsTheCopyOfAMessageWhoseWaitingStepCannotBeRead(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const step = JSON.stringify(new MessageDetail(1, DetailKind.Text, "More", null, "t").toJson());
+    await host.saveAsync("broken", 0);
+    await host.saveAsync("whole", 1);
+    await host.connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [1, "{}", "t", "broken"]));
+    await host.connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [1, step, "t", "whole"]));
+    await host.copyAsync("broken");
+    await host.copyAsync("whole");
+    await host.oweAsync();
+    const cut = new MessageChangeCut(host.connection);
+
+    await cut.runAsync(new AbortController().signal);
+
+    Assert.areEqual(`broken Insert ${MessageChangeHost.jsonOf("broken")}\nwhole Insert ${MessageChangeHost.idOf("whole")}`, (await host.readFeedAsync()).join("\n"));
+    Assert.areEqual(1, cut.keptCount);
   }
 
   @TestMethod

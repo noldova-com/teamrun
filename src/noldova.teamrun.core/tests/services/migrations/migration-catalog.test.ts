@@ -38,10 +38,10 @@ import {
 @TestClass
 export class MigrationCatalogTests {
   @TestMethod
-  public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToThePersonFlags(): void {
+  public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToTheMessageChangeIds(): void {
     Assert.areEqual(52, MigrationCatalog.all.length);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-1), PersonFlagsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-2), MessageChangeIdsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-1), MessageChangeIdsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-2), PersonFlagsMigration);
     Assert.isInstanceOf(MigrationCatalog.all.at(-3), OpenReplyStepsMigration);
     Assert.isInstanceOf(MigrationCatalog.all.at(-4), HistoryIndexesMigration);
     Assert.isInstanceOf(MigrationCatalog.all.at(-5), CoalescedChangesMigration);

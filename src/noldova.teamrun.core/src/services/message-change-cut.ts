@@ -46,11 +46,17 @@ export class MessageChangeCut extends SteppedWork {
       return false;
     }
     const held: string[] = [];
-    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectCopiedMessages, [position, end])))
-      if (!Object.isNull(record.readNullableString(Resources.jsonColumn)) && MessageChangeCut.isReadable(record))
-        held.push(record.readString(Resources.idColumn));
+    const copied = await transaction.queryAsync(new SqlQuery(Resources.selectCopiedMessages, [position, end]));
+    const copiedIds = JSON.stringify(copied.map(t => t.readString(Resources.idColumn)));
+    const steps = await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyStepsByIds, [copiedIds]));
+    const broken = new Set(steps.filter(t => !MessageChangeCut.isReadableStep(t)).map(t => t.readString(Resources.idColumn)));
+    for (const record of copied) {
+      const id = record.readString(Resources.idColumn);
+      if (!Object.isNull(record.readNullableString(Resources.jsonColumn)) && !broken.has(id) && MessageChangeCut.isReadable(record))
+        held.push(id);
       else
-        this.kept.add(record.readString(Resources.idColumn));
+        this.kept.add(id);
+    }
     if (held.length > 0) {
       await transaction.executeAsync(new SqlQuery(Resources.cutMessageChanges, [position, end, JSON.stringify(held)]));
       await transaction.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.vacuumWork]));

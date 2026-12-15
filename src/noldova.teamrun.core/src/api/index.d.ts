@@ -4289,6 +4289,8 @@ export declare class Resources {
   public static readonly selectUnjoinedReplyById: string;
   /** Selects the ids of the messages that have rows in `openReplySteps`, among a JSON array of ids. */
   public static readonly selectUnjoinedRepliesByIds: string;
+  /** Selects the rows of `openReplySteps` of the messages among a JSON array of ids: each row's message id and JSON. */
+  public static readonly selectOpenReplyStepsByIds: string;
   /** Selects a message's stored JSON, at `headerPosition`, and its rows of `openReplySteps`, each as it is, by its id given twice. */
   public static readonly selectOpenReplyParts: string;
   /** Saves one row of `openReplySteps`, by position, JSON, time and message id; nothing when the message is gone. */
@@ -4313,7 +4315,7 @@ export declare class Resources {
    * `vacuumWork`, and the reclaim that pays it truncates every free page from the file.
    */
   public static readonly fastSecureDelete: string;
-  /** The message change ids migration's fixed id: `20261214180000_MessageChangeIds`. */
+  /** The message change ids migration's fixed id: `20261215060000_MessageChangeIds`. */
   public static readonly messageChangeIdsMigrationId: string;
   /** The work of cutting the copies of messages an earlier version kept in the change feed, owed once by the message change ids migration and cleared by `MessageChangeCut`. */
   public static readonly changesWork: string;
@@ -9684,10 +9686,10 @@ export declare class SearchIndexRebuild extends SteppedWork {
 
 /**
  * Cuts the copies of messages an earlier version kept in the change feed to the message's id. A copy is cut only while `messages` holds that
- * message and it can be read, so the only readable copy of a message is never lost.
+ * message and it can be read with every step it has waiting, so the only readable copy of a message is never lost.
  */
 export declare class MessageChangeCut extends SteppedWork {
-  /** How many messages kept their copies in this run because the stored message is gone or can't be read. */
+  /** How many messages kept their copies in this run because the stored message is gone, or it or a step it has waiting can't be read. */
   public get keptCount(): number;
 
   /**
@@ -16258,6 +16260,8 @@ export declare class MessageTable {
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
    */
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]>;
+  /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
+  public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.

@@ -72,6 +72,10 @@ export class MessageTable {
     return transaction.executeAsync(query.query);
   }
 
+  public async listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>> {
+    return new Set((await transaction.queryAsync(new SqlQuery(Resources.selectUnjoinedRepliesByIds, [JSON.stringify(messageIds)]))).map(t => t.readString(Resources.idColumn)));
+  }
+
   public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
       [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt]));

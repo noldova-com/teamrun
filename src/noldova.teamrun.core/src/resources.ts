@@ -604,6 +604,8 @@ export class Resources {
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
   public static readonly selectUnjoinedRepliesByIds: string =
     "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+  public static readonly selectOpenReplyStepsByIds: string =
+    "SELECT messageId AS id, json FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly selectOpenReplyParts: string =
     `SELECT id, json, ${Resources.headerPosition} AS position FROM messages WHERE id = ? UNION ALL SELECT messageId, json, position FROM openReplySteps WHERE messageId = ?`;
   public static readonly upsertOpenReplyStep: string =
@@ -652,7 +654,7 @@ export class Resources {
   public static readonly createChangeUpdatesCoalesce: string = "CREATE TRIGGER changeUpdatesCoalesce AFTER INSERT ON __changes "
     + `WHEN new.operation = '${ChangeOperation.Update}' BEGIN DELETE FROM __changes WHERE entity = new.entity AND entityId = new.entityId `
     + `AND operation = '${ChangeOperation.Update}' AND sequence < new.sequence; END`;
-  public static readonly messageChangeIdsMigrationId: string = "20261214180000_MessageChangeIds";
+  public static readonly messageChangeIdsMigrationId: string = "20261215060000_MessageChangeIds";
   public static readonly changesWork: string = "changes";
   public static readonly isMessageCopy: string = `entity = '${ChangeEntity.Message}' AND operation <> '${ChangeOperation.Delete}' AND payload <> json_object('id', entityId)`;
   public static readonly oweMessageChanges: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.changesWork}', 1 `

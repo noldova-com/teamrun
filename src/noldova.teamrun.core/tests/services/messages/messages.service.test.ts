@@ -1202,7 +1202,7 @@ export class MessagesServiceTests {
     const grown = OpenReply.withText(reply, "Grown");
     await host.messages.updateAsync(grown);
     const broken = MessagesServiceTests.userMessage(reply.chatId, 5, "Good");
-    const copy = JSON.stringify(broken.toJson());
+    const copy = JSON.stringify(broken.toJson()).replace("Good", "Saved in the feed");
     const json = change(broken);
     await host.messages.insertAsync(broken);
     await connection.executeAsync(new SqlQuery("UPDATE __changes SET payload = ? WHERE entityId = ?", [copy, broken.id]));
