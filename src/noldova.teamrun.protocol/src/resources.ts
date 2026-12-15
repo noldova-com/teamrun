@@ -528,6 +528,7 @@ export class Resources {
   public static readonly hasEarlierDetailsField: string = "hasEarlierDetails";
   public static readonly beforeSequenceField: string = "beforeSequence";
   public static readonly kindsField: string = "kinds";
+  public static readonly checksSignInsField: string = "checksSignIns";
   public static readonly profilesField: string = "profiles";
   public static readonly usualField: string = "usual";
   public static readonly messagesField: string = "messages";

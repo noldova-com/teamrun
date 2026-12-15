@@ -4204,7 +4204,9 @@ describe("ChatStoreService", () => {
       const reported: string[] = [];
 
       expect(await store.discoverProfiles(t => reported.push(t), ["codex"])).toEqual([found]);
-      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"] }, []]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: true }, []]);
+      await store.discoverProfiles(t => reported.push(t), ["codex"], false);
+      expect(context.parametersOf(MethodName.ProviderProfileDiscover)).toEqual({ kinds: ["codex"], checksSignIns: false });
     });
 
     it("answers no folders and reports the reason when the search fails", async () => {

@@ -719,8 +719,8 @@ describe("ProvidersViewComponent", () => {
 
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
     expect(texts(".nol-teamrun-searched")).toEqual(["Searched just now"]);
-    expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters).kinds))
-      .toEqual([["codex"], ["claude"], ["grok"]]);
+    expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters))
+      .map(t => `${String(t.kinds)} ${t.checksSignIns}`)).toEqual(["codex false", "claude false", "grok false", "codex true", "claude true", "grok true"]);
     expect(context.count(MethodName.ProviderToolList)).toBe(1);
     expect(element().querySelector(".nol-teamrun-found-providers .nol-teamrun-provider-groups")?.getAttribute("aria-label")).toBe("Found on this computer");
     expect(headings(".nol-teamrun-found-providers")).toEqual(["Codex 1", "Grok CLI 1"]);
@@ -762,7 +762,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(texts(".nol-teamrun-searched")).toEqual(["Searched just now"]);
-    expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.ProviderToolList)]).toEqual([6, 2]);
+    expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.ProviderToolList)]).toEqual([12, 2]);
   });
 
   it("fills in each kind's found providers as its search ends, while the others still search", async () => {
@@ -780,6 +780,60 @@ describe("ProvidersViewComponent", () => {
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
+  it("shows the folders it finds at once, each Checking…, and adds one while the sign-in checks wait, then says what they found", async () => {
+    const waiting = [new DiscoveredProfile("codex", lab.profileDir, lab.label, false, AuthStatus.Unknown),
+      new DiscoveredProfile("grok", spare.profileDir, spare.label, false, AuthStatus.Unknown)];
+    const checks = new DeferredResponse();
+    await create(t => t.answer(MethodName.ProviderProfileDiscover, u => ProviderProfileDiscoverParams.fromJson(u).checksSignIns
+      ? checks.promise
+      : new ProviderProfileDiscovery(waiting).toJson()));
+
+    expect(texts(".nol-teamrun-searching")).toEqual(["Searching…"]);
+    expect([lab, spare].map(t => [texts(".nol-teamrun-found-account", foundRow(t)), texts(".nol-teamrun-found-state", foundRow(t)),
+      foundRow(t).querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")]))
+      .toEqual([[["Checking…"], ["Checking…"], "Checking…"], [["Checking…"], ["Checking…"], "Checking…"]]);
+    context.answer(MethodName.ProviderCreate, () => {
+      const provider = new Provider("n1", "codex", "codex-lab", lab.profileDir, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      providers.push(provider);
+      return provider.toJson();
+    });
+    button(".nol-teamrun-add-found", foundRow(lab)).click();
+    await settle();
+
+    expect(texts(".nol-teamrun-found-item .nol-teamrun-item-name")).toEqual(["grok-spare"]);
+    expect(texts(".nol-teamrun-your-providers .nol-teamrun-item-name")).toContain("codex-lab");
+    expect(texts(".nol-teamrun-searching")).toEqual(["Searching…"]);
+    checks.resolve(new ProviderProfileDiscovery([spare]).toJson());
+    await settle();
+
+    expect(texts(".nol-teamrun-found-state", foundRow(spare))).toEqual([Resources.providerStatusLabels[AuthStatus.LoggedOut]]);
+    expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
+  });
+
+  it("keeps what it knows of a folder while a later search checks it again, and lists a new one Checking… until its check fails", async () => {
+    const added = new DiscoveredProfile("codex", "D:\\profiles\\codex-new", "codex-new", false, AuthStatus.Unknown);
+    const unchecked = new DiscoveredProfile("codex", lab.profileDir, lab.label, false, AuthStatus.Unknown);
+    const checks = new DeferredResponse();
+    await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+
+    context.answer(MethodName.ProviderProfileDiscover, async u => {
+      if (!ProviderProfileDiscoverParams.fromJson(u).checksSignIns)
+        return new ProviderProfileDiscovery([unchecked, added]).toJson();
+      await checks.promise;
+      throw new Error("The checks stopped.");
+    });
+    button(".nol-teamrun-search-again").click();
+    await settle();
+
+    expect([lab, added].map(t => texts(".nol-teamrun-found-account", foundRow(t)))).toEqual([["lab@example.com"], ["Checking…"]]);
+    checks.resolve(null);
+    await settle();
+
+    expect([lab, added].map(t => texts(".nol-teamrun-found-account", foundRow(t)))).toEqual([["lab@example.com"], [ProtocolResources.accountNotReported]]);
+    expect(texts(".nol-teamrun-found-state", foundRow(added))).toEqual([Resources.checksWhenAdded]);
+    expect(texts(".nol-teamrun-error-text")).toEqual(["The checks stopped."]);
+  });
+
   it("searches only once the provider kinds load, for each kind they list, and says it hasn't searched, with no spinner, while they fail to load", async () => {
     await createWithoutProviders();
 
@@ -793,7 +847,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters).kinds))
-      .toEqual([["codex"], ["grok"]]);
+      .toEqual([["codex"], ["grok"], ["codex"], ["grok"]]);
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
@@ -3928,7 +3982,7 @@ describe("ProvidersViewComponent", () => {
       expect(actions.getBoundingClientRect().top).toBeGreaterThanOrEqual(found.getBoundingClientRect().bottom - 0.5);
       expect(Math.abs(button(".nol-teamrun-continue").getBoundingClientRect().right - banner.getBoundingClientRect().right)).toBeLessThanOrEqual(0.5);
       expect(button(".nol-teamrun-skip").getBoundingClientRect().right).toBeLessThanOrEqual(button(".nol-teamrun-continue").getBoundingClientRect().left);
-      expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.FirstLaunchFinish)]).toEqual([store.kinds().length, 0]);
+      expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.FirstLaunchFinish)]).toEqual([store.kinds().length * 2, 0]);
     });
 
     it("shows Add provider and the first provider found without scrolling, above the tool update note, in a view of the size a first run's window gives it",

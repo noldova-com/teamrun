@@ -2577,7 +2577,9 @@ export interface IProvidersService {
    * no provider's service, never its full `checkSignIn`; a kind without one lists its folders with `AuthStatus.Unknown`, and one whose
    * check fails is listed with `AuthStatus.Error`. A call for the
    * same kinds while one runs gets that one's result; each call leaves out the folders a provider took while the search ran.
-   * @param params The kinds to look for, or `null` for every registered kind.
+   * Without `checksSignIns` it starts nothing and waits for no environment: it lists the same folders at once, each with
+   * `AuthStatus.Unknown` and by its kind's last descriptor.
+   * @param params The kinds to look for, or `null` for every registered kind, and whether to check each folder's sign-in.
    * @returns The folders found, in the kinds' order, each kind's usual folder first and the rest by label.
    * @throws ServiceException with `NotFound` when a kind isn't registered.
    */

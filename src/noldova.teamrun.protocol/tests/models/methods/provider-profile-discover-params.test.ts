@@ -23,7 +23,16 @@ export class ProviderProfileDiscoverParamsTests {
     Assert.isNull(ProviderProfileDiscoverParams.fromJson({}).kinds);
     Assert.isNull(ProviderProfileDiscoverParams.fromJson({ kinds: null }).kinds);
     Assert.areEqual("claude,codex", ProviderProfileDiscoverParams.fromJson(named.toJson()).kinds?.join(","));
-    Assert.areEqual(JSON.stringify({ kinds: null }), JSON.stringify(new ProviderProfileDiscoverParams().toJson()));
+    Assert.areEqual(JSON.stringify({ kinds: null, checksSignIns: true }), JSON.stringify(new ProviderProfileDiscoverParams().toJson()));
+  }
+
+  @TestMethod
+  public checksTheSignInsUnlessToldNotTo(): void {
+    Assert.isTrue(new ProviderProfileDiscoverParams().checksSignIns);
+    Assert.isTrue(ProviderProfileDiscoverParams.fromJson(null).checksSignIns);
+    Assert.isTrue(ProviderProfileDiscoverParams.fromJson({ kinds: ["codex"] }).checksSignIns);
+    Assert.isFalse(ProviderProfileDiscoverParams.fromJson(new ProviderProfileDiscoverParams(["codex"], false).toJson()).checksSignIns);
+    Assert.areEqual("$.checksSignIns", Assert.throws(() => ProviderProfileDiscoverParams.fromJson({ checksSignIns: "no" }), JsonException).path);
   }
 
   @TestMethod

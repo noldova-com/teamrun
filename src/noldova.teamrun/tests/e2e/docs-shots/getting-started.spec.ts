@@ -43,6 +43,7 @@ test("the getting started and providers pages' shots: the welcome, Add provider,
     await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
     const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
     await expect(found).toBeVisible({ timeout: 60_000 });
+    await TeamRunApp.untilSearchedAsync(providers);
     await DocsShot.takeAsync(page, "getting-started-welcome");
 
     await ChatDocks.collapseDockAsync(page, "Left");
@@ -65,7 +66,7 @@ test("the getting started and providers pages' shots: the welcome, Add provider,
     await DocsShot.takeAsync(page, "getting-started-signed-in", yours);
     await DocsShot.takeAsync(page, "providers-rows", yours);
 
-    await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+    await TeamRunApp.continueAsync(providers);
     const teammate = providers.getByRole("form", { name: "Your first teammate" });
     await expect(teammate).toBeVisible();
     await DocsShot.takeAsync(page, "getting-started-first-teammate", teammate);

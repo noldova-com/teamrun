@@ -8183,32 +8183,37 @@ export declare class DiscoveredProfile {
 }
 
 /**
- * Which kinds a search for profile folders looks for.
+ * Which kinds a search for profile folders looks for, and whether it checks each folder's sign-in.
  */
 export declare class ProviderProfileDiscoverParams {
   /** The kinds to look for, or `null` for every registered kind. */
   public readonly kinds: readonly string[] | null;
+  /** Whether each folder found gets its sign-in checked, which starts providers' tools in the person's environment. */
+  public readonly checksSignIns: boolean;
 
   /**
    * Initializes the params.
    * @param kinds The kinds, or `null` for every kind; `null` by default.
+   * @param checksSignIns Whether to check each folder's sign-in; `true` by default. Without it the folders found come at once, each
+   * with `AuthStatus.Unknown`.
    * @throws ArgumentException when a kind is blank.
    */
-  public constructor(kinds?: readonly string[] | null);
+  public constructor(kinds?: readonly string[] | null, checksSignIns?: boolean);
 
   /**
-   * Reads the params from untrusted JSON; `null`, an object without `kinds` and `kinds: null` all mean every kind.
+   * Reads the params from untrusted JSON; `null`, an object without `kinds` and `kinds: null` all mean every kind, and without
+   * `checksSignIns` the sign-ins are checked.
    * @param value The untrusted value.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The params.
-   * @throws JsonException when `kinds` isn't an array of strings; the exception names the field's path.
+   * @throws JsonException when `kinds` isn't an array of strings or `checksSignIns` isn't a boolean; the exception names the field's path.
    * @throws ArgumentException when a kind is blank.
    */
   public static fromJson(value: unknown, path?: string): ProviderProfileDiscoverParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `kinds`.
+   * @returns The object with `kinds` and `checksSignIns`.
    */
   public toJson(): JsonObject;
 }

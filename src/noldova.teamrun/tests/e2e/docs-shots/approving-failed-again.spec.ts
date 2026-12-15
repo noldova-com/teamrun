@@ -38,7 +38,7 @@ test("the approving page's failed-again shot: a reply that failed again in its s
   const save = providers.locator(".nol-teamrun-add-save");
   await expect(save).toBeEnabled({ timeout: 60_000 });
   await save.click();
-  await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+  await TeamRunApp.continueAsync(providers);
   const teammate = providers.getByRole("form", { name: "Your first teammate" });
   const answeredBy = teammate.locator("nol-select.nol-teamrun-provider").getByRole("button");
   await answeredBy.click();

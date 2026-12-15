@@ -2277,10 +2277,12 @@ export class ChatStoreService {
     return isRead;
   }
 
-  public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[]): Promise<readonly DiscoveredProfile[] | null> {
+  public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],
+    checksSignIns: boolean = true): Promise<readonly DiscoveredProfile[] | null> {
     let profiles: readonly DiscoveredProfile[] | null = null;
     await this.attempt(async () => {
-      profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, new ProviderProfileDiscoverParams(kinds).toJson())).profiles;
+      const params = new ProviderProfileDiscoverParams(kinds, checksSignIns);
+      profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, params.toJson())).profiles;
     }, report);
     return profiles;
   }
