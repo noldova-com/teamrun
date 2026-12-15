@@ -8,13 +8,22 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus } from "@noldova/teamrun.protocol";
+import {
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, Message, MessageAuthor, type MessageDetail, MessageStatus,
+  ObservedSettings,
+  Provenance, RequestedSettings
+} from "@noldova/teamrun.protocol";
 import { WireContent } from "@noldova/teamrun.runtime";
 
 export class WireItems {
   public static approval(payload: JsonValue, id: string = "a1"): Approval {
     return new Approval(id, "m1", ApprovalKind.FileChange, "Write", "Write a.txt", payload,
       [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null);
+  }
+
+  public static message(sequence: number, details: readonly MessageDetail[]): Message {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    return new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed, details, provenance, "t", "t", "t");
   }
 
   public static eventOf(payload: JsonValue): JsonObject {

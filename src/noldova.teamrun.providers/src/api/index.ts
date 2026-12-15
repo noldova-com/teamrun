@@ -61,6 +61,7 @@ export type { IAcpTerminal } from "../interfaces/i-acp-terminal.js";
 export type { IAcpTerminalExit } from "../interfaces/i-acp-terminal-exit.js";
 export type { IAcpSubAgentKeeper } from "../interfaces/i-acp-sub-agent-keeper.js";
 export type { IClaudePlanStep } from "../interfaces/i-claude-plan-step.js";
+export type { IClaudeMessageStateFrame } from "../interfaces/i-claude-message-state-frame.js";
 export type { IClaudeQueryFactory } from "../interfaces/i-claude-query-factory.js";
 export type { IClaudeQuery } from "../interfaces/i-claude-query.js";
 export type { IClaudeSubAgent } from "../interfaces/i-claude-sub-agent.js";
