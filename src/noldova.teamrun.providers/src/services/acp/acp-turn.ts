@@ -523,22 +523,27 @@ export class AcpTurn implements IAcpClientListener {
     const cancel = new AbortController();
     this.asking.set(id, cancel);
     const subAgent = Object.isUndefined(asking) ? null : asking?.agent.description ?? Resources.acpUnnamedSubAgent;
+    const hidden = this.hiddenRequestOf(tool, scope, subAgent);
+    const offered = Object.isNull(hidden) ? options : Resources.acpTypedOptions.flatMap(t => options.filter(u => u.outcome === t.outcome).slice(0, 1));
+    const shown = Object.isNull(hidden) ? options : Resources.acpTypedOptions.filter(t => offered.some(u => u.outcome === t.outcome));
+    const nativeKind = Object.isNull(hidden) || Resources.acpTypedCallValues.get(Resources.kindField)?.includes(kind) === true ? kind : Resources.acpOtherKind;
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`,
-      kind === Resources.acpExecuteKind ? ApprovalKind.Command : ApprovalKind.Tool, kind, summary, Object.isNull(subAgent) ? params.toJson()
-        : { ...params.toJson(), [Resources.subAgentField]: subAgent }, options, isWhole,
-      this.hiddenRequestOf(tool, scope, subAgent)), cancel.signal).catch((error: unknown) => {
+      kind === Resources.acpExecuteKind ? ApprovalKind.Command : ApprovalKind.Tool, nativeKind, summary, Object.isNull(subAgent) ? params.toJson()
+        : { ...params.toJson(), [Resources.subAgentField]: subAgent }, shown, isWhole,
+      hidden), cancel.signal).catch((error: unknown) => {
       if (FailureDescriber.isClosedRun(error) || cancel.signal.aborted)
         return null;
       throw error;
     }).finally(() => this.asking.delete(id));
-    if (cancel.signal.aborted || !options.some(t => t.id === choice))
+    const chosen = offered[shown.findIndex(t => t.id === choice)];
+    if (cancel.signal.aborted || Object.isUndefined(chosen))
       return { outcome: { outcome: Resources.acpCancelled } };
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
-    if (options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Denied) && !Object.isUndefined(toolCallId))
+    if (chosen.outcome === ApprovalOutcome.Denied && !Object.isUndefined(toolCallId))
       await this.denyAsync(AcpTurn.keyOf(toolCallId, scope));
-    if (!Object.isNull(command) && options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Approved))
+    if (!Object.isNull(command) && chosen.outcome === ApprovalOutcome.Approved)
       this.grants.push(new AcpTerminalGrant(command, AcpTurn.cwdOf(tool)));
-    return { outcome: { outcome: Resources.acpSelected, optionId: choice } };
+    return { outcome: { outcome: Resources.acpSelected, optionId: chosen.id } };
   }
 
   private titleOf(tool: JsonReader): string {

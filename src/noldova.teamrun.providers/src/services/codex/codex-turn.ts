@@ -399,7 +399,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once),
       summary.isWhole && namesTool && Object.isNull(subAgent),
-      server === ProtocolResources.mcpServerName ? CodexTurn.hiddenOf(tool, approval[Resources.codexToolParamsField] ?? null, subAgent) : null), signal);
+      server === ProtocolResources.mcpServerName
+        ? CodexTurn.hiddenOf(CodexTurn.typedToolOf(tool, message), approval[Resources.codexToolParamsField] ?? null, subAgent) : null), signal);
     if (decision !== Resources.declineDecision)
       return { [Resources.acpActionField]: Resources.acpAcceptAction, [Resources.contentField]: {},
         [Resources.acpMetaField]: decision === Resources.acceptForSessionDecision ? { [Resources.codexPersistField]: Resources.codexPersistSession } : null };
@@ -407,6 +408,13 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     if (!Object.isNull(asker))
       this.declined.add(asker);
     return { [Resources.acpActionField]: Resources.acpDeclineAction };
+  }
+
+  private static typedToolOf(running: string | undefined, message: string): string | undefined {
+    const named = TypedCallReader.quotedNameIn(message);
+    if (!Object.isNull(named) || Object.isUndefined(running))
+      return named ?? undefined;
+    return message.includes(JSON.stringify(running)) || !Object.isNull(TypedCallReader.nameIn(running)) ? running : undefined;
   }
 
   private static hiddenOf(tool: string | undefined, input: JsonValue, subAgent: string | null): HiddenRequest | null {

@@ -9,7 +9,16 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import {
+  ApprovalOption,
+  ApprovalOutcome,
+  ApprovalScope,
+  BackgroundTaskStatus,
+  InstructionKey,
+  PlanStepStatus,
+  Resources as ProtocolResources,
+  SubAgentStatus
+} from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -2586,7 +2595,17 @@ export class Resources {
   public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
   public static readonly unnamedTypedCall: string = "A TeamRun tool that types";
   public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
-  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
+    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
+  ]);
+  public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
+    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
+  public static readonly acpTypedOptions: readonly ApprovalOption[] = [
+    new ApprovalOption(Resources.acpAllowOnce, Resources.allowLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
+    new ApprovalOption(Resources.acpRejectOnce, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)
+  ];
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";

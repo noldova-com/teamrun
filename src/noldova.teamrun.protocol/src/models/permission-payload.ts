@@ -14,6 +14,7 @@ import { PermissionDetailKind } from "../enums/permission-detail-kind.js";
 import { PermissionRisk } from "../enums/permission-risk.js";
 import { Resources } from "../resources.js";
 import { PermissionDetail } from "./permission-detail.js";
+import { ServedCall } from "./served-call.js";
 import { TypedSummary } from "./typed-summary.js";
 
 export class PermissionPayload {
@@ -21,19 +22,17 @@ export class PermissionPayload {
   public readonly subject: string | null;
   public readonly risk: PermissionRisk;
   public readonly details: readonly PermissionDetail[];
-  public readonly served: { readonly tool: string; readonly input: JsonObject } | null;
+  public readonly served: ServedCall | null;
 
   public constructor(module: string, subject: string | null, risk: PermissionRisk, details: readonly PermissionDetail[],
-    served: { readonly tool: string; readonly input: JsonObject } | null = null) {
+    served: ServedCall | null = null) {
     ArgumentException.throwIfNullOrWhitespace(module, Resources.moduleField);
-    if (!Object.isNull(served))
-      ArgumentException.throwIfNullOrWhitespace(served.tool, Resources.servedToolField);
 
     this.module = module;
     this.subject = subject;
     this.risk = risk;
     this.details = [...details];
-    this.served = Object.isNull(served) ? null : { tool: served.tool, input: served.input };
+    this.served = served;
   }
 
   public static fromJson(value: unknown, path?: string): PermissionPayload {
@@ -44,7 +43,7 @@ export class PermissionPayload {
       reader.readOneOf(Resources.riskField, Object.values(PermissionRisk)),
       reader.readObjectArray(Resources.detailsField).map(t => PermissionDetail.fromReader(t)),
       reader.hasField(Resources.servedToolField)
-        ? { tool: reader.readNonBlankString(Resources.servedToolField), input: reader.readObject(Resources.servedInputField).toJson() } : null);
+        ? new ServedCall(reader.readNonBlankString(Resources.servedToolField), reader.readObject(Resources.servedInputField).toJson()) : null);
   }
 
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean {
@@ -62,7 +61,7 @@ export class PermissionPayload {
       return this;
     const input = TypedSummary.hideIn(served.tool, served.input);
     const reasons = input === served.input ? Resources.typedReasonLabels : [];
-    return this.withHiddenDetails(reasons, { tool: served.tool, input: PermissionPayload.masked(input, field) });
+    return this.withHiddenDetails(reasons, new ServedCall(served.tool, PermissionPayload.masked(input, field)));
   }
 
   public toJson(): JsonObject {
@@ -75,11 +74,11 @@ export class PermissionPayload {
     };
   }
 
-  private withHiddenDetails(reasons: readonly string[], served: { readonly tool: string; readonly input: JsonObject } | null): PermissionPayload {
+  private withHiddenDetails(reasons: readonly string[], served: ServedCall | null): PermissionPayload {
     const untyped = Resources.untypedDetailLabels.get(this.module);
     const details = Object.isUndefined(untyped) ? this.details : this.details.map(t => Object.isNull(t.value)
       || untyped.includes(t.label) || reasons.includes(t.label) ? t : new PermissionDetail(t.label, PermissionDetailKind.Secret, null));
-    return new PermissionPayload(this.module, this.subject, this.risk, details, served);
+    return new PermissionPayload(this.module, null, this.risk, details, served);
   }
 
   private static canonical(value: JsonValue, tool: string): string {

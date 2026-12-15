@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalListParams, ApprovalStatus } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalStatus, HiddenRequest } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -25,6 +25,20 @@ export class ApprovalsCommandTests {
     Assert.areEqual("q1  Approved  Run npm test  allow (Allow), deny (Deny)\nq2  Pending  Run npm test  allow (Allow), deny (Deny)", all.text);
     Assert.areEqual("q2  Pending  Run npm test  allow (Allow), deny (Deny)", pending.text);
     Assert.areEqual("c1", ApprovalListParams.fromJson(context.payloadsOf("teamrun.approvalList")[0]).chatId);
+  }
+
+  @TestMethod
+  public async listsAWaitingRequestWithoutTheTextItWouldType(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const plain = SampleData.approval("q1", ApprovalStatus.Pending);
+    const waiting = new Approval("q1", "m2", ApprovalKind.Tool, "other", "Types hunter2", { keys: "hunter2" }, plain.options, ApprovalStatus.Pending, null,
+      plain.createdAt, null, [], null, false, new HiddenRequest("terminal_write", { keys: "hidden" }));
+    context.answer("teamrun.approvalList", () => [waiting.toJson()]);
+
+    const listed = await context.runAsync("teamrun.listApprovals", { chatId: "c1" });
+
+    Assert.areEqual("q1  Pending  terminal_write  allow (Allow), deny (Deny)", listed.text);
+    Assert.isFalse(JSON.stringify(listed).includes("hunter2"));
   }
 
   @TestMethod

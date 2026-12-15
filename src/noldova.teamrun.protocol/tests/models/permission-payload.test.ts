@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, Resources } from "@noldova/teamrun.protocol";
+import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, Resources, ServedCall } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class PermissionPayloadTests {
@@ -51,15 +51,14 @@ export class PermissionPayloadTests {
 
   @TestMethod
   public rejectsABlankServedToolOrAServedToolWithoutItsInput(): void {
-    Assert.areEqual("servedTool", Assert.throws(() => new PermissionPayload("browser", null, PermissionRisk.Low, [], { tool: " ", input: {} }), ArgumentException)
-      .parameterName);
+    Assert.areEqual("servedTool", Assert.throws(() => new ServedCall(" ", {}), ArgumentException).parameterName);
     Assert.throws(() => PermissionPayload.fromJson({ module: "browser", subject: null, risk: "Low", details: [], servedTool: "browser_click" }), JsonException);
     Assert.throws(() => PermissionPayload.fromJson({ module: "browser", subject: null, risk: "Low", details: [], servedTool: " ", servedInput: {} }), JsonException);
   }
 
   @TestMethod
   public tellsTheStepOfTheCallThatAskedFromAnotherOpenStepOfTheSameToolOrOneWithoutItsInput(): void {
-    const payload = new PermissionPayload("browser", "c1", PermissionRisk.Medium, [], { tool: "browser_click", input: { ref: "e5", element: "Choose Team" } });
+    const payload = new PermissionPayload("browser", "c1", PermissionRisk.Medium, [], new ServedCall("browser_click", { ref: "e5", element: "Choose Team" }));
 
     Assert.areEqual(JSON.stringify([true, false, false, false, false]), JSON.stringify([
       payload.isCallOf("browser_click", { element: "Choose Team", ref: "e5" }),
@@ -72,7 +71,8 @@ export class PermissionPayloadTests {
 
   @TestMethod
   public tellsTheStepOfACallThatTypesOnTheComputerWhoseTextTheStepHides(): void {
-    const ask = (tool: string, input: JsonObject): PermissionPayload => new PermissionPayload("computer-use", null, PermissionRisk.Medium, [], { tool, input });
+    const ask = (tool: string, input: JsonObject): PermissionPayload =>
+      new PermissionPayload("computer-use", null, PermissionRisk.Medium, [], new ServedCall(tool, input));
     const type = ask("computer_type", { text: "Ada", summary: "Types the name" });
     const batch = ask("computer_batch", { actions: [{ action: "type", text: "Ada" }, { action: "key", keys: "enter" }], summary: "Signs in" });
 
@@ -87,7 +87,7 @@ export class PermissionPayloadTests {
 
   @TestMethod
   public tellsTheStepOfATerminalWriteThatHidesItsKeys(): void {
-    const payload = new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool: "terminal_write", input: { terminal_id: "t1", keys: "y" } });
+    const payload = new PermissionPayload("terminal", "t1", PermissionRisk.High, [], new ServedCall("terminal_write", { terminal_id: "t1", keys: "y" }));
 
     Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([
       payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t1" }),
@@ -99,7 +99,7 @@ export class PermissionPayloadTests {
   @TestMethod
   public tellsTheStepOfACallWhoseSummaryRepeatsTheTypedText(): void {
     const payload = new PermissionPayload("computer-use", null, PermissionRisk.High, [],
-      { tool: "computer_type", input: { text: "sample-42", summary: "Enter sample-42" } });
+      new ServedCall("computer_type", { text: "sample-42", summary: "Enter sample-42" }));
 
     Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([
       payload.isCallOf("computer_type", { text: "••••••••", summary: Resources.hiddenSummary }),
@@ -110,15 +110,17 @@ export class PermissionPayloadTests {
 
   @TestMethod
   public hidesATerminalWritesKeysAndAnExplanationThatRepeatsThem(): void {
-    const ask = (explanation: string): PermissionPayload => new PermissionPayload("terminal", "t1", PermissionRisk.High, [
+    const ask = (explanation: string): PermissionPayload => new PermissionPayload("terminal", "hash-of-hunter2", PermissionRisk.High, [
       new PermissionDetail("Terminal", PermissionDetailKind.Text, "Tools"), new PermissionDetail("Keys", PermissionDetailKind.Code, "hunter2⏎"),
       new PermissionDetail("Why", PermissionDetailKind.AgentText, explanation)],
-    { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2\r", explanation } });
+    new ServedCall("terminal_write", { terminal_id: "t1", keys: "hunter2\r", explanation }));
     const details = (payload: PermissionPayload): string => payload.details.map(t => `${t.label}=${t.value}`).join(",");
 
     const told = ask("Signs in").withoutTypedText();
     const repeated = ask("Sends hunter2").withoutTypedText();
 
+    Assert.areEqual("hash-of-hunter2", ask("Signs in").subject);
+    Assert.isNull(told.subject);
     Assert.areEqual("Terminal=Tools,Keys=null,Why=Signs in", details(told));
     Assert.areEqual("Terminal=Tools,Keys=null,Why=null", details(repeated));
     Assert.areEqual(JSON.stringify({ terminal_id: "t1", keys: "••••••••", explanation: "Signs in" }), JSON.stringify(told.served?.input));
@@ -131,10 +133,10 @@ export class PermissionPayloadTests {
     const batch = { actions: [{ action: "type", text: "hunter2" }, { action: "key", keys: "Enter" }], summary: "Signs in" };
     const computer = new PermissionPayload("computer-use", null, PermissionRisk.High, [
       new PermissionDetail("tool", PermissionDetailKind.Text, "computer_batch"),
-      new PermissionDetail("arguments", PermissionDetailKind.Code, JSON.stringify(batch))], { tool: "computer_batch", input: batch }).withoutTypedText();
+      new PermissionDetail("arguments", PermissionDetailKind.Code, JSON.stringify(batch))], new ServedCall("computer_batch", batch)).withoutTypedText();
     const browser = new PermissionPayload("browser", "c1", PermissionRisk.High,
-      [new PermissionDetail("Text", PermissionDetailKind.Text, "7 characters, hidden")], { tool: "browser_type",
-        input: { reference: "e1", text: "hunter2" } }).withoutTypedText();
+      [new PermissionDetail("Text", PermissionDetailKind.Text, "7 characters, hidden")], new ServedCall("browser_type",
+        { reference: "e1", text: "hunter2" })).withoutTypedText();
 
     Assert.areEqual("computer_batch,", computer.details.map(t => t.value ?? "").join(","));
     Assert.areEqual(JSON.stringify({ actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "Enter" }], summary: "Signs in" }),
@@ -149,7 +151,7 @@ export class PermissionPayloadTests {
     const unserved = new PermissionPayload("terminal", "t1", PermissionRisk.High, keys).withoutTypedText();
     const others = [new PermissionPayload("terminal", "t1", PermissionRisk.High, [new PermissionDetail("Command", PermissionDetailKind.Code, "npm test")]),
       new PermissionPayload("notes", null, PermissionRisk.Low, keys),
-      new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool: "terminal_run", input: { command: "npm test" } })];
+      new PermissionPayload("terminal", "t1", PermissionRisk.High, [], new ServedCall("terminal_run", { command: "npm test" }))];
 
     Assert.areEqual("null,null", unserved.details.map(t => String(t.value)).join(","));
     Assert.isNull(unserved.served);
@@ -160,7 +162,7 @@ export class PermissionPayloadTests {
   @TestMethod
   public tellsTheStepOfTextTypedIntoAPageThatHidesItByItsOtherInputs(): void {
     const payload = new PermissionPayload("browser", "p1", PermissionRisk.Medium, [],
-      { tool: "browser_type", input: { reference: "e5", text: "shoes", submit: true } });
+      new ServedCall("browser_type", { reference: "e5", text: "shoes", submit: true }));
 
     Assert.areEqual(JSON.stringify([true, false, false, false]), JSON.stringify([
       payload.isCallOf("browser_type", { text: "••••••••", reference: "e5", submit: true }),

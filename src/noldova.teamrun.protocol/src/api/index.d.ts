@@ -5136,7 +5136,7 @@ export declare class PermissionPayload {
    * `servedInput`; `null` when the request doesn't name its call, such as one raised outside a tool call, or by a Desktop that
    * doesn't name a question's call.
    */
-  public readonly served: { readonly tool: string; readonly input: JsonObject } | null;
+  public readonly served: ServedCall | null;
 
   /**
    * Initializes the payload.
@@ -5145,10 +5145,10 @@ export declare class PermissionPayload {
    * @param risk The risk.
    * @param details The details.
    * @param served The served tool call that asked, or `null` (the default) when the request names none.
-   * @throws ArgumentException when the module or the served call's tool is blank.
+   * @throws ArgumentException when the module is blank.
    */
   public constructor(module: string, subject: string | null, risk: PermissionRisk, details: readonly PermissionDetail[],
-    served?: { readonly tool: string; readonly input: JsonObject } | null);
+    served?: ServedCall | null);
 
   /**
    * Reads a payload from untrusted JSON.
@@ -5172,8 +5172,8 @@ export declare class PermissionPayload {
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
   /**
-   * Returns the request without the text a typing call sends: its served input masked, and of Terminal's and Computer use's details only those
-   * that never hold the text.
+   * Returns the request without the text a typing call sends: its served input masked, of Terminal's and Computer use's details only those
+   * that never hold the text, and no subject, since Terminal's is a hash of the keys.
    * @returns The copy, or this payload when its call types no text.
    */
   public withoutTypedText(): PermissionPayload;
@@ -5184,6 +5184,28 @@ export declare class PermissionPayload {
    * its call.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * A call of one of TeamRun's tools: its served name and its input.
+ */
+export declare class ServedCall {
+  /**
+   * The tool's name.
+   */
+  public readonly tool: string;
+  /**
+   * The call's input.
+   */
+  public readonly input: JsonObject;
+
+  /**
+   * Initializes the call.
+   * @param tool The tool's name.
+   * @param input The call's input.
+   * @throws ArgumentException when the tool is blank.
+   */
+  public constructor(tool: string, input: JsonObject);
 }
 
 /**

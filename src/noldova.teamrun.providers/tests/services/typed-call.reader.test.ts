@@ -186,12 +186,9 @@ export class TypedCallReaderTests {
   }
 
   @TestMethod
-  public leavesOutWhatMayRepeatTheInputBesideIt(): void {
-    const meta = { mcp: { server: "teamrun", keys: "hunter2", args: { key: "hunter2" } }, list: [{ keys: "hunter2", text: "kept" }, "a", 1] };
-
-    Assert.areEqual(JSON.stringify({ mcp: { server: "teamrun" }, list: [{ text: "kept" }, "a", 1] }),
-      JSON.stringify(TypedCallReader.withoutCopies(meta, "teamrun__terminal_write")));
-    Assert.areEqual(JSON.stringify({ keys: "kept" }), JSON.stringify(TypedCallReader.withoutCopies({ keys: "kept", text: "Ada" }, "browser_type")));
+  public readsATypingToolsNameOnlyInQuotes(): void {
+    Assert.areEqual("terminal_write,browser_type,,", ["run tool \"terminal_write\"?", "\"browser_type\"", "terminal_write", "\"terminal_read\""]
+      .map(t => TypedCallReader.quotedNameIn(t) ?? "").join(","));
   }
 
   @TestMethod
@@ -317,8 +314,6 @@ export class TypedCallReaderTests {
       JSON.stringify([type, batch].map(t => TypedCallReader.outputOf(t, "Denied hunter2.", true, true))));
     Assert.areEqual(JSON.stringify([false, false, false, true]), JSON.stringify([type, batch, unread,
       TypedCallReader.read({ reference: "e1", text: "Ada" }, "browser_type")].map(t => TypedCallReader.keepsOutput(t))));
-    Assert.areEqual(JSON.stringify({ server: "teamrun" }),
-      JSON.stringify(TypedCallReader.withoutCopies({ server: "teamrun", actions: ["hunter2"], text: "hunter2" }, "computer_batch")));
   }
 
   @TestMethod

@@ -42,11 +42,8 @@ export class AcpTypedCall {
     const name = call.name;
     const status = tool[Resources.statusField];
     const isDone = status === Resources.acpCompletedStatus;
-    const kept = Object.entries(tool).flatMap(([field, value]) => AcpTypedCall.isOutput(field) && (!isDone || Object.isNull(call.text)) ? []
-      : [{ field, value: AcpTypedCall.isOutput(field) ? value : field === Resources.acpRawInputField ? call.input
-        : TypedCallReader.withoutCopies(value, name) }]);
     return new AcpTypedCall({
-      ...Object.fromEntries(kept.filter(t => t.field !== Resources.acpRawInputField || !Object.isNull(t.value)).map(t => [t.field, t.value])),
+      ...AcpTypedCall.keptOf(tool, call.input, isDone && !Object.isNull(call.text)),
       [Resources.titleField]: AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? name,
       ...status === Resources.acpFailedStatus ? { [Resources.acpRawOutputField]: AcpTypedCall.failureOf(tool, call, isDenied) } : {},
       ...isDone && Object.isNull(call.text) ? { [Resources.acpRawOutputField]: TypedCallReader.outputOf(call, name, false, false) } : {}
@@ -54,10 +51,38 @@ export class AcpTypedCall {
   }
 
   public static late(tool: JsonObject): AcpTypedCall {
-    const kept = Object.entries(tool).filter(([field]) => Resources.acpLateStepFields.includes(field));
+    const kept = Object.entries(AcpTypedCall.keptOf(tool, null, false)).filter(([field]) => Resources.acpLateStepFields.includes(field));
     const output = tool[Resources.statusField] === Resources.acpFailedStatus ? { [Resources.acpRawOutputField]: Resources.typedCallFailed } : {};
     return new AcpTypedCall({ ...Object.fromEntries(kept), [Resources.titleField]: Resources.acpLateStepTitle, ...output }, null, false, true,
       Resources.unreadTypedInput);
+  }
+
+  private static keptOf(tool: JsonObject, input: JsonValue, keepsOutput: boolean): JsonObject {
+    const kept = Object.entries(tool).map(([field, value]) => ({ field, value: field === Resources.acpRawInputField ? input
+      : AcpTypedCall.isOutput(field) ? keepsOutput ? value : null : AcpTypedCall.safeOf(field, value) }));
+    return Object.fromEntries(kept.filter(t => !Object.isNull(t.value)).map(t => [t.field, t.value]));
+  }
+
+  private static safeOf(field: string, value: JsonValue): JsonValue {
+    if (field === Resources.acpMetaField)
+      return AcpTypedCall.namesIn(value);
+    if (!Object.isString(value))
+      return null;
+    return field === Resources.acpToolCallIdField || field === Resources.titleField || Resources.acpTypedCallValues.get(field)?.includes(value) === true
+      ? value : null;
+  }
+
+  private static namesIn(value: JsonValue): JsonObject | null {
+    if (!TypedCallReader.isJsonObject(value))
+      return null;
+    const names = Object.entries(value).filter(([field]) => Resources.acpTypedMetaFields.includes(field))
+      .map(([field, entry]) => ({ field, value: Object.isString(entry) ? AcpTypedCall.isToolName(entry) ? entry : null : AcpTypedCall.namesIn(entry) }))
+      .filter(t => !Object.isNull(t.value));
+    return names.length === 0 ? null : Object.fromEntries(names.map(t => [t.field, t.value]));
+  }
+
+  private static isToolName(text: string): boolean {
+    return text === Resources.typedServer || TypedCallReader.nameIn(text) === text || Resources.typedDispatchers.some(t => t.tool === text);
   }
 
   private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {

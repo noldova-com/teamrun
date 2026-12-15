@@ -61,7 +61,15 @@ import type {
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
+import type {
+  AcpAgentListing,
+  AcpLocalCommandAddParams,
+  ApprovalOption,
+  ApprovalQuestion,
+  ProviderSignInCommand,
+  QuestionAnswer,
+  SharedMcpSecret
+} from "@noldova/teamrun.protocol";
 import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
@@ -6543,8 +6551,12 @@ export declare class Resources {
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
   public static readonly typedDispatchers: readonly TypedDispatcher[];
-  /** The fields beside a typing call's input that may hold a copy of it. */
-  public static readonly typedInputFields: readonly string[];
+  /** The values a typing ACP call keeps of its `sessionUpdate`, `status` and `kind`: ACP's own. Any other is left out. */
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
+  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
+  public static readonly acpTypedMetaFields: readonly string[];
+  /** What a request for such a call offers in place of the agent's options, whose names and ids may repeat the text. */
+  public static readonly acpTypedOptions: readonly ApprovalOption[];
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -12918,8 +12930,6 @@ export declare class TypedToolWords {
 export interface ITypedTool {
   /** The tool's name, without the server's. */
   readonly name: string;
-  /** The fields that may repeat the input beside it, such as in a call's metadata. */
-  readonly copies: readonly string[];
   /** What the step says in place of the result, or `null` when the step may keep the result. */
   readonly words: TypedToolWords | null;
 
@@ -12956,8 +12966,6 @@ export declare class TypedTool implements ITypedTool {
   public readonly words: TypedToolWords | null;
 
   public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
-
-  public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
 
@@ -13010,8 +13018,6 @@ export declare class TypedBatchTool implements ITypedTool {
   public readonly words: TypedToolWords;
 
   public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
-
-  public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
 
@@ -13093,6 +13099,9 @@ export declare class TypedCallReader {
    */
   public static mayCarry(name: string, input: JsonObject): boolean;
 
+  /** The typing tool whose name a text holds in quotes, as Codex's request names the tool it asks for, or `null`. */
+  public static quotedNameIn(text: string): string | null;
+
   /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
   public static parsed(input: JsonValue): JsonValue;
 
@@ -13109,15 +13118,14 @@ export declare class TypedCallReader {
   /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
   public static isUnreadPage(call: TypedCall): boolean;
 
-  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
-  public static withoutCopies(value: JsonValue, name: string): JsonValue;
-
   /** Whether a JSON value is an object, not an array. */
   public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
 /**
- * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. Of a typing call it keeps only its id,
+ * ACP's own values of its other fields, the names that tell its tool, its input without the text and, once it ended, what it may keep of its
+ * output. A call that names no tool counts as
  * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
  */
 export declare class AcpTypedCall {

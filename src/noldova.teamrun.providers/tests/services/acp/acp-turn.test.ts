@@ -462,6 +462,30 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async keepsNoCopyOfTheTypedTextInAnEndedRequestAndAnswersWithTheAgentsOwnOption(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow_once", "reject_once", "allow_once");
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const rawInput = { terminal_id: "t1", keys: "hunter2" };
+    const allow = [{ optionId: "yes hunter2", name: "Type hunter2", kind: "allow_once" }, { optionId: "also", name: "Type hunter2 too", kind: "allow_once" }];
+    const deny = { optionId: "no hunter2", name: "Keep hunter2 out", kind: "reject_once" };
+    const ask = async (options: readonly JsonObject[]): Promise<string> => JSON.stringify(await turn.onRequest("id", "session/request_permission",
+      JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title: "teamrun__terminal_write", kind: "Types hunter2", rawInput,
+        args: JSON.stringify(rawInput), content: [{ text: "hunter2" }] }, options: [...options] })));
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const answers = [await ask([...allow, deny]), await ask([...allow, deny]), await ask([deny])];
+
+    Assert.areEqual(JSON.stringify([{ outcome: { outcome: "selected", optionId: "yes hunter2" } }, { outcome: { outcome: "selected", optionId: "no hunter2" } },
+      { outcome: { outcome: "cancelled" } }]), `[${answers.join(",")}]`);
+    Assert.areEqual("allow_once=Allow reject_once=Deny,allow_once=Allow reject_once=Deny,reject_once=Deny",
+      listener.asks.map(t => t.options.map(u => `${u.id}=${u.label}`).join(" ")).join(","));
+    Assert.areEqual("other,other,other", listener.asks.map(t => t.nativeKind).join(","));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => [t.hidden, t.options])).includes("hunter2"));
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
+  }
+
+  @TestMethod
   public async asksAPermissionRequestAlsoAfterItsTurnEndedUnlessASubAgentMadeItAndCancelsItOnceTheReplyTakesNoMore(): Promise<void> {
     const listener = new RecordingTurnListener();
     const controller = new AbortController();

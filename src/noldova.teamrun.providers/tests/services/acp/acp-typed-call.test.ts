@@ -19,15 +19,34 @@ export class AcpTypedCallTests {
 
   @TestMethod
   public namesTheCallByItsToolAndKeepsNoOutputOfATerminalWrite(): void {
-    const call = { status: "pending", title: "terminal_write: hunter2", rawInput: AcpTypedCallTests.INPUT, content: [{ text: "hunter2" }],
-      _meta: { mcp: AcpTypedCallTests.INPUT } };
+    const call = { status: "pending", title: "terminal_write: hunter2", rawInput: AcpTypedCallTests.INPUT, content: [{ text: "hunter2" }] };
     const pending = AcpTypedCall.read(call, null, undefined);
     const done = AcpTypedCall.read({ ...call, status: "completed", rawOutput: "Sent." }, null, undefined);
 
-    Assert.areEqual(JSON.stringify({ status: "pending", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN,
-      _meta: { mcp: { terminal_id: "t1" } } }), JSON.stringify(pending.tool));
+    Assert.areEqual(JSON.stringify({ status: "pending", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN }),
+      JSON.stringify(pending.tool));
     Assert.areEqual(JSON.stringify({ status: "completed", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN,
-      _meta: { mcp: { terminal_id: "t1" } }, rawOutput: "The keys were sent." }), JSON.stringify(done.tool));
+      rawOutput: "The keys were sent." }), JSON.stringify(done.tool));
+  }
+
+  @TestMethod
+  public keepsOnlyTheCallsIdAcpsOwnValuesAndTheNamesThatTellItsTool(): void {
+    const copy = JSON.stringify(AcpTypedCallTests.INPUT);
+    const meta = { "x.ai/tool": { name: "use_tool", label: "hunter2" },
+      "gemini-cli": { mcp: { server_name: "teamrun", tool_name: "terminal_write", args: copy } } };
+    const kept = { sessionUpdate: "tool_call", toolCallId: "a", status: "in_progress", kind: "other",
+      title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN };
+    const call = { ...kept, title: "terminal_write: hunter2", rawInput: AcpTypedCallTests.INPUT, args: copy, locations: [{ path: "hunter2" }], count: 2 };
+    const names = { "x.ai/tool": { name: "use_tool" }, "gemini-cli": { mcp: { server_name: "teamrun", tool_name: "terminal_write" } } };
+
+    Assert.areEqual(JSON.stringify({ ...kept, _meta: names }),
+      JSON.stringify(AcpTypedCall.read({ ...call, _meta: { ...meta, note: copy } }, null, undefined).tool));
+    for (const _meta of ["hunter2", ["hunter2"], { name: "hunter2" }, { "x.ai/tool": copy }, { hunter2: "teamrun" }, null])
+      Assert.areEqual(JSON.stringify(kept), JSON.stringify(AcpTypedCall.read({ ...call, _meta }, null, undefined).tool));
+    Assert.areEqual(JSON.stringify({ title: "terminal_write" }), JSON.stringify(AcpTypedCall.read(
+      { title: "terminal_write", sessionUpdate: "hunter2", toolCallId: 1, status: "hunter2", kind: "hunter2" }, null, undefined).tool));
+    Assert.areEqual(JSON.stringify({ toolCallId: "a", title: "An earlier step" }),
+      JSON.stringify(AcpTypedCall.late({ toolCallId: "a", status: "hunter2", kind: "Types hunter2" }).tool));
   }
 
   @TestMethod

@@ -107,6 +107,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PermissionDetailKind);
     Assert.isDefined(api.HiddenRequest);
     Assert.isDefined(api.PermissionPayload);
+    Assert.isDefined(api.ServedCall);
     Assert.isDefined(api.TypedSummary);
     Assert.isDefined(api.PermissionRisk);
     Assert.isDefined(api.ApprovalStatus);

@@ -49,6 +49,10 @@ export class TypedCallReader {
     return TypedCallReader.toolOf(name).mayCarry(input);
   }
 
+  public static quotedNameIn(text: string): string | null {
+    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => text.includes(JSON.stringify(t.name)))?.name ?? null;
+  }
+
   public static parsed(input: JsonValue): JsonValue {
     return Object.isString(input) ? TypedCallReader.parse(input) ?? input : input;
   }
@@ -72,16 +76,6 @@ export class TypedCallReader {
 
   public static isUnreadPage(call: TypedCall): boolean {
     return !Object.isNull(call.name) && Object.isNull(call.text) && Object.isNull(TypedCallReader.toolOf(call.name).words);
-  }
-
-  public static withoutCopies(value: JsonValue, name: string): JsonValue {
-    if (Array.isArray(value))
-      return value.map(t => TypedCallReader.withoutCopies(t, name));
-    if (!TypedCallReader.isJsonObject(value))
-      return value;
-    const copies = TypedCallReader.toolOf(name).copies;
-    return Object.fromEntries(Object.entries(value).filter(([field]) => !copies.includes(field) && !Resources.typedInputFields.includes(field))
-      .map(([field, entry]) => [field, TypedCallReader.withoutCopies(entry, name)]));
   }
 
   public static isJsonObject(value: JsonValue): value is JsonObject {
