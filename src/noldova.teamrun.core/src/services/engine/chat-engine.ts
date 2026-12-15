@@ -194,6 +194,7 @@ import { ChatTitles } from "./chat-titles.js";
 import { ModeGateCeiling } from "../../models/mode-gate-ceiling.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeLevels } from "../../models/mode-levels.js";
+import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyRun } from "./reply-run.js";
 import { TurnMemories } from "./turn-memories.js";
@@ -997,16 +998,20 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async restrictSessionAsync(reply: Message, provenance: Provenance, adapter: IProviderAdapter, session: string): Promise<void> {
-    if (await this.confirmsPlanAsync(adapter, session))
+    if (await PlanFirstGate.confirmsAsync(adapter, session, this.log))
       return;
     const run = this.state.runs.get(reply.id);
     if (run?.isOpen !== true)
       return;
-    if (await this.holdsSessionAsync(reply, provenance, session))
-      await this.stopStepAsync(reply, this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId)));
+    await this.stopStepAsync(reply, this.releaseSessionAsync(reply, provenance, session));
     await this.stopStepAsync(reply, this.stopUnplannedAsync(reply, run, adapter));
     if (!Object.isUndefined(adapter.closeSessions))
       await this.stopStepAsync(reply, adapter.closeSessions([session]));
+  }
+
+  private async releaseSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<void> {
+    if (await this.holdsSessionAsync(reply, provenance, session))
+      await this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId));
   }
 
   private async holdsSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<boolean> {
@@ -1014,18 +1019,6 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       ? await this.messages.findResumableSessionAsync(reply.chatId, provenance.requested.kind, provenance.providerId)
       : (await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId)))?.nativeSessionId;
     return held === session;
-  }
-
-  private async confirmsPlanAsync(adapter: IProviderAdapter, session: string): Promise<boolean> {
-    if (Object.isUndefined(adapter.plansFirst))
-      return false;
-    try {
-      return !(await adapter.plansFirst([session])).includes(session);
-    }
-    catch (error) {
-      this.log?.write(Resources.formatPlanFirstSwitchFailed(adapter.descriptor.id, Resources.formatFailureKind(error)));
-      return false;
-    }
   }
 
   private async stopStepAsync(reply: Message, step: Promise<unknown>): Promise<void> {
@@ -1541,7 +1534,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.chats, this.log, this.tasks, this.planUsage, (source, wake) => this.wakeTurns.startWakeAsync(source, wake), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes,
-      ModeCeiling.of(this.registry.all(), handed));
+      ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session));
     run.guardMode(this.modeGate);
     return run;
   }

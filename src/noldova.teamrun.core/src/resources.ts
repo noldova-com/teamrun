@@ -3168,6 +3168,10 @@ export class Resources {
       + `failed: ${failureKind}.`;
   }
 
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string {
+    return `A step stopping reply ${messageId}, whose provider didn't confirm it started planning while the chat planned first, failed: ${failureKind}.`;
+  }
+
   public static formatPlanFirstNotConfirmed(provider: string): string {
     return `Plan first is on, and ${provider} didn't confirm it switched this reply to planning, so TeamRun stopped it. `
       + "Its next reply starts in a new session.";

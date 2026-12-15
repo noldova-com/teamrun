@@ -1372,9 +1372,9 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
-   * @returns When the gate is done with the session.
+   * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<void>;
+  startedAsync(session: string): Promise<boolean>;
 }
 
 /**
@@ -6585,6 +6585,11 @@ export declare class Resources {
    * other steps still run.
    */
   public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
+  /**
+   * The log line when a step stopping a reply whose provider didn't confirm a turn it started while its chat planned first was planning fails, with the
+   * reply's id and the failure's kind; the other steps still run.
+   */
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string;
   /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
@@ -13207,6 +13212,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
    * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
+   * @param releaseSession Resets the teammate's session when it still holds the given one, called when the reply's provider doesn't confirm a turn that
+   * started while its chat plans first is planning, before the reply stops and its session closes; none by default, when only those two happen.
    */
   public constructor(
     message: Message,
@@ -13229,7 +13236,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     account?: string | null,
     chain?: string | null,
     owedWakes?: OwedWakes | null,
-    ceiling?: ModeCeiling);
+    ceiling?: ModeCeiling,
+    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
