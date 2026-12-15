@@ -1902,7 +1902,7 @@ describe("ComposerComponent", () => {
       expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n@Alice Main, after the tests.`);
     });
 
-    it("names the teammate whose name the draft only shows inside code, and sends the answer to them", async () => {
+    it("names the teammate whose name the draft only shows inside code on a line of its own, and keeps the code's fence at the start of a line", async () => {
       await prepare();
       await render();
       await type("```\n@Alice\n```");
@@ -1911,7 +1911,7 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1"]));
-      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n@Alice \`\`\`\n@Alice\n\`\`\``);
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n@Alice \n\n\`\`\`\n@Alice\n\`\`\``);
     });
 
     it("names a teammate whose name has a space once, however many of their flags are answered", async () => {
@@ -1948,6 +1948,20 @@ describe("ComposerComponent", () => {
       await click(button("answer"));
 
       expect(box().value).toBe(`> ${branch.line}\n\n`);
+    });
+
+    it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      SampleFlags.listIn(context, tests, price, branch);
+      await prepare();
+      await render();
+      await answerAs("Alice");
+
+      await click(button("answer"));
+      await click(button("more"));
+      await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
+
+      expect(box().value).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n`);
     });
 
     it("answers no flag whose line the person quoted without Answer, or whose quote was taken out before sending", async () => {

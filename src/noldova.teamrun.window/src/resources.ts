@@ -37,6 +37,7 @@ export class Resources {
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
   public static readonly flagQuoteStart: string = "> ";
+  public static readonly flagAnswerBlockStarts: readonly string[] = [">", "```", "~~~", "#", "- ", "* ", "+ ", "|", "    ", "\t"];
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
