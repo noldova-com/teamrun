@@ -50,6 +50,9 @@ export class NodeProcessStarter implements IProcessStarter {
   }
 
   private attach(started: StartedProcess, child: ChildProcess, secret: ProcessSecret | null, signal: AbortSignal | null): void {
+    const { stdout, stderr } = child;
+    if (!Object.isNull(stdout) && !Object.isNull(stderr))
+      started.listen(stdout, stderr);
     if (Object.isNull(secret)) {
       this.announce(started, child);
       return;
@@ -92,9 +95,9 @@ export class NodeProcessStarter implements IProcessStarter {
   }
 
   private announce(started: StartedProcess, child: ChildProcess): void {
-    const { stdin, stdout, stderr } = child;
-    if (!Object.isNull(stdin) && !Object.isNull(stdout) && !Object.isNull(stderr))
-      started.attach(Number(child.pid), stdin, stdout, stderr, () => this.terminator.terminate(child));
+    const { stdin } = child;
+    if (!Object.isNull(stdin))
+      started.attachInput(Number(child.pid), stdin, () => this.terminator.terminate(child));
   }
 
   private end(started: StartedProcess, code: number | null, signal: NodeJS.Signals | null): void {

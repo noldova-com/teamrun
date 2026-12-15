@@ -91,6 +91,10 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
     return this.requests.find(t => t.method === FakeWindowPartContext.qualify(method))?.parameters;
   }
 
+  public allParametersOf(method: MethodName): readonly JsonValue[] {
+    return this.requests.filter(t => t.method === FakeWindowPartContext.qualify(method)).map(t => t.parameters);
+  }
+
   public emit(event: EventName, payload: JsonValue): void {
     this.emitModule(FakeWindowPartContext.qualify(event), payload);
   }

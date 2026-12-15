@@ -27,7 +27,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
   UsageLimit } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, ObservedSettings, type PlanWindow, ReplyUsage }
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow, ReplyUsage }
   from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -37,6 +37,7 @@ import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import { TypedCall } from "../../models/typed-call.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { Resources } from "../../resources.js";
 import type { RoleApplication } from "@noldova/teamrun.protocol";
@@ -53,6 +54,7 @@ import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class ClaudeTurn {
@@ -76,6 +78,7 @@ export class ClaudeTurn {
   private readonly denied: Set<string> = new Set();
   private readonly allowed: Set<string> = new Set();
   private readonly terminalCalls: Map<string, TerminalToolCall> = new Map();
+  private readonly unreadCalls: Map<string, TypedCall> = new Map();
   private streamOrdinal: number = 0;
   private deliveredBlocks: number = 0;
   private readonly roleApplied: RoleApplication | null;
@@ -199,7 +202,7 @@ export class ClaudeTurn {
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
     resultsIn: ClaudeTurn | null = null, reason: string | null = null): Promise<PermissionResult> {
-    const payload = JsonReader.toJsonValue(input, Resources.toolInputPath);
+    const payload = JsonDepth.read(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
     if (toolName === Resources.claudeAskUserQuestionTool)
@@ -423,7 +426,7 @@ export class ClaudeTurn {
       return;
     }
     if (block.type === Resources.toolUseBlockType) {
-      const input = JsonReader.toJsonValue(block.input, Resources.toolInputPath);
+      const input = JsonDepth.read(block.input, Resources.toolInputPath);
       const parentItemId = parent?.itemId ?? null;
       const terminalTool = ClaudeTurn.terminalStepOf(block.name);
       if (!Object.isNull(terminalTool)) {
@@ -432,19 +435,23 @@ export class ClaudeTurn {
         await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null, { toolUseId: block.id }, id, parentItemId));
         return;
       }
+      const served = ClaudeTurn.servedToolOf(block.name);
+      const call = Object.isNull(served) ? new TypedCall(null, input, null) : TypedCallReader.read(input, served);
+      if (TypedCallReader.isUnreadPage(call))
+        this.unreadCalls.set(block.id, call);
       const kind = ClaudeTurn.classify(block.name) === ApprovalKind.Tool ? DetailKind.Note : ClaudeTurn.toDetailKind(block.name);
       const command = ClaudeTurn.commandOf(block.name, input);
       if (!Object.isNull(command))
         this.tasks.noteCommand(block.id, command);
-      const title = Object.isNull(command) ? ToolTitleReader.titleOf(block.name, input) : ClaudeTurn.titleOf(block.name, input, command);
+      const title = Object.isNull(command) ? ToolTitleReader.titleOf(block.name, call.input) : ClaudeTurn.titleOf(block.name, input, command);
       const writes = Object.isNull(command) ? null : WriteTargetReader.targetsOf(command, ClaudeTurn.dialectOf(block.name));
-      const served = ClaudeTurn.servedToolOf(block.name);
-      const payload = { tool: block.name, input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
+      const payload = { tool: block.name, input: call.input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
         ...(Object.isNull(writes) ? {} : writes.toJson()),
         ...(Object.isNull(command) ? {} : new ShellStep(command, ClaudeTurn.dialectOf(block.name)).toJson()),
         ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
-        ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: input }) };
-      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, input), payload, id, parentItemId));
+        ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {}
+          : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: call.input }) };
+      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, call.input), payload, id, parentItemId, call.text));
     }
   }
 
@@ -487,11 +494,17 @@ export class ClaudeTurn {
       return;
     }
 
-    const result = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
-    await this.subAgents.noteResultAsync(block.tool_use_id, block.is_error ?? false, structured, this.interrupted, result);
+    const decoded = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
+    const unread = this.unreadCalls.get(block.tool_use_id);
+    this.unreadCalls.delete(block.tool_use_id);
+    const isError = block.is_error ?? false;
+    const result = Object.isUndefined(unread) ? decoded
+      : TypedCallReader.outputOf(unread, decoded, isError, this.denied.has(block.tool_use_id));
+    await this.subAgents.noteResultAsync(block.tool_use_id, isError, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = result.slice(0, Resources.maximumToolResultLength);
-    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError: block.is_error ?? false,
+    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, {
+      toolUseId: block.tool_use_id, isError,
       ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }
 
@@ -658,7 +671,7 @@ export class ClaudeTurn {
   private static structuredContentOf(structured: unknown): JsonObject | null {
     const content = Object.isObject(structured) && !Array.isArray(structured)
       ? (structured as Readonly<Record<string, unknown>>)[Resources.structuredContentField] : undefined;
-    return Object.isObject(content) && !Array.isArray(content) ? JsonReader.toJsonValue(content, Resources.claudeStructuredContentPath) as JsonObject : null;
+    return Object.isObject(content) && !Array.isArray(content) ? JsonDepth.read(content, Resources.claudeStructuredContentPath) as JsonObject : null;
   }
 
   private static classify(toolName: string): ApprovalKind {

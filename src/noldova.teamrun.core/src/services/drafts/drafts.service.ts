@@ -19,6 +19,8 @@ import {
 
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { AttachmentStore } from "../engine/attachment-store.js";
@@ -123,9 +125,12 @@ export class DraftsService implements IDraftsService {
       }
     try {
       const files = this.attachments.listSent();
-      const named = new Set((await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAttachmentPaths)))
+      const named = new Set((await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectAttachmentPaths, [], MessageReach.all)))
         .map(t => basename(t.readString(Resources.pathColumn))));
-      this.attachments.removeSent(files.filter(t => !named.has(basename(t))));
+      if ([...named].some(t => String.isNullOrWhitespace(t)))
+        this.log.write(Resources.formatSentFilesNotSwept(Resources.sentPathBlank));
+      else
+        this.attachments.removeSent(files.filter(t => !named.has(basename(t))));
     }
     catch (error) {
       this.log.write(Resources.formatSentFilesNotSwept(Resources.formatFailureReason(error)));

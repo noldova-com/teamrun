@@ -670,7 +670,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         chat.allowIdleCompaction(request.compactsWhenIdle);
         started = true;
         await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => {
-          graceTimer ??= setTimeout(() => chat.abort.abort(), this.timings.abortGrace);
+          if (!Object.isNull(graceTimer))
+            clearTimeout(graceTimer);
+          graceTimer = setTimeout(() => chat.abortStopped(turn), this.timings.abortGrace);
         });
       }
       finally {
@@ -1060,7 +1062,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (server === ProtocolResources.mcpServerName && !Object.isNull(request.tools) && await ClaudeAdapter.runsWithoutAskingAsync(request.tools, toolName, permission.signal))
           return { behavior: Resources.allowBehavior, updatedInput: input };
         if (server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server))
-          return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
+          return { behavior: Resources.denyBehavior, message: CoreResources.claudeOtherMcpToolDenied };
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
@@ -1094,7 +1096,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
       ...ClaudeAdapter.serverEnvironmentOf(served, environment), ...handoff.settingsEnvironment };
-    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
+    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
+      spinnerTipsOverride: { excludeDefault: true, tips: [Resources.claudeOnlyTip] },
+      ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...handoff.settings };
     if (!Object.isNull(resume))

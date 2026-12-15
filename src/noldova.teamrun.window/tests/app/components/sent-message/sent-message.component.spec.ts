@@ -15,12 +15,15 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { SentMessage } from "../../../../src/app/models/sent-message";
 import { Resources } from "../../../../src/resources";
+import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { RecordedSends } from "../../../fixtures/recorded-sends.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SentMessagePart } from "../../../fixtures/sent-message-part.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -44,6 +47,15 @@ describe("SentMessageComponent", () => {
       part.context.openedDocuments.at(-1)?.instance]).toEqual(["To Bob, Carol", "in First", Resources.collapsedIcon, "Message to First", "c1"]);
   });
 
+  it.each(RecordedSends.providers)("names on its To line who got a long message %s sent", async provider => {
+    const reply = SendSteps.reply([RecordedSends.of(provider)]);
+    const formatter = new FormatterService();
+    const [sent] = formatter.sentOf(reply, formatter.activity(reply));
+    part = await SentMessagePart.createAsync(sent ?? toFirst);
+
+    expect([sent?.teammateIds, part.text(".sent-toggle")]).toEqual([["bob", "carol"], "To Bob, Carol"]);
+  });
+
   it("draws its names muted at the line's weight, not bold, with its names, chat link and chevron one space-1 apart, as the approved design does", async () => {
     part = await SentMessagePart.createAsync(toFirst);
     const line = PartReads.one(part.root, ".sent-line");
@@ -64,6 +76,24 @@ describe("SentMessageComponent", () => {
       probe.remove();
       park.remove();
     }
+  });
+
+  it("sets an open text's paragraphs and lists 1.5 times their size high, a space-2 under its line, whose height stays", async () => {
+    const text = "It's ready.\n\nPlease check:\n\n1. The release.\n2. Its notes.";
+    part = await SentMessagePart.createAsync(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text));
+    const line = PartReads.one(part.root, ".sent-line");
+    const folded = line.getBoundingClientRect().height;
+    await part.toggleAsync();
+    const rows = (): HTMLElement[] => [...part.root.querySelectorAll<HTMLElement>(".sent-text p, .sent-text li")];
+    await Wait.until(() => expect(rows()).toHaveLength(4), MarkdownWait.coldImport);
+
+    for (const row of rows()) {
+      expect(getComputedStyle(row).fontSize).toBe(getComputedStyle(line).fontSize);
+      AppearanceFixture.expectPixels(row.getBoundingClientRect().height, 1.5 * Number.parseFloat(getComputedStyle(row).fontSize));
+    }
+    AppearanceFixture.expectPixels(line.getBoundingClientRect().height, folded);
+    AppearanceFixture.expectPixels(PartReads.one(part.root, ".sent-text").getBoundingClientRect().top - line.getBoundingClientRect().bottom,
+      AppearanceFixture.measureLook("space-2"));
   });
 
   it("folds to its line, and opens and folds from its names with a click or Enter, or from its chevron", async () => {

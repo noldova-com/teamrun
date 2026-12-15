@@ -56,6 +56,18 @@ For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plai
 A line below the output tells you how much of the total you can see.
 If the output has a `clips` entry in the [command line's JSON listing](command-line.md#long-outputs), you can read the stored text in parts.
 
+### What TeamRun can't show whole
+
+A tool can be called with lists inside lists, many levels deep.
+TeamRun keeps the first 48 levels of such a step and says under its **Input** or **Output** that the rest was left out.
+The tool itself gets everything, and the reply goes on.
+
+A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
+A whole message it can't read shows a line of its own in the message's place.
+The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
+
+![A reply with a step whose input was cut where it nests too deeply, and a line for a step TeamRun can't read, above the reply's text](/screenshots/approving-deep-steps.png)
+
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
@@ -80,7 +92,7 @@ In that row, a link in a reply from another chat names the file in that chat's f
 ### When a reply ends
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
-**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context** and **Time worked**, and the model and effort.
+**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
@@ -216,12 +228,16 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
 
+Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
+Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
+When the last one ended just before you chose the count, the panel opens it under **Finished**.
+
 ![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
-Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 25s after this reply."
+Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.
 
-![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
+![A finished reply's stats, with Time in background 8m 25s](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
@@ -261,6 +277,11 @@ It shows:
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
 
+When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
+If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
+
+![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
+
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
 For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
 **Show all N lines** expands that preview.
@@ -272,6 +293,8 @@ A command cut short in a step's summary, ending in `…`, shows whole on the car
 A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
+When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
+When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal gave one TeamRun knows.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -399,6 +422,8 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 A working reply has **Stop** at the end of its footer.
 Stop ends the reply and its running sub-agents, and closes its open cards.
 On a line that several replies share, it ends each of them that runs.
+When another reply joins that line after you chose Stop, choose Stop again to end that one too.
+More on Stop is in [Messages](messages.md#stop).
 A stopped reply hands off to no one.
 
 A reply whose turn has ended keeps its Stop while one of its sub-agents still runs.

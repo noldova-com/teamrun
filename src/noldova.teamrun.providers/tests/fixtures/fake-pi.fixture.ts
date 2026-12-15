@@ -123,6 +123,8 @@ export class FakePi {
           refuse("Not ready");
           return;
         }
+        if (process.env["TEAMRUN_FAKE_PI_STATE"] === "exit")
+          process.exit(3);
         if (process.env["TEAMRUN_FAKE_PI_STATE"] === "hold" && !existsSync(join(this.sessions, "state-held.txt"))) {
           writeFileSync(join(this.sessions, "state-held.txt"), String(process.pid));
           const released = setInterval(() => {
@@ -209,6 +211,8 @@ export class FakePi {
           refuse("No turn is running");
           return;
         }
+        if (command["message"] === "Answer never")
+          process.exit(0);
         answer();
         this.holding = false;
         this.reply(command);
@@ -258,6 +262,9 @@ export class FakePi {
       case "approved-tool":
         this.ask();
         return;
+      case "deep":
+        process.stdout.write(`{"type":"tool_execution_start","toolCallId":"deep","toolName":"deep","args":${"{\"a\":".repeat(99)}{}${"}".repeat(99)}}\n`);
+        break;
       case "extras":
         this.extras();
         break;
@@ -359,7 +366,12 @@ export class FakePi {
   private settings(): Json {
     const folder = process.env["PI_CODING_AGENT_DIR"];
     const file = Object.isUndefined(folder) ? null : join(folder, "settings.json");
-    return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
+    try {
+      return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
+    }
+    catch {
+      return {};
+    }
   }
 
   private newSession(entries: readonly string[]): string {

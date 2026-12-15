@@ -35,6 +35,7 @@ export class Resources {
   public static readonly invalidMentionToken: string = "A mention token's label is text without ] or a line break, and its teammate id is text without spaces or parentheses.";
   public static readonly defaultResponderSettingsRequired: string = "Provider settings are required when sending to the default teammate.";
   public static readonly mentionedTeammateIdsField: string = "mentionedTeammateIds";
+  public static readonly addressedTeammateIdsField: string = "addressedTeammateIds";
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly responderField: string = "responder";
   public static readonly defaultTeammateField: string = "defaultTeammate";
@@ -87,12 +88,23 @@ export class Resources {
   public static readonly senderTokenField: string = "senderToken";
   public static readonly senderFromTokenOnly: string = "A send names its sender only by the token of the teammate's turn it comes from.";
   public static readonly wakeWhenDoneField: string = "wakeWhenDone";
+  public static readonly answeredFlagIdsField: string = "answeredFlagIds";
+  public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
+  public static readonly flagsField: string = "flags";
+  public static readonly flagIdField: string = "flagId";
+  public static readonly lineField: string = "line";
+  public static readonly messageSequenceField: string = "messageSequence";
+  public static readonly maximumPersonFlagLength: number = 200;
+  public static readonly maximumPersonFlags: number = 5;
+  public static readonly lineBreakPattern: RegExp = /[\n\r\u2028\u2029]/;
+  public static readonly personFlagNotOneLine: string = "A flag for the person is one line of at most 200 characters.";
+  public static readonly personFlagOfAnotherChat: string = "A chat's flags for the person are all its own.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly senderTokenVariable: string = "TEAMRUN_SENDER_TOKEN";
   public static readonly descriptionField: string = "description";
@@ -547,10 +559,13 @@ export class Resources {
   public static readonly contentShortPreviewLength: number = 256;
   public static readonly contentRangeLength: number = 1_048_576;
   public static readonly messagePageLength: number = 1_048_576;
+  public static readonly payloadMaximumDepth: number = 48;
+  public static readonly storedJsonField: string = "storedJson";
   public static readonly frameLength: number = 16_777_216;
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
   public static readonly limitField: string = "limit";
+  public static readonly shortensStepsField: string = "shortensSteps";
   public static readonly hitsField: string = "hits";
   public static readonly cappedField: string = "capped";
   public static readonly modelsField: string = "models";
@@ -799,6 +814,17 @@ export class Resources {
   public static readonly chatTerminalOwnerPrefix: string = "teamrun.chat/";
   public static readonly projectlessPageProfile: string = "teamrun-chats";
   public static readonly mcpServerName: string = "teamrun";
+  public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
+    "terminal_interrupt", "terminal_close"];
+  public static readonly hiddenInputFields: ReadonlyMap<string, string> = new Map([["terminal_write", "keys"],
+    ["browser_type", Resources.textField]]);
+  public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
+    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", "computer_type",
+    "computer_key", "computer_batch"];
+  public static readonly browserTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
+    "browser_wait_for", "browser_screenshot", "browser_console"];
+  public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
+    "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
   public static readonly transportField: string = "transport";
   public static readonly variablesField: string = "variables";
   public static readonly headersField: string = "headers";
@@ -918,6 +944,10 @@ export class Resources {
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
+
+  public static formatNestedTooDeep(levels: number): string {
+    return `Nested more than ${levels} levels deep, so TeamRun left the rest out.`;
+  }
 
   public static formatContentPathKey(key: string): string {
     return `."${key.replace(Resources.contentPathSpecialPattern, `${Resources.contentPathEscape}$&`)}"`;

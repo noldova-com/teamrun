@@ -394,7 +394,7 @@ export class AntigravityAdapterTests {
 
       Assert.areEqual("Antigravity 1.5.28 doesn't support signing out: its ACP server doesn't offer ACP's logout.", refused.message);
       Assert.isFalse(existsSync(join(provider.profileDir, "logout.txt")));
-    }, {}, process.platform, undefined, t => t.timings, () => ({}), t => t.answerTimer);
+    });
   }
 
   @TestMethod

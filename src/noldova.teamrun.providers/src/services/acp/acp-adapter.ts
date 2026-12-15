@@ -10,12 +10,12 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
   SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult,
   type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
   from "@noldova/teamrun.core";
-import { RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
+import { InstructionKey, RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
   ProviderIdentity, type ProviderKind, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
   SenderEnvironment, type SharedMcpServerDefinition, type ProviderSignInCommand } from "@noldova/teamrun.protocol";
 
@@ -138,7 +138,7 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.plans?.nativeKind ?? null;
   }
 
-  public get backgroundSubAgentsNote(): string | null {
+  public get backgroundSubAgentsNote(): InstructionKey | null {
     return this.agent.backgroundSubAgentsNote;
   }
 
@@ -530,7 +530,7 @@ export class AcpAdapter implements IProviderAdapter {
       }
       const instructions = listed ? request.instructions : request.instructionsWithoutTools ?? request.instructions;
       const role = [home, instructions].filter((t): t is string => !Object.isNull(t)).join(Resources.lineSeparator + Resources.lineSeparator);
-      const opening = request.compacts ? CoreResources.compactCommand : command ?? Resources.formatRolePrompt(role.length === 0 ? null : role, text);
+      const opening = request.compacts ? CoreResources.compactCommand : command ?? Resources.formatRolePrompt(role.length === 0 ? null : role, text, request.instructionEdits);
       turn.noteSent(opening);
       turn.watchRefusals(t => this.agent.readRefusal?.(t) ?? null);
       if (request.isolated)
@@ -561,11 +561,14 @@ export class AcpAdapter implements IProviderAdapter {
           if (!Object.isNull(left))
             await listener.onPlanLeftAsync(left);
           if (!signal.aborted && result.readNonBlankString(Resources.acpStopReasonField) === Resources.acpCancelled) {
-            turn.noteSent(CoreResources.planApprovedPrompt);
-            const sending = [...held];
-            const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: await this.restartBlocksOf(sending) }, null);
+            const approved = CoreResources.formatInstruction(InstructionKey.PlanApproved, request.instructionEdits);
+            turn.noteSent(approved);
+            const sending = held.splice(0);
+            const blocks = await this.restartBlocksOf(approved, sending);
+            const updated = turn.whenUpdated(client);
+            const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: blocks }, null);
             restarts.delete(sessionId);
-            sending.forEach(t => t.sent.resolve(true));
+            void Promise.race([updated, answer]).then(() => sending.forEach(t => t.sent.resolve(true)), (error: unknown) => sending.forEach(t => t.sent.reject(error)));
             result = JsonReader.fromValue(await answer);
           }
         }
@@ -753,7 +756,7 @@ export class AcpAdapter implements IProviderAdapter {
   private async settle(steers: readonly Promise<boolean>[]): Promise<void> {
     const elapsed = new AbortController();
     try {
-      await Promise.race([Promise.all(steers), this.timer.delayAsync(this.timings.requestTimeout, elapsed.signal)]);
+      await Promise.race([Promise.allSettled(steers), this.timer.delayAsync(this.timings.requestTimeout, elapsed.signal)]);
     }
     finally {
       elapsed.abort();
@@ -761,17 +764,27 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private async steer(client: AcpClient, steering: IAcpSteering, sessionId: string, steer: TurnSteer): Promise<boolean> {
+    let params: JsonObject | null;
     try {
-      const params = steering.paramsOf(sessionId, steer, await this.blocksOf(steer.text, steer.attachments));
-      return !Object.isNull(params) && steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+      params = steering.paramsOf(sessionId, steer, await this.blocksOf(steer.text, steer.attachments));
     }
     catch {
       return false;
     }
+    if (Object.isNull(params) || !client.isConnected)
+      return false;
+    try {
+      return steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+    }
+    catch (error) {
+      if (error instanceof AcpRequestException)
+        return false;
+      throw error;
+    }
   }
 
-  private async restartBlocksOf(steers: readonly AcpHeldSteer[]): Promise<JsonValue[]> {
-    const blocks = await this.blocksOf(CoreResources.planApprovedPrompt, []);
+  private async restartBlocksOf(approved: string, steers: readonly AcpHeldSteer[]): Promise<JsonValue[]> {
+    const blocks = await this.blocksOf(approved, []);
     for (const held of steers) {
       try {
         blocks.push(...await this.blocksOf(held.steer.text, held.steer.attachments));
@@ -1292,7 +1305,7 @@ export class AcpAdapter implements IProviderAdapter {
     if (Object.isUndefined(reader))
       return models;
     const launch = reader.launch(provider, environment);
-    const result = await new CommandRunner(this.starter, Resources.levelListOutputLength).run(launch.command.withOrigin(this.originOf(provider)),
+    const result = await new CommandRunner(this.starter, Resources.levelListOutputLength, this.timer).run(launch.command.withOrigin(this.originOf(provider)),
       launch.environment, this.timings.requestTimeout, null, launch.directory).catch(() => null);
     if (Object.isNull(result) || !result.succeeded)
       return models;

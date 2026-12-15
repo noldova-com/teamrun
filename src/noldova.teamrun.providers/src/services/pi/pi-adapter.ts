@@ -17,7 +17,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type IProviderApiKeys, type ITimer, type ITurnListener, NodeTimer, ProfileSearch,
   SharedMcpRefusal, SignInCheck, type IProviderKindInstallation, SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart, type TurnSteer, type TurnTools } from "@noldova/teamrun.core";
-import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
+import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type InstructionKey, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
   ProviderMode, ProviderModel, ProviderModelList, ProviderProfile, type ProviderSignInCommand, ReplyAction, type RequestedSettings,
   Resources as ProtocolResources, SenderEnvironment, type SharedMcpServerDefinition }
   from "@noldova/teamrun.protocol";
@@ -25,6 +25,7 @@ import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type MessageAttach
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { ModelUnavailableException } from "../../exceptions/model-unavailable.exception.js";
+import { PiRefusedException } from "../../exceptions/pi-refused.exception.js";
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
 import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.exception.js";
@@ -67,7 +68,7 @@ export class PiAdapter implements IProviderAdapter {
   public readonly explorerMode: string = Resources.piReadOnlyMode;
   public readonly planMode: string | null = null;
   public readonly takesTeamRunTools: boolean = true;
-  public readonly backgroundSubAgentsNote: string | null = null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null = null;
   private readonly commands: CommandSource;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly usualFolder: string;
@@ -246,7 +247,7 @@ export class PiAdapter implements IProviderAdapter {
         return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionFile, observed, null);
       }
       const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || this.sessionsWithoutChat.delete(resume)
-        ? request.freshPrompt ?? request.prompt : request.prompt), request.attachments);
+        ? request.freshPrompt ?? request.prompt : request.prompt, request.instructionEdits), request.attachments);
       if (!Object.isNull(alone) && Object.isNull(resume))
         this.sessionsWithoutChat.add(sessionFile);
       if (signal.aborted)
@@ -333,12 +334,21 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   private async steer(client: PiRpcClient, steer: TurnSteer): Promise<boolean> {
+    let message: JsonObject;
     try {
-      await client.request(Resources.piSteerCommand, await PiAdapter.messageOf(steer.text, steer.attachments), this.timings.requestTimeout);
-      return true;
+      message = await PiAdapter.messageOf(steer.text, steer.attachments);
     }
     catch {
       return false;
+    }
+    try {
+      await client.request(Resources.piSteerCommand, message, this.timings.requestTimeout);
+      return true;
+    }
+    catch (error) {
+      if (error instanceof PiRefusedException)
+        return false;
+      throw error;
     }
   }
 
@@ -436,7 +446,13 @@ export class PiAdapter implements IProviderAdapter {
     try {
       if (cancel.aborted)
         return new SignInCheck(AuthStatus.Error, null, version, Resources.piCheckReleased);
-      const defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
+      let defaultProvider: string | null;
+      try {
+        defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
+      }
+      catch (error) {
+        return new SignInCheck(AuthStatus.Error, null, version, cancel.aborted ? Resources.piCheckReleased : FailureDescriber.describe(error));
+      }
       if (Object.isNull(defaultProvider))
         return new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.piChooseModel);
       const result = await this.runner.run(command.withArguments(...Resources.piAuthCheckArguments, defaultProvider, Resources.piJsonArgument), environment,
@@ -590,11 +606,9 @@ export class PiAdapter implements IProviderAdapter {
     const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
     try {
       const state = await client.request(Resources.piGetStateCommand, {}, this.timings.signInCheckTimeout);
-      const starting = state.hasField(Resources.modelField) ? state.readObject(Resources.modelField).readNonBlankString(Resources.providerField) : null;
+      const model = state.hasField(Resources.modelField) ? state.readNullableObject(Resources.modelField) : null;
+      const starting = Object.isNull(model) ? null : model.readNonBlankString(Resources.providerField);
       return starting === Resources.piUnknownProvider ? null : starting;
-    }
-    catch {
-      return null;
     }
     finally {
       await this.close(client);

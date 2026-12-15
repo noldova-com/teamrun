@@ -1,0 +1,62 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.flags {
+  box-sizing: border-box;
+  max-width: var(--nol-teamrun-column-width);
+  margin-inline: auto;
+  margin-block-end: var(--nol-message-block-gap);
+  padding-inline-start: var(--nol-teamrun-gutter-inset);
+  color: var(--nol-text);
+}
+
+.others {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  gap: var(--nol-space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.line {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-inline-end: auto;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--nol-text-message);
+  line-height: var(--nol-line-message);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+nol-teamrun-teammate-status,
+.more,
+.answer,
+.done {
+  flex: none;
+}
+
+.line:hover {
+  text-decoration: underline;
+}

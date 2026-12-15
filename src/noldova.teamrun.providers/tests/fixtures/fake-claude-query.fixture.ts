@@ -10,10 +10,12 @@ import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import type { IClaudeQuery } from "@noldova/teamrun.providers";
+import type { IClaudeMessageStateFrame, IClaudeQuery } from "@noldova/teamrun.providers";
 
 import { FailureStep } from "./failure-step.fixture.js";
 import { GateStep } from "./gate-step.fixture.js";
+import { MessageStateStep } from "./message-state-step.fixture.js";
+import { SdkMessages } from "./sdk-messages.fixture.js";
 import { StampedStep } from "./stamped-step.fixture.js";
 import { ToolAskStep } from "./tool-ask-step.fixture.js";
 import { WaitForCloseStep } from "./wait-for-close-step.fixture.js";
@@ -21,7 +23,8 @@ import { WaitForInputStep } from "./wait-for-input-step.fixture.js";
 import { WaitForStopStep } from "./wait-for-stop-step.fixture.js";
 import { WaitForInterruptStep } from "./wait-for-interrupt-step.fixture.js";
 
-export type FakeQueryStep = SDKMessage | ToolAskStep | FailureStep | WaitForInterruptStep | WaitForStopStep | WaitForInputStep | WaitForCloseStep | StampedStep | GateStep;
+export type FakeQueryStep = SDKMessage | ToolAskStep | FailureStep | WaitForInterruptStep | WaitForStopStep | WaitForInputStep | WaitForCloseStep | StampedStep
+  | MessageStateStep | GateStep;
 
 export class FakeClaudeQuery implements IClaudeQuery {
   public readonly steps: readonly FakeQueryStep[];
@@ -43,6 +46,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public settingsResult: { applied?: { effort?: unknown } } = {};
   public settingsFailure: Error | null = null;
   public settingsThrow: Error | null = null;
+  public settingsGate: GateStep | null = null;
   public settingsCount: number = 0;
   public contextUsageResult: unknown = {};
   public contextUsageFailure: Error | null = null;
@@ -89,7 +93,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
     this.steps = steps;
   }
 
-  public async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
+  public async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage | IClaudeMessageStateFrame> {
     for (const line of this.stderrLines)
       this.options?.stderr?.(line);
     if (!Object.isNull(this.prompt) && !Object.isString(this.prompt))
@@ -102,6 +106,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
         continue;
       }
       if (step instanceof GateStep) {
+        step.arrive();
         await step.opened;
         continue;
       }
@@ -112,6 +117,10 @@ export class FakeClaudeQuery implements IClaudeQuery {
       if (step instanceof StampedStep) {
         const uuid = this.inputs[this.answered - 1]?.uuid ?? this.inputs.at(-1)?.uuid;
         yield Object.isUndefined(uuid) ? step.message : { ...step.message, user_message_uuid: uuid };
+        continue;
+      }
+      if (step instanceof MessageStateStep) {
+        yield SdkMessages.messageState(this.inputs[this.answered - 1]?.uuid ?? String.empty, step.state);
         continue;
       }
       if (step instanceof ToolAskStep) {
@@ -237,10 +246,11 @@ export class FakeClaudeQuery implements IClaudeQuery {
     return this.contextUsageHang ? new Promise(() => {}) : Promise.resolve(this.contextUsageResult as SDKControlGetContextUsageResponse);
   }
 
-  public getSettings(): Promise<{ applied?: { effort?: unknown } }> {
+  public async getSettings(): Promise<{ applied?: { effort?: unknown } }> {
     this.settingsCount += 1;
     if (!Object.isNull(this.settingsThrow))
       throw this.settingsThrow;
+    await this.settingsGate?.opened;
     return Object.isNull(this.settingsFailure) ? Promise.resolve(this.settingsResult) : Promise.reject(this.settingsFailure);
   }
 

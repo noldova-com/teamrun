@@ -70,6 +70,21 @@ export class MessageSendResultTests {
   }
 
   @TestMethod
+  public carriesTheTeammatesItAddressesAndOmitsNone(): void {
+    for (const addressedTeammateIds of [[], ["t1", "t2"]]) {
+      const result = MessageSendResult.fromJson({ ...MessageSendResultTests.json, addressedTeammateIds });
+
+      Assert.areEqual(JSON.stringify(addressedTeammateIds), JSON.stringify(result.addressedTeammateIds));
+      Assert.areEqual(JSON.stringify({ ...MessageSendResultTests.json, addressedTeammateIds }), JSON.stringify(result.toJson()));
+    }
+    const none = MessageSendResult.fromJson(MessageSendResultTests.json);
+    Assert.isNull(none.addressedTeammateIds);
+    Assert.isFalse(Object.hasOwn(none.toJson(), "addressedTeammateIds"));
+    Assert.areEqual("$.addressedTeammateIds.0",
+      Assert.throws(() => MessageSendResult.fromJson({ ...MessageSendResultTests.json, addressedTeammateIds: [1] }), JsonException).path);
+  }
+
+  @TestMethod
   public rejectsInvalidValuesWithTheirPath(): void {
     const exception = Assert.throws(() => MessageSendResult.fromJson({ ...MessageSendResultTests.json, replies: [{ id: "msg-2" }] }), JsonException);
 

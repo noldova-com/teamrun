@@ -8,7 +8,7 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -142,6 +142,14 @@ export class Resources {
   public static readonly wireMessageField: string = "message";
   public static readonly wirePayloadField: string = "payload";
   public static readonly wirePathField: string = "path";
+  public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
+    ProtocolResources.contentShortPreviewLength, 0];
+  public static readonly wireStepWholeLength: number = ProtocolResources.contentShortPreviewLength;
+  public static readonly wireWholeStepFields: readonly string[] = [ProtocolResources.titleField, ProtocolResources.commandField,
+    ProtocolResources.shellCommandField,
+    ProtocolResources.dataField, ProtocolResources.pathField, ProtocolResources.kindField, ProtocolResources.filePathField, ProtocolResources.notebookPathField,
+    ProtocolResources.scratchRootField, ProtocolResources.toolUseIdField];
+  public static readonly wireOwnToolPrefix: string = "teamrun_";
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly frameMargin: number = 65_536;
@@ -247,17 +255,13 @@ export class Resources {
   public static readonly toolsClient: string = "teamrun.tools";
   public static readonly toolsConnection: number = 0;
   public static readonly toolPrefix: string = "teamrun_";
-  public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
-    "terminal_interrupt", "terminal_close"];
-  public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
-    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", "computer_type", "computer_key", "computer_batch"];
+  public static readonly terminalTools: readonly string[] = ProtocolResources.terminalTools;
+  public static readonly computerUseTools: readonly string[] = ProtocolResources.computerUseTools;
   public static readonly terminalFolderBinding: string = "terminal.folder";
   public static readonly terminalSharedBinding: string = "terminal.shared";
   public static readonly terminalOwnerBinding: string = "terminal.owner";
-  public static readonly browserTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
-    "browser_wait_for", "browser_screenshot", "browser_console"];
-  public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
-    "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
+  public static readonly browserTools: readonly string[] = ProtocolResources.browserTools;
+  public static readonly gitTools: readonly string[] = ProtocolResources.gitTools;
   public static readonly pullRequestCreateTool: string = "git_github_pr_create";
   public static readonly referenceField: string = "reference";
   public static readonly urlField: string = "url";
@@ -547,6 +551,19 @@ export class Resources {
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
   public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
+  public static readonly flagTool: string = "teamrun_flag_for_person";
+  public static readonly flagTitle: string = "Flag something for the person";
+  public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
+    + "status, the chat's row, and above the message box, until the person is done with it or you remove it. Use it only for that, never for a report, "
+    + "and never for a question you can't go on without. You can have 5 open flags. It answers with the flag and its id.";
+  public static readonly lineArgument: string = "line";
+  public static readonly flagLineDescription: string = "What to decide or look at, in one line of at most 200 characters.";
+  public static readonly removeFlagTool: string = "teamrun_remove_flag";
+  public static readonly removeFlagTitle: string = "Remove a flag";
+  public static readonly removeFlagDescription: string = "Removes one of your open flags for the person, once the person answered it or it no longer matters.";
+  public static readonly flagIdArgument: string = "flag_id";
+  public static readonly flagIdDescription: string = "The flag's id, as teamrun_flag_for_person answered it.";
+  public static readonly flagNoRunningTurn: string = "This call's turn has ended, so it can't flag anything or remove a flag.";
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "
@@ -587,7 +604,9 @@ export class Resources {
   public static readonly placedTeammateIdDescription: string = "The id of the teammate to place.";
   public static readonly reportOrganizationIdDescription: string = "The id of the organization, when the teammate reports to you in more than one; "
     + "the first such organization when left out.";
-  public static readonly messageTextDescription: string = "The message, which may mention teammates as @<name>.";
+  public static readonly messageTextDescription: string = "The message. "
+    + "Each teammate it addresses with @<name> at its start or at the start of a line answers it; "
+    + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
   public static readonly teammateNameDescription: string = "The teammate's name.";

@@ -13,7 +13,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ForkRequest, McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, ChatMemberSettings, DetailKind, type PlanWindow, PlanWindowName, Provider, ProviderAbility, ReplyAction, ReplyPlan, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, type PlanWindow, PlanWindowName, Provider, ProviderAbility, ReplyAction, ReplyPlan, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { AcpRequestException, CopilotAdapter, CopilotAgent, ExecutableNotFoundException, ModelListException, ProviderAbilityTable, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -67,8 +67,7 @@ export class CopilotAdapterTests {
   public async tellsCopilotItsBackgroundSubAgentsKeepItsTurnOpenUntilTheyEnd(): Promise<void> {
     await using host = new CopilotTestHost();
 
-    Assert.areEqual("A sub-agent of your own that you start in the background keeps your turn open until it ends, and its result reaches you in that turn, "
-      + "so no one can send you a message until then, and stopping your turn ends it.", host.createAdapter().backgroundSubAgentsNote);
+    Assert.areEqual(InstructionKey.SubAgentsCopilot, host.createAdapter().backgroundSubAgentsNote);
   }
 
   @TestMethod

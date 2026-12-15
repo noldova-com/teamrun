@@ -48,6 +48,7 @@ import { ChatMemberParams,
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { SteerOutcome } from "../../enums/steer-outcome.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
@@ -132,7 +133,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly log: ILog | null;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
-  private readonly wakes: ((source: Message, wake: TurnWake, ahead: boolean) => Promise<WakeTurn | null>) | null;
+  private readonly wakes: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly folder: WorkFolder | null;
   private readonly sharedFailures: ReportedSharedMcpFailures;
@@ -178,7 +179,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     log: ILog | null = null,
     tasks: IBackgroundTasksService | null = null,
     planUsage: IPlanUsageService | null = null,
-    wakes: ((source: Message, wake: TurnWake, ahead: boolean) => Promise<WakeTurn | null>) | null = null,
+    wakes: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null = null,
     checkpoints: ReplyCheckpoints | null = null,
     folder: WorkFolder | null = null,
     sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures(),
@@ -700,7 +701,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     try {
-      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, !this.finished);
+      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake);
     }
     finally {
       this.owedWakes?.take(this.message.chatId, wake.taskId);
@@ -721,25 +722,25 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
-  public async steer(steer: TurnSteer): Promise<boolean> {
+  public async steer(steer: TurnSteer): Promise<SteerOutcome> {
     const to = this.steerTo;
     if (Object.isNull(to))
-      return false;
+      return SteerOutcome.Refused;
     const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
     if (!Object.isNull(verdict.refusal)) {
       this.stopRefused(verdict.refusal);
-      return false;
+      return SteerOutcome.Refused;
     }
     if (this.finished || this.run.signal.aborted || this.steerTo !== to)
-      return false;
+      return SteerOutcome.Refused;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer);
     try {
-      return await to(steer);
+      return await to(steer) ? SteerOutcome.Accepted : SteerOutcome.Refused;
     }
     catch (error) {
-      this.log?.write(Resources.formatSteerRefused(this.message.id, Resources.formatFailureKind(error)));
-      return false;
+      this.log?.write(Resources.formatSteerUnknown(this.message.id, Resources.formatFailureKind(error)));
+      return SteerOutcome.Unknown;
     }
   }
 
@@ -748,7 +749,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return detail;
 
     return new TurnDetail(detail.kind, detail.text, { ...detail.payload, [ProtocolResources.scratchRootField]: this.scratchDirectory }, detail.providerItemId,
-      detail.parentItemId);
+      detail.parentItemId, detail.typed);
   }
 
   private storeImage(detail: TurnDetail): TurnDetail {
@@ -763,7 +764,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (Object.isNull(path))
       return detail;
 
-    return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, [Resources.storedPathField]: path }, detail.providerItemId);
+    return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, [Resources.storedPathField]: path },
+      detail.providerItemId, null, detail.typed);
   }
 
   private writeImage(data: string, mediaType: string, sequence: number): string | null {
@@ -781,15 +783,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!ReplyRun.isJsonObject(detail.payload))
       return detail;
     const reported = detail.payload;
-    const waiting = Object.isNull(id) || this.recordsByItem.has(id) ? undefined : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, reported));
+    const waiting = Object.isNull(id) || this.recordsByItem.has(id) ? undefined : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, detail));
     if (!Object.isNull(id) && !Object.isUndefined(waiting)) {
       this.unpairedRecords.splice(this.unpairedRecords.indexOf(waiting), 1);
       this.pair(id, waiting, sequence);
     }
     const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id);
     const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
-    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : secret;
-    const payload = Object.isUndefined(fields) ? reported : { ...reported, ...fields };
+    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(detail, reported) : secret;
+    const payload = Object.isUndefined(fields) ? reported : { ...Object.isUndefined(secret) ? ReplyRun.restoredOf(detail, reported) : reported, ...fields };
     if (Object.isUndefined(mask))
       return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId);
     return new TurnDetail(detail.kind, mask.text(detail.text), { ...mask.object(payload), ...ReplyRun.toolNamesOf(payload) }, id, detail.parentItemId);
@@ -805,10 +807,23 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return names;
   }
 
-  private static typedTextOf(payload: JsonObject): SecretMask | undefined {
+  private static typedTextOf(detail: TurnDetail, payload: JsonObject): SecretMask | undefined {
+    if (!Object.isNull(detail.typed))
+      return new SecretMask([detail.typed]);
     const input = payload[ProtocolResources.servedInputField];
     const text = ReplyRun.isJsonObject(input) ? input[Resources.browserTextField] : undefined;
     return payload[ProtocolResources.servedToolField] === Resources.browserTypeTool && Object.isString(text) ? new SecretMask([text]) : undefined;
+  }
+
+  private static restoredOf(detail: TurnDetail, payload: JsonObject): JsonObject {
+    const typed = detail.typed;
+    return Object.isNull(typed) ? payload : ReplyRun.withTyped(payload, typed);
+  }
+
+  private static withTyped(value: JsonObject, typed: string): JsonObject {
+    return value[Resources.browserTextField] === Resources.maskedSecret && Object.hasOwn(value, Resources.browserReferenceField)
+      ? { ...value, [Resources.browserTextField]: typed }
+      : Object.fromEntries(Object.entries(value).map(([field, entry]) => [field, ReplyRun.isJsonObject(entry) ? ReplyRun.withTyped(entry, typed) : entry]));
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
@@ -839,8 +854,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       && Object.isString(text) ? text : null;
   }
 
-  private static isCallOf(record: ToolCallRecord, payload: JsonValue): boolean {
-    return ReplyRun.isJsonObject(payload) && record.isCallOf(payload[ProtocolResources.servedToolField], payload[ProtocolResources.servedInputField]);
+  private static isCallOf(record: ToolCallRecord, detail: TurnDetail): boolean {
+    if (!ReplyRun.isJsonObject(detail.payload))
+      return false;
+    const payload = ReplyRun.restoredOf(detail, detail.payload);
+    return record.isCallOf(payload[ProtocolResources.servedToolField], payload[ProtocolResources.servedInputField]);
   }
 
   private async startAsync(): Promise<void> {
@@ -1403,7 +1421,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {
-    const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && ReplyRun.isCallOf(record, t.payload));
+    const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && ReplyRun.isCallOf(record, t));
     const stored = Object.isUndefined(step) ? undefined : this.detailsByItem.get(step[0]);
     if (Object.isUndefined(step) || Object.isUndefined(stored)) {
       this.unpairedRecords.push(record);
@@ -1411,7 +1429,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     const [id, reported] = step;
     this.pair(id, record, stored.sequence);
-    const detail = this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id), stored.sequence);
+    const detail = this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id, null, reported.typed), stored.sequence);
     await this.replaceDetailAsync(stored, this.withMarkOf(detail));
   }
 

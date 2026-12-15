@@ -1011,7 +1011,7 @@ export declare enum MethodName {
   ChatTouch = "ChatTouch",
   /**
    * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
-   * answer a teammate's message that mentions no one, keeping the chat's update time. With `start`, it sets the responder
+   * answer a teammate's message that addresses no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
@@ -1276,6 +1276,27 @@ export declare enum MethodName {
    * Parameters: `CommandStartParams`. Result: the `BackgroundTask`.
    */
   CommandStart = "CommandStart",
+  /**
+   * Lists every chat's open flags for the person, the oldest first. Parameters: `null`. Result: `PersonFlagList`.
+   */
+  PersonFlagList = "PersonFlagList",
+  /**
+   * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
+   * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
+   * ended turn is `Unauthorized`, and a sixth open flag of one teammate is `Conflict`.
+   */
+  PersonFlagAdd = "PersonFlagAdd",
+  /**
+   * Takes back a flag the running turn's teammate raised, in any chat, or one the default teammate raised in the turn's chat, and
+   * publishes `PersonFlagsChanged`. Parameters: `PersonFlagRemoveParams`. Result: `null`; an ended turn is `Unauthorized`, and a flag
+   * that isn't open or is another teammate's is `NotFound`.
+   */
+  PersonFlagRemove = "PersonFlagRemove",
+  /**
+   * Ends a flag the person is done with, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagIdParams`. Result: `null`,
+   * also when the flag isn't open any more.
+   */
+  PersonFlagDone = "PersonFlagDone",
   /**
    * A TeamRun window was focused, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
    * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
@@ -1592,6 +1613,11 @@ export declare enum EventName {
    */
   WaitingMessagesChanged = "WaitingMessagesChanged",
   /**
+   * A chat's open flags for the person changed: one was raised, taken back or done. Payload: `PersonFlagsPayload`, with all of the
+   * chat's open flags, the oldest first.
+   */
+  PersonFlagsChanged = "PersonFlagsChanged",
+  /**
    * An organization changed: it was created, renamed or given another folder, a department was created, renamed, moved or deleted,
    * a leader was set or cleared, a teammate changed department, or a deleted teammate left its department. Payload: `Organization`,
    * the whole organization after the change.
@@ -1656,6 +1682,14 @@ export declare class McpRequestException extends ProtocolException {
  * texts. Code reads names only; enum values stay in their enums.
  */
 export declare class Resources {
+  /** The most characters a flag's line has. */
+  public static readonly maximumPersonFlagLength: number;
+  /** The most flags one teammate has open at a time. */
+  public static readonly maximumPersonFlags: number;
+  /** The wire name of a flag's line. */
+  public static readonly lineField: string;
+  /** The wire name of a flag's id in the parameters that name one. */
+  public static readonly flagIdField: string;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;
@@ -1680,6 +1714,10 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly mentionedTeammateIdsField: string;
+  /**
+   * Name of a send result's addressed teammates field: `addressedTeammateIds`.
+   */
+  public static readonly addressedTeammateIdsField: string;
   /**
    * Participant send protocol literal.
    */
@@ -1817,6 +1855,9 @@ export declare class Resources {
   /** The refusal of a send that names its sender other than by its turn's token. */
   public static readonly senderFromTokenOnly: string;
   public static readonly wakeWhenDoneField: string;
+  public static readonly answeredFlagIdsField: string;
+  /** The refusal of a send by a teammate's turn that answers flags. */
+  public static readonly answersFromPersonOnly: string;
   public static readonly wakeFromTokenOnly: string;
   public static readonly deliveryField: string;
   /** The refusal of a waiting message with a teammate's sender token. */
@@ -2460,6 +2501,14 @@ export declare class Resources {
    * The most characters of JSON text one message page carries, beside its count limit; one message is always sent.
    */
   public static readonly messagePageLength: number;
+  /**
+   * The most nested levels a step's or an approval's payload keeps, which leaves room for the levels of the messages that carry it.
+   */
+  public static readonly payloadMaximumDepth: number;
+  /** Holds, in the payload of a note that stands for an unreadable step or message, its saved JSON as text. */
+  public static readonly storedJsonField: string;
+  /** What stands where a value nests deeper than the levels kept. */
+  public static formatNestedTooDeep(levels: number): string;
   /**
    * The protocol's frame cap, in characters.
    */
@@ -3341,6 +3390,7 @@ export declare class Resources {
    * Name of a search's limit: `limit`.
    */
   public static readonly limitField: string;
+  public static readonly shortensStepsField: string;
   /**
    * Name of a search result's hits: `hits`.
    */
@@ -3859,6 +3909,24 @@ export declare class Resources {
   public static readonly projectlessPageProfile: string;
   /** The name of TeamRun's MCP server, `teamrun`, under which each provider's configuration names it. */
   public static readonly mcpServerName: string;
+  /**
+   * Terminal's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly terminalTools: readonly string[];
+  /** The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`. */
+  public static readonly hiddenInputFields: ReadonlyMap<string, string>;
+  /**
+   * Computer use's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly computerUseTools: readonly string[];
+  /**
+   * The Browser module's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly browserTools: readonly string[];
+  /**
+   * The Git and GitHub modules' agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly gitTools: readonly string[];
   public static readonly transportField: string;
   public static readonly variablesField: string;
   public static readonly headersField: string;
@@ -4971,7 +5039,7 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order; `false` otherwise, including for a step without its input.
+   * order and without the text of `Resources.hiddenInputFields`, which the step may hide; `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
@@ -5184,7 +5252,7 @@ export declare class Chat {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * The responder chosen in the chat's composer to answer a teammate's message that mentions no one: a teammate, or
+   * The responder chosen in the chat's composer to answer a teammate's message that addresses no one: a teammate, or
    * the default teammate's provider, model, effort and provider. `null` when none is chosen. It may name a teammate
    * that has since been deleted or left the chat, or a provider since removed; a send then treats it as none.
    * Rows stored before it existed read as `null`.
@@ -5258,7 +5326,7 @@ export declare class Chat {
    * @param forkedSession The forked session a rewind left, or `null` (the default).
    * @param sessionReset Whether the next reply must start a fresh provider session fed with the transcript (set by a
    * rewind, cleared by the next send); `false` by default.
-   * @param responder The responder chosen to answer a message that mentions no one, or `null` (the default).
+   * @param responder The responder chosen to answer a message that addresses no one, or `null` (the default).
    * @param edited Whether the chat was changed; `false` by default.
    * @param folder The chat's own folder, or `null` (the default).
    * @param planFirst Whether the chat plans first; `false` by default.
@@ -5331,7 +5399,7 @@ export declare class Chat {
   /**
    * Returns a copy with another chosen responder, keeping the update time, so choosing one doesn't move the chat in
    * the newest-first list.
-   * @param responder The responder chosen to answer a message that mentions no one, or `null` for none.
+   * @param responder The responder chosen to answer a message that addresses no one, or `null` for none.
    * @returns The copy.
    */
   public withResponder(responder: ChatResponder | null): Chat;
@@ -5540,6 +5608,11 @@ export declare class Message {
    */
   public readonly hasEarlierDetails: boolean;
   /**
+   * The files the whole reply changed, each with the lines it added and removed, on a message the runtime shortened or cut by its details,
+   * whose own details then no longer give them; `null` on every other message, and then omitted from JSON.
+   */
+  public readonly files: readonly FileChangeSummary[] | null;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5607,6 +5680,7 @@ export declare class Message {
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
+   * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5633,7 +5707,8 @@ export declare class Message {
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
-    hasEarlierDetails?: boolean);
+    hasEarlierDetails?: boolean,
+    files?: readonly FileChangeSummary[] | null);
 
   /**
    * Reads a message from untrusted JSON.
@@ -5692,12 +5767,19 @@ export declare class Message {
   public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message;
 
   /**
-   * A copy with these details in place of the message's own.
+   * A copy with these details in place of the message's own, without `files`, which were those of the details it had.
    * @param details The details.
    * @param hasEarlierDetails Whether details before these were cut off; false by default.
    * @returns The copy.
    */
   public withDetails(details: readonly MessageDetail[], hasEarlierDetails?: boolean): Message;
+
+  /**
+   * A copy that carries the files the whole reply changed.
+   * @param files The files; `null` when the message's own details give them.
+   * @returns The copy.
+   */
+  public withFiles(files: readonly FileChangeSummary[] | null): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -5794,6 +5876,9 @@ export declare class MessageDetail {
    * `MessageContentRead` or `MessageCutRead`.
    */
   public get isPartial(): boolean;
+
+  /** Whether the detail is the note that stands for a saved step or message TeamRun can't read. */
+  public get isUnreadable(): boolean;
 
   /**
    * Checks whether a step title simply repeats a command.
@@ -7375,8 +7460,12 @@ export declare enum InstructionKey {
   Organization = "Organization",
   /** Background commands. */
   Background = "Background",
+  /** Flags for the person. */
+  Flags = "Flags",
   /** Showing a page. */
   Pages = "Pages",
+  /** What showing a page must not do, sent right after that text; locked. */
+  PagesLimit = "PagesLimit",
   /** Who sent a message from another chat's teammate; locked. */
   FromOther = "FromOther",
   /** Who sent a message from another chat's default teammate; locked. */
@@ -7393,6 +7482,10 @@ export declare enum InstructionKey {
   CommandMessages = "CommandMessages",
   /** Sending to other chats from the command line. */
   CommandSend = "CommandSend",
+  /** How to hand a message to the command line, so that no shell reads it; locked. */
+  CommandSendInput = "CommandSendInput",
+  /** Flags for the person, from the command line. */
+  CommandFlags = "CommandFlags",
   /** Who sent a message from another chat's teammate, for the command line; locked. */
   CommandFromOther = "CommandFromOther",
   /** Who sent a message from another chat's default teammate, for the command line; locked. */
@@ -7401,6 +7494,8 @@ export declare enum InstructionKey {
   CommandTitles = "CommandTitles",
   /** The brief of TeamRun's explorer and helper sub-agents. */
   SubAgent = "SubAgent",
+  /** What a sub-agent may not do, sent right after its brief; locked. */
+  SubAgentLimits = "SubAgentLimits",
   /** The note that a sender waits for the reply. */
   Awaited = "Awaited",
   /** The note that earlier messages were left out. */
@@ -7418,7 +7513,145 @@ export declare enum InstructionKey {
   /** That the summary uses no tools; locked. */
   SummaryNoTools = "SummaryNoTools",
   /** The chat title prompt; locked. */
-  Title = "Title"
+  Title = "Title",
+  /** The note on background sub-agents for ACP agents, whose sub-agents end with the turn. */
+  SubAgentsAcp = "SubAgentsAcp",
+  /** The note on background sub-agents for Copilot, whose sub-agents keep the turn open. */
+  SubAgentsCopilot = "SubAgentsCopilot",
+  /** The prompt of a Codex turn that a background sub-agent's end wakes. */
+  CodexWake = "CodexWake",
+  /** The prompt of a Claude turn that a background task's end wakes. */
+  ClaudeTaskEnded = "ClaudeTaskEnded",
+  /** The role wrapper for providers that take the role inside the message. */
+  RolePrompt = "RolePrompt",
+  /** The role wrapper's line for a teammate with no role. */
+  RoleNone = "RoleNone",
+  /** The marker before a local model's summary of its session. */
+  LocalSummary = "LocalSummary",
+  /** The first line of a wake after work sent to another chat ended. */
+  WakeChat = "WakeChat",
+  /** The line before each reply in that wake. */
+  WakeReply = "WakeReply",
+  /** The line on a reply without text in that wake. */
+  WakeReplyEmpty = "WakeReplyEmpty",
+  /** The line on a reply that was cancelled, failed or was interrupted in that wake. */
+  WakeReplyUnfinished = "WakeReplyUnfinished",
+  /** The line on the hand-offs that ended there. */
+  WakeHandOffs = "WakeHandOffs",
+  /** The last line of that wake, on reading a message whole. */
+  WakeReadWhole = "WakeReadWhole",
+  /** The line on a chat deleted between the work's end and its wake. */
+  WakeChatDeletedSince = "WakeChatDeletedSince",
+  /** A sub-agent's end. */
+  WakeSubAgent = "WakeSubAgent",
+  /** A background command's end. */
+  WakeCommand = "WakeCommand",
+  /** Work sent to another chat lost to a restart; its first words are locked. */
+  WakeLost = "WakeLost",
+  /** Several pieces of work sent to one chat lost to a restart. */
+  WakeLostMany = "WakeLostMany",
+  /** Work sent to a chat that was deleted; its first words are locked. */
+  WakeChatDeleted = "WakeChatDeleted",
+  /** Several pieces of work sent to a chat that was deleted; its first words are locked. */
+  WakeChatDeletedMany = "WakeChatDeletedMany",
+  /** Work lost in several chats at once. */
+  WakesLost = "WakesLost",
+  /** A background command lost to a restart; its first words are locked. */
+  WakeCommandLost = "WakeCommandLost",
+  /** A sub-agent lost to a restart; its first words are locked. */
+  WakeSubAgentLost = "WakeSubAgentLost",
+  /** The session's own summary at the start of a handover. */
+  HandoverSummary = "HandoverSummary",
+  /** The line on the messages a handover leaves out. */
+  HandoverLeftOut = "HandoverLeftOut",
+  /** The mark where a handover cuts a summary. */
+  HandoverCut = "HandoverCut",
+  /** The mark where a handover cuts a tool result. */
+  HandoverResultCut = "HandoverResultCut",
+  /** The mark at the end of a sub-agent's result that was cut. */
+  SubAgentResultCut = "SubAgentResultCut",
+  /** The opening of a session after TeamRun's own compaction. */
+  Compacted = "Compacted",
+  /** The role line of a message from the Organization view; its first sentence is locked. */
+  OrganizationRole = "OrganizationRole",
+  /** The message TeamRun sends as the person when a plan is approved. */
+  PlanApproved = "PlanApproved",
+  /** The person's answer to a provider's question. */
+  QuestionReply = "QuestionReply",
+  /** The opening of the transcript for a teammate joining a chat. */
+  Joining = "Joining",
+  /** The opening of the messages a teammate catches up on. */
+  CatchingUp = "CatchingUp",
+  /** The labels before each message of a transcript; locked. */
+  TranscriptLabels = "TranscriptLabels",
+  /** The opening of a transcript that stands in for a lost session. */
+  Resumed = "Resumed",
+  /** The line before the person's message after that transcript. */
+  ResumedPerson = "ResumedPerson",
+  /** The line before a message from another chat after that transcript; locked. */
+  ResumedChat = "ResumedChat",
+  /** The note on a background command the person stopped; its first words are locked. */
+  Stopped = "Stopped",
+  /** The note on several background commands the person stopped; its first words are locked. */
+  StoppedMany = "StoppedMany",
+  /** The line before a message's attached files; locked. */
+  Attachments = "Attachments",
+  /** The line on images a model without images doesn't get. */
+  ImagesLeftOut = "ImagesLeftOut",
+  /** The sender line of a message from another chat's default teammate; locked. */
+  DefaultSender = "DefaultSender",
+  /** The sender line of a message from outside TeamRun; locked. */
+  OutsideSender = "OutsideSender",
+  /** The line telling a teammate its reply goes back to the outside session; locked. */
+  OutsideAnswer = "OutsideAnswer",
+  /** The line that marks where an outside message ends; locked. */
+  OutsideEnd = "OutsideEnd",
+  /** The sender line of a message from TeamRun itself; locked. */
+  TeamRunSender = "TeamRunSender",
+  /** The refusal of a changing tool in a read-only mode; locked. */
+  ReadOnlyRefused = "ReadOnlyRefused",
+  /** The refusal of a teammate's message that asks for an unrestricted mode; locked. */
+  UnrestrictedRefused = "UnrestrictedRefused",
+  /** The refusal of an MCP tool TeamRun doesn't let Claude use; locked. */
+  ClaudeMcpRefused = "ClaudeMcpRefused",
+  /** The refusal of a send as a teammate whose turn has ended; locked. */
+  SenderTurnEnded = "SenderTurnEnded",
+  /** The answer to a send the person refused; locked. */
+  SendNotAllowed = "SendNotAllowed",
+  /** The refusal of a message to a teammate who isn't the sender's report; locked. */
+  NotYourReport = "NotYourReport",
+  /** The refusal of a message to a report further down; locked. */
+  ReportThrough = "ReportThrough",
+  /** The refusal of settings outside the teammate's own chat; locked. */
+  MemberSettingsRefused = "MemberSettingsRefused",
+  /** The refusal of a session reset outside the teammate's own chat; locked. */
+  SessionResetRefused = "SessionResetRefused",
+  /** The answer to a panel call while the person types; locked. */
+  PanelRefused = "PanelRefused",
+  /** The refusal of a tool call whose token names no member of a chat; locked. */
+  McpTokenRefused = "McpTokenRefused",
+  /** The refusal of a tool call without a running turn; locked. */
+  McpNoRunningTurn = "McpNoRunningTurn",
+  /** The refusal of a tool call after the person stopped the turn; locked. */
+  McpTurnStopped = "McpTurnStopped",
+  /** Pi's refusal of a changing tool in its read-only mode; locked. */
+  PiReadOnly = "PiReadOnly",
+  /** Pi's answer to a tool the person refused; locked. */
+  PiRefused = "PiRefused",
+  /** The refusal of a sub-agent TeamRun doesn't know; locked. */
+  SubAgentUnavailable = "SubAgentUnavailable",
+  /** The refusal of an explorer on a provider without a read-only mode; locked. */
+  ExplorerUnavailable = "ExplorerUnavailable",
+  /** The refusal of an explorer's change; locked. */
+  ExplorerDenied = "ExplorerDenied",
+  /** The refusal of a sub-agent past the limit; locked. */
+  SubAgentLimit = "SubAgentLimit",
+  /** The refusal of a background command where none can start; locked. */
+  CommandsUnavailable = "CommandsUnavailable",
+  /** The refusal of a background command past the limit; locked. */
+  CommandLimit = "CommandLimit",
+  /** The teammate's open flags, after the person's message. */
+  OpenFlags = "OpenFlags"
 }
 
 /**
@@ -9120,7 +9353,11 @@ export declare enum PageEventName {
   /**
    * An open view of the page didn't answer its ping in time.
    */
-  PageStopped = "PageStopped"
+  PageStopped = "PageStopped",
+  /**
+   * The page stopped before, and none of its open views is missing its ping any more.
+   */
+  PageAnswered = "PageAnswered"
 }
 
 /**
@@ -9671,7 +9908,7 @@ export declare class ReadingPositionSaveParams {
 }
 
 /**
- * The responder a chat's composer chose to answer a teammate's message that mentions no one: either a teammate, or
+ * The responder a chat's composer chose to answer a teammate's message that addresses no one: either a teammate, or
  * the default teammate's settings with the provider it runs on.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -9852,7 +10089,7 @@ export declare class ComposerDefaultSaveParams {
 
 /**
  * The parameters of `ChatResponderSet`: a chat and the responder its composer chose to answer a teammate's
- * message that mentions no one.
+ * message that addresses no one.
  */
 export declare class ChatResponderParams {
   /**
@@ -11423,17 +11660,23 @@ export declare class MessageDetailsPageParams {
   public readonly beforeSequence: number | null;
 
   /**
+   * Whether the steps' long strings are shortened, each named in its detail's `clips`, so one page carries more steps; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
+
+  /**
    * Initializes the parameters.
    * @param messageId The `Message` id.
    * @param beforeSequence The first detail sequence the reader holds, or `null`.
+   * @param shortensSteps Whether the steps' long strings are shortened.
    * @throws ArgumentException when `messageId` is blank.
    * @throws ArgumentOutOfRangeException when `beforeSequence` is not null and not a non-negative integer.
    */
-  public constructor(messageId: string, beforeSequence: number | null);
+  public constructor(messageId: string, beforeSequence: number | null, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `messageId` and `beforeSequence`.
+   * @param value The untrusted value, expected to carry `messageId`, `beforeSequence`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type; the exception names the
@@ -11903,6 +12146,11 @@ export declare class MessagePageParams {
    * How many messages at most; 1 through 500.
    */
   public readonly limit: number;
+  /**
+   * Whether a page over the frame's share is made to fit by shortening the long strings of its steps, each named in its detail's `clips`,
+   * before any message is left out; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
 
   /**
    * Initializes the parameters.
@@ -11910,16 +12158,17 @@ export declare class MessagePageParams {
    * @param beforeSequence Return the messages before this sequence, or `null`.
    * @param afterSequence Return the messages after this sequence, or `null`.
    * @param limit How many messages at most; 1 through 500.
+   * @param shortensSteps Whether a page that doesn't fit has its steps' long strings shortened first.
    * @throws ArgumentException when `chatId` is blank or both cursors are given;
    * `ArgumentOutOfRangeException` when a cursor is negative or not an integer, or the limit is
    * out of range.
    */
-  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number);
+  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `chatId`, the nullable
-   * `beforeSequence` and `afterSequence`, `limit`.
+   * `beforeSequence` and `afterSequence`, `limit`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -11960,7 +12209,8 @@ export declare class MessageSendParams {
   /**
    * The teammates `text` names, in the order they first appear there: exactly what `MentionResolver.resolve` finds in `text`
    * among the current teammates, or `MentionResolver.resolveTeammateText` for a send with a sender token; a repeated identity runs once.
-   * Core refuses any other list with `Conflict`.
+   * Core refuses any other list with `Conflict`. Each of them answers the person's message; a send with a sender token starts only those that
+   * `MentionResolver.resolveAddressed` finds.
    */
   public readonly mentionedTeammateIds: readonly string[];
   /**
@@ -11981,6 +12231,11 @@ export declare class MessageSendParams {
    */
   public readonly wakeWhenDone: boolean;
   /**
+   * The ids of the chat's open flags the person's text answers. Core ends them once the message goes to the teammate, so one that
+   * still waits leaves them open; an id that names no open flag of the chat does nothing. Omitted from JSON when empty.
+   */
+  public readonly answeredFlagIds: readonly string[];
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -11997,17 +12252,19 @@ export declare class MessageSendParams {
    * @param responderTeammateId The named default responder, or `null` for the unnamed one; defaults to `null`.
    * @param senderToken The token of the sending teammate's turn, or `null` for the person; defaults to `null`.
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
+   * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
-   * settings, or when `wakeWhenDone` is `true` without `senderToken`; a send with `senderToken` may name none, and its chat's
-   * chosen responder answers it.
+   * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
+   * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
     mentionedTeammateIds?: readonly string[],
     responderTeammateId?: string | null,
     senderToken?: string | null,
-    wakeWhenDone?: boolean);
+    wakeWhenDone?: boolean,
+    answeredFlagIds?: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -12050,15 +12307,21 @@ export declare class MessageSendResult {
    * `null`.
    */
   public readonly wakeId: string | null;
+  /**
+   * The teammates a teammate's message addresses, as Core read them against every teammate when it was sent, without its sender, or
+   * `null` for a person's or an outside agent's message and for a result from before this field. Omitted from JSON when `null`.
+   */
+  public readonly addressedTeammateIds: readonly string[] | null;
 
   /**
    * Initializes the result.
    * @param sent The user's message as stored.
    * @param replies The pending replies in responder order, empty when all responders are unavailable.
    * @param wakeId The recorded wake's id, or `null`; defaults to `null`.
+   * @param addressedTeammateIds The teammates a teammate's message addresses, or `null`; defaults to `null`.
    * @throws ArgumentException when `wakeId` is present but blank.
    */
-  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null);
+  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null);
 
   /**
    * Reads the result from untrusted JSON.
@@ -13231,6 +13494,25 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
+  /**
+   * Counts the changes a reply's edited-files card lists.
+   * @param details The reply's whole recorded details, in order.
+   * @returns The files `editedFilesOf` gives, then those `commandOutputsOf` gives, which are marked as command output.
+   */
+  public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[];
+  /**
+   * Finds the details a reply's changes are read from: the steps that changed a file, and the results that hold their patches.
+   * @param details The recorded details, in order.
+   * @param path The file whose changes to find; `null`, the default, for every file.
+   * @returns The details' sequence numbers, in order.
+   */
+  public sequencesOf(details: readonly MessageDetail[], path?: string | null): readonly number[];
+  /**
+   * Tells the details a reply's changes can be read from by their payload's fields alone, so the others needn't be read.
+   * @param payload A recorded detail's payload.
+   * @returns Whether it lists changes, holds a patch, or is a tool's call on a file.
+   */
+  public mayChangeFiles(payload: JsonValue): boolean;
 }
 
 /**
@@ -15874,6 +16156,35 @@ export declare class TeammateName {
   public static initials(name: string): string;
 }
 
+/**
+ * Keeps JSON within a number of nested levels, so a value a provider sent always reads again. An object counts as one level, and each
+ * object or array within it as one more.
+ */
+export declare class JsonDepth {
+  /**
+   * Tells whether a step's or an approval's payload had a part left out because it nested too deep.
+   */
+  public static isCut(payload: JsonValue): boolean;
+  /**
+   * Returns the value with each object or array beyond the levels replaced by a short text that says so; the same value when it nests no deeper.
+   * @param value The value.
+   * @param levels The most levels to keep.
+   */
+  public static limit(value: JsonValue, levels: number): JsonValue;
+  /**
+   * Checks a value as `JsonReader.toJsonValue` does, except that what nests deeper than `JsonReader.maximumDepth` is replaced, not refused.
+   */
+  public static read(value: unknown, path?: string): JsonValue;
+  /**
+   * Parses a JSON object as `JsonReader.parse` does, except that what nests deeper than `JsonReader.maximumDepth` is replaced, not refused.
+   */
+  public static parse(text: string, path?: string): JsonReader;
+  /**
+   * Parses any JSON value as `JsonReader.parseValue` does, except that what nests deeper than `JsonReader.maximumDepth` is replaced, not refused.
+   */
+  public static parseValue(text: string, path?: string): JsonValue;
+}
+
 /** The order every list of providers or teammates shows them in. */
 export declare class NameOrder {
   /**
@@ -16377,6 +16688,292 @@ export declare class TeammateWork {
    * @throws JsonException when a field is missing or invalid.
    */
   public static fromJson(value: unknown, path?: string): TeammateWork;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A flag a teammate raised for the person: something to decide or look at that can wait.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlag {
+  /**
+   * The flag's id.
+   */
+  public readonly id: string;
+
+  /**
+   * The id of the chat it was raised in.
+   */
+  public readonly chatId: string;
+
+  /**
+   * The id of the teammate that raised it, or `null` for the chat's default teammate.
+   */
+  public readonly teammateId: string | null;
+
+  /**
+   * The id of the reply that raised it.
+   */
+  public readonly messageId: string;
+
+  /**
+   * The sequence of that reply in its chat.
+   */
+  public readonly messageSequence: number;
+
+  /**
+   * The flag's one line, at most 200 characters.
+   */
+  public readonly line: string;
+
+  /**
+   * ISO 8601 timestamp of when it was raised.
+   */
+  public readonly createdAt: string;
+
+  /**
+   * Initializes the value.
+   * @param id The flag's id.
+   * @param chatId The id of the chat it was raised in.
+   * @param teammateId The id of the teammate that raised it, or `null` for the chat's default teammate.
+   * @param messageId The id of the reply that raised it.
+   * @param messageSequence The sequence of that reply in its chat.
+   * @param line The flag's one line, at most 200 characters.
+   * @param createdAt ISO 8601 timestamp of when it was raised.
+   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @throws ArgumentOutOfRangeException when the sequence isn't a whole number from 0.
+   */
+  public constructor(id: string, chatId: string, teammateId: string | null, messageId: string, messageSequence: number, line: string,
+    createdAt: string);
+
+  /**
+   * Checks a flag's line.
+   * @param line The line.
+   * @throws ArgumentException when it is blank, longer than 200 characters or holds a line break.
+   */
+  public static requireLine(line: string): void;
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlag;
+
+  /**
+   * Reads the value from a reader already at it.
+   * @param reader The reader.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): PersonFlag;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The payload of `PersonFlagsChanged`: all of a chat's open flags, the oldest first.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagsPayload {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+
+  /**
+   * The chat's open flags, possibly none.
+   */
+  public readonly flags: readonly PersonFlag[];
+
+  /**
+   * Initializes the value.
+   * @param chatId The chat's id.
+   * @param flags The chat's open flags, possibly none.
+   * @throws ArgumentException when `chatId` is blank or a flag is another chat's.
+   */
+  public constructor(chatId: string, flags: readonly PersonFlag[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagsPayload;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `PersonFlagList`: every chat's open flags, the oldest first.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagList {
+  /**
+   * The flags, possibly none.
+   */
+  public readonly flags: readonly PersonFlag[];
+
+  /**
+   * Initializes the value.
+   * @param flags The flags, possibly none.
+   */
+  public constructor(flags: readonly PersonFlag[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonFlagAdd`: a flag a running turn raises.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagAddParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The flag's one line, at most 200 characters.
+   */
+  public readonly line: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param line The flag's one line, at most 200 characters.
+   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   */
+  public constructor(senderToken: string, line: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagAddParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonFlagRemove`: a flag a running turn takes back.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagRemoveParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The flag's id.
+   */
+  public readonly flagId: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param flagId The flag's id.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(senderToken: string, flagId: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagRemoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonFlagDone`: the flag the person is done with.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagIdParams {
+  /**
+   * The flag's id.
+   */
+  public readonly flagId: string;
+
+  /**
+   * Initializes the value.
+   * @param flagId The flag's id.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(flagId: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagIdParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.

@@ -79,6 +79,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   private text: string | null = null;
   private session: string | null = null;
   private tokens: number | null = null;
+  private instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits;
 
   public readonly id: string;
   public readonly messageId: string;
@@ -224,6 +225,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     this.launchGate = gate;
   }
 
+  public useInstructionEdits(edits: ReadonlyMap<string, string>): void {
+    this.instructionEdits = edits;
+  }
+
   public async restrictedAsync(): Promise<boolean> {
     const gate = this.launchGate;
     let restricted = false;
@@ -281,7 +286,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     if (SubAgentRun.toolKinds.has(detail.kind) && !Object.isNull(detail.providerItemId))
       this.tools.add(detail.providerItemId);
     await this.parent.onDetailAsync(new TurnDetail(detail.kind === DetailKind.Text ? DetailKind.Note : detail.kind, detail.text, detail.payload,
-      this.itemOf(detail.providerItemId), Object.isNull(detail.parentItemId) ? this.id : this.idOf(detail.parentItemId)));
+      this.itemOf(detail.providerItemId), Object.isNull(detail.parentItemId) ? this.id : this.idOf(detail.parentItemId), detail.typed));
   }
 
   public onThinking(): void { }
@@ -445,7 +450,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   private result(): string | null {
     if (Object.isNull(this.text) || this.text.length <= Resources.subAgentResultLimit)
       return this.text;
-    return `${this.text.slice(0, Resources.subAgentResultLimit)}${Resources.formatSubAgentResultCut(this.text.length - Resources.subAgentResultLimit)}`;
+    return `${this.text.slice(0, Resources.subAgentResultLimit)}${Resources.formatSubAgentResultCut(this.text.length - Resources.subAgentResultLimit, this.instructionEdits)}`;
   }
 
   private named(payload: JsonValue): JsonValue {

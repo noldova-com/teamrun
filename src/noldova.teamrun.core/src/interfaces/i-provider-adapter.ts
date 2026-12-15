@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ForkedSession, OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModelList, ProviderSignInCommand, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
+import type { ForkedSession, InstructionKey, OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModelList, ProviderSignInCommand, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 import type { SessionCarry } from "../enums/session-carry.js";
 import type { ForkRequest } from "../models/fork-request.js";
@@ -30,7 +30,7 @@ export interface IProviderAdapter {
   readonly explorerMode?: string;
   readonly explorerUnavailable?: string;
   readonly subAgentUnavailable?: string | undefined;
-  readonly backgroundSubAgentsNote?: string | null;
+  readonly backgroundSubAgentsNote?: InstructionKey | null;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
   readonly planExitKind?: string | null;

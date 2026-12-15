@@ -47,9 +47,10 @@ const rootWith = (specs: readonly string[]): string => {
   const root = mkdtempSync(path.join(tmpdir(), "end-to-end-"));
   folders.push(root);
   const folder = path.join(root, "src", "noldova.teamrun", "tests", "e2e");
-  mkdirSync(path.join(folder, "docs-shots"), { recursive: true });
-  for (const spec of specs)
+  for (const spec of specs) {
+    mkdirSync(path.dirname(path.join(folder, spec)), { recursive: true });
     writeFileSync(path.join(folder, spec), "");
+  }
   writeFileSync(path.join(folder, EndToEndSpecs.TIMES_FILE), JSON.stringify(TIMES));
   return root;
 };
@@ -134,13 +135,13 @@ describe("EndToEndTest", () => {
   it("runs every end-to-end spec of this repository in exactly one of the parts the workflow starts, on each system", async () => {
     const repository = path.resolve(import.meta.dirname, "..", "..", "..");
     const onDisk = specsOnDisk(path.join(repository, "src", "noldova.teamrun", "tests", "e2e"));
-    const folder = path.join(rootWith([...onDisk, "untimed.spec.ts"]), "src", "noldova.teamrun", "tests", "e2e");
+    const folder = path.join(rootWith([...onDisk, "new-folder/untimed.spec.ts"]), "src", "noldova.teamrun", "tests", "e2e");
     copyFileSync(path.join(repository, "src", "noldova.teamrun", "tests", "e2e", EndToEndSpecs.TIMES_FILE), path.join(folder, EndToEndSpecs.TIMES_FILE));
     const workflow = readFileSync(path.join(repository, ".github", "workflows", "build-and-test.yml"), "utf8");
     const shards = /^ +end-to-end-shards: (?<shards>.+)$/mu.exec(workflow)?.groups?.["shards"] ?? "";
     const [push = [], pullRequest = [], ...others] = [...shards.matchAll(/'(?<targets>[^']+=[^']+)'/gu)].map(t => (t.groups?.["targets"] ?? "").split(" "));
     const jobs = [...push.map(t => ({ target: t, isPullRequest: false })), ...pullRequest.map(t => ({ target: t, isPullRequest: true }))];
-    const everySpec = [...onDisk, "untimed.spec.ts"].sort();
+    const everySpec = [...onDisk, "new-folder/untimed.spec.ts"].sort();
     const seen: string[] = [];
 
     for (const { target, isPullRequest } of jobs) {

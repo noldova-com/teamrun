@@ -111,7 +111,7 @@ export class WakeTurns {
     this.runningTasksAsync = callbacks.runningTasksAsync;
   }
 
-  public async startWakeAsync(source: Message, wake: TurnWake, ahead: boolean): Promise<WakeTurn | null> {
+  public async startWakeAsync(source: Message, wake: TurnWake): Promise<WakeTurn | null> {
     const chat = await this.chats.findAsync(source.chatId);
     if (Object.isNull(chat) || (wake.compaction && !await this.compactsWhenIdleAsync(chat)))
       return null;
@@ -143,9 +143,10 @@ export class WakeTurns {
     if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
       return null;
     const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
-      () => this.wakeReachAsync(source, provenance), plansFirst);
-    const step = this.replyHops.get(source.chatId)?.get(source.id);
-    if (Object.isUndefined(step) || this.state.closing)
+      () => this.wakeReachAsync(source, provenance), plansFirst, () => this.context.instructionEdits.readTextsAsync());
+    const steps = this.replyHops.get(source.chatId);
+    const step = steps?.get(source.id);
+    if (Object.isUndefined(steps) || Object.isUndefined(step) || this.state.closing)
       return null;
     const activity = this.context.projectActivity;
     const lease = activity.tryEnterTurn(folder.path);
@@ -157,7 +158,7 @@ export class WakeTurns {
       finally {
         release();
       }
-      return this.startWakeAsync(source, wake, ahead);
+      return this.startWakeAsync(source, wake);
     }
     const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
@@ -200,8 +201,10 @@ export class WakeTurns {
     if (!Object.isNull(group)) {
       this.state.join(group, [item]);
       activity.leave(lease);
-      if (ahead)
+      if (!wake.waitsItsTurn) {
+        steps.set(reply.id, step);
         this.followAhead(item, turn, folder);
+      }
       return turn;
     }
 
@@ -233,7 +236,7 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       await run.followAsync(wake);
-      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
     finally {

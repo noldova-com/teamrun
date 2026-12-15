@@ -7,6 +7,148 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.29
+
+### Added
+
+- **The rest of the texts TeamRun adds, on Settings › Instructions:** the wakes, handover and compaction texts, the Organization view's role line, the messages TeamRun sends as you, the lines around a message, and the providers' own role wrapper and wake prompts, with TeamRun's refusals, are rows of the page, editable or locked (#1139).
+  An edit reaches each teammate from its next turn, and with no edits every text stays as it was.
+- **Flags for you:** a teammate can put one line in front of you, for something to decide or look at that can wait while it works on (#1396).
+  A blue dot, **For you, no rush**, marks the teammate and the chat, and the line shows above the message box with **Answer** and **Done**.
+  A teammate that can't work, or is at its usage limit, now shows a red ring, and its card says why it can't work.
+- **Messages to other chats fold into one line:** two or more messages a reply sends in a row show as one line, such as "3 messages to Bob, Alice", which opens to each (#1432).
+  A reply that only sends messages to other chats now joins the group of messages it answers, whose line also says how many were sent.
+  A reply with something to read, and one that runs, waits for you or failed, always stays in view.
+  Group messages sent to other chats in a row, under Settings › TeamRun › Chat details, turns the new line off.
+
+### Changed
+
+- **Replies under one name share one footer:** several replies in a row from the same teammate read as one message, as far apart as two paragraphs, with one **Copy** and one **Show stats** under the last (#1363).
+  **Copy** takes all their texts, and **Show stats** shows their totals and a line for each reply.
+- **From a reply to its running tasks:** the count in a reply's header, such as `1 task running`, is now a button that opens Background tasks, scrolls to the reply's newest running task and marks the reply's tasks for a moment (#1398).
+  With agents running too, as in `1 task, 2 agents running`, the agents part opens Sub-agents.
+  The count and the header's other labels, such as **Waiting for permission**, are now as small as the time beside them.
+- **Opened messages are easier to read:** the lines of an opened message from another chat, and of an opened **To** or **Reply to** message, stand further apart, as in a reply (#1423).
+  The text size and the folded lines stay as they were.
+- **A group counts what it folds:** its line no longer counts the message that stays in view under it, folded or open (#1432).
+- **A chat's system lines are quieter:** steps, "From" and "To" lines, notes and times are now a lighter gray than the text written for you (#1438).
+  A note that says why a reply stopped or waits, such as at a usage limit, keeps its color.
+  A chat's name in such a line has the same gray, and turns blue when you point at it or reach it with the keyboard.
+  The line that said how long a reply's background work went on is gone; the time is in the reply's Show stats, under Time in background.
+- **A sent message shows once:** a message a teammate sends to another chat shows only as its **To** line, not also as a step "Used mcp__teamrun__teamrun_send_message" (#1464).
+  While it sends, the step says "Sending a message", and one that failed or was refused stays, as "Couldn't send a message", with its error.
+
+### Fixed
+
+- **A Codex chat's wake always has its sub-agent's result:** when a background sub-agent ends after the reply, the turn TeamRun starts now quotes the sub-agent's result, so it no longer goes on without it when Codex hands it over late (#1376).
+- **Pi isn't shown as signed out when it's slow:** when Pi fails or doesn't answer the sign-in check in time, its provider shows an error with the reason (#1379).
+  It no longer says that Pi has no model, and Pi's teammates can still reply.
+- **A slow model list no longer keeps a closed chat in memory:** when you close a chat while a provider is still listing its models, the window no longer holds that chat's messages until the list arrives (#1387).
+- **A large generated picture with a long prompt loads:** a picture whose data and prompt were both too long to send whole now loads in the chat, or offers Retry (#1400).
+  Before, the chat showed only that it couldn't load the picture.
+- **TeamRun stays quick while long replies run:** saving a running reply writes only the step that changed, not the whole reply each time (#1405).
+  With many chats replying at once, TeamRun now spends far less time on saves and writes far less to the disk.
+- **No tooltip over an open task:** a task opened in Background tasks no longer shows its whole command again in a tooltip, which could cover much of the window (#1413).
+- **An answer can't freeze TeamRun:** when you answered a question while its reply still ran, and other messages were sent in that chat at the same moment, TeamRun could stop answering until you restarted it (#1416).
+- **A steered message can't freeze TeamRun:** when a full disk kept TeamRun from handing a steered message to the running reply, it tried again without a pause and stopped answering (#1419).
+  The message now stays in the queue and is sent when the reply ends.
+- **A waiting message can't get lost:** a full disk or a stop at the wrong moment could lose a message that was just being sent or steered (#1419).
+  It now stays in the queue until it's in the chat, and when TeamRun can't tell whether the reply got a steered message, the message says so and waits for you.
+- **Replies start at once while the database shrinks:** after an update, replies could wait up to two minutes at "Saving a checkpoint…" while TeamRun shrank a large database, and some started without a checkpoint (#1420).
+  Shrinking now takes short steps with a rest after each, so the app keeps its pace.
+  It takes longer in total, and goes on after a restart.
+- **An open group follows the setting:** opening a group of messages from other chats shows each one folded or open, as Messages from other chats says (#1422).
+  Before, it opened every message in the group with its whole text, also with the setting on Folded.
+  One you opened or folded yourself stays that way when you close the group and open it again.
+- **The first button under a reply keeps its distance from "Worked for":** the same 0.5rem gap now comes before Copy, Show stats or any other first button, where it touched the text before (#1425).
+- **A reply a background task starts shows its steps and its time as they happen:** such a reply no longer waits for another reply in the chat to end before it shows anything, then says it worked for 0 seconds (#1428).
+  Work shorter than a second shows as 1 second.
+- **An open text on Settings › Instructions sits on one even band:** the open row and its text now share one color that reaches past both ends of the table, the pointer on them or not (#1430).
+  When each text is sent is now muted beside its name, and the editor names your system's own keys for Save.
+  An open text's preview now shows its Markdown formatted, where it showed the plain characters before, and "default changed" stays on the status's line.
+  Most names now fit on one line, and a row's name, when it's sent and its status share one baseline.
+- **One deeply nested step no longer locks its chat:** a tool call whose input nested more than about 60 levels deep made its chat impossible to open, and could keep TeamRun from starting (#1433).
+  TeamRun now keeps the first 48 levels and says in the step that it left the rest out, and chats already locked this way open again.
+  A saved step or message that TeamRun can't read for another reason shows a note in its place, and the rest of the chat stays.
+  Such a message no longer stops TeamRun from starting, the chat from answering, or a rewind.
+  An approval card whose request nests too deeply to show whole says so above the request's text.
+  Pi now asks before such a tool call instead of refusing it without a word.
+- **A page that only opens slowly isn't called stopped:** TeamRun now waits until a page or canvas has loaded, at most 10 seconds, before it checks that the page answers (#1436).
+  A page or canvas that stopped responding shows again by itself once it answers.
+- **Computer use on a slow Mac:** a teammate's request to control an app no longer fails because listing the Mac's apps takes longer than 10 seconds (#1446).
+  The apps are now read in several small steps.
+- **The working line stays under the newest text:** with Show only a reply's last text on, several replies under one name show **Working for** and the running step under every text written before, not under the first reply (#1450).
+  Once the last reply ends, **Worked for** stays with it, above its text, and opens the steps of them all.
+- **A name inside a sentence starts no one in another chat:** when a teammate sends a message to another chat, only the teammates it addresses, at the start of the message or of a line, answer there (#1458).
+  A name in the middle of a sentence used to start that teammate and add it to the chat.
+  Who answers your own messages stays the same.
+- **A Claude chat no longer keeps its folder in use on Windows after it ends:** Claude Code could leave a search for running editors behind, so deleting or renaming the folder right away could fail (#1462).
+  TeamRun now starts Claude Code without the tips that began this search, which it never showed.
+- **A deep file's counts in a narrow Git view:** in the tree layout, a file several folders deep keeps its line counts and status letter whole, inside its row (#1466).
+  They used to run past the row's end and were cut.
+  The same holds in a diff's files and in a pull request's files.
+- **Far jumps in long chats fill at once:** dragging the scrollbar far through a chat of large or many-step replies shows the rows there in a fraction of a second instead of after up to 15 seconds (#1476).
+  Each block of rows is one request, with the long text of a reply's steps loaded when a step is opened.
+  Reads for places already left stop instead of holding up the place in view.
+- **A line staged alone lands where the file has it:** staging one new line of a reworked block in the Git view puts it before, after or in the place of the old line it came from, as the diff shows them side by side (#1487).
+  It used to go after the block's old lines, even when the file has it before them.
+  Where the line's place isn't sure, nothing is staged and the message says why.
+  Unstaging follows the same rule.
+- **A later reply's time is no longer cut in a narrow window:** under one name, the time of a second or later reply, shown while something in it has the focus, was cut at the chat's left edge where the space beside the text was too narrow (#1489).
+  It's now whole on one line after **Copy** and **Show stats**, also with a longer time format, such as one with seconds.
+- **Computer use on Mac** now gives the first request its full 10 seconds even when the input process starts slowly (#1498).
+  TeamRun starts the process when it activates computer use and allows up to 15 seconds for startup.
+
+## 0.0.28
+
+### Added
+
+- **The open file is marked in the Git view:** the row of the file whose diff is the tab in front is marked, whichever way you opened the diff (#1352).
+  A file that's in both Changes and Staged is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
+
+### Changed
+
+- **A file's diff opens only in its tab:** the Git view's file rows no longer have the button that opened the diff inside the list (#1342).
+  Choose the file to open its diff.
+- **Empty texts stay out of the chat:** a finished reply to a message from another chat or to a background task no longer shows a last text that **Treat as an empty reply** lists, whatever else the reply did (#1359).
+  A reply to your own message always keeps its text.
+  With **Show only a reply's last text** on, a reply that ends on a step or a listed text still shows the last text it wrote before.
+  A reply that only thought now becomes a check on the message's line too, and a finished background task whose reply says nothing leaves no row.
+  A From line now stands as far under a folded To line, and under its group's line, as a reply stands under its From line.
+- **Shorter tooltips on the Git view's row buttons:** they say only Stage, Unstage or Discard changes, without the file's path (#1365).
+  While a row shows its buttons, its line counts are hidden whole instead of being cut.
+
+### Fixed
+
+- **The database stops growing with every change:** TeamRun keeps only the latest copy of a changed message or other item for sync, instead of a whole copy each time it changed, which grew a busy install's database by gigabytes a day (#1105).
+  The first start after the update deletes the older copies, and the file shrinks in the background once the window has opened, in one rewrite, about 8 seconds for 2 GB on our test Mac and longer on a slower disk, when more than half of it is free, at most 2 GB is left and the disk has room, otherwise in small steps that don't pause TeamRun.
+  A start that ends before the file shrank leaves the rest to the next one.
+- **Less to read with a long history:** TeamRun starts, opens a teammate's profile and deletes a chat without reading every message, approval or page saved before, and `teamrun search` finds messages through the search index instead of reading each one (#1302).
+  The first start after the update makes the indexes this needs, 10 to 40 seconds for a 10 GB database on our test Macs.
+- **Long command outputs take less memory:** when the text of a Codex teammate's command step already contains the command's output, and the output is 256 characters or longer, the window holds it once instead of twice (#1326).
+- **Long replies stay light while they run:** sorting a reply's steps no longer takes longer with each new step, and leaves much less temporary data behind, so a long reply keeps updating more often (#1326).
+- **A manager's chat says who waits for you:** when a teammate's reply waits for your answer, its manager's Organization chat shows a line that names the teammate and opens the chat, instead of "No text" (#1331).
+  Once the request is answered or withdrawn, the line says that the teammate waited.
+- **Even space around a note line:** a note right after a reply, such as a hand-off for usage, stands as close to the reply's text as one paragraph to the next, above the reply's footer (#1331).
+  A reply after a line of its own, such as a new session or a teammate's new model, stands as far below it as below another reply.
+- **No update held up by a closed session:** once TeamRun closes a Claude or Codex session, nothing starts its 30-minute wait again (#1340).
+  Before, such a wait could keep TeamRun's stopped runtime running, and an update could then fail because the runtime didn't exit in time.
+- **Pictures from a chat's other folders show in its replies:** a reply shows a picture saved in the chat's scratch folder or one of its extra folders, not only in its main folder (#1349).
+  For a picture anywhere else, the reply names the file and says that it's outside the chat's folders, instead of showing only its description.
+  Teammates are told which folders a picture can be in.
+- **A working reply always says so:** while any reply of a message runs, its status dot, "Working for" and Stop stay together on one line (#1358).
+  Before, a background task that ended with nothing to say could hide the line of the reply still at work and leave Stop alone on an empty one.
+  Replies that share one line now share its Stop too: it stops all of them that run.
+- **The last line's buttons show whole:** the check and the arrow on a chat's last line are no longer cut off above the message box (#1360).
+- **Staging one change puts it in its place:** Stage change and Unstage change in a diff no longer put the change's lines in the wrong order when it sits among lines that moved, such as code indented a level deeper (#1365).
+- **The rest of a long message loads:** the part of a long message, tool output, picture or diff that the chat left out now loads in the installed app (#1393).
+  Before, loading it always failed there, and the chat offered no Retry and wrote no reason to the log.
+
+### Security
+
+- **hono 4.13.16, @hono/node-server 2.1.6 and fast-uri 3.1.9:** TeamRun now installs these versions, which fix eleven published flaws in three packages that come with its MCP server (#1353).
+  TeamRun doesn't use the parts of them that the flaws are in.
+
 ## 0.0.27
 
 ### Added

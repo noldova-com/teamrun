@@ -17,7 +17,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndp
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
-import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -360,19 +360,51 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData("text", true)
-  @TestData("no-state", false)
-  public async asksPiForTheProviderOfItsStartingModelWhenTheSettingsNameNoneSoAnEnvironmentKeyCounts(scenario: string, signedIn: boolean): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+  public async asksPiForTheProviderOfItsStartingModelWhenTheSettingsNameNoneSoAnEnvironmentKeyCounts(): Promise<void> {
+    await using host = new PiTestHost();
 
     const check = await host.createAdapter().checkSignIn(host.createProvider(null));
     const authChecks = host.records.filter(t => (t["argv"] as string[] | undefined)?.[0] === "auth").map(t => t["argv"]);
 
     await host.programs.endedAt(host.programs.started.length);
 
-    Assert.areEqual(signedIn ? AuthStatus.LoggedIn : AuthStatus.LoggedOut, check.authStatus);
-    Assert.areEqual(JSON.stringify(signedIn ? [["auth", "check", "--provider", "anthropic", "--json"]] : []), JSON.stringify(authChecks));
+    Assert.areEqual(AuthStatus.LoggedIn, check.authStatus);
+    Assert.areEqual(JSON.stringify([["auth", "check", "--provider", "anthropic", "--json"]]), JSON.stringify(authChecks));
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 300, "Pi did not answer get_state within the timeout.")
+  @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi exited (code 3")
+  @TestData("TEAMRUN_FAKE_PI_TURN", "no-state", 20_000, "Not ready")
+  public async failsTheSignInCheckWithItsReasonAndNeverSaysSignedOutWhenPiDoesntReportItsState(variable: string, value: string, limit: number,
+    reason: string): Promise<void> {
+    await using host = new PiTestHost({ [variable]: value });
+    const adapter = host.createAdapter(host.command, new ProviderTimings(5000, limit, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20));
+
+    const check = await adapter.checkSignIn(host.createProvider(null));
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(AuthStatus.Error, check.authStatus, check.error ?? "no error");
+    Assert.isTrue(check.error?.includes(reason) === true, check.error ?? "no error");
+    Assert.areNotEqual(Resources.piChooseModel, check.error);
+    Assert.isFalse(host.records.some(t => (t["argv"] as string[] | undefined)?.[0] === "auth"));
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async stopsASignInCheckWhoseProviderIsReleasedWhilePiStartsForItsState(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider(null);
+    const adapter = host.createAdapter();
+
+    const checking = adapter.checkSignIn(provider);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("state-held.txt")), checking);
+    await adapter.releaseProviderAsync(provider);
+    const check = await checking;
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
+    Assert.isFalse(host.records.some(t => (t["argv"] as string[] | undefined)?.[0] === "auth"));
   }
 
   @TestMethod
@@ -1472,6 +1504,28 @@ export class PiAdapterTests {
 
     const [keptPi, , runningPi] = host.programs.started.map(t => t.processId);
     Assert.areEqual(JSON.stringify([[keptPi], [keptPi, runningPi], TurnOutcome.Completed]), JSON.stringify([first, host.programs.ended, result.outcome]));
+  }
+
+  @TestMethod
+  public async leavesASteerPiExitedWithoutAnsweringUnknown(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
+    await Wait.untilOrSettled(() => offers.length === 1, running);
+    const offered = offers[0];
+    const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
+    const failure = await Assert.throwsAsync(() => offered?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(false), PiRpcException);
+    const result = await running;
+    const late = await offered?.(new TurnSteer("Too late", []));
+
+    Assert.areEqual("false|false", [unread, late].join("|"));
+    Assert.isFalse(failure instanceof PiRefusedException);
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("Answer never", host.commands("steer").map(t => t["message"]).join());
   }
 
   @TestMethod

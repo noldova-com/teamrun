@@ -410,6 +410,7 @@ export class SharedMcpLauncherTests {
     const running = new SharedMcpLauncher("linux", {}, "node", "launch.js", host, recorder.start).runAsync(true, ["--variables", "", "--", "server"]);
     recorder.children[1]?.kill("SIGTERM");
     await running;
+    await recorder.closedAsync();
 
     Assert.areEqual(JSON.stringify([128 + constants.signals.SIGTERM]), JSON.stringify(host.codes));
   }
@@ -702,6 +703,7 @@ export class SharedMcpLauncherTests {
       SharedMcpLauncherTests.clock(0, 10_000, 10_000, 10_400)).runAsync(true, ["--watch"]);
     host.stdin.end(SharedMcpLauncherTests.HANDED);
     await running;
+    await recorder.closedAsync();
     const [stalled, second] = recorder.starts;
 
     Assert.areEqual(JSON.stringify([2, SharedMcpLauncherTests.POWERSHELL, true, [SharedMcpLauncher.powershellAnswerMilliseconds,
@@ -724,6 +726,7 @@ export class SharedMcpLauncherTests {
       SharedMcpLauncherTests.clock(0, 10_000, 10_000, 20_000)).runAsync(true, ["--watch"]);
     host.stdin.end(SharedMcpLauncherTests.HANDED);
     await running;
+    await recorder.closedAsync();
 
     Assert.areEqual(JSON.stringify([2, SharedMcpLauncher.windowsEndMilliseconds, [true, true], [0],
       "TeamRun's MCP watch: PowerShell 1 of 2 didn't end and was ended after 10000 ms.\nTeamRun's MCP watch: PowerShell 2 of 2 didn't end and was ended after 10000 ms.\n"]),
@@ -743,6 +746,7 @@ export class SharedMcpLauncherTests {
     const running = new SharedMcpLauncher("win32", {}, "node", "launch.js", host, recorder.start, undefined, delayAsync).runAsync(true, ["--watch"]);
     host.stdin.end(SharedMcpLauncherTests.HANDED);
     await running;
+    await recorder.closedAsync();
 
     Assert.areEqual(JSON.stringify([2, SharedMcpLauncher.windowsEndMilliseconds, [true, true], [0]]),
       JSON.stringify([recorder.starts.length, limits.reduce((total, t) => total + t, 0), recorder.children.map(t => t.killed), host.codes]));

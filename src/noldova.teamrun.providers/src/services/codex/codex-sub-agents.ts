@@ -31,7 +31,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private readonly listener: ITurnListener;
   private readonly itemReader: CodexItemReader;
   private readonly requestTimeout: number;
-  private readonly woken: (wake: TurnWake) => Promise<void>;
+  private readonly woken: (wake: TurnWake, result: string) => Promise<void>;
   private readonly sweep: IOrphanSweep | null;
   private readonly stops: Set<Promise<void>> = new Set();
   private readonly log: ILog | null;
@@ -44,13 +44,15 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private readonly tasks: Set<string> = new Set();
   private readonly stopping: Set<string> = new Set();
   private readonly interrupted: Set<string> = new Set();
+  private readonly results: Map<string, string> = new Map();
   private readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private accepting: boolean = true;
   private closed: boolean = false;
   private stopped: boolean = false;
 
   public constructor(client: AppServerClient, turn: CodexTurn, threads: Map<string, JsonObject>, listener: ITurnListener, itemReader: CodexItemReader,
-    requestTimeout: number, woken: (wake: TurnWake) => Promise<void>, platform: string = process.platform, sweep: IOrphanSweep | null = null, log: ILog | null = null) {
+    requestTimeout: number, woken: (wake: TurnWake, result: string) => Promise<void>, platform: string = process.platform,
+    sweep: IOrphanSweep | null = null, log: ILog | null = null) {
     this.client = client;
     this.turn = turn;
     this.threadId = turn.threadId;
@@ -309,6 +311,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private async beginAsync(entry: ICodexSubAgent, turnId: string): Promise<void> {
     await this.reportAsync({ ...entry, turnId, agent: entry.agent.with({ status: SubAgentStatus.Running }) });
     this.interrupted.delete(entry.itemId);
+    this.results.delete(entry.itemId);
     if (!this.tasks.has(entry.itemId)) {
       this.tasks.add(entry.itemId);
       await this.listener.onTaskStartedAsync(new TaskStart(entry.itemId, entry.agent.description, () => this.stop(entry.itemId), entry.itemId, false));
@@ -323,7 +326,13 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     if (Resources.codexToolItemTypes.includes(type))
       await this.updateAsync(entry, { toolUses: (entry.agent.toolUses ?? 0) + 1 });
     else if (type === Resources.agentMessageItemType)
-      await this.updateAsync(entry, { summary: CodexSubAgents.textOf(item.toJson(), Resources.textField) });
+      await this.noteMessageAsync(entry, CodexSubAgents.textOf(item.toJson(), Resources.textField));
+  }
+
+  private async noteMessageAsync(entry: ICodexSubAgent, summary: string | null): Promise<void> {
+    if (!Object.isNull(summary))
+      this.results.set(entry.itemId, summary);
+    await this.updateAsync(entry, { summary });
   }
 
   private async endTurnAsync(entry: ICodexSubAgent, turn: JsonObject): Promise<void> {
@@ -400,7 +409,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private async nestAsync(entry: ICodexSubAgent, detail: TurnDetail | null): Promise<void> {
     if (!Object.isNull(detail))
       await this.listener.onDetailAsync(new TurnDetail(detail.kind === DetailKind.Text ? DetailKind.Note : detail.kind, detail.text, detail.payload, detail.providerItemId,
-        entry.itemId));
+        entry.itemId, detail.typed));
   }
 
   private async endAsync(entry: ICodexSubAgent, status: SubAgentStatus, changes: Parameters<SubAgent["with"]>[0]): Promise<void> {
@@ -411,7 +420,8 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     if (this.tasks.delete(entry.itemId))
       await this.listener.onTaskEndedAsync(new TaskEnd(entry.itemId, Resources.subAgentTaskStatuses[status]));
     if (!this.stopped && status !== SubAgentStatus.Stopped)
-      await this.woken(new TurnWake(entry.itemId, entry.agent.description));
+      await this.woken(new TurnWake(entry.itemId, entry.agent.description, false, null, false, true), Resources.formatCodexSubAgentResult(entry.agent.description, status,
+        changes.summary ?? this.results.get(entry.itemId) ?? null));
     this.settleIfIdle();
   }
 

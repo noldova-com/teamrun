@@ -17,7 +17,18 @@ export class ClaudePendingRun {
   public readonly environment: Readonly<Record<string, string>>;
   public readonly interrupted: () => void;
   public held: SDKUserMessage | null = null;
-  public taken: boolean = false;
+  public readonly written: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public isReleasing: boolean = false;
+  public isWritten: boolean = false;
+  public isTaken: boolean = false;
+  public isDropped: boolean = false;
+  public isSent: boolean = false;
+  public isOwnTurn: boolean = false;
+  public isEnding: boolean = false;
+  public isStopSent: boolean = false;
+  public ranAfterWrite: boolean | null = null;
+  public hadWork: boolean = false;
+  public followsTask: boolean = false;
 
   public constructor(turn: ClaudeTurn, uuid: string, done: PromiseWithResolvers<boolean>, environment: Readonly<Record<string, string>>,
     interrupted: () => void) {
@@ -26,5 +37,20 @@ export class ClaudePendingRun {
     this.done = done;
     this.environment = environment;
     this.interrupted = interrupted;
+  }
+
+  public get isGoing(): boolean {
+    return this.isReleasing || this.isSent;
+  }
+
+  public markWritten(): void {
+    this.isWritten = true;
+    this.written.resolve();
+  }
+
+  public noteRun(followsTask: boolean): void {
+    this.ranAfterWrite = this.isWritten;
+    this.followsTask = followsTask;
+    this.hadWork = false;
   }
 }

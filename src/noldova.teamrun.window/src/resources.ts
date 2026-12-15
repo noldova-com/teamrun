@@ -10,8 +10,8 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, type PersonFlag,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -22,6 +22,7 @@ import { ImageOpenMode } from "./app/enums/image-open-mode";
 import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
+import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -29,15 +30,19 @@ import { LowRiskReadWords } from "./app/models/low-risk-read-words";
 import { PanStep } from "./app/models/pan-step";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
+import { ToolStepWords } from "./app/models/tool-step-words";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
+  public static readonly historyReadsAtOnce: number = 1;
+  public static readonly historyReadPatienceMilliseconds: number = 200;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
@@ -198,6 +203,8 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
   public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly groupSentMessagesSetting: string = "teamrun.groupSentMessages";
+  public static readonly defaultGroupSentMessages: boolean = true;
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
   public static readonly emptyReplyGlyph: IconName = "check";
@@ -250,6 +257,11 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly messageIdAttribute: string = "data-message-id";
+  public static readonly messageIdSelector: string = "[data-message-id]";
+  public static readonly messageFooterSelector: string = ".nol-message-footer";
+  public static readonly statsButtonSelector: string = ".stats-button";
+  public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
   public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
   public static readonly sentTextSelector: string = ".sent-text";
@@ -719,7 +731,6 @@ export class Resources {
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly outcomeSlot: string = "outcome";
-  public static readonly backgroundEndedSlot: string = "backgroundEnded";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
   public static readonly planActionsInset: string = "calc(var(--nol-space-2) + var(--nol-border-width) + (var(--nol-code-header-height) - var(--nol-icon-button-target)) / 2)";
@@ -764,7 +775,11 @@ export class Resources {
   public static readonly costLabel: string = "Cost";
   public static readonly contextLabel: string = "Context";
   public static readonly timeWorkedLabel: string = "Time worked";
+  public static readonly timeInBackgroundLabel: string = "Time in background";
+  public static readonly quietReplyLabel: string = "No text";
+  public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
+  public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
   public static readonly fullPercent: number = 100;
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
@@ -804,6 +819,9 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
+  public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
+  public static readonly tooManyRepliesNote: string = "There are more replies under this name than TeamRun reads at once. Only these are counted, and Copy takes only these.";
   public static readonly historyReadAhead: number = 8_000;
   public static readonly historyWarmUpTag: string = "nol-teamrun-history-warm-up";
   public static readonly historyWarmUpQuestion: string = "Warm up";
@@ -846,6 +864,103 @@ export class Resources {
   public static readonly sentTextField: string = "text";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
+  public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
+    ["teamrun_list_projects", new ToolStepWords("Listing the projects", "Listed the projects", "list the projects")],
+    ["teamrun_list_chats", new ToolStepWords("Listing the chats", "Listed the chats", "list the chats")],
+    ["teamrun_list_messages", new ToolStepWords("Reading a chat's messages", "Read a chat's messages", "read a chat's messages")],
+    ["teamrun_read_content", new ToolStepWords("Reading the rest of a long text", "Read the rest of a long text", "read the rest of a long text")],
+    ["teamrun_read_cut", new ToolStepWords("Reading the rest of a list", "Read the rest of a list", "read the rest of a list")],
+    ["teamrun_list_approvals", new ToolStepWords("Listing the approvals", "Listed the approvals", "list the approvals")],
+    ["teamrun_list_providers", new ToolStepWords("Listing the providers", "Listed the providers", "list the providers")],
+    ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
+    ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
+    ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
+    ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
+    ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],
+    ["teamrun_forget_project", new ToolStepWords("Removing a project", "Removed a project", "remove a project")],
+    ["teamrun_create_chat", new ToolStepWords("Starting a chat", "Started a chat", "start a chat")],
+    ["teamrun_rename_chat", new ToolStepWords("Renaming a chat", "Renamed a chat", "rename a chat")],
+    ["teamrun_move_chat", new ToolStepWords("Moving a chat", "Moved a chat", "move a chat")],
+    ["teamrun_delete_chat", new ToolStepWords("Deleting a chat", "Deleted a chat", "delete a chat")],
+    ["teamrun_add_teammate_to_chat", new ToolStepWords("Adding a teammate to a chat", "Added a teammate to a chat", "add a teammate to a chat")],
+    ["teamrun_remove_teammate_from_chat", new ToolStepWords("Removing a teammate from a chat", "Removed a teammate from a chat",
+      "remove a teammate from a chat")],
+    ["teamrun_attach_chat_folder", new ToolStepWords("Attaching a folder to a chat", "Attached a folder to a chat", "attach a folder to a chat")],
+    ["teamrun_add_chat_folder", new ToolStepWords("Adding a folder to a chat", "Added a folder to a chat", "add a folder to a chat")],
+    ["teamrun_remove_chat_folder", new ToolStepWords("Removing a folder from a chat", "Removed a folder from a chat", "remove a folder from a chat")],
+    ["teamrun_send_message", new ToolStepWords("Sending a message", "Sent a message", "send a message")],
+    ["teamrun_message_report", new ToolStepWords("Sending a message", "Sent a message", "send a message")],
+    ["teamrun_reset_session", new ToolStepWords("Resetting a session", "Reset a session", "reset a session")],
+    ["teamrun_move_command_to_background", new ToolStepWords("Moving a command to the background", "Moved a command to the background",
+      "move a command to the background")],
+    ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
+    ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
+    ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
+      "change a teammate's settings in a chat")],
+    ["teamrun_organization_place", new ToolStepWords("Reading its place in the organization", "Read its place in the organization",
+      "read its place in the organization")],
+    ["teamrun_read_organization", new ToolStepWords("Reading the organization", "Read the organization", "read the organization")],
+    ["teamrun_start_sub_agent", new ToolStepWords("Starting a sub-agent", "Started a sub-agent", "start a sub-agent")],
+    ["teamrun_wait_sub_agents", new ToolStepWords("Waiting for sub-agents", "Waited for sub-agents", "wait for sub-agents")],
+    ["teamrun_stop_sub_agent", new ToolStepWords("Stopping a sub-agent", "Stopped a sub-agent", "stop a sub-agent")],
+    ["teamrun_run_in_background", new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
+    ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
+    ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
+    ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
+    ["teamrun_delete_teammate", new ToolStepWords("Deleting a teammate", "Deleted a teammate", "delete a teammate")],
+    ["teamrun_create_organization", new ToolStepWords("Creating an organization", "Created an organization", "create an organization")],
+    ["teamrun_rename_organization", new ToolStepWords("Renaming an organization", "Renamed an organization", "rename an organization")],
+    ["teamrun_move_organization", new ToolStepWords("Moving an organization", "Moved an organization", "move an organization")],
+    ["teamrun_delete_organization", new ToolStepWords("Deleting an organization", "Deleted an organization", "delete an organization")],
+    ["teamrun_create_unit_type", new ToolStepWords("Creating a unit type", "Created a unit type", "create a unit type")],
+    ["teamrun_rename_unit_type", new ToolStepWords("Renaming a unit type", "Renamed a unit type", "rename a unit type")],
+    ["teamrun_delete_unit_type", new ToolStepWords("Deleting a unit type", "Deleted a unit type", "delete a unit type")],
+    ["teamrun_create_unit", new ToolStepWords("Creating a unit", "Created a unit", "create a unit")],
+    ["teamrun_update_unit", new ToolStepWords("Changing a unit", "Changed a unit", "change a unit")],
+    ["teamrun_move_unit", new ToolStepWords("Moving a unit", "Moved a unit", "move a unit")],
+    ["teamrun_delete_unit", new ToolStepWords("Deleting a unit", "Deleted a unit", "delete a unit")],
+    ["teamrun_place_teammate", new ToolStepWords("Placing a teammate in an organization", "Placed a teammate in an organization",
+      "place a teammate in an organization")],
+    ["teamrun_remove_teammate_from_organization", new ToolStepWords("Removing a teammate from an organization", "Removed a teammate from an organization",
+      "remove a teammate from an organization")],
+    ["git_status", new ToolStepWords("Checking the Git status", "Checked the Git status", "check the Git status")],
+    ["git_diff", new ToolStepWords("Reading the changes", "Read the changes", "read the changes")],
+    ["git_log", new ToolStepWords("Reading the commits", "Read the commits", "read the commits")],
+    ["git_branches", new ToolStepWords("Listing the branches", "Listed the branches", "list the branches")],
+    ["git_stage", new ToolStepWords("Staging changes", "Staged changes", "stage changes")],
+    ["git_unstage", new ToolStepWords("Unstaging changes", "Unstaged changes", "unstage changes")],
+    ["git_create_branch", new ToolStepWords("Creating a branch", "Created a branch", "create a branch")],
+    ["git_switch_branch", new ToolStepWords("Switching the branch", "Switched the branch", "switch the branch")],
+    ["git_commit", new ToolStepWords("Committing changes", "Committed changes", "commit changes")],
+    ["git_push", new ToolStepWords("Pushing commits", "Pushed commits", "push commits")],
+    ["git_pull", new ToolStepWords("Pulling commits", "Pulled commits", "pull commits")],
+    ["git_github_read", new ToolStepWords("Reading from GitHub", "Read from GitHub", "read from GitHub")],
+    ["git_github_pr_checks", new ToolStepWords("Reading a pull request's checks", "Read a pull request's checks", "read a pull request's checks")],
+    ["git_github_pr_create", new ToolStepWords("Opening a pull request", "Opened a pull request", "open a pull request")],
+    ["terminal_list", new ToolStepWords("Listing the terminals", "Listed the terminals", "list the terminals")],
+    ["terminal_read", new ToolStepWords("Reading a terminal", "Read a terminal", "read a terminal")],
+    ["terminal_open", new ToolStepWords("Opening a terminal", "Opened a terminal", "open a terminal")],
+    ["terminal_run", new ToolStepWords("Running a command in a terminal", "Ran a command in a terminal", "run a command in a terminal")],
+    ["terminal_write", new ToolStepWords("Sending keys to a terminal", "Sent keys to a terminal", "send keys to a terminal")],
+    ["terminal_interrupt", new ToolStepWords("Interrupting a terminal", "Interrupted a terminal", "interrupt a terminal")],
+    ["terminal_close", new ToolStepWords("Closing a terminal", "Closed a terminal", "close a terminal")],
+    ["computer_list_displays", new ToolStepWords("Listing the displays", "Listed the displays", "list the displays")],
+    ["computer_list_apps", new ToolStepWords("Listing the apps", "Listed the apps", "list the apps")],
+    ["computer_request_apps", new ToolStepWords("Asking to use apps", "Asked to use apps", "ask to use apps")],
+    ["computer_screenshot", new ToolStepWords("Taking a screenshot", "Took a screenshot", "take a screenshot")],
+    ["computer_zoom", new ToolStepWords("Zooming in on the screen", "Zoomed in on the screen", "zoom in on the screen")],
+    ["computer_read_window", new ToolStepWords("Reading a window", "Read a window", "read a window")],
+    ["computer_click", new ToolStepWords("Clicking on the screen", "Clicked on the screen", "click on the screen")],
+    ["computer_scroll", new ToolStepWords("Scrolling on the screen", "Scrolled on the screen", "scroll on the screen")],
+    ["computer_move", new ToolStepWords("Moving the pointer", "Moved the pointer", "move the pointer")],
+    ["computer_drag", new ToolStepWords("Dragging on the screen", "Dragged on the screen", "drag on the screen")],
+    ["computer_type", new ToolStepWords("Typing on the computer", "Typed on the computer", "type on the computer")],
+    ["computer_key", new ToolStepWords("Pressing keys", "Pressed keys", "press keys")],
+    ["computer_batch", new ToolStepWords("Doing several steps on the screen", "Did several steps on the screen", "do several steps on the screen")]
+  ]);
+  public static readonly ownToolPattern: RegExp = /^mcp__teamrun__([a-z_]+)$/;
+  public static readonly mcpServerField: string = "server";
+  public static readonly namedRecipients: number = 3;
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
@@ -907,6 +1022,10 @@ export class Resources {
   public static readonly subAgentTeammateField: string = "subAgentTeammate";
   public static readonly subAgentModeField: string = "subAgentMode";
   public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
+  public static readonly approvalCutNote: string = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
+  public static readonly stepCutNote: string = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
+  public static readonly stepOutputFields: readonly string[] = ["output", "rawOutput"];
+  public static readonly unreadableStepGlyph: IconName = "info";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -925,6 +1044,7 @@ export class Resources {
   public static readonly styleAttribute: string = "style";
   public static readonly borderColorPattern: RegExp = /^#[0-9A-Fa-f]{6}$/;
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
+  public static readonly instructionCodeLanguages: readonly string[] = ["markdown"];
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
   public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
@@ -1105,6 +1225,7 @@ export class Resources {
   public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
     + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
   public static readonly instructionsSearchLabel: string = "Search instructions";
+  public static readonly instructionSaveKey: string = "Mod+Enter";
   public static readonly resetAllInstructionsLabel: string = "Reset all edits";
   public static readonly instructionColumn: string = "Instruction";
   public static readonly instructionWhenColumn: string = "When it's sent";
@@ -1231,6 +1352,8 @@ export class Resources {
   };
   public static readonly compactCountFormat: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
+  public static readonly taskMarkMilliseconds: number = 1600;
+  public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
@@ -1458,6 +1581,7 @@ export class Resources {
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
+    [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block"
   };
   public static readonly providerActionTitles: Readonly<Record<ProviderAction, (name: string) => string>> = {
@@ -1520,8 +1644,8 @@ export class Resources {
   public static readonly organizationChatButton: string = "Chat";
   public static readonly organizationChatIcon: IconName = "forum";
   public static readonly organizationStatusKeyLabel: string = "Status key";
-  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.Idle,
-    TeammateStatus.Stopped];
+  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.ForYou,
+    TeammateStatus.Idle, TeammateStatus.CannotWork, TeammateStatus.UsageLimit];
   public static readonly organizationDepartmentNameLabel: string = "Unit name";
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
@@ -1607,16 +1731,18 @@ export class Resources {
   public static readonly teammateStatusLabels: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "Working",
     [TeammateStatus.WaitingForYou]: "Waiting for you",
+    [TeammateStatus.ForYou]: "For you, no rush",
     [TeammateStatus.Idle]: "Idle",
-    [TeammateStatus.UsageLimit]: "Usage limit",
-    [TeammateStatus.Stopped]: "Stopped"
+    [TeammateStatus.CannotWork]: "Can't work",
+    [TeammateStatus.UsageLimit]: "Usage limit"
   };
   public static readonly teammateStatusTones: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "working",
     [TeammateStatus.WaitingForYou]: "waiting",
+    [TeammateStatus.ForYou]: "for-you",
     [TeammateStatus.Idle]: "idle",
-    [TeammateStatus.UsageLimit]: "waiting",
-    [TeammateStatus.Stopped]: "stopped"
+    [TeammateStatus.CannotWork]: "stopped",
+    [TeammateStatus.UsageLimit]: "stopped"
   };
   public static readonly teammatesHint: string = "Create and configure teammates here. Add them to a chat using its member strip or an @mention.";
   public static readonly defaultTeammateHint: string = "The provider, model and effort a new chat starts with. Chats you already have keep their own.";
@@ -1681,6 +1807,12 @@ export class Resources {
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
+  public static readonly answerFlagLabel: string = "Answer";
+  public static readonly showFlagLabel: string = "Show what's for you";
+  public static readonly showFlagIcon: IconName = "chat";
+  public static readonly imageRole: string = "img";
+  public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
+  public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
   public static readonly notAddedLabel: string = "Not added";
   public static readonly addFoundLabel: string = "Add";
@@ -2238,6 +2370,39 @@ export class Resources {
     return `Move ${entry} down`;
   }
 
+  public static formatFlagQuote(flag: PersonFlag): string {
+    return `${Resources.flagQuoteStart}${flag.line}`;
+  }
+
+  public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
+    return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
+  }
+
+  public static formatMoreFlags(count: number): string {
+    return `${count} more`;
+  }
+
+  public static formatFlagStatus(label: string, works: boolean, lines: string | null): string {
+    return `${label}${works ? ", still working" : String.empty}${Object.isNull(lines) ? String.empty : `: ${lines}`}`;
+  }
+
+  public static formatUsageLimitUntil(time: string): string {
+    return `Usage limit until ${time}`;
+  }
+
+  public static formatStopReason(reason: TeammateStopReason, provider: string): string {
+    switch (reason) {
+      case TeammateStopReason.ProviderDeleted:
+        return "Its provider was deleted";
+      case TeammateStopReason.ProviderTurnedOff:
+        return `${provider} is turned off`;
+      case TeammateStopReason.SignedOut:
+        return `${provider} is signed out`;
+      default:
+        return `TeamRun doesn't know ${provider}'s kind of provider`;
+    }
+  }
+
   public static formatOrganizationHeadcount(teammates: number, departments: number): string {
     return `${teammates === 1 ? "1 teammate" : `${teammates} teammates`} · ${departments === 1 ? "1 unit" : `${departments} units`}`;
   }
@@ -2512,12 +2677,26 @@ export class Resources {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
   }
 
+  public static formatSendStep(title: string, names: readonly string[]): string {
+    if (names.length === 0)
+      return title;
+    const others = names.length - Resources.namedRecipients;
+    const last = others > 0 ? `${others} ${others === 1 ? "other" : "others"}` : names.at(-1);
+    const first = names.slice(0, others > 0 ? Resources.namedRecipients : -1);
+    return `${title} to ${first.length === 0 ? last : `${first.join(", ")} and ${last}`}`;
+  }
+
+  public static formatSentGroup(count: number, names: readonly string[]): string {
+    return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
+  }
+
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
   }
 
-  public static formatGroupedMessages(count: number, names: readonly string[]): string {
-    return `${count} messages from ${names.join(", ")}`;
+  public static formatGroupedMessages(count: number, names: readonly string[], sentCount: number): string {
+    const sent = sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
+    return `${count} ${count === 1 ? "message" : "messages"} from ${names.join(", ")}${sent}`;
   }
 
   public static formatGroupedTimes(start: string, end: string): string {
@@ -3163,6 +3342,14 @@ export class Resources {
     return parts.map(t => `${t}.`).join(" ");
   }
 
+  public static formatReplyCount(count: number): string {
+    return `${count} replies`;
+  }
+
+  public static formatReportedShare(reported: number, total: number): string {
+    return ` from ${reported} of ${total} replies`;
+  }
+
   public static formatWorkedFor(duration: string): string {
     return `Worked for ${duration}`;
   }
@@ -3276,18 +3463,23 @@ export class Resources {
   }
 
   public static formatRunningTasks(count: number): string {
-    return count === 1 ? "1 task running" : `${count} tasks running`;
+    return `${Resources.formatTaskCount(count)} running`;
   }
 
-  public static formatRunningWork(tasks: number, agents: number): string {
-    const agentCount = agents === 1 ? "1 agent" : `${agents} agents`;
-    if (agents === 0)
-      return Resources.formatRunningTasks(tasks);
-    return tasks === 0 ? `${agentCount} running` : `${tasks === 1 ? "1 task" : `${tasks} tasks`}, ${agentCount} running`;
+  public static formatTaskCount(count: number): string {
+    return count === 1 ? "1 task" : `${count} tasks`;
   }
 
-  public static formatBackgroundEnded(duration: string): string {
-    return `The background work went on for ${duration} after this reply.`;
+  public static formatRunningAgents(count: number): string {
+    return count === 1 ? "1 agent running" : `${count} agents running`;
+  }
+
+  public static formatOpenPanel(title: string): string {
+    return `Open ${title}`;
+  }
+
+  public static formatRunningWorkName(running: string, title: string): string {
+    return `${running}, open ${title}`;
   }
 
   public static formatSteps(count: number): string {
@@ -3295,7 +3487,7 @@ export class Resources {
   }
 
   public static formatDuration(milliseconds: number): string {
-    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    const seconds = Math.max(1, Math.round(milliseconds / 1000));
     if (seconds < 60)
       return `${seconds}s`;
     const minutes = Math.floor(seconds / 60);
@@ -3342,6 +3534,10 @@ export class Resources {
 
   public static formatSentSlot(sequence: number): string {
     return `sent-${sequence}`;
+  }
+
+  public static formatSentGroupSlot(sequence: number): string {
+    return `sent-group-${sequence}`;
   }
 
   public static formatApprovalsSlot(key: number): string {

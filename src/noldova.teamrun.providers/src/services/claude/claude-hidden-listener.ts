@@ -34,7 +34,7 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onDetailAsync(detail: TurnDetail): Promise<void> {
     return this.#listener.onDetailAsync(new TurnDetail(detail.kind, this.#diagnostics.hide(detail.text), this.#diagnostics.hideValue(detail.payload),
-      detail.providerItemId, detail.parentItemId));
+      detail.providerItemId, detail.parentItemId, detail.typed));
   }
 
   public onThinking(): void {
@@ -100,7 +100,8 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
-    const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply);
+    const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply,
+      wake.waitsItsTurn);
     const turn = await this.#listener.onWakeAsync(hidden);
     return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics, this.#outputScope), this.#diagnostics);
   }

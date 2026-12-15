@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
 import { PictureSize } from "../../models/pages/picture-size.js";
+import { PageMarkup } from "./page-markup.js";
 import { PagesResources } from "./pages-resources.js";
 
 export class KeptPictures {
@@ -31,6 +32,10 @@ export class KeptPictures {
     throw new PageException(ToolFailureCode.TooLarge, sizes.length === 0 ? PagesResources.tooLarge : PagesResources.formatPicturesTooLarge(sizes));
   }
 
+  public static requireAsRead(html: string): void {
+    PageMarkup.checkAddresses(html.replace(PagesResources.pictureMark, PagesResources.keptAddress), t => KeptPictures.refuseMark(t));
+  }
+
   public expand(html: string): string {
     const used = new Set<PictureSize>();
     let bytes = 0;
@@ -45,6 +50,13 @@ export class KeptPictures {
         throw new PageException(ToolFailureCode.TooLarge, PagesResources.formatPicturesTooLarge([...used]));
       return data;
     });
+  }
+
+  private static refuseMark(source: string): null {
+    const address = PagesResources.pictureAddress.exec(source.replace(PagesResources.addressBreaks, String.empty).trim());
+    if (!Object.isNull(address))
+      throw new PageException(ToolFailureCode.Refused, PagesResources.formatPictureUnknown(address[0]));
+    return null;
   }
 
   private keep(data: string, name: string, content: string): string {

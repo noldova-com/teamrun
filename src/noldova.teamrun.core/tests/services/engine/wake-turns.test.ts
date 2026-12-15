@@ -15,7 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ApprovalAsk, ChatEngine, type ITurnListener, QuestionAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart,
+import { ApprovalAsk, ChatEngine, InstructionsService, type ITurnListener, QuestionAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart,
   TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import {
   ApprovalDecideParams,
@@ -35,6 +35,9 @@ import {
   DetailKind,
   EventName,
   Harness,
+  InstructionEditParams,
+  InstructionKey,
+  InstructionKeyParams,
   Message,
   MessageAuthor,
   MessageDelivery,
@@ -308,7 +311,7 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
-  public async holdsAWakeUpWhileThePersonsReplyRunsAndShowsItAsTheNextReply(): Promise<void> {
+  public async holdsAWakeUpThatWaitsItsTurnWhileThePersonsReplyRunsAndShowsItAsTheNextReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
@@ -320,7 +323,7 @@ export class WakeTurnsTests {
     const own = Listed.at(running.replies, 0);
     await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running);
 
-    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev"));
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server stopped.", null, "w-1"));
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     const held = await WakeTurnsTests.afterAsync(host, chat.id, own.sequence);
@@ -339,6 +342,81 @@ export class WakeTurnsTests {
     Assert.areEqual(MessageStatus.Completed, shown.status);
     Assert.areEqual("Started when the background task `npm run dev` ended.|The server stopped.", shown.details.map(t => t.text).join("|"));
     Assert.isTrue(shown.sequence > own.sequence);
+  }
+
+  @TestMethod
+  public async startsAWakeUpThatWaitsItsTurnOnlyOnceTheReplyThatAskedForItHasFinished(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check the logs", null, null, [], [alice.id]));
+    const own = Listed.at(running.replies, 0);
+    await host.adapter.requested(1);
+
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true));
+    const followed = Promise.withResolvers<void>();
+    let isFollowed = false;
+    wake.onFollowed(() => {
+      isFollowed = true;
+      followed.resolve();
+    });
+    const heldId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
+    const ahead = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-2", "npm test"));
+    ahead.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    const aheadId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 1).id;
+    await host.until("the wake that ran ahead", async () => (await host.messages.findAsync(aheadId))?.status === MessageStatus.Completed);
+    const held = await WakeTurnsTests.messageAsync(host, heldId);
+    const during = [held.status, held.startedAt, isFollowed];
+    await host.engine.cancelAsync(new MessageIdParams(own.id));
+    await followed.promise;
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Pending, null, false]), JSON.stringify(during));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(heldId))?.status);
+  }
+
+  @TestMethod
+  public async showsEachStepOfAWakeUpAsItHappensAndTimesItsWorkWhileAnotherReplyStartedBeforeItRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start the server", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check the logs", null, null, [], [alice.id]));
+    const own = Listed.at(running.replies, 0);
+    await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running);
+
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev"));
+    const id = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
+    const stepsAsync = async (count: number): Promise<string> => {
+      await host.until(`step ${count}`, async () => (await WakeTurnsTests.messageAsync(host, id)).details.length === count + 1);
+      return new Date().toISOString();
+    };
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "cat server.log", null, "w-1"));
+    const first = await stepsAsync(1);
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server stopped.", null, "w-2"));
+    const second = await stepsAsync(2);
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the completed wake reply", async () => (await host.messages.findAsync(id))?.status === MessageStatus.Completed);
+    const shown = await WakeTurnsTests.messageAsync(host, id);
+    const next = await WakeTurnsTests.wakeAsync(wake, new TurnWake("item-2", "npm test"));
+    const nextId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, shown.sequence), 0).id;
+    next.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the completed second wake reply", async () => (await host.messages.findAsync(nextId))?.status === MessageStatus.Completed);
+    const other = await host.messages.findAsync(own.id);
+    await host.engine.cancelAsync(new MessageIdParams(own.id));
+    await host.engine.waitForIdle();
+
+    const times = [shown.startedAt, shown.details[1]?.createdAt, first, shown.details[2]?.createdAt, second].map(t => Date.parse(t ?? String.empty));
+    Assert.areEqual(MessageStatus.Running, other?.status);
+    Assert.areEqual("cat server.log|The server stopped.", shown.details.slice(1, 3).map(t => t.text).join("|"));
+    Assert.areEqual(JSON.stringify(times.toSorted((t, u) => t - u)), JSON.stringify(times));
+    Assert.isTrue(Date.parse(shown.endedAt ?? String.empty) >= (times.at(-2) ?? Number.NaN));
   }
 
   @TestMethod
@@ -467,6 +545,29 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("Work:search,Work:,Home:", [before, revoked, moved].join(","));
+  }
+
+  @TestMethod
+  public async givesAWakeThePersonsEditsAsTheyAreNowRatherThanAsItsReplyStartedWithThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = new InstructionsService(host.context, host.events);
+    const work = await host.createProviderAsync("fake", "Work");
+    const chat = await host.createChatAsync();
+    await service.editAsync(new InstructionEditParams(InstructionKey.CodexWake, "It ended."));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    const shown = async (): Promise<string> => Resources.formatInstruction(InstructionKey.CodexWake, await turn?.instructionEditsNowAsync() ?? new Map());
+
+    const before = await shown();
+    await service.editAsync(new InstructionEditParams(InstructionKey.CodexWake, "It ended just now."));
+    const saved = await shown();
+    await service.resetAsync(new InstructionKeyParams(InstructionKey.CodexWake));
+    const reset = await shown();
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(["It ended.", "It ended just now.", Resources.instructionDefaultOf(InstructionKey.CodexWake)].join("|"), [before, saved, reset].join("|"));
   }
 
   @TestMethod
@@ -1162,7 +1263,7 @@ export class WakeTurnsTests {
     const listener = WakeTurnsTests.listenerOf(host.adapter);
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 2)
-        (await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev")))
+        (await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true)))
           .end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     };
     const asked = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check it", null, null, [], [alice.id]));

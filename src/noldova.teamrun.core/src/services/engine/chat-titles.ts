@@ -35,6 +35,7 @@ export class ChatTitles {
   private readonly events: IEventSink;
   private readonly folder: string;
   private readonly readChoice: () => string;
+  private readonly readEditsAsync: () => Promise<ReadonlyMap<string, string>>;
   private readonly log: ILog | null;
   private readonly timeout: number;
 
@@ -45,6 +46,7 @@ export class ChatTitles {
     events: IEventSink,
     folder: string,
     readChoice: () => string,
+    readEditsAsync: () => Promise<ReadonlyMap<string, string>>,
     log: ILog | null = null,
     timeout: number = Resources.titleAskTimeout) {
     this.chats = chats;
@@ -53,6 +55,7 @@ export class ChatTitles {
     this.events = events;
     this.folder = folder;
     this.readChoice = readChoice;
+    this.readEditsAsync = readEditsAsync;
     this.log = log;
     this.timeout = timeout;
   }
@@ -160,7 +163,8 @@ export class ChatTitles {
       mkdirSync(this.folder, { recursive: true });
       const read = opening.slice(0, Resources.titleOpeningLength);
       const request = new TurnRequest(model.provider, this.folder, Resources.formatTitlePrompt(read),
-        new RequestedSettings(model.kind, model.model, null, null, null), null, [], null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, true);
+        new RequestedSettings(model.kind, model.model, null, null, null), null, [], null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, true,
+        null, false, null, [], null, true, await this.readEditsAsync());
       const answer = await Promise.race([ask(request, timed), stopped.promise]);
       const title = Object.isNull(answer) ? null : ChatTitle.ofAnswer(answer);
       return Object.isNull(title) || !this.inLanguageOf(title, read) ? null : title;

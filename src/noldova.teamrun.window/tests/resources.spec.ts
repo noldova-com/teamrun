@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { MessageStatus, NodeType, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
+import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
@@ -153,6 +154,18 @@ describe("Resources", () => {
       Resources.formatOrganizationDepartmentSummary([])]).toEqual(["1 working · 2 idle · 1 usage limit", ""]);
   });
 
+  it("says why a teammate can't work, by its provider's name unless the provider is gone", () => {
+    expect(Object.values(TeammateStopReason).map(t => Resources.formatStopReason(t, "Work"))).toEqual(["Its provider was deleted", "Work is turned off",
+      "Work is signed out", "TeamRun doesn't know Work's kind of provider"]);
+  });
+
+  it("quotes a flag in its answer, before the name of who is asked on a line of its own and what is already written", () => {
+    const flag = new PersonFlag("f1", "c1", "alice", "m1", 1, "Which branch?", "2026-12-14T08:00:00.000Z");
+
+    expect([Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], undefined, ""), Resources.formatFlagAnswer(["> First?", Resources.formatFlagQuote(flag)], "Alice", "main")])
+      .toEqual(["> Which branch?\n\n", "> First?\n\n> Which branch?\n\n@Alice\n\nmain"]);
+  });
+
   it("says how long a card's work has run in seconds, minutes, or hours and minutes, with how many more run, and what share of usage is used", () => {
     expect([Resources.formatOrganizationNowFor(-1, 0), Resources.formatOrganizationNowFor(59_999, 0), Resources.formatOrganizationNowFor(312_000, 2),
       Resources.formatOrganizationNowFor(3_600_000, 0), Resources.formatOrganizationNowFor(5_520_000, 1), Resources.formatOrganizationUsage(0.544)])
@@ -257,8 +270,8 @@ describe("Resources", () => {
     expect(Resources.formatWithPlanChange("Note.", "claude", "D:/claude")).toBe("Note.");
   });
 
-  it("writes a duration in its two largest units", () => {
-    expect([-500, 12_400, 65_000, 3_599_000, 7_260_000].map(t => Resources.formatDuration(t))).toEqual(["0s", "12s", "1m 5s", "59m 59s", "2h 1m"]);
+  it("writes a duration in its two largest units, a second at least", () => {
+    expect([-500, 0, 499, 12_400, 65_000, 3_599_000, 7_260_000].map(t => Resources.formatDuration(t))).toEqual(["1s", "1s", "1s", "12s", "1m 5s", "59m 59s", "2h 1m"]);
     expect(Resources.formatWorkedFor("3s")).toBe("Worked for 3s");
     expect(Resources.formatWorkingFor("3s")).toBe("Working for 3s");
     expect(Resources.formatThinkingFor("3s")).toBe("Thinking… 3s");
@@ -269,11 +282,11 @@ describe("Resources", () => {
     expect([Resources.formatRunningTasks(1), Resources.formatRunningTasks(3)]).toEqual(["1 task running", "3 tasks running"]);
   });
 
-  it("words a reply's running tasks and background agents together, for none, one and many of each", () => {
-    expect([Resources.formatRunningWork(1, 0), Resources.formatRunningWork(3, 0), Resources.formatRunningWork(0, 1), Resources.formatRunningWork(0, 2)])
-      .toEqual(["1 task running", "3 tasks running", "1 agent running", "2 agents running"]);
-    expect([Resources.formatRunningWork(1, 1), Resources.formatRunningWork(1, 2), Resources.formatRunningWork(3, 1), Resources.formatRunningWork(2, 4)])
-      .toEqual(["1 task, 1 agent running", "1 task, 2 agents running", "3 tasks, 1 agent running", "2 tasks, 4 agents running"]);
+  it("words a reply's task count and running background agents for one and for many, and what choosing them opens", () => {
+    expect([Resources.formatTaskCount(1), Resources.formatTaskCount(3), Resources.formatRunningAgents(1), Resources.formatRunningAgents(2)])
+      .toEqual(["1 task", "3 tasks", "1 agent running", "2 agents running"]);
+    expect([Resources.formatOpenPanel("Sub-agents"), Resources.formatRunningWorkName("1 agent running", "Sub-agents")])
+      .toEqual(["Open Sub-agents", "1 agent running, open Sub-agents"]);
   });
 
   it("words the questions before deleting or moving a chat without a project, by how many files its folder holds", () => {

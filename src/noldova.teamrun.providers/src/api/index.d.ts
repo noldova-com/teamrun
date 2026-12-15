@@ -62,7 +62,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
-import type { MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
+import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
  * How a shell quotes its words and joins its commands.
@@ -895,6 +895,16 @@ export declare class PiRpcException extends ProvidersException {
 }
 
 /**
+ * Pi didn't take a command: it refused it, or it wasn't running, so the command was never sent.
+ */
+export declare class PiRefusedException extends PiRpcException {
+  /**
+   * The exception's name, `"PiRefusedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+}
+
+/**
  * The Codex app-server is not running, did not answer in time, or exited.
  */
 export declare class AppServerUnavailableException extends ProvidersException {
@@ -1007,9 +1017,29 @@ export declare class UnsupportedServerRequestException extends ProvidersExceptio
 }
 
 /**
+ * The frame Claude Code says a message's state with, which the Agent SDK passes on without declaring it, so its fields are read before use.
+ */
+export interface IClaudeMessageStateFrame {
+  /**
+   * The frame's type.
+   */
+  readonly type: "command_lifecycle";
+
+  /**
+   * The message's uuid.
+   */
+  readonly command_uuid?: unknown;
+
+  /**
+   * The message's state, such as `queued`, `started` or `cancelled`.
+   */
+  readonly state?: unknown;
+}
+
+/**
  * One Claude Code session started through the Agent SDK: the message stream plus its controls.
  */
-export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
+export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageStateFrame> {
   /**
    * Asks Claude Code to stop the current turn.
    * @returns Resolves when the interrupt was delivered.
@@ -3437,6 +3467,7 @@ export declare class Resources {
    * The ACP session update that sends the agent's plan: `plan`.
    */
   public static readonly acpPlanUpdate: string;
+  public static readonly acpPromptWorkUpdates: readonly string[];
   public static readonly acpCurrentModeUpdate: string;
   public static readonly acpEntriesField: string;
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>>;
@@ -4174,6 +4205,10 @@ export declare class Resources {
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
   public static readonly claudeStampingVersion: string;
+  /**
+   * The first Claude Code version that says when it queued, started and completed each message.
+   */
+  public static readonly claudeMessageStatesVersion: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -4234,6 +4269,8 @@ export declare class Resources {
   public static readonly claudeFastSpeed: string;
   /** The name of `claudeFastSpeed`: Fast. */
   public static readonly claudeFastSpeedName: string;
+  /** The one spinner tip a Claude Code session gets, which TeamRun never shows: without its own tips, Claude Code doesn't look for running editors. */
+  public static readonly claudeOnlyTip: string;
   /** The speed id TeamRun gives Claude's standard speed, which a model with fast mode offers beside it and runs at by default: `standard`. */
   public static readonly claudeStandardSpeed: string;
   /** The name of `claudeStandardSpeed`: Standard. */
@@ -4997,11 +5034,17 @@ export declare class Resources {
   public static readonly listSeparator: string;
   public static readonly requestIdSeparator: string;
   public static readonly ellipsis: string;
+  /** What separates the blocks of a prompt: an empty line. */
+  public static readonly blockSeparator: string;
+  /** Matches one line break: of any system, or one of Unicode's, such as its line and paragraph separators. */
+  public static readonly lineBreakPattern: RegExp;
   public static readonly jsonObjectStart: string;
   public static readonly maximumOutputLength: number;
   public static readonly levelListOutputLength: number;
   public static readonly maximumStderrChunks: number;
   public static readonly maximumSummaryLength: number;
+  /** How much of a Codex sub-agent's result a wake's prompt quotes: 8,000 characters. */
+  public static readonly maximumCodexResultLength: number;
   public static readonly maximumReasoningLength: number;
   public static readonly maximumCommandOutputLength: number;
   public static readonly maximumToolResultLength: number;
@@ -5190,6 +5233,18 @@ export declare class Resources {
    * The session state of Claude Code once no turn runs and nothing is queued: `idle`.
    */
   public static readonly idleSessionState: string;
+  /**
+   * The type of the frame Claude Code says a message's state with: `command_lifecycle`.
+   */
+  public static readonly claudeMessageStateType: "command_lifecycle";
+  /**
+   * The state of a message a Claude Code turn took: `started`.
+   */
+  public static readonly claudeMessageStartedState: string;
+  /**
+   * The states of a message Claude Code won't answer: cancelled, discarded and refused.
+   */
+  public static readonly claudeMessageDroppedStates: readonly string[];
   /**
    * The type of a Claude Code task that runs a shell command: `local_bash`.
    */
@@ -5676,19 +5731,10 @@ export declare class Resources {
   /** Why Codex runs no Explorer sub-agent, which the refusal of one gives the person. */
   public static readonly codexExplorerUnavailable: string;
   /**
-   * The prompt of the turn TeamRun starts on a Codex thread when a background sub-agent of an ended turn ends, since Codex keeps the sub-agent's
-   * result for the thread's next turn and starts none itself.
-   */
-  public static readonly codexWakePrompt: string;
-  /**
    * Why no TeamRun sub-agent runs on an ACP agent with sub-agents of its own and no switch to turn them off for one turn: Antigravity, Cursor and a
    * general ACP agent.
    */
   public static readonly acpSubAgentUnavailable: string;
-  /** The line the instructions of an ACP agent whose tasks TeamRun doesn't follow add: its background sub-agents end with its turn, so it waits for them. */
-  public static readonly acpBackgroundSubAgentsNote: string;
-  /** Tells Copilot its background sub-agents keep its turn open until they end, since its ACP prompt answers only then, and that a stop ends them. */
-  public static readonly copilotBackgroundSubAgentsNote: string;
   /** The id of Codex's Default preset, which TeamRun runs Codex in by default: the workspace-write sandbox, asking on request. */
   public static readonly codexDefaultMode: string;
   /** The name of `codexDefaultMode`: Default. */
@@ -6415,6 +6461,8 @@ export declare class Resources {
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
+  /** TeamRun's tools that send a message: `teamrun_send_message` and `teamrun_message_report`. */
+  public static readonly sendTools: readonly string[];
   /**
    * Terminal's agent tool that runs a command: `terminal_run`.
    */
@@ -6440,6 +6488,30 @@ export declare class Resources {
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
   public static readonly terminalAwaitingSecretMark: string;
+  /** Terminal's tool that types keys, by its input's fields. */
+  public static readonly typedTerminalTool: TypedTool;
+  /** Browser's tool that types text into a page, by its input's fields. */
+  public static readonly typedPageTool: TypedTool;
+  /** Matches one of those tools' names at a text's start, alone or as an MCP tool of the server `teamrun`. */
+  public static readonly typedToolNamePattern: RegExp;
+  /** What a step says when a `terminal_write` ended: its result itself isn't kept. */
+  public static readonly terminalKeysSent: string;
+  /** What a step says when a `terminal_write` failed for a reason Terminal doesn't give in one of `terminalKeysRefusals`. */
+  public static readonly terminalKeysFailed: string;
+  /** What a step says when a `terminal_write` was denied. */
+  public static readonly terminalKeysDenied: string;
+  /** What a step says of each of Terminal's known reasons, with the pattern that matches the whole error. */
+  public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp>;
+  /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
+  public static readonly typedCallDone: string;
+  /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
+  public static readonly typedCallFailed: string;
+  /** The MCP server of TeamRun's tools, `teamrun`. */
+  public static readonly typedServer: string;
+  /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
+  public static readonly typedDispatchers: readonly TypedDispatcher[];
+  /** The fields beside a typing call's input that may hold a copy of it. */
+  public static readonly typedInputFields: readonly string[];
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -6459,7 +6531,6 @@ export declare class Resources {
   public static readonly structuredContentField: string;
   public static readonly argumentsField: string;
   public static readonly claudeOwnServersNotSet: string;
-  public static readonly claudeOtherMcpToolDenied: string;
   /** The note on a Claude wake whose tools refused the chat's kept token. */
   public static readonly claudeWakeToolsRefused: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because its tools refused the chat's kept token. */
@@ -6853,6 +6924,18 @@ export declare class Resources {
    * The note on a reply whose message Claude Code answered inside a turn it started itself.
    */
   public static readonly claudeAnsweredInOwnTurn: string;
+  /**
+   * Why a reply failed whose message Claude Code says it cancelled, discarded or refused.
+   */
+  public static readonly claudeMessageDropped: string;
+  /**
+   * Why a reply failed whose message Claude Code had read and then stayed idle without starting on.
+   */
+  public static readonly claudeMessageNotTaken: string;
+  /**
+   * Why a reply failed when a Claude Code that doesn't say which messages it took went idle after an empty turn that had another cause.
+   */
+  public static readonly claudeMessageUnclear: string;
   public static readonly claudeWakeRanNoTurn: string;
   public static readonly claudeWakeWentIdle: string;
   public static readonly claudeWakeUnanswered: string;
@@ -6953,7 +7036,11 @@ export declare class Resources {
 
   public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
 
-  public static formatRolePrompt(instructions: string | null, prompt: string): string;
+  /**
+   * The role wrapper for a provider that takes the role inside the message: the person's edit of it, or the default, with the role, or the
+   * no-role line when there is none, and the message filled in.
+   */
+  public static formatRolePrompt(instructions: string | null, prompt: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Explains the native sign-in required for the dedicated profile.
@@ -8118,15 +8205,6 @@ export declare class Resources {
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
 
   /**
-   * The message TeamRun sends Claude Code for a background task that ended after a turn's last request.
-   * @param shown The task's description, or its command or id.
-   * @param status How the task ended.
-   * @param outputFile Where the task's output is.
-   * @returns The text.
-   */
-  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string;
-
-  /**
    * The log line for a Claude chat that asks for a wake for background tasks that ended after its turn's last request.
    * @param sessionId The chat's Claude session.
    * @param taskIds The tasks' ids, comma-separated.
@@ -8206,6 +8284,25 @@ export declare class Resources {
    */
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string;
   public static formatProcessEnvironmentPath(processId: number): string;
+
+  /**
+   * Formats the prompt of a Codex wake's turn: the instruction, then each ended sub-agent's result, since Codex may hand a result over only
+   * after the turn started.
+   * @param prompt The instruction the turn starts with, as the person left it in Settings.
+   * @param results The results, as {@link formatCodexSubAgentResult} writes them.
+   * @returns The prompt.
+   */
+  public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string;
+
+  /**
+   * Formats an ended Codex sub-agent's result for a wake's prompt: its task, cut to `maximumInputValueLength`, how it ended and its result, each line
+   * quoted with `> `. A result longer than `maximumCodexResultLength` is cut there, and a last line says so.
+   * @param description The sub-agent's task.
+   * @param status How it ended.
+   * @param result Its last message or its error, or `null` when it left none.
+   * @returns The text.
+   */
+  public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
@@ -10456,8 +10553,9 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
   /**
    * Queues a message, unless the input ended.
    * @param message The message.
+   * @param onWritten Called once the message's reader asks for the next one, as the Agent SDK does after it wrote the message to Claude Code.
    */
-  public push(message: SDKUserMessage): void;
+  public push(message: SDKUserMessage, onWritten?: () => void): void;
 
   /**
    * Ends the input after the queued messages, which closes Claude Code's standard input.
@@ -10477,7 +10575,9 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
  * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. A Claude Code that its init
  * frame shows stamps (`claudeStampingVersion` or later) counts as stamping from that frame on, so on a query that resumes a session after a restart,
  * the turn Claude Code first runs itself for the turn the restart cut, whose frames name no turn, gets a wake reply of its own, and the waiting turn's
- * reply stays the one that answers its message. Such a turn asks the last
+ * reply stays the one that answers its message. A message counts as answered inside a turn of Claude Code's own only once Claude Code says it
+ * started on it; when it goes idle before that, the chat asks it for its settings, which it answers only after it has read the message, and the
+ * reply fails when it is still idle then. Such a turn asks the last
  * turn's listener for a wake reply (`onWake`), marked with the task that ended, and reports to it, with the tasks it starts; a wake reply that plans first
  * finds the query back in its plan mode, since the adapter returns it there as soon as the chat plans first again (`plansFirst`), and otherwise returns
  * it there before the turn goes on, or stops the turn if Claude Code refuses or doesn't answer in time; either way, the person's approval of the wake's
@@ -10754,10 +10854,17 @@ export declare class ClaudeChat {
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
-   * Code runs a turn of its own first, once this turn's reply begins; with `perTaskStopAffordance` declared, the tasks keep running.
+   * Code runs a turn of its own first or hasn't said whose turn it runs, once this turn's reply begins; with `perTaskStopAffordance` declared, the
+   * tasks keep running.
    * @param turn The turn to stop.
    */
   public interrupt(turn: ClaudeTurn): void;
+
+  /**
+   * Aborts Claude Code's process for a stopped turn that didn't end in time, unless Claude Code runs another turn, which nobody stopped.
+   * @param turn The stopped turn.
+   */
+  public abortStopped(turn: ClaudeTurn): void;
 
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
@@ -11800,7 +11907,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * @param itemReader Reads the children's items.
    * @param requestTimeout How long a stop request may take, in milliseconds.
    * @param woken Called when a child's turn ends, completed or failed, after the parent's turn has ended and unless TeamRun stopped it, with the
-   * wake naming the row and its description.
+   * wake naming the row and its description, and the child's result as `Resources.formatCodexSubAgentResult` writes it.
    * @param platform The platform, as `process.platform`; `process.platform` by default.
    * @param sweep On Linux, ends what a child's `thread/backgroundTerminals/clean` leaves running outside the app-server, since bubblewrap runs a
    * sandboxed command in a session of its own that Codex's kill misses ([openai/codex#57863](https://github.com/openai/codex/issues/57863)): when the
@@ -11809,7 +11916,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * @param log Where the processes the sweep ended are named; nowhere by default.
    */
   public constructor(client: AppServerClient, turn: CodexTurn, threads: Map<string, JsonObject>, listener: ITurnListener, itemReader: CodexItemReader,
-    requestTimeout: number, woken: (wake: TurnWake) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
+    requestTimeout: number, woken: (wake: TurnWake, result: string) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
 
   /**
    * Whether the turn ended and no sub-agent still runs, or the app-server exited.
@@ -12720,14 +12827,17 @@ export declare class TerminalToolResult {
    * Whether the call failed.
    */
   public readonly isError: boolean;
+  /** Whether the call was refused before it ran, also when no person was asked, as in a read-only chat. */
+  public readonly isDenied: boolean;
 
   /**
    * Creates a result.
    * @param report Terminal's structured report, or `null`.
    * @param text The result's text.
    * @param isError Whether the call failed.
+   * @param isDenied Whether the call was refused before it ran; `false` when left out.
    */
-  public constructor(report: JsonObject | null, text: string, isError: boolean);
+  public constructor(report: JsonObject | null, text: string, isError: boolean, isDenied?: boolean);
 }
 
 /**
@@ -12752,6 +12862,118 @@ export declare class TerminalSecrets {
   public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
 }
 
+/** One of TeamRun's tools that types text, `terminal_write` or `browser_type`, by its input's fields. */
+export declare class TypedTool {
+  /** The tool's name, without the server's. */
+  public readonly name: string;
+  /** The field that says where the text goes, such as `terminal_id`. */
+  public readonly target: string;
+  /** The field that holds the typed text, such as `keys`. */
+  public readonly typed: string;
+  /** The input's other fields that hold text, but no typed text. */
+  public readonly texts: readonly string[];
+  /** The input's other fields that are `true` or `false`. */
+  public readonly flags: readonly string[];
+  /** Whether the typed text goes beside the step, in memory, so a step whose field turns out not to be secret can show it. */
+  public readonly isRestorable: boolean;
+
+  public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], isRestorable: boolean);
+
+  /** Whether both fields hold text and every other field is one the tool takes, of its type. */
+  public isWhole(input: JsonObject): boolean;
+
+  /** The input with `••••••••` in place of the typed text. */
+  public hide(input: JsonObject): JsonObject;
+
+  /** The typed text to keep in memory, or `null` when the tool's text is never shown again. */
+  public textOf(input: JsonObject): string | null;
+}
+
+/** An agent's own tool that calls MCP tools, by its name and the fields of its input. */
+export declare class TypedDispatcher {
+  /** The agent's tool, such as `use_tool`. */
+  public readonly tool: string;
+  /** The field that names the MCP server, or `null` when only the tool's name says it. */
+  public readonly server: string | null;
+  /** The field that names the MCP tool. */
+  public readonly name: string;
+  /** The field that holds the MCP tool's input. */
+  public readonly input: string;
+
+  public constructor(tool: string, server: string | null, name: string, input: string);
+}
+
+/** A tool call as TeamRun may keep it: without the text it types. */
+export declare class TypedCall {
+  /** The typing tool as the call names it, such as `teamrun__terminal_write`, or `null` for any other call. */
+  public readonly name: string | null;
+  /** The input to keep: as it came for any other call, with the typed text hidden, or `null` when a typing call's input can't be read. */
+  public readonly input: JsonValue;
+  /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
+  public readonly text: string | null;
+
+  public constructor(name: string | null, input: JsonValue, text: string | null);
+
+  /** Whether the call types text with one of TeamRun's tools. */
+  public get isTyped(): boolean;
+}
+
+/**
+ * Takes the typed text out of a call where a provider first reads it, before anything is cut, written as text, noted or stored.
+ * It reads the input's structure, an object or a text of JSON, also inside a call of one of `Resources.typedDispatchers`.
+ * A call that names `terminal_write` or `browser_type` and whose input can't be read, or misses, misnames or adds a field, keeps none of it.
+ */
+export declare class TypedCallReader {
+  /**
+   * @param input The call's input as the provider sent it.
+   * @param tool The tool's name or the call's title, or `null` when the provider gives none.
+   * @param via The agent's own tool that the call went through, or may have; `tool` when left out.
+   * @returns The call to keep; `input` unchanged when it isn't a typing call.
+   */
+  public static read(input: JsonValue, tool?: string | null, via?: string | null): TypedCall;
+
+  /** The name of a typing tool of TeamRun's that a text starts with, as the text writes it, or `null`. */
+  public static nameIn(text: string): string | null;
+
+  /**
+   * What to keep of a call's output. Any other call's stays as it came. A `terminal_write` keeps none of its result, only TeamRun's own words for
+   * whether the keys were sent. A `browser_type` keeps that it failed, or its output, but when its input wasn't the tool's only TeamRun's words.
+   */
+  public static outputOf(call: TypedCall, text: string, isError: boolean, isDenied: boolean): string;
+
+  /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
+  public static isUnreadPage(call: TypedCall): boolean;
+
+  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
+  public static withoutCopies(value: JsonValue, name: string): JsonValue;
+
+  /** Whether a JSON value is an object, not an array. */
+  public static isJsonObject(value: JsonValue): value is JsonObject;
+}
+
+/**
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
+ */
+export declare class AcpTypedCall {
+  /** The call to keep: its tool's name as title, and its output only once it ended. */
+  public readonly tool: JsonObject;
+  /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
+  public readonly text: string | null;
+  /** Whether it is a `browser_type` whose input isn't the tool's, so that its step pairs with no record. */
+  public readonly isUnread: boolean;
+
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean);
+
+  /**
+   * @param tool The call's merged updates, or a request's tool call.
+   * @param mcp The MCP tool the agent says the call is for, or `null`.
+   * @param known The call as kept before, whose title names the tool when a later title doesn't.
+   * @param isDenied Whether the call was denied, which its step then says.
+   */
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
+}
+
 /**
  * Reads a call of Terminal's `terminal_run` or `terminal_write` into a command step that names the terminal, for every provider that names the tool it called.
  */
@@ -12763,9 +12985,19 @@ export declare class TerminalToolReader {
    */
   public static isStepTool(tool: string): boolean;
 
+  /** Whether a tool is `terminal_write`, by its own name or with its server's before it. */
+  public static isWrite(tool: string): boolean;
+
   /**
-   * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code and the output from Terminal's
-   * report, a status of `inProgress` until the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
+   * What a step says of a failed `terminal_write`: one of Terminal's known reasons, matched as a whole, that the call was denied,
+   * or that it failed, in TeamRun's words.
+   */
+  public static writeFailureOf(text: string, isDenied: boolean): string;
+
+  /**
+   * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
+   * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
+   * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
    * {@link Resources.formatTerminalStepTitle} gives.
    * @param tool The tool, `terminal_run` or `terminal_write`.
    * @param input The call's arguments.
@@ -12776,6 +13008,18 @@ export declare class TerminalToolReader {
    * @returns The detail.
    */
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string, parentItemId?: string | null): TurnDetail;
+}
+
+/** Shortens the result of a tool call for its step, but keeps what a sent message's step reads from it. */
+export declare class SendResultText {
+  /**
+   * Cuts a result to a length. A longer result of one of `Resources.sendTools` stays whole JSON, so the step can name who got the message:
+   * it only loses the messages' own `details`, whose text the step's input already holds.
+   * @param tool The tool of TeamRun's that gave the result, or `null` for any other tool.
+   * @param text The result.
+   * @param length The length to cut any other result to.
+   */
+  public static cut(tool: string | null, text: string, length: number): string;
 }
 
 /**
@@ -12937,8 +13181,9 @@ export declare class CommandRunner {
    * @param starter Starts the commands, and stops those that exceed their timeout.
    * @param maximumOutputLength The characters it keeps of each of a command's stdout and stderr, which `BoundedOutput` cuts beyond;
    * `Resources.maximumOutputLength`, 512K, by default.
+   * @param timer Measures the commands' timeouts; a `NodeTimer` by default.
    */
-  public constructor(starter: IProcessStarter, maximumOutputLength?: number);
+  public constructor(starter: IProcessStarter, maximumOutputLength?: number, timer?: ITimer);
 
   /**
    * Reads the environment a command started now builds its own from, as `IProcessStarter.readEnvironmentAsync` says.
@@ -13358,9 +13603,10 @@ export declare class SharedMcpCommand {
 
 /**
  * A program an `IProcessStarter` started, shaped like a child process and like the Agent SDK's `SpawnedProcess`.
- * Its streams take and give data before the program has started, and pass it on once it has.
+ * Its input takes data before the program has started and passes it on once it has. Its output arrives as soon as it is connected, which
+ * can be before `spawn`.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
- * signal when it ended, and `close` with them once its output has been read to the end.
+ * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
  */
 export declare class StartedProcess extends EventEmitter {
   /**
@@ -13406,7 +13652,8 @@ export declare class StartedProcess extends EventEmitter {
   public get hasExited(): boolean;
 
   /**
-   * Connects the started program, emitting `spawn`; a stop asked for before it started happens now.
+   * Connects the started program, emitting `spawn`; a stop asked for before it started happens now. It is {@link StartedProcess.listen}
+   * and then {@link StartedProcess.attachInput}, for a starter that has nothing to do between them.
    * @param processId The program's process id.
    * @param input The program's input.
    * @param output The program's output.
@@ -13414,6 +13661,24 @@ export declare class StartedProcess extends EventEmitter {
    * @param stop Stops the program.
    */
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void;
+
+  /**
+   * Connects the program's output, without emitting `spawn`, so that what it writes is kept also when it ends before its input is connected.
+   * Call it once, as soon as the program runs and before {@link StartedProcess.attachInput}; its output can then arrive before `spawn`.
+   * When the input is never connected, call {@link StartedProcess.end} only once both streams have ended.
+   * @param output The program's output.
+   * @param errors The program's error output.
+   */
+  public listen(output: Readable, errors: Readable): void;
+
+  /**
+   * Connects the program's input, emitting `spawn`; a stop asked for before it started happens now. Call it once, after
+   * {@link StartedProcess.listen}, when the program may read its input.
+   * @param processId The program's process id.
+   * @param input The program's input.
+   * @param stop Stops the program.
+   */
+  public attachInput(processId: number, input: Writable, stop: () => Promise<void>): void;
 
   /**
    * Reports that the program could not start, or failed after it did, emitting `error`; a start that failed is ended
@@ -13424,7 +13689,8 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end.
+   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end and every stop asked for before has
+   * finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
@@ -13726,6 +13992,16 @@ export declare class AcpClient {
    * Whether TeamRun has begun to stop the process.
    */
   public get isStopping(): boolean;
+
+  /**
+   * How many notifications have arrived from the agent; each gets the next number as it is read, before it waits its turn to be handled.
+   */
+  public get receivedNotifications(): number;
+
+  /**
+   * The number the notification being handled now got on arrival, or 0 before the first.
+   */
+  public get handlingNotification(): number;
 
   /**
    * Settles once the agent's process has closed.
@@ -14097,7 +14373,7 @@ export declare class PiAdapter implements IProviderAdapter {
   /** `true`: TeamRun's extension adds TeamRun's MCP server to a turn's Pi through `pi.registerMcpServer`, with the turn's tools token. */
   public readonly takesTeamRunTools: boolean;
   /** `null`: Pi has no sub-agents of its own. */
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
 
   /**
    * Creates the adapter.
@@ -14137,8 +14413,9 @@ export declare class PiAdapter implements IProviderAdapter {
   public readSignInCommand(provider: Provider): Promise<ProviderSignInCommand | null>;
 
   /**
-   * An error without `pi` or with a Pi older than the minimum, naming both versions; signed out with "choose a model in Pi" when the profile's
-   * `settings.json` names no `defaultProvider`; otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
+   * An error without `pi` or with a Pi older than the minimum, naming both versions. When the profile's `settings.json` names no `defaultProvider`, the
+   * provider of the model Pi reports in its state counts: signed out with "choose a model in Pi" when it reports none, and an error with the reason when
+   * it doesn't answer in time or fails. Otherwise what `pi auth check --provider <defaultProvider> --json` says by its exit code: 0 signed in,
    * 1 signed out, anything else an error.
    */
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
@@ -14252,7 +14529,8 @@ export declare class PiRpcClient {
 
   /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
-   * @throws {PiRpcException} When Pi isn't running, refuses the command, exits first or doesn't answer within the timeout.
+   * @throws {PiRefusedException} When Pi refuses the command, or isn't running, so the command isn't sent.
+   * @throws {PiRpcException} When Pi exits first or doesn't answer within the timeout, so it may have taken the command.
    */
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader>;
 
@@ -14837,7 +15115,7 @@ export declare class CopilotAgent implements IAcpAgent {
   /** Copilot's `Info:` lines, which its `--available-tools` adds to the session's text. */
   public readonly titleSessionNotice: RegExp;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15148,7 +15426,7 @@ export interface IAcpAgent {
    * turn the agent starts on its own when one ends.
    */
   readonly followsTasks: boolean;
-  readonly backgroundSubAgentsNote: string | null;
+  readonly backgroundSubAgentsNote: InstructionKey | null;
   /**
    * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
    * turns them off when it delegates nothing, or one without them.
@@ -15481,8 +15759,8 @@ export interface IAcpToolGate {
 
 /**
  * How an ACP agent's running turn takes a person's message. `AcpAdapter` offers it once its turn's prompt is sent and withdraws it when the
- * turn ends; a request that fails counts as refused. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
- * up to the request timeout, before the agent's process closes, so a steer the agent took isn't counted as refused and sent again.
+ * turn ends; a request the agent answers with an error counts as refused, and one it never answers is unknown. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
+ * up to the request timeout, before the agent's process closes, which makes it unknown, so it isn't sent again by itself.
  */
 export interface IAcpSteering {
   /**
@@ -16107,10 +16385,10 @@ export declare class AcpAdapter implements IProviderAdapter {
   /** The native kind of the card that approves a plan, its `plans` reader's, or `null` when the agent has none. */
   public readonly planExitKind: string | null;
   /**
-   * The agent's own `backgroundSubAgentsNote`, what its teammates' instructions say of background sub-agents past the turn, or `null` when they
-   * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
+   * The agent's own `backgroundSubAgentsNote`, the instruction its teammates' instructions add on background sub-agents past the turn, or `null`
+   * when they need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** The agent's own `subAgentUnavailable`. A turn's `delegates` reaches the agent's launch and is part of a kept session's key. */
   public readonly subAgentUnavailable: string | undefined;
 
@@ -16385,7 +16663,7 @@ export declare class GrokAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16487,7 +16765,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: whether a general ACP agent has sub-agents of its own, and a switch for them, is unknown. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -16625,7 +16903,7 @@ export declare class OpencodeAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16752,7 +17030,7 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -16910,7 +17188,7 @@ export declare class FxAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -17042,7 +17320,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
-  public readonly backgroundSubAgentsNote: string | null;
+  public readonly backgroundSubAgentsNote: InstructionKey | null;
   /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
   public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
@@ -19409,6 +19687,16 @@ export declare class AcpTurn implements IAcpClientListener {
    * go on in a new prompt in the chat's mode: that answer ends the text so far without finishing the turn.
    */
   public restartAfterCancel(): void;
+
+  /**
+   * Resolves at the first `session/update` for the turn's own session that `client` received after this call and that carries the prompt's own work
+   * (an echoed user message, text, thinking, a tool call or a plan), so the adapter can count steers held for a restarted prompt as taken once the agent
+   * has begun answering it; a usage, title, mode or compaction update doesn't count, and each call starts a new wait. It goes by the number the client gave
+   * each notification on arrival, not by when it is handled, so the adapter calls it in the same step as it sends the prompt, and an update for the
+   * cancelled prompt that arrived before, even one handled later behind a slow save, never counts.
+   * @param client The client the prompt is sent on.
+   */
+  public whenUpdated(client: AcpClient): Promise<void>;
 
   /**
    * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,

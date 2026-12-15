@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="footerAlways()" [footer]="!footerless()" [copyable]="copyable()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
+<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="hasFooter()" [copyable]="copyable()" [continuation]="grouped()" [flashStart]="ownFlashStart()"
   [nolVirtualRowEnd]="rowEnd()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
@@ -23,20 +23,22 @@ LICENSE file in the root directory of this source tree.
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
   @if (isOutside()) {
-    <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
+    <nol-chip nolMessageHeader class="header-chip sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
   }
   @if (statusLabel(); as label) {
-    <nol-chip nolMessageHeader [kind]="statusKind()">{{ label }}</nol-chip>
+    <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }
-  @if (runningTasksLabel(); as label) {
-    <nol-chip nolMessageHeader class="nol-teamrun-running-tasks" [kind]="taskKind">{{ label }}</nol-chip>
+  @if (runningWork().length > 0) {
+    <nol-chip nolMessageHeader class="header-chip nol-teamrun-running-tasks" [kind]="taskKind">@for (work of runningWork(); track work.viewName) {
+      @if (!$first) {<span class="running-work-separator">{{ resources.runningWorkSeparator }}</span>}<button type="button" class="running-work"
+      [attr.aria-label]="work.name" [nolTooltip]="work.tooltip" [nolTooltipSide]="below" (click)="openWork(work)">{{ work.label }}</button>}</nol-chip>
   }
-  @if (statsLabel(); as label) {
-    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"
-      [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
-  } @else if (stats()) {
+  @if (labelledStats(); as labelled) {
+    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
+      #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, labelled.stats)" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="labelled.label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ labelled.label }}</button>
+  } @else if (shownStats(); as shown) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
-      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
+      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, shown)" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
   }
   @if (!stopsOnWorkLine() && canStop()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -74,10 +76,15 @@ LICENSE file in the root directory of this source tree.
     <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)"
       [nolMessageSlotAttached]="attachedSlots().has(resources.formatSentSlot(sent.sequence))" [nolMessageSlotLine]="true"
       [nolMessageSlotAttachedGap]="gapOf(resources.formatSentSlot(sent.sequence))">
-      <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
+      <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" [isGrouped]="groupedSent().has(sent.sequence)" />
     </ng-template>
   }
-  <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
+  @for (group of sentGroups(); track group.sequence) {
+    <ng-template [nolMessageSlot]="resources.formatSentGroupSlot(group.sequence)" [nolMessageSlotLine]="true">
+      <nol-teamrun-sent-group-line [group]="group" [isOpen]="isSentGroupOpen(group)" (toggled)="chooseSentGroup(group, !isSentGroupOpen(group))" />
+    </ng-template>
+  }
+  <ng-template [nolMessageSlot]="resources.wakeReceivedSlot" [nolMessageSlotLine]="true">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />
     }
@@ -105,11 +112,6 @@ LICENSE file in the root directory of this source tree.
       @if (resumeNote(); as note) {
         <p class="resume-note">{{ note }}</p>
       }
-    }
-  </ng-template>
-  <ng-template [nolMessageSlot]="resources.backgroundEndedSlot">
-    @if (backgroundEnded(); as note) {
-      <p class="background-ended-note">{{ note }}</p>
     }
   </ng-template>
   @for (note of noteLines(); track note.id) {
@@ -165,7 +167,7 @@ LICENSE file in the root directory of this source tree.
         @if (isGroupActive()) {
           <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
         }
-        @if (fold().isLastTextOnly && groupHasActivity()) {
+        @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
             <span class="activity-text">{{ activityLabel() }}</span>
             <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
@@ -182,7 +184,8 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.stepsSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-activity-block [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+      <nol-teamrun-activity-block [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+        [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (linkMenu)="openFileMenu($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
@@ -199,7 +202,8 @@ LICENSE file in the root directory of this source tree.
           <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
         @if (isRunOpen(segment.key)) {
-          <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+            [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
@@ -298,7 +302,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.filesSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-edited-files [edits]="edits()" [rootPath]="rootPath()" [expansion]="state().expansion" [foldable]="true" />
+      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="state().expansion" [foldable]="true" />
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">
@@ -388,8 +392,8 @@ LICENSE file in the root directory of this source tree.
       <span class="step-live-end">
         @let movable = liveMovable();
         @if (movable !== null) {
-          <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="movingSteps().has(movable) ? 'true' : null"
-            (click)="moveCommand(movable)">{{ resources.moveToBackgroundLabel }}</button>
+          <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="pendingMoves().has(liveCardMessage().id, movable) ? 'true' : null"
+            (click)="moveCommand(movable, liveCardMessage())">{{ resources.moveToBackgroundLabel }}</button>
         }
         @if (liveWaiting(); as waiting) {
           <span class="step-live-waiting">{{ waiting }}</span>
@@ -399,8 +403,9 @@ LICENSE file in the root directory of this source tree.
       </span>
     </p>
     @if (isLiveStepOpen()) {
-      <nol-teamrun-activity-block class="live-step-card" [message]="liveCardMessage()" [entries]="liveCardEntries()" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
-        [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()"
+      <nol-teamrun-activity-block class="live-step-card" [message]="liveCardMessage()" [entries]="liveCardEntries()" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+        [expansion]="state().expansion"
+        [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isLiveAsking()" [askers]="liveAskers()" [catalog]="catalog()" [asked]="liveAsked()"
         [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
         (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
         [runBlocks]="liveRunBlocks()" [runStates]="liveRunStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event, liveCardMessage())" [movesCommands]="false" />
@@ -410,7 +415,7 @@ LICENSE file in the root directory of this source tree.
   }
 </ng-template>
 <ng-template #statsPanel>
-  @if (stats(); as shown) {
+  @if (shownStats(); as shown) {
     <nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="shown" />
   }
 </ng-template>

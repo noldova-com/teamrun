@@ -9,7 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -21,6 +21,8 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { TypedDispatcher } from "./models/typed-dispatcher.js";
+import { TypedTool } from "./models/typed-tool.js";
 import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
 import { ApiKeyResources } from "./services/keys/api-key-resources.js";
 
@@ -239,9 +241,9 @@ export class Resources {
     `    if (mode === ${JSON.stringify(Resources.piAllowAllMode)} || readOnlyTools.includes(event.toolName))`,
     "      return undefined;",
     `    if (mode === ${JSON.stringify(Resources.piReadOnlyMode)})`,
-    "      return { block: true, reason: \"TeamRun runs this Pi chat read-only.\" };",
+    `      return { block: true, reason: ${JSON.stringify(CoreResources.piReadOnlyDenied)} };`,
     `    const allowed = await ctx.ui.confirm(${JSON.stringify(Resources.piApprovalTitle)}, JSON.stringify({ toolName: event.toolName, input: event.input }));`,
-    "    return allowed ? undefined : { block: true, reason: \"The person refused this tool in TeamRun.\" };",
+    `    return allowed ? undefined : { block: true, reason: ${JSON.stringify(CoreResources.piToolRefused)} };`,
     "  });",
     "  const register = (name, config) => {",
     "    try {",
@@ -600,6 +602,8 @@ export class Resources {
   public static readonly acpToolCall: string = "tool_call";
   public static readonly acpToolUpdate: string = "tool_call_update";
   public static readonly acpPlanUpdate: string = "plan";
+  public static readonly acpPromptWorkUpdates: readonly string[] = [Resources.acpUserChunk, Resources.acpMessageChunk, Resources.acpThoughtChunk, Resources.acpToolCall,
+    Resources.acpToolUpdate, Resources.acpPlanUpdate];
   public static readonly acpCurrentModeUpdate: string = "current_mode_update";
   public static readonly acpEntriesField: string = "entries";
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>> = {
@@ -966,6 +970,7 @@ export class Resources {
   public static readonly modelDiscoveryTimedOut: string = "The provider did not return its model catalog in time.";
   public static readonly claudeDefaultModel: string = "default";
   public static readonly claudeStampingVersion: string = "2.1.246";
+  public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
@@ -982,6 +987,7 @@ export class Resources {
   public static readonly claudeKindId: string = "claude";
   public static readonly claudeFastSpeed: string = "fast";
   public static readonly claudeFastSpeedName: string = "Fast";
+  public static readonly claudeOnlyTip: string = "TeamRun";
   public static readonly claudeStandardSpeed: string = "standard";
   public static readonly claudeStandardSpeedName: string = "Standard";
   public static readonly claudeFastModeOn: string = "on";
@@ -1574,12 +1580,15 @@ export class Resources {
   public static readonly contentLengthHeader: RegExp = /^content-length: *(\d{1,9})$/i;
   public static readonly listSeparator: string = ", ";
   public static readonly requestIdSeparator: string = ":";
+  public static readonly lineBreakPattern: RegExp = /\r\n?|[\n\v\f\u0085\u2028\u2029]/;
+  public static readonly blockSeparator: string = "\n\n";
   public static readonly ellipsis: string = "…";
   public static readonly jsonObjectStart: string = "{";
   public static readonly maximumOutputLength: number = 512 * 1024;
   public static readonly levelListOutputLength: number = 16 * 1024 * 1024;
   public static readonly maximumStderrChunks: number = 50;
   public static readonly maximumSummaryLength: number = 500;
+  public static readonly maximumCodexResultLength: number = 8000;
   public static readonly maximumReasoningLength: number = 4000;
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
@@ -2158,14 +2167,8 @@ export class Resources {
   public static readonly codexReadOnlyMode: string = "read-only";
   public static readonly codexReadOnlyModeName: string = "Read Only";
   public static readonly codexReadOnlyModeDescription: string = "Reads files in the workspace, and asks before edits and internet access.";
-  public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended, and its result is in this turn. "
-    + "Go on with the work it was for, or end your turn if nothing is left.";
   public static readonly acpSubAgentUnavailable: string = "It can't turn its own sub-agents off for one turn, "
     + "so a sub-agent there could start sub-agents of its own.";
-  public static readonly acpBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background ends when your turn ends, "
-    + "and nothing it finds reaches you after that, so wait for each one's result before you end your turn.";
-  public static readonly copilotBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background keeps your turn open until it ends, "
-    + "and its result reaches you in that turn, so no one can send you a message until then, and stopping your turn ends it.";
   public static readonly codexExplorerUnavailable: string = "Codex runs the commands your Codex rules allow outside its read-only sandbox, and TeamRun can't turn those rules off for one chat, so an explorer there could change files.";
   public static readonly codexDefaultMode: string = "auto";
   public static readonly codexDefaultModeName: string = "Default";
@@ -2486,7 +2489,6 @@ export class Resources {
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
   public static readonly claudeOwnServersNotSet: string = "Claude couldn't set this chat's MCP servers. Its reason isn't shown, since your own servers' settings can hold tokens.";
-  public static readonly claudeOtherMcpToolDenied: string = "TeamRun lets Claude use only TeamRun's own MCP tools and the shared servers turned on for it.";
   public static readonly claudeWakeToolsRefused: string = "TeamRun's tools are unavailable in this reply: TeamRun refused the chat's token for them, because it expired or the "
     + "teammate was added again. The next message resumes the chat on a new one.";
   public static readonly claudeChatEndedForTools: string = "Claude's open chat ended, and any background tasks with it, because TeamRun refused its token for "
@@ -2495,6 +2497,7 @@ export class Resources {
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
+  public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
@@ -2503,6 +2506,36 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly typedTerminalTool: TypedTool =
+    new TypedTool(Resources.terminalWriteTool, Resources.terminalIdKey, Resources.terminalKeysKey, ["explanation"], [], false);
+  public static readonly typedPageTool: TypedTool = new TypedTool(Resources.browserTypeTool, "reference", "text", ["tab"], ["submit"], true);
+  public static readonly typedToolNamePattern: RegExp =
+    /^(?:(?:[A-Za-z]+: )?(?:\S*[^A-Za-z0-9\s])?teamrun[^A-Za-z0-9]{1,3})?(?:terminal_write|browser_type)(?![A-Za-z0-9_])(?! \((?!teamrun)[^)]*\))/u;
+  public static readonly terminalKeysSent: string = "The keys were sent.";
+  public static readonly terminalKeysFailed: string = "The call failed, so the keys may not have been sent.";
+  public static readonly terminalKeysDenied: string = "The keys weren't sent: the call was denied.";
+  public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp> = new Map([
+    ["The keys weren't sent: the terminal waits for a password or another secret, which only the person types.",
+      /^[A-Za-z]+ \(terminal\.awaitingSecret\): Terminal \S+ waits for a password or another secret\. Only the person types it; ask them to\.$/u],
+    ["The keys weren't sent: the terminal's line wasn't empty.", new RegExp("^[A-Za-z]+ \\(terminal\\.lineInUse\\): Terminal \\S+ has text on its line, "
+      + "or the person just typed in it, so the keys would join their line and nothing was sent\\. Read it with terminal_read, and write once its line "
+      + "is empty\\.$", "u")],
+    ["The keys weren't sent: the terminal has ended.", /^[A-Za-z]+ \(terminal\.ended\): Terminal \S+ has ended\.$/u],
+    ["The keys weren't sent: there's no such terminal.",
+      /^[A-Za-z]+ \(terminal\.notFound\): No terminal \S+ that this session opened or that the person shared with it\. terminal_list lists them\.$/u],
+    ["The keys weren't sent: the terminal changed after the person allowed the call.",
+      /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
+  ]);
+  public static readonly typedCallDone: string = "Done.";
+  public static readonly typedCallFailed: string = "The call failed.";
+  public static readonly typedServer: string = ProtocolResources.mcpServerName;
+  public static readonly typedDispatchers: readonly TypedDispatcher[] = [
+    new TypedDispatcher(Resources.grokRoutedMcpTool, null, Resources.useToolNameField, Resources.useToolInputField),
+    new TypedDispatcher(Resources.antigravityMcpToolName, Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
+      Resources.antigravityMcpArgumentsField),
+    new TypedDispatcher("mcp", "server", "tool", "args")
+  ];
+  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -2756,6 +2789,9 @@ export class Resources {
   public static readonly commandsChangedSubtype: "commands_changed" = "commands_changed";
   public static readonly runningSessionState: string = "running";
   public static readonly idleSessionState: string = "idle";
+  public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
+  public static readonly claudeMessageStartedState: string = "started";
+  public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
@@ -2898,6 +2934,9 @@ export class Resources {
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";
   public static readonly claudeMessageWithoutId: string = "A message sent to Claude Code needs an id, which its turn's replies are matched by.";
   public static readonly claudeAnsweredInOwnTurn: string = "Claude Code answered this message inside a turn of its own, the one it started when a background task ended.";
+  public static readonly claudeMessageDropped: string = "Claude Code dropped this message without answering it. Send it again.";
+  public static readonly claudeMessageNotTaken: string = "Claude Code stopped without answering this message. Send it again.";
+  public static readonly claudeMessageUnclear: string = "TeamRun can't tell whether Claude Code read this message, and nothing answered it. Send it again.";
   public static readonly claudeWakeRanNoTurn: string = "Claude Code didn't answer this: its reply went to the message that was waiting.";
   public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
@@ -3469,10 +3508,6 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
-  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string {
-    return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
-  }
-
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
     return `Claude's chat on session ${sessionId} stopped a wake and retires: the wake may no longer reach the servers or the account the session `
       + "launched with.";
@@ -3492,6 +3527,23 @@ export class Resources {
 
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
+  }
+
+  public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string {
+    return [prompt, ...results].join(Resources.blockSeparator);
+  }
+
+  public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
+    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
+      .slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
+    if (Object.isNull(result))
+      return `${ending}, without a message.`;
+    const quote = result.slice(0, Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern)
+      .map(t => `> ${t}`).join(Resources.lineSeparator);
+    const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
+    return result.length <= Resources.maximumCodexResultLength ? block
+      : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {
@@ -4896,8 +4948,8 @@ export class Resources {
     return `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`;
   }
 
-  public static formatRolePrompt(instructions: string | null, prompt: string): string {
-    const role = instructions ?? "No additional teammate role instructions.";
-    return `TeamRun teammate role for this turn (replaces any previous teammate role):\n${role}\n\nTask:\n\n${prompt}`;
+  public static formatRolePrompt(instructions: string | null, prompt: string, edits: ReadonlyMap<string, string> = CoreResources.noInstructionEdits): string {
+    const role = instructions ?? CoreResources.formatInstruction(InstructionKey.RoleNone, edits);
+    return CoreResources.formatInstruction(InstructionKey.RolePrompt, edits, new Map([[CoreResources.roleVariable, role], [CoreResources.messageVariable, prompt]]));
   }
 }

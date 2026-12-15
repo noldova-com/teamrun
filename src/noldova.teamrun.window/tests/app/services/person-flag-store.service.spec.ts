@@ -1,0 +1,189 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { ChatIdParams, ChatRewoundPayload, EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList } from "@noldova/teamrun.protocol";
+
+import { PersonFlagStoreService } from "../../../src/app/services/person-flag-store.service";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
+import { ResyncCase } from "../../fixtures/resync-case.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../fixtures/sample-flags.fixture";
+import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
+
+describe("PersonFlagStoreService", () => {
+  const branch = SampleFlags.of("f1", "Which branch should I release from?");
+  const price = SampleFlags.of("f2", "The price page needs your words.", "bob");
+  const other = SampleFlags.of("f3", "Two tests are slow.", "alice", "c2");
+  let context: FakeWindowPartContext;
+
+  const ids = (flags: readonly PersonFlag[]): readonly string[] => flags.map(t => t.id);
+  const listen = async (...flags: readonly PersonFlag[]): Promise<PersonFlagStoreService> => {
+    SampleFlags.listIn(context, ...flags);
+    const store = PersonFlagStoreService.of(context);
+    await Wait.until(() => expect(ids(store.flags())).toEqual(ids(flags)));
+    return store;
+  };
+
+  beforeEach(() => {
+    context = SampleData.createContext();
+  });
+
+  afterEach(() => PersonFlagStoreService.release(context));
+
+  it("is one store per window part, which stops listening once released", async () => {
+    const store = await listen(branch);
+
+    expect(PersonFlagStoreService.of(context)).toBe(store);
+    PersonFlagStoreService.release(context);
+    PersonFlagStoreService.release(context);
+    SampleFlags.emitIn(context, "c1");
+
+    expect([ids(store.flags()), context.events]).toEqual([["f1"], []]);
+    expect(PersonFlagStoreService.of(context)).not.toBe(store);
+  });
+
+  it("takes as answered the flags whose quotes are still in the text, telling equal lines apart, until they're forgotten", async () => {
+    const same = SampleFlags.of("f4", branch.line, "bob");
+    const quote = `> ${branch.line}`;
+    const store = await listen(branch, same, other);
+    const first = [store.answer(branch, ""), store.answer(branch, quote), ids(store.answeredIn("c1", quote)), ids(store.answeredIn("c1", quote))];
+    store.forgetAnswered("c1");
+    const forgotten = ids(store.answeredIn("c1", quote));
+    const both = [store.answer(branch, ""), store.answer(same, quote), store.answer(other, ""), ids(store.answeredIn("c1", `${quote}\n${quote}`)),
+      ids(store.answeredIn("c1", quote))];
+    store.forgetAnswered("c1");
+    const again = [store.answer(branch, ""), store.answer(branch, "My own words"), ids(store.answeredIn("c1", quote))];
+
+    expect([first, forgotten, both, again, ids(store.answeredIn("c2", `> ${other.line}`))])
+      .toEqual([[true, false, ["f1"], ["f1"]], [], [true, true, true, ["f1", "f4"], []], [true, true, ["f1"]], ["f3"]]);
+  });
+
+  it("takes up again the chat's flags a waiting message answers, in place of those of the draft, and leaves out an ended one", async () => {
+    const price = SampleFlags.of("f5", "Which price?");
+    const store = await listen(branch, price, other);
+    store.answer(branch, "");
+
+    store.answerAgain("c1", ["f5", "f3", "gone"]);
+
+    expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f5"]);
+  });
+
+  it("drops an answered flag once its quote leaves the chat's text, though the same quote comes back, and leaves other chats alone", async () => {
+    const second = SampleFlags.of("f5", "Which price?");
+    const [quote, kept] = [`> ${branch.line}`, `> ${second.line}`];
+    const store = await listen(branch, second, other);
+    store.answer(branch, "");
+    store.answer(second, quote);
+    store.answer(other, "");
+
+    store.keepAnswered("c1", `${quote}\n${kept}`);
+    const whole = ids(store.answeredIn("c1", `${quote}\n${kept}`));
+    store.keepAnswered("c1", kept);
+
+    expect([whole, ids(store.answeredIn("c1", `${quote}\n${kept}`)), ids(store.answeredIn("c2", `> ${other.line}`))])
+      .toEqual([["f1", "f5"], ["f5"], ["f3"]]);
+  });
+
+  it("gives a teammate's flags over all chats and a chat's flags of all teammates, and none without a chat", async () => {
+    const store = await listen(branch, price, other);
+
+    expect([store.ofTeammate("alice"), store.ofTeammate("bob"), store.ofTeammate("carol"), store.ofChat("c1"), store.ofChat("c2"), store.ofChat(null)].map(ids))
+      .toEqual([["f1", "f3"], ["f2"], [], ["f1", "f2"], ["f3"], []]);
+  });
+
+  it("takes a chat's flags as each event lists them, and leaves the other chats' alone", async () => {
+    const store = await listen(branch, other);
+
+    SampleFlags.emitIn(context, "c1", branch, price);
+    const added = ids(store.flags());
+    SampleFlags.emitIn(context, "c1");
+
+    expect([added, ids(store.flags())]).toEqual([["f3", "f1", "f2"], ["f3"]]);
+  });
+
+  it("ends a flag at once when the person is done with it, and keeps it when that fails", async () => {
+    const store = await listen(branch, price);
+
+    await store.endAsync(branch);
+    const left = ids(store.flags());
+    context.fail(MethodName.PersonFlagDone, "Busy.");
+
+    await expect(store.endAsync(price)).rejects.toThrow("Busy.");
+    expect([left, ids(store.flags()), PersonFlagIdParams.fromJson(Required.of(context.parametersOf(MethodName.PersonFlagDone))).flagId]).toEqual([["f2"], ["f2"], "f1"]);
+  });
+
+  it.each([
+    new ResyncCase("a chat is rewound", () => context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 1).toJson())),
+    new ResyncCase("a chat is deleted", () => context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson())),
+    new ResyncCase("the state is invalidated", () => context.emit(EventName.StateInvalidated, null)),
+    new ResyncCase("the engine asks for a resync", () => context.emit(EventName.StateResyncRequested, null))
+  ])("reads the flags again when $cause", async ({ resync }) => {
+    const store = await listen(branch);
+    SampleFlags.listIn(context, other);
+
+    resync();
+
+    await Wait.until(() => expect(ids(store.flags())).toEqual(["f3"]));
+  });
+
+  it("reads again when a flag changes while it reads, and drops the older answer", async () => {
+    const [first, second] = [new DeferredResponse(), new DeferredResponse()];
+    const answers: Promise<JsonValue>[] = [first.promise, second.promise];
+    context.answer(MethodName.PersonFlagList, () => Required.of(answers.shift()));
+    const store = PersonFlagStoreService.of(context);
+
+    SampleFlags.emitIn(context, "c1", price);
+    first.resolve(new PersonFlagList([branch]).toJson());
+    await Wait.until(() => expect(context.count(MethodName.PersonFlagList)).toBe(2));
+    const between = ids(store.flags());
+    context.emit(EventName.StateInvalidated, null);
+    answers.push(Promise.resolve(new PersonFlagList([price, other]).toJson()));
+    second.resolve(new PersonFlagList([branch]).toJson());
+
+    await Wait.until(() => expect([between, ids(store.flags())]).toEqual([["f2"], ["f2", "f3"]]));
+    expect(context.count(MethodName.PersonFlagList)).toBe(3);
+  });
+
+  it("lets a fault that isn't a failed request or a bad reply through a read, and keeps what it shows", async () => {
+    const store = await listen(branch);
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answer(MethodName.PersonFlagList, () => {
+        throw new TypeError("A fault in the list.");
+      });
+      context.emit(EventName.StateInvalidated, null);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect(ids(store.flags())).toEqual(["f1"]);
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("keeps what it shows when a read fails or answers something else, and reads again on the next change of the state", async () => {
+    const store = await listen(branch);
+
+    context.fail(MethodName.PersonFlagList, "Not now.");
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(context.count(MethodName.PersonFlagList)).toBe(2));
+    context.answer(MethodName.PersonFlagList, () => "nothing");
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(context.count(MethodName.PersonFlagList)).toBe(3));
+    const kept = ids(store.flags());
+    SampleFlags.listIn(context, price);
+    context.emit(EventName.StateInvalidated, null);
+
+    await Wait.until(() => expect([kept, ids(store.flags())]).toEqual([["f1"], ["f2"]]));
+  });
+});
