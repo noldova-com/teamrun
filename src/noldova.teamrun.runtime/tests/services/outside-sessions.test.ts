@@ -20,8 +20,8 @@ import { McpHttpEndpoint, OutsideConnectionMethod, OutsideSessions, Resources } 
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
+import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
-import { ReservedPort } from "../fixtures/reserved-port.fixture.js";
 
 @TestClass
 export class OutsideSessionsTests {
@@ -44,9 +44,10 @@ export class OutsideSessionsTests {
   @TestMethod
   public async makesATokenWhenTurnedOnKeepsItThroughARestartAndServesItsToolsOverHttpOnTheChosenPort(): Promise<void> {
     await using rig = new Rig();
-    const port = await rig.reservePortAsync();
+    const port = await rig.holdPortAsync();
     rig.settings.write(Resources.outsidePortSetting, port);
     await rig.sessions.startAsync();
+    await rig.sessions.readAsync();
 
     rig.settings.write(Resources.outsideSessionsSetting, true);
     const connection = await rig.sessions.readAsync();
@@ -55,6 +56,7 @@ export class OutsideSessionsTests {
     const refused = await OutsideSessionsTests.postAsync(connection.url, "wrong", { jsonrpc: "2.0", id: 2, method: "tools/list" });
     await rig.sessions.closeAsync();
     await using again = new Rig(rig.settings, rig.secrets);
+    again.settings.write(Resources.outsidePortSetting, await again.holdPortAsync());
     await again.sessions.startAsync();
     await again.sessions.readAsync();
 
@@ -81,7 +83,7 @@ export class OutsideSessionsTests {
     rig.settings.write(Resources.outsidePortSetting, "not a port");
     const refused = await rig.sessions.readAsync();
     rig.refuses = false;
-    const port = await rig.reservePortAsync();
+    const port = await rig.holdPortAsync();
     rig.settings.write(Resources.outsidePortSetting, port);
     const listening = await rig.sessions.readAsync();
     rig.settings.write(Resources.outsideSessionsSetting, false);
@@ -108,7 +110,7 @@ export class OutsideSessionsTests {
     const refused = await rig.sessions.readAsync();
     const guessed = rig.sessions.acceptsSessionToken("guess");
     rig.secrets.failure = null;
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     const connection = await rig.sessions.readAsync();
 
     Assert.isTrue(refused.enabled);
@@ -127,10 +129,10 @@ export class OutsideSessionsTests {
     rig.settings.write(Resources.outsideSessionsSetting, true);
 
     await rig.sessions.startAsync();
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     await rig.sessions.readAsync();
     rig.endpointFailure = null;
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     const connection = await rig.sessions.readAsync();
 
     Assert.areEqual([Resources.formatOutsideNotApplied("Error"), Resources.formatOutsideNotApplied("Error")].join(), rig.log.lines.join());
@@ -145,7 +147,7 @@ export class OutsideSessionsTests {
     const reads = Promise.withResolvers<void>();
     rig.secrets.heldReads = reads.promise;
     rig.secrets.heldFailure = OutsideSessionsTests.secretFailure(SecretFailureReason.NotConnected);
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     rig.settings.write(Resources.outsideSessionsSetting, true);
 
     await rig.sessions.startAsync();
@@ -168,7 +170,7 @@ export class OutsideSessionsTests {
     rig.secrets.saved.set(Resources.outsideTokenSecret, "kept");
     const reads = Promise.withResolvers<void>();
     rig.secrets.heldReads = reads.promise;
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     rig.settings.write(Resources.outsideSessionsSetting, true);
     let started = false;
 
@@ -189,7 +191,7 @@ export class OutsideSessionsTests {
     await using rig = new Rig();
     rig.secrets.saved.set(Resources.outsideTokenSecret, "kept");
     rig.secrets.failure = OutsideSessionsTests.secretFailure(SecretFailureReason.NotConnected);
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     rig.settings.write(Resources.outsideSessionsSetting, true);
 
     await rig.sessions.startAsync();
@@ -218,7 +220,7 @@ export class OutsideSessionsTests {
   public async staysOffWithItsOwnMessageWhenTheAppHasNoDeviceIdentityAndListensOnceTheTokenCanBeKept(): Promise<void> {
     await using rig = new Rig();
     rig.secrets.failure = OutsideSessionsTests.secretFailure(SecretFailureReason.NoDevice);
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     rig.settings.write(Resources.outsideSessionsSetting, true);
 
     await rig.sessions.startAsync();
@@ -226,7 +228,7 @@ export class OutsideSessionsTests {
     rig.windows.change();
     const stillRefused = await rig.sessions.readAsync();
     rig.secrets.failure = null;
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     const connection = await rig.sessions.readAsync();
 
     Assert.areEqual(`true ${Resources.outsideTokenNoDevice}`, `${refused.enabled} ${refused.failure}`);
@@ -241,7 +243,7 @@ export class OutsideSessionsTests {
     await using rig = new Rig();
     rig.secrets.saved.set(Resources.outsideTokenSecret, "old");
     rig.secrets.heldFailure = OutsideSessionsTests.secretFailure(SecretFailureReason.Undecryptable);
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     rig.settings.write(Resources.outsideSessionsSetting, true);
 
     await rig.sessions.startAsync();
@@ -249,7 +251,7 @@ export class OutsideSessionsTests {
     const shownAgain = (await rig.sessions.readAsync()).note;
     const listened = await OutsideSessionsTests.postAsync(remade.url, String(remade.token), { jsonrpc: "2.0", id: 1, method: "tools/list" });
     const refusesOld = !rig.sessions.acceptsSessionToken("old");
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     const next = await rig.sessions.readAsync();
 
     Assert.areEqual(`true null ${Resources.outsideTokenRemade} ${Resources.outsideTokenRemade}`, `${remade.enabled} ${remade.failure} ${remade.note} ${shownAgain}`);
@@ -267,7 +269,7 @@ export class OutsideSessionsTests {
     rig.secrets.saved.set(Resources.outsideTokenSecret, "old");
     rig.secrets.heldFailure = OutsideSessionsTests.secretFailure(SecretFailureReason.Undecryptable);
     rig.secrets.saveFailure = OutsideSessionsTests.secretFailure(SecretFailureReason.NotConnected);
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     rig.settings.write(Resources.outsideSessionsSetting, true);
 
     await rig.sessions.startAsync();
@@ -570,8 +572,9 @@ export class OutsideSessionsTests {
     const secrets = new MemorySecrets();
     secrets.saved.set(Resources.outsideTokenSecret, "old");
     await using rig = new Rig(new DeclaredSettings(), secrets);
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     await rig.sessions.startAsync();
+    await rig.sessions.readAsync();
     const saves = Promise.withResolvers<void>();
     const reads = Promise.withResolvers<void>();
     secrets.heldSaves = saves.promise;
@@ -649,7 +652,7 @@ class Rig implements AsyncDisposable {
   public refuses: boolean = false;
   public endpointFailure: Error | null = null;
   public token: string = String.empty;
-  private readonly ports: ReservedPort[] = [];
+  private readonly servers: HeldPortServer[] = [];
 
   public constructor(settings: DeclaredSettings = new DeclaredSettings(), secrets: MemorySecrets = new MemorySecrets()) {
     this.settings = settings;
@@ -659,11 +662,17 @@ class Rig implements AsyncDisposable {
 
   public static async onAsync(): Promise<Rig> {
     const rig = new Rig();
-    rig.settings.write(Resources.outsidePortSetting, await rig.reservePortAsync());
-    rig.settings.write(Resources.outsideSessionsSetting, true);
-    await rig.sessions.startAsync();
-    rig.token = String((await rig.sessions.readAsync()).token);
-    return rig;
+    try {
+      rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
+      rig.settings.write(Resources.outsideSessionsSetting, true);
+      await rig.sessions.startAsync();
+      rig.token = String((await rig.sessions.readAsync()).token);
+      return rig;
+    }
+    catch (error) {
+      await rig[Symbol.asyncDispose]();
+      throw error;
+    }
   }
 
   public static async turnsUntilAsync(condition: () => boolean): Promise<void> {
@@ -671,10 +680,10 @@ class Rig implements AsyncDisposable {
       await Promise.resolve();
   }
 
-  public async reservePortAsync(): Promise<number> {
-    const reserved = await ReservedPort.takeAsync();
-    this.ports.push(reserved);
-    return reserved.port;
+  public async holdPortAsync(): Promise<number> {
+    const server = await HeldPortServer.holdAsync();
+    this.servers.push(server);
+    return server.port;
   }
 
   public async listeningAsync(): Promise<void> {
@@ -687,15 +696,18 @@ class Rig implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.sessions.closeAsync();
-    for (const port of this.ports)
-      await port[Symbol.asyncDispose]();
+    try {
+      await this.sessions.closeAsync();
+    }
+    finally {
+      await Promise.all(this.servers.map(t => t.releaseAsync()));
+    }
   }
 
   private endpoint(): McpHttpEndpoint {
     if (!Object.isNull(this.endpointFailure))
       throw this.endpointFailure;
-    const endpoint = this.refuses ? new McpHttpEndpoint(this.log, new RefusingServer()) : new McpHttpEndpoint(this.log);
+    const endpoint = new McpHttpEndpoint(this.log, this.refuses ? new RefusingServer() : this.servers.find(t => t.port === this.settings.read(Resources.outsidePortSetting)));
     this.endpoints.push(endpoint);
     return endpoint;
   }
