@@ -69,11 +69,14 @@ export class MessagesService implements IMessagesService {
   public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.pageAsync(params, t));
+    const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
     const messages = !Object.isNull(params.afterSequence)
-      ? await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, params.chatId, params.afterSequence, params.limit), transaction)
+      ? await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, params.chatId, params.afterSequence, params.limit,
+        length), transaction)
       : (Object.isNull(params.beforeSequence)
-        ? await this.listInAsync(MessageQuery.ofPage(Resources.selectNewestMessagesByChat, params.chatId, null, params.limit), transaction)
-        : await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesBeforeSequence, params.chatId, params.beforeSequence, params.limit), transaction))
+        ? await this.listInAsync(MessageQuery.ofPage(Resources.selectNewestMessagesByChat, params.chatId, null, params.limit, length), transaction)
+        : await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesBeforeSequence, params.chatId, params.beforeSequence, params.limit,
+          length), transaction))
         .toReversed();
     const first = messages[0];
     const last = messages.at(-1);

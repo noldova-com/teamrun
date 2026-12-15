@@ -2007,7 +2007,7 @@ describe("ChatStoreService", () => {
 
     expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
 
-    expect(context.requests.at(-1)?.parameters).toEqual(new MessagePageParams("c1", 3, null, 3).toJson());
+    expect(context.requests.at(-1)?.parameters).toEqual(new MessagePageParams("c1", 3, null, 3, true).toJson());
     expect(ids()).toEqual(["m0", "m1", "m2", "m3", "m4"]);
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
   });
@@ -2026,8 +2026,26 @@ describe("ChatStoreService", () => {
     expect(ids()).toEqual(["m4"]);
     expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
     expect(context.count(MethodName.MessagePage) - opened).toBe(3);
-    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(),
-      new MessagePageParams("c1", 2, null, 2).toJson(), new MessagePageParams("c1", 1, null, 1).toJson()]);
+    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3, true).toJson(),
+      new MessagePageParams("c1", 2, null, 2, true).toJson(), new MessagePageParams("c1", 1, null, 1, true).toJson()]);
+  });
+
+  it("stops filling a block of rows once the list no longer wants them, and asks for no further page", async () => {
+    const left = new AbortController();
+    context.answer(MethodName.MessagePage, t => {
+      const page = pageOf(numbered, t);
+      if (!Object.isNull(MessagePageParams.fromJson(t).beforeSequence))
+        left.abort();
+      const newest = page.messages.at(-1);
+      return new MessagePage(Object.isUndefined(newest) ? [] : [newest], true, page.hasLater, page.count).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(context.count(MethodName.MessagePage) - opened).toBe(1);
   });
 
   it("stops filling a block of rows when a page the runtime says has earlier messages comes back empty, and fails the read", async () => {
@@ -2045,7 +2063,7 @@ describe("ChatStoreService", () => {
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(2);
     expect(context.requests.slice(-2).map(t => t.parameters))
-      .toEqual([new MessagePageParams("c1", 3, null, 3).toJson(), new MessagePageParams("c1", 2, null, 2).toJson()]);
+      .toEqual([new MessagePageParams("c1", 3, null, 3, true).toJson(), new MessagePageParams("c1", 2, null, 2, true).toJson()]);
   });
 
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {

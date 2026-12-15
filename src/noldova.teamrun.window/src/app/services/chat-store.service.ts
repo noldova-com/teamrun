@@ -3320,7 +3320,7 @@ export class ChatStoreService {
       this.rememberPage(window, page);
       window.pendingPosition.set(null);
       const source: ConversationHistorySource = new ConversationHistorySource(page,
-        (start, end) => this.readHistoryAsync(window, source, start, end));
+        (start, end, abort) => this.readHistoryAsync(window, source, start, end, abort));
       window.history.set(source);
       this.completeRests(page.messages);
       for (const message of page.messages)
@@ -3342,10 +3342,12 @@ export class ChatStoreService {
   }
 
   private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
-    limit: number = Resources.messagePageSize, fillsLimit: boolean = false): Promise<MessagePage> {
-    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit));
-    for (let first = page.messages[0]; fillsLimit && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first); first = page.messages[0]) {
-      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length));
+    limit: number = Resources.messagePageSize, fills: AbortSignal | null = null): Promise<MessagePage> {
+    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, !Object.isNull(fills)));
+    for (let first = page.messages[0]; !Object.isNull(fills) && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
+      first = page.messages[0]) {
+      fills.throwIfAborted();
+      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length, true));
       if (next.messages.length === 0)
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
@@ -3439,7 +3441,7 @@ export class ChatStoreService {
     const history = window.history();
     if (Object.isNull(history)) {
       const source: ConversationHistorySource = new ConversationHistorySource(page,
-        (start, end) => this.readHistoryAsync(window, source, start, end));
+        (start, end, abort) => this.readHistoryAsync(window, source, start, end, abort));
       window.history.set(source);
     }
     else {
@@ -3448,13 +3450,13 @@ export class ChatStoreService {
     }
   }
 
-  private async readHistoryAsync(window: ConversationWindow, source: ConversationHistorySource, start: number,
-    end: number): Promise<readonly Message[]> {
+  private async readHistoryAsync(window: ConversationWindow, source: ConversationHistorySource, start: number, end: number,
+    abort: AbortSignal): Promise<readonly Message[]> {
     const index = this.indexFor(window.conversationId);
     index.beginRead(start, end);
     let page: MessagePage;
     try {
-      page = await this.fetchPage(window.conversationId, end, null, end - start, true);
+      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, abort));
     }
     finally {
       index.endRead(start, end);

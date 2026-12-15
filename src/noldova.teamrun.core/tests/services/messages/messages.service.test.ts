@@ -230,6 +230,21 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsFurtherIntoLargeMessagesForAPageWhoseStepsTheRuntimeShortens(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    for (let sequence = 1; sequence <= 6; sequence++)
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(ProtocolResources.messagePageLength), null, "t")]));
+
+    const plain = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50));
+    const shortened = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+
+    Assert.areEqual("3,4,5,6 true", `${plain.messages.map(t => t.sequence).join(",")} ${String(plain.hasEarlier)}`);
+    Assert.areEqual("1,2,3,4,5,6 false", `${shortened.messages.map(t => t.sequence).join(",")} ${String(shortened.hasEarlier)}`);
+  }
+
+  @TestMethod
   public async readsALargeReplysDetailsInPagesOfOnlyTheirOwnStepsEachWithinAFrameAndAtLeastOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

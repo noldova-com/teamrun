@@ -1928,8 +1928,8 @@ export interface IMessagesService {
 
   /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
-   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its limit
-   * and says there are earlier or later ones.
+   * It stops at the message whose stored size reaches `Resources.messageReadLength`, or `Resources.shortenedReadLength` with
+   * `shortensSteps`, so a page of large messages holds fewer than its limit and says there are earlier or later ones.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
@@ -3310,6 +3310,10 @@ export declare class Resources {
    * carries, since cutting long strings makes some messages shorter. A page reads on from the message that reaches it.
    */
   public static readonly messageReadLength: number;
+  /**
+   * The bytes of stored messages one page with `shortensSteps` is read from, as its steps' long strings are shortened before it's sent.
+   */
+  public static readonly shortenedReadLength: number;
   /**
    * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
@@ -7406,10 +7410,10 @@ export declare class Resources {
 
   /**
    * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
-   * the messages, and reads only those before `messageReadLength` is reached.
+   * the messages, and reads only those before a length is reached.
    * @param condition Which messages to page, with its values as parameters.
    * @param direction `ASC` to start at the oldest message, or `DESC` at the newest.
-   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit.
+   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit, then the length in bytes.
    */
   public static formatMessagePageQuery(condition: string, direction: string): string;
 
@@ -15934,13 +15938,14 @@ export declare class MessageQuery {
   public readonly reach: MessageReach;
   public constructor(statement: string, parameters: readonly DataValue[], reach: MessageReach);
   /**
-   * A statement of `Resources.formatMessagePageQuery`, which takes its parameters twice and then the limit.
+   * A statement of `Resources.formatMessagePageQuery`, which takes its parameters twice, then the limit and then the length.
    * @param statement The statement.
    * @param chatId The chat.
    * @param sequence The sequence the page starts after or ends before, or null when the statement takes none.
    * @param limit The most messages, or -1 for no limit.
+   * @param readLength The bytes of stored messages to read; `Resources.messageReadLength` by default.
    */
-  public static ofPage(statement: string, chatId: string, sequence: number | null, limit: number): MessageQuery;
+  public static ofPage(statement: string, chatId: string, sequence: number | null, limit: number, readLength?: number): MessageQuery;
 }
 
 /**

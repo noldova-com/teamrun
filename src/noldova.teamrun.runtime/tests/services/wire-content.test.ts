@@ -170,6 +170,48 @@ export class WireContentTests {
   }
 
   @TestMethod
+  public shortensTheLongStringsOfAPagesStepsUntilItFitsWhenAskedAndLeavesTextsTitlesCommandsAndTeamRunsOwnToolsWhole(): void {
+    const page = new MessagePage(Array.from({ length: 20 }, (_, index) => WireContentTests.stepped(index)), false, false, 20);
+    const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
+
+    const shortened = MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, asked, page.toJson()));
+    const plain = MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, new MessagePageParams("c1", null, null, 50).toJson(), page.toJson()));
+    const [before, after] = [WireContentTests.at(page.messages, 0).details, WireContentTests.at(shortened.messages, 0).details];
+    const payloadOf = (detail: MessageDetail, field: string): string => String(WireItems.fieldOf(WireItems.fieldOf(detail.toJson(), "payload"), field));
+    const clipsOf = (detail: MessageDetail): string => detail.clips.map(t => `${t.path}:${String(t.length)}`).join(" ");
+
+    Assert.isTrue(WireContent.lengthOf(page.toJson()) > ProtocolResources.messagePageLength);
+    Assert.areEqual("20 false", `${String(shortened.messages.length)} ${String(shortened.hasEarlier)}`);
+    Assert.isTrue(plain.messages.length < 20 && plain.hasEarlier);
+    const [text, output] = [ContentClip.pathOf(["text"]), ContentClip.pathOf(["payload", "output"])];
+    const expected = [`${text}:6009 ${output}:6000`, "", `${text}:6000 ${output}:5000`, "", "", "", "", `${text}:4501`];
+    Assert.areEqual(expected.join("|"), after.map(t => clipsOf(t)).join("|"));
+    const [first, read, ownCommand] = [WireContentTests.at(after, 0), WireContentTests.at(after, 2), WireContentTests.at(after, 7)];
+    Assert.areEqual("1024 1024 5000 5000 1024 1500", [first.text.length, payloadOf(first, "output").length, payloadOf(first, "command").length,
+      payloadOf(first, "title").length, read.text.length, ownCommand.text.length].join(" "));
+    Assert.areEqual(JSON.stringify([1, 3, 4, 5, 6].map(t => WireContentTests.at(before, t).toJson())),
+      JSON.stringify([1, 3, 4, 5, 6].map(t => WireContentTests.at(after, t).toJson())));
+    const whole = WireContentTests.at(before, 0).text;
+    Assert.areEqual(whole, MessageDetail.fromJson(WireContentTests.at(first.clips, 0).filled(first.toJson(), whole)).text);
+  }
+
+  @TestMethod
+  public shortensStepsNoFurtherThanAPageNeedsAndLeavesAPageThatFitsAsItIs(): void {
+    const small = new MessagePage([WireContentTests.stepped(0)], false, false, 1);
+    const many = new MessagePage(Array.from({ length: 10 }, (_, index) => WireContentTests.message(index, Array.from({ length: 200 }, (_, step) =>
+      new MessageDetail(step, DetailKind.Command, "$ run", { output: "o".repeat(1_000) }, "t")))), false, false, 10);
+    const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
+
+    const kept = WireContent.replyOf(MethodName.MessagePage, asked, small.toJson());
+    const shortened = MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, asked, many.toJson()));
+    const outputs = new Set(shortened.messages.flatMap(t => t.details.map(u =>
+      String(WireItems.fieldOf(WireItems.fieldOf(u.toJson(), "payload"), "output")).length)));
+
+    Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(kept));
+    Assert.areEqual(`10 ${String(ProtocolResources.contentShortPreviewLength)}`, `${String(shortened.messages.length)} ${[...outputs].join(",")}`);
+  }
+
+  @TestMethod
   public cutsAReplyPanelPageFromTheEndItReadsAndSaysMoreFollow(): void {
     const page = new ReplyPage(Array.from({ length: 50 }, (_, index) => new ReplySummary(WireContentTests.large(50 - index), [])), false, false);
     const small = new ReplyPage([new ReplySummary(WireContentTests.message(1, []), [])], false, false);
@@ -564,6 +606,44 @@ export class WireContentTests {
 
   private static page(): MessagePage {
     return new MessagePage([1, 2, 3, 4].map(t => WireContentTests.large(t)), false, false, 4);
+  }
+
+  @TestMethod
+  public leavesOutTheLongStringsOfManySmallStepsRatherThanMessagesAndKeepsTheirShortStringsWhole(): void {
+    const steps = Array.from({ length: 100 }, (_, index) => new MessageDetail(index, DetailKind.Command, `npm run step-${String(index)}\n${"o".repeat(300)}`,
+      { command: `npm run step-${String(index)}`, output: "o".repeat(1_000), url: "u".repeat(100), exitCode: 0 }, "t"));
+    const page = new MessagePage(Array.from({ length: 50 }, (_, index) => WireContentTests.message(index, index % 2 === 1 ? steps
+      : [new MessageDetail(0, DetailKind.Text, "Question?", null, "t")])), false, false, 50);
+    const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
+
+    const shortened = MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, asked, page.toJson()));
+    const step = WireContentTests.at(WireContentTests.at(shortened.messages, 1).details, 0);
+
+    Assert.areEqual("50 false", `${String(shortened.messages.length)} ${String(shortened.hasEarlier)}`);
+    Assert.isTrue(WireContent.lengthOf(page.toJson()) > 3 * ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify({ command: "npm run step-0", output: "", url: "u".repeat(100), exitCode: 0 }),
+      JSON.stringify(WireItems.fieldOf(step.toJson(), "payload")));
+    Assert.areEqual(`npm run step-0 ${ContentClip.pathOf(["text"])}:315 ${ContentClip.pathOf(["payload", "output"])}:1000`,
+      [step.text, ...step.clips.map(t => `${t.path}:${String(t.length)}`)].join(" "));
+  }
+
+  private static at<T>(items: readonly T[], index: number): T {
+    const item = items[index];
+    Assert.isDefined(item);
+    return item;
+  }
+
+  private static stepped(sequence: number): Message {
+    return WireContentTests.message(sequence, [
+      new MessageDetail(0, DetailKind.Command, `npm test\n${"o".repeat(6_000)}`,
+        { command: "c".repeat(5_000), title: "t".repeat(5_000), output: "o".repeat(6_000) }, "t"),
+      new MessageDetail(1, DetailKind.Note, "Read", { tool: "Read", toolUseId: "u1", data: "d".repeat(5_000) }, "t"),
+      new MessageDetail(2, DetailKind.Note, "r".repeat(6_000), { toolUseId: "u1", output: "r".repeat(5_000) }, "t"),
+      new MessageDetail(3, DetailKind.Note, "Show", { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "u2", input: { html: "h".repeat(5_000) } }, "t"),
+      new MessageDetail(4, DetailKind.Note, "p".repeat(5_000), { toolUseId: "u2" }, "t"),
+      new MessageDetail(5, DetailKind.Note, "n".repeat(5_000), { source: "wake" }, "t"),
+      new MessageDetail(6, DetailKind.Text, "w".repeat(5_000), null, "t"),
+      new MessageDetail(7, DetailKind.Command, `${"g".repeat(1_500)}\n${"o".repeat(3_000)}`, null, "t")]);
   }
 
   private static large(sequence: number): Message {

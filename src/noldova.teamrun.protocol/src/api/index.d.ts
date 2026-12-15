@@ -3341,6 +3341,7 @@ export declare class Resources {
    * Name of a search's limit: `limit`.
    */
   public static readonly limitField: string;
+  public static readonly shortensStepsField: string;
   /**
    * Name of a search result's hits: `hits`.
    */
@@ -12045,6 +12046,11 @@ export declare class MessagePageParams {
    * How many messages at most; 1 through 500.
    */
   public readonly limit: number;
+  /**
+   * Whether a page over the frame's share is made to fit by shortening the long strings of its steps, each named in its detail's `clips`,
+   * before any message is left out; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
 
   /**
    * Initializes the parameters.
@@ -12052,16 +12058,17 @@ export declare class MessagePageParams {
    * @param beforeSequence Return the messages before this sequence, or `null`.
    * @param afterSequence Return the messages after this sequence, or `null`.
    * @param limit How many messages at most; 1 through 500.
+   * @param shortensSteps Whether a page that doesn't fit has its steps' long strings shortened first.
    * @throws ArgumentException when `chatId` is blank or both cursors are given;
    * `ArgumentOutOfRangeException` when a cursor is negative or not an integer, or the limit is
    * out of range.
    */
-  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number);
+  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `chatId`, the nullable
-   * `beforeSequence` and `afterSequence`, `limit`.
+   * `beforeSequence` and `afterSequence`, `limit`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's

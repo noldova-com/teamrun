@@ -17,12 +17,12 @@ import { HistoryReadException } from "../exceptions/history-read.exception";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
-  private readonly reader: (start: number, end: number) => Promise<readonly Message[]>;
+  private readonly reader: (start: number, end: number, abort: AbortSignal) => Promise<readonly Message[]>;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
 
-  public constructor(page: MessagePage, reader: (start: number, end: number) => Promise<readonly Message[]>) {
+  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal) => Promise<readonly Message[]>) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
     this.hold(page);
@@ -47,8 +47,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return !Object.isNull(this.slice(Math.max(0, this.length() - Resources.messagePageSize), this.length()));
   }
 
-  public override async readAsync(start: number, end: number): Promise<readonly Message[]> {
-    const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end);
+  public override async readAsync(start: number, end: number, abort: AbortSignal = new AbortController().signal): Promise<readonly Message[]> {
+    const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end, abort);
     this.forget(start, end);
     return messages;
   }
@@ -111,8 +111,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return messages;
   }
 
-  private async readAndHoldAsync(start: number, end: number): Promise<readonly Message[]> {
-    const messages = await this.reader(start, end);
+  private async readAndHoldAsync(start: number, end: number, abort: AbortSignal): Promise<readonly Message[]> {
+    const messages = await this.reader(start, end, abort);
     if (messages.length !== end - start || messages.some((t, index) => t.sequence !== start + index))
       throw new HistoryReadException(start, end);
     const heldBefore = this.rows.size;

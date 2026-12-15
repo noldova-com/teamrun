@@ -1343,6 +1343,7 @@ export class Resources {
   public static readonly selectMessageOutlinesByChat: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
+  public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
@@ -3391,7 +3392,7 @@ export class Resources {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
     return `SELECT json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
       + `FROM (SELECT sequence, min(octet_length(json), ${ProtocolResources.messagePageLength}) AS size ${page} ?)) `
-      + `WHERE held < ${Resources.messageReadLength})`;
+      + "WHERE held < ?)";
   }
 
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
