@@ -216,3 +216,5 @@ See [What each provider can do](provider-features.md).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.
+- **Message text size**, on the **Appearance** page, sets the size of a whole chat: its messages, steps, cards, icons, buttons and the gaps between them, and the message box.
+  Code blocks, diffs and a command's output follow **Code text size**; the row above the messages, menus, tooltips and the rest of the window follow **Interface text size**.
