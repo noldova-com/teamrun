@@ -135,6 +135,30 @@ export class MessageChangeCutTests {
   }
 
   @TestMethod
+  public async cutsACopyThatComesBetweenItsLastStepAndTheEnd(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    for (const [i, id] of ["m1", "m2"].entries())
+      await host.saveAsync(id, i + 1);
+    await host.copyAsync("m1");
+    await host.oweAsync();
+    const copies: Promise<void>[] = [];
+    let reads = 0;
+    {
+      using _ = new StatementTrap(host.connection, t => {
+        if (t.text === Resources.selectMessageChangeStepRows && ++reads === 2)
+          copies.push(host.copyAsync("m2"));
+        return t;
+      });
+      Assert.isTrue(await new MessageChangeCut(host.connection).runAsync(new AbortController().signal));
+    }
+    await Promise.all(copies);
+
+    Assert.areEqual(1, copies.length);
+    Assert.areEqual(["m1", "m2"].map(t => `${t} Insert ${MessageChangeHost.idOf(t)}`).join("\n"), (await host.readFeedAsync()).join("\n"));
+    Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
   public async takesACopyLargerThanAStepsBytesOnItsOwn(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     for (let i = 1; i <= 3; i++) {
