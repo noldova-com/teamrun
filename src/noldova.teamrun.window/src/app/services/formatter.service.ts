@@ -927,7 +927,8 @@ export class FormatterService {
       return null;
     const title = this.wordsOf(words, entry, status);
     const sent = SentMessage.of(entry);
-    return Object.isNull(sent) ? title : Resources.formatSendStep(title, this.hasEnded(entry) ? sent.names : sent.addressedIn(roster));
+    const isSettled = status === ToolCallStatus.Failed || status === ToolCallStatus.Denied || this.hasEnded(entry);
+    return Object.isNull(sent) ? title : Resources.formatSendStep(title, isSettled ? sent.names : sent.addressedIn(roster));
   }
 
   private wordsOf(words: ToolStepWords, entry: ActivityEntry, status: ToolCallStatus): string {

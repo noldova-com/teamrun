@@ -62,6 +62,8 @@ export class ChatPagesResources {
   public static readonly titleField: string = "title";
   public static readonly versionField: string = "version";
   public static readonly toolField: string = "tool";
+  public static readonly serverField: string = "server";
+  public static readonly teamRunServer: string = "teamrun";
   public static readonly inputField: string = "input";
   public static readonly argumentsField: string = "arguments";
   public static readonly lineSeparator: string = "\n";
