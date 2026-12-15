@@ -1080,7 +1080,7 @@ describe("FormatterService", () => {
     const [call] = formatter().callsOf(ended, formatter().activity(ended), null);
 
     expect([call?.title, formatter().pageOf(ended, 0), formatter().allowedWithoutAsking(ended)])
-      .toEqual(["Clicked \"Pay\"", "shop.test/cart", ["clicked \"Pay\""]]);
+      .toEqual(["Clicked \"Pay\" · low risk, allowed", "shop.test/cart", ["clicked \"Pay\""]]);
     expect(formatter().callsOf(waiting, formatter().activity(waiting), null, false, false, null, undefined, asked).map(t => t.note))
       .toEqual(["waiting for your answer"]);
   });
