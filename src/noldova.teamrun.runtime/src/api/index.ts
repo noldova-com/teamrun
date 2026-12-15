@@ -92,6 +92,7 @@ export { OutsideConnectionMethod } from "../services/outside-connection-method.j
 export { OutsideSessions } from "../services/outside-sessions.js";
 export { RuntimeToolSessions } from "../services/runtime-tool-sessions.js";
 export { CreatedPullRequests } from "../services/created-pull-requests.js";
+export { PushRemotes } from "../services/push-remotes.js";
 export type { ICreatedPullRequestStore } from "../interfaces/i-created-pull-request-store.js";
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
 export { OrganizationReadTool } from "../services/organization-read-tool.js";
