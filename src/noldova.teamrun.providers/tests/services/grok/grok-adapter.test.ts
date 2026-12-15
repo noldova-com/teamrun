@@ -19,7 +19,7 @@ import { Resources as CoreResources, ForkRequest, McpEndpoint, OfferedSettings, 
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
   SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
+import { AcpConnectionException, ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -664,6 +664,26 @@ export class GrokAdapterTests {
 
     Assert.areEqual(`${TurnOutcome.Completed} true {"restarted":["${CoreResources.planApprovedPrompt}","Check the tests too."],"sets":["mode=plan","mode=ask"]}`,
       [turn.outcome, await taken, listener.texts.find(t => t.includes("\"restarted\""))].join(" "));
+  }
+
+  @TestMethod
+  public async leavesAHeldSteerUnknownWhenGrokExitsBeforeItAnswersTheRestartedPrompt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(null))
+      .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`${TurnOutcome.Failed} unknown`, [turn.outcome, await taken].join(" "));
   }
 
   @TestMethod

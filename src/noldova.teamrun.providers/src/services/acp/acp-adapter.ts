@@ -565,7 +565,7 @@ export class AcpAdapter implements IProviderAdapter {
             const sending = [...held];
             const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: await this.restartBlocksOf(sending) }, null);
             restarts.delete(sessionId);
-            sending.forEach(t => t.sent.resolve(true));
+            void answer.then(() => sending.forEach(t => t.sent.resolve(true)), (error: unknown) => sending.forEach(t => t.sent.reject(error)));
             result = JsonReader.fromValue(await answer);
           }
         }
