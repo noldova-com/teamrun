@@ -11,6 +11,7 @@ import { JsonReader } from "@noldova/context.json";
 
 const SESSION: string = "pages-session";
 const EDIT_PREFIX: string = "edit page: ";
+const HOLD_ADDRESS: string | undefined = process.argv[2];
 let server: JsonReader | null = null;
 let nextCall = 1;
 
@@ -20,8 +21,10 @@ const write = (message: object): void => {
 
 const update = (value: object): void => write({ method: "session/update", params: { sessionId: SESSION, update: value } });
 
+const say = (text: string): void => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+
 const answer = (id: number, text: string): void => {
-  update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+  say(text);
   write({ id, result: { stopReason: "end_turn" } });
 };
 
@@ -57,7 +60,10 @@ const editAsync = async (id: number, edit: string): Promise<void> => {
   const pageId = listed.readObjectArray("pages")[0]?.readString("id") ?? "";
   const read = await callAsync("teamrun_read_page", { page_id: pageId });
   const edited = await callAsync("teamrun_edit_page", { page_id: pageId, base_version: read.readInteger("version"), edits: [{ find, replace }] });
-  answer(id, `${EDIT_PREFIX}v${edited.readInteger("version")} made by ${edited.readObject("madeBy").readString("name")}, edited by ${edited.readObject("editedBy").readString("name")}`);
+  say(`${EDIT_PREFIX}v${edited.readInteger("version")} made by ${edited.readObject("madeBy").readString("name")}, edited by ${edited.readObject("editedBy").readString("name")}`);
+  if (HOLD_ADDRESS !== undefined)
+    await (await fetch(HOLD_ADDRESS)).arrayBuffer();
+  write({ id, result: { stopReason: "end_turn" } });
 };
 
 const prompt = async (id: number, params: JsonReader): Promise<void> => {

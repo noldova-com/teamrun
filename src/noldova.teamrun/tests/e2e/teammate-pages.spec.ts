@@ -12,6 +12,7 @@ import path from "node:path";
 import { expect, type Locator, type Page } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { HeldTurn } from "./fixtures/held-turn.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const pagesOf = (folder: string): readonly string[] => existsSync(folder)
@@ -21,6 +22,7 @@ const pagesOf = (folder: string): readonly string[] => existsSync(folder)
 const SECOND: string = "Sol";
 const ACP_DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-pages-double.ts");
 const ACP_NAME: string = "Pages double";
+const EDIT_STEPS: readonly string[] = ["Listed the chat's pages · 1 page", `Read a page · ${CodexDouble.PAGE_TITLE}, v1`, "Edited a page · v1 to v2"];
 
 const startChatAsync = async (app: TeamRunApp, page: Page): Promise<{ readonly chatId: string; readonly folder: string; readonly panel: Locator }> => {
   const folder = path.join(app.work, "site");
@@ -81,7 +83,7 @@ test("a teammate shows a page from its chat's folder and is refused a file outsi
     expect(app.unexpectedFailures).toEqual([]);
   });
 
-test("a teammate on an ACP provider lists, reads and edits a Codex teammate's page through TeamRun's tools, as its next version", async ({ app }) => {
+const editThroughAcpAsync = async (app: TeamRunApp, held: HeldTurn): Promise<void> => {
   const page = await app.startAsync();
   const providers = page.locator("nol-teamrun-providers-view");
   await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
@@ -94,7 +96,7 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
   await dialog.getByRole("button", { name: "Local ACP command", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(ACP_NAME);
   await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
-  await dialog.getByRole("textbox", { name: "Arguments", exact: true }).fill(ACP_DOUBLE);
+  await dialog.getByRole("textbox", { name: "Arguments", exact: true }).fill([ACP_DOUBLE, held.address].join("\n"));
   await dialog.getByRole("button", { name: "Add command", exact: true }).click();
   await expect(dialog.getByRole("list", { name: "Local ACP commands" })).toContainText(ACP_NAME, { timeout: 60_000 });
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
@@ -128,15 +130,20 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
 
   const edited = panel.getByText(new RegExp(`^${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}$`));
   await expect(edited).toBeVisible({ timeout: 60_000 });
+  const reply = panel.getByRole("article", { name: new RegExp(`^${SECOND}, `) });
+  await expect.poll(() => held.isHeld, TeamRunApp.pollOf(60_000)).toBe(true);
+  for (const toggle of await reply.locator(".run-toggle").all())
+    await toggle.click();
+  const steps = reply.locator(".nol-tool-call-title");
+  await expect(reply.locator(".activity-step-title")).toHaveText(String(EDIT_STEPS.at(-1)), { timeout: 60_000 });
+  await expect(steps).toHaveText(EDIT_STEPS, { timeout: 60_000 });
+  held.release();
+  await expect(reply.getByRole("button", { name: "Show stats", exact: true, includeHidden: true })).toBeAttached({ timeout: 60_000 });
+  await expect(steps).toHaveText(EDIT_STEPS, { timeout: 60_000 });
   const card = panel.locator("nol-teamrun-history-message").filter({ hasText: new RegExp(`${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}`) })
     .locator("nol-teamrun-page-card");
   await expect(card.locator(".meta-text")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
   expect(pagesOf(path.join(pages, chatId))).toEqual(["<h1>Final</h1>"]);
-  const reply = panel.getByRole("article", { name: new RegExp(`^${SECOND}, `) });
-  for (const toggle of await reply.locator(".run-toggle").all())
-    await toggle.click();
-  for (const step of ["Listed the chat's pages · 1 page", `Read a page · ${CodexDouble.PAGE_TITLE}, v1`, "Edited a page · v1 to v2"])
-    await expect(reply.getByText(step, { exact: true })).toBeVisible({ timeout: 60_000 });
 
   await expect(pageTab).toHaveAttribute("aria-selected", "false");
   await expect(card.getByRole("button")).toHaveCount(0);
@@ -149,4 +156,14 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
     .map(async t => String(await t.executeJavaScript("document.body.innerText")))));
   await expect.poll(shownText, TeamRunApp.pollOf(60_000)).toEqual(["Final"]);
   expect(app.unexpectedFailures).toEqual([]);
+};
+
+test("a teammate on an ACP provider lists, reads and edits a Codex teammate's page through TeamRun's tools, as its next version", async ({ app }) => {
+  const held = await HeldTurn.startAsync();
+  try {
+    await editThroughAcpAsync(app, held);
+  }
+  finally {
+    await held.closeAsync();
+  }
 });
