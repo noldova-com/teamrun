@@ -133,10 +133,41 @@ export class SendPlannerTests {
 
     Assert.areEqual(started, result.replies.map(t => t.teammateName).join(","));
     Assert.areEqual(named, (await SendPlannerTests.messageAsync(host, result.sent.id)).mentions.map(t => t.name).join(","));
+    Assert.areEqual(team.filter(t => t !== dan && started.split(",").includes(t.name)).map(t => t.id).join(","), result.addressedTeammateIds?.join(","));
     for (const teammate of team.slice(1, 3)) {
       const member = await host.chats.findMemberAsync(new ChatMemberParams(second.id, teammate.id));
       Assert.areEqual(started.split(",").includes(teammate.name), !Object.isNull(member));
     }
+  }
+
+  @TestMethod
+  public async saysWhomATeammatesSendAddressesWhenAFirstWordFitsTwoAndSaysNothingOfAPersonsSend(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Code Reviewer", "Code Writer", "Dan");
+    const alice = Listed.at(team, 0);
+    const dan = Listed.at(team, 3);
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, dan.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(dan.id)));
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (crossed.length === 0)
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Code, look at what @Code Reviewer wrote.", [Listed.at(team, 1)])));
+      await Promise.allSettled(crossed);
+    };
+
+    const asked = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const result = await Listed.at(crossed, 0);
+    await host.engine.waitForIdle();
+
+    Assert.isNull(asked.addressedTeammateIds);
+    Assert.areEqual("Dan", result.replies.map(t => t.teammateName).join(","));
+    Assert.areEqual("[]", JSON.stringify(result.addressedTeammateIds));
   }
 
   @TestMethod

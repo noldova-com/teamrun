@@ -1634,7 +1634,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window shows a message a reply sent with `teamrun_send_message` or `teamrun_message_report` as a line in place of the step that sent it: `To <teammates> in <chat> ›`.
   That step isn't counted in a folded summary, listed among the open steps, or the running or last step under the reply (`FormatterService.stepsIn`), so a reply that only sent messages has nothing to open.
   It reads the line from the step's served input and its result, a `MessageSendResult` or a report's result holding one under `sent`.
-  The names are the teammates the sent message addresses and its replies' teammates, each once; without them it names the report's teammate, else "a teammate".
+  The names are the teammates the result's `addressedTeammateIds` gives and its replies' teammates, each once, or every mention for a result from before that field; without them it names the report's teammate, else "a teammate".
   A result cut short or not yet in leaves the input's chat and no names.
   Only a step whose status is Succeeded gets the line: a send or report that was denied, failed or cancelled, waits for the person's answer or still runs shows only its step, which says `Sending a message`, or `Couldn't send a message` once it ended without sending.
   Messages from other chats folds or opens the line, and a hand choice stays in the reply's `sentChoices` by the step's sequence.
