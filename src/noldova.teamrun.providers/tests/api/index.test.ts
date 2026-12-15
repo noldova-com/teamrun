@@ -33,7 +33,7 @@ export class ProvidersApiTests {
       "ProcessSecret", "SecretMask", "LaunchReach",
       "PowershellSession", "ProcessExit", "ProcessOrigin", "ProcessTerminator", "ProcessTree", "ProviderAbilityTable", "ProviderTimings", "ReadOnlyMcpTools", "Resources", "ServedToolNames", "SharedMcpLaunch", "SharedMcpLauncher", "SharedMcpCommand", "StartedProcess", "TailBuffer", "ThreadStartResult", "TokenTotals", "UsageValues", "PlanDetails",
       "TerminalSecrets", "TerminalSignIn", "TerminalToolCall", "TerminalToolReader", "TerminalToolResult",
-      "TypedAction", "TypedBatchTool", "TypedCall", "TypedCallReader", "TypedDispatcher", "TypedTool", "TypedToolWords", "AcpTypedCall",
+      "SendResultText", "TypedAction", "TypedBatchTool", "TypedCall", "TypedCallReader", "TypedDispatcher", "TypedTool", "TypedToolWords", "AcpTypedCall",
       "UnsupportedServerRequestException", "UsualFolder",
       "ZipDirectory",
       "AcpConnectionException", "AcpRegistryException", "AgentLaunchException", "ConfigurationUnreadableException", "ForkUnavailableException", "InstallCancelledException",

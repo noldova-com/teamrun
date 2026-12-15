@@ -20,6 +20,8 @@ import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } f
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
+import { RecordedSends } from "../../fixtures/recorded-sends.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TrackedProcessStarter } from "../../fixtures/tracked-process-starter.fixture.js";
@@ -1227,6 +1229,51 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([["teamrun_send", { text: "Hi" }], ["teamrun_send", { text: "Hi" }], [null, null], [null, null]]),
       JSON.stringify(steps.map(t => [UsageValues.fieldOf(t.payload, "servedTool") ?? null, UsageValues.fieldOf(t.payload, "servedInput") ?? null])));
     Assert.areEqual("teamrun_send ran", UsageValues.fieldOf(steps[1]?.payload, "output"));
+  }
+
+  @TestMethod
+  public async storesAClicksStepsAsTheRecordPairsWithThemAndTheWindowReadsThemAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "browser_click", arguments: RecordedClicks.input }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "browser_click" });
+    host.results.set("browser_click", { content: [{ type: "text", text: "Clicked." }], isError: false });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    Assert.areEqual(RecordedClicks.of("Model server"),
+      JSON.stringify(turn.listener.details.filter(t => UsageValues.fieldOf(t.payload, "servedTool") === "browser_click").map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async keepsWhoGotALongMessageAsTheWindowsSpecsReadItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "teamrun_send_message", arguments: RecordedSends.input }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "teamrun_send_message" });
+    host.results.set("teamrun_send_message", { content: [{ type: "text", text: RecordedSends.result }], isError: false });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const [, ended] = turn.listener.details.filter(t => UsageValues.fieldOf(t.payload, "servedTool") === "teamrun_send_message");
+    Assert.areEqual(RecordedSends.of("Model server"), JSON.stringify(ended?.payload));
+  }
+
+  @TestMethod
+  public async namesTheToolATerminalStepServedAndMarksEveryStepThePersonDeniedAsync(): Promise<void> {
+    const run = { terminal_id: "t1", command: "npm test" };
+    const click = { reference: "e1" };
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_run", arguments: run }, { name: "browser_click", arguments: click },
+      { name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_run" }, { name: "browser_click" }, { name: "terminal_write" });
+    turn.listener.decisions.push("allow", "deny", "deny");
+
+    await turn.runAsync({ tools: new TurnTools(host, []) });
+
+    const write = { terminal_id: "t1", keys: "••••••••" };
+    Assert.areEqual(JSON.stringify([["terminal_run", run, null], ["terminal_run", run, null], ["browser_click", click, null], ["browser_click", click, true],
+      ["terminal_write", write, null], ["terminal_write", write, true]]),
+      JSON.stringify(turn.listener.details.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId"))).map(t =>
+        ["servedTool", "servedInput", "denied"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
   }
 
   @TestMethod

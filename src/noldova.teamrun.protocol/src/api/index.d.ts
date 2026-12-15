@@ -3916,8 +3916,11 @@ export declare class Resources {
   public static readonly computerTypeTool: string;
   /** Computer use's tool that takes several actions, some of which may type text, `computer_batch`. */
   public static readonly computerBatchTool: string;
-  /** Computer use's tools that type text, whose steps hide it. */
-  public static readonly computerTypingTools: readonly string[];
+  /**
+   * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `computer_type`
+   * and of the actions of `computer_batch`.
+   */
+  public static readonly hiddenInputFields: ReadonlyMap<string, string>;
   /**
    * Computer use's agent tools TeamRun's tool server offers beside its own.
    */
@@ -5042,8 +5045,7 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order, and for one of `Resources.computerTypingTools` without the typed text, which the step hides; `false`
-   * otherwise, including for a step without its input.
+   * order and without the text of `Resources.hiddenInputFields`, which the step may hide; `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 

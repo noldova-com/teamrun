@@ -15,6 +15,8 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
 import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
 
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
+import { RecordedSends } from "../../fixtures/recorded-sends.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -755,6 +757,66 @@ export class PiTurnTests {
     const denied = listener.details.at(-1);
     Assert.areEqual("$ ••••••••\nThe keys weren't sent: the call was denied.", denied?.text);
     Assert.isTrue(UsageValues.fieldOf(denied?.payload, "denied") === true);
+  }
+
+  @TestMethod
+  public async storesAClicksStepsAsTheRecordPairsWithThemAndTheWindowReadsThem(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const toolName = "mcp__teamrun__browser_click";
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: RecordedClicks.input },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError: false, result: { content: [{ type: "text", text: "Clicked." }] } });
+    await turn.drainAsync();
+
+    Assert.areEqual(RecordedClicks.of("Pi"), JSON.stringify(listener.details.map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async keepsWhoGotALongMessageAsTheWindowsSpecsReadIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const toolName = "mcp__teamrun__teamrun_send_message";
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: RecordedSends.input },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError: false, result: { content: [{ type: "text", text: RecordedSends.result }] } });
+    await turn.drainAsync();
+
+    Assert.areEqual(RecordedSends.of("Pi"), JSON.stringify(listener.details.at(-1)?.payload));
+  }
+
+  @TestMethod
+  public async namesTheToolATerminalStepServedAndItsInputWithTheKeysHiddenOnBothReports(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const run = { terminal_id: "t1", command: "npm test" };
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp__teamrun__terminal_run", args: run },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp__teamrun__terminal_run", isError: false, result: { content: [] } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "mcp__teamrun__terminal_write", args: { terminal_id: "t1", keys: "hunter2" } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "mcp__teamrun__terminal_write", isError: false, result: { content: [] } });
+    await turn.drainAsync();
+
+    const write = { terminal_id: "t1", keys: CoreResources.maskedSecret };
+    Assert.areEqual(JSON.stringify([["terminal_run", run], ["terminal_run", run], ["terminal_write", write], ["terminal_write", write]]),
+      JSON.stringify(listener.details.map(t => ["servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
+  @TestData("mcp__teamrun__browser_click", "The person refused this tool in TeamRun.", true, true)
+  @TestData("mcp__teamrun__browser_click", "The person refused this tool in TeamRun.", false, false)
+  @TestData("mcp__teamrun__browser_click", "TeamRun runs this Pi chat read-only.", true, false)
+  @TestData("bash", "The person refused this tool in TeamRun.", true, true)
+  @TestData("mcp__teamrun__terminal_run", "The person refused this tool in TeamRun.", true, true)
+  @TestData("mcp__teamrun__terminal_run", "TeamRun runs this Pi chat read-only.", true, false)
+  @TestData("mcp__teamrun__terminal_write", "TeamRun runs this Pi chat read-only.", true, false)
+  public async marksAStepDeniedOnlyWhenThePersonRefusedIt(toolName: string, reason: string, isError: boolean, expected: boolean): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: { terminal_id: "t1", keys: "y" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError, result: { content: [{ type: "text", text: reason }] } });
+    await turn.drainAsync();
+
+    const ended = listener.details.at(-1);
+    Assert.areEqual(expected, UsageValues.fieldOf(ended?.payload, "denied") === true);
+    Assert.areEqual(toolName.endsWith("terminal_write"), ended?.text.includes("The keys weren't sent: the call was denied."));
   }
 
   @TestMethod

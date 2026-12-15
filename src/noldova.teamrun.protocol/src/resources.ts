@@ -818,6 +818,8 @@ export class Resources {
   public static readonly computerTypeTool: string = "computer_type";
   public static readonly computerBatchTool: string = "computer_batch";
   public static readonly computerTypingTools: readonly string[] = [Resources.computerTypeTool, Resources.computerBatchTool];
+  public static readonly hiddenInputFields: ReadonlyMap<string, string> = new Map([["terminal_write", "keys"],
+    [Resources.computerTypeTool, Resources.textField], [Resources.computerBatchTool, Resources.textField]]);
   public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
     "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", Resources.computerTypeTool,
     "computer_key", Resources.computerBatchTool];
