@@ -52,6 +52,7 @@ test("the getting started and providers pages' shots: a provider found before it
     });
     const providers = page.locator("nol-teamrun-providers-view");
     const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
+    await expect(providers.locator(".nol-teamrun-found-item .nol-teamrun-found-state").first()).toContainText("Connected", { timeout: 60_000 });
     await DocsShot.takeAsync(page, "getting-started-welcome");
 
     await ChatDocks.collapseDockAsync(page, "Left");
