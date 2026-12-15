@@ -88,7 +88,7 @@ export class AcpTypedCallTests {
     const grok = { title: "Use tool", rawInput: { tool_name: "teamrun__terminal_write", tool_input: AcpTypedCallTests.INPUT } };
     const antigravity = { title: "MCP Tool",
       rawInput: { ServerName: "teamrun", ToolName: "browser_type", Arguments: { reference: "e1", text: "Ada", also: 1 } } };
-    const routed = AcpTypedCall.read(grok, null, undefined, "use_tool");
+    const routed = AcpTypedCall.read(grok, null, undefined);
     const refused = AcpTypedCall.read({ ...antigravity, status: "failed", rawOutput: "Bad input: Ada" },
       new AcpMcpTool("teamrun", "browser_type", {}), undefined);
 
@@ -96,12 +96,27 @@ export class AcpTypedCallTests {
       tool_input: AcpTypedCallTests.HIDDEN } }), JSON.stringify(routed.tool));
     Assert.isFalse(routed.isUnread);
     Assert.areEqual(JSON.stringify({ title: "browser_type", rawInput: { ServerName: "teamrun", ToolName: "browser_type" }, status: "failed",
-      rawOutput: "The page refused the text." }), JSON.stringify(refused.tool));
+      rawOutput: "The call failed." }), JSON.stringify(refused.tool));
     Assert.isTrue(refused.isUnread);
-    const denied = AcpTypedCall.read({ ...grok, status: "failed", rawOutput: "Denied hunter2" }, null, undefined, "use_tool", true);
+    const denied = AcpTypedCall.read({ ...grok, status: "failed", rawOutput: "Denied hunter2" }, null, undefined, true);
     Assert.areEqual("The keys weren't sent: the call was denied.", denied.tool["rawOutput"]);
     Assert.isNull(refused.text);
-    Assert.areEqual(JSON.stringify(grok), JSON.stringify(AcpTypedCall.read(grok, null, undefined).tool));
+  }
+
+  @TestMethod
+  public knowsGroksDispatcherByTheNameEachCallSends(): void {
+    const rawInput = { tool_name: "teamrun__terminal_write", tool_input: AcpTypedCallTests.INPUT };
+    const hidden = { tool_name: "teamrun__terminal_write", tool_input: AcpTypedCallTests.HIDDEN };
+    const metaOf = (name: string): JsonObject => ({ "x.ai/tool": { name } });
+    const started = AcpTypedCall.read({ title: "Types keys", rawInput, _meta: metaOf("use_tool") }, null, undefined);
+    const renamed = AcpTypedCall.read({ ...started.tool, title: "Types keys" }, null, started.tool);
+    const unmarked = AcpTypedCall.read({ title: "teamrun__terminal_write", rawInput: hidden }, null, undefined);
+    const search = { title: "search", status: "completed", rawInput: { tool_name: "teamrun__terminal_write" }, rawOutput: "Found it." };
+
+    Assert.areEqual(JSON.stringify([hidden, hidden, hidden]), JSON.stringify([started, renamed, unmarked].map(t => t.tool["rawInput"])));
+    Assert.areEqual(JSON.stringify(search), JSON.stringify(AcpTypedCall.read(search, null, undefined).tool));
+    Assert.areEqual(JSON.stringify({ ...search, _meta: metaOf("search_tool") }),
+      JSON.stringify(AcpTypedCall.read({ ...search, _meta: metaOf("search_tool") }, null, undefined).tool));
   }
 
   @TestMethod

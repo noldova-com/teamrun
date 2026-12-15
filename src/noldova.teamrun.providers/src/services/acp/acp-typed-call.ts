@@ -14,6 +14,7 @@ import type { AcpMcpTool } from "../../models/acp-mcp-tool.js";
 import type { TypedCall } from "../../models/typed-call.js";
 import { Resources } from "../../resources.js";
 import { TypedCallReader } from "../typed-call.reader.js";
+import { UsageValues } from "../usage-values.js";
 
 export class AcpTypedCall {
   public readonly tool: JsonObject;
@@ -26,11 +27,10 @@ export class AcpTypedCall {
     this.isUnread = isUnread;
   }
 
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined,
-    routed: string | null = null, isDenied: boolean = false): AcpTypedCall {
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false): AcpTypedCall {
     const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? AcpTypedCall.nameByFieldsOf(tool)
       : mcp.server === ProtocolResources.mcpServerName ? mcp.tool : null;
-    const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, routed));
+    const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, named));
     if (Object.isNull(call.name))
       return new AcpTypedCall(tool, null, false);
     const name = call.name;
@@ -47,11 +47,16 @@ export class AcpTypedCall {
     }, call.text, TypedCallReader.isUnreadPage(call));
   }
 
-  private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, routed: string | null): string | null {
-    const title = tool[Resources.titleField];
+  private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {
     if (!Object.isNull(mcp))
       return Object.isNull(mcp.input) ? null : Resources.antigravityMcpToolName;
-    return routed ?? (Object.isString(title) ? title : null);
+    const own = UsageValues.fieldOf(tool, Resources.acpMetaField, Resources.xaiToolMetaField, Resources.nameField);
+    if (Object.isString(own))
+      return own;
+    if (!Object.isNull(named))
+      return Resources.grokRoutedMcpTool;
+    const title = tool[Resources.titleField];
+    return Object.isString(title) ? title.toLowerCase().replaceAll(" ", "_") : null;
   }
 
   private static nameOf(tool: JsonObject): string | null {

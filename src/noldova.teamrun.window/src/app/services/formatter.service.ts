@@ -942,10 +942,12 @@ export class FormatterService {
   private static ownToolOf(detail: MessageDetail): string | null {
     const payload = FormatterService.payloadOf(detail);
     const served = payload?.[ProtocolResources.servedToolField];
+    const tool = payload?.[Resources.toolField];
+    if (Object.isString(tool) && Resources.terminalStepTools.includes(tool))
+      return null;
     if (Object.isString(served))
       return served;
-    const tool = payload?.[Resources.toolField];
-    if (!Object.isString(tool) || Resources.terminalStepTools.includes(tool))
+    if (!Object.isString(tool))
       return null;
     const server = payload?.[Resources.mcpServerField];
     if (Object.isString(server))

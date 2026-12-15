@@ -35,6 +35,7 @@ import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
 import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
@@ -2570,7 +2571,7 @@ export class ReplyRunTests {
       const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
         new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
       host.adapter.steps = [
-        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The page refused the text." }, "t0"),
+        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The call failed." }, "t0"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
@@ -2583,7 +2584,7 @@ export class ReplyRunTests {
 
       const mask = Resources.maskedSecret;
       Assert.areEqual(JSON.stringify([
-        { tool: "browser_type", output: "The page refused the text." },
+        { tool: "browser_type", output: "The call failed." },
         { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
         { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
           element: { name: "Field", isSecret: false } },
@@ -2611,6 +2612,26 @@ export class ReplyRunTests {
         { servedTool: "browser_screenshot", page: ReplyRunTests.cart },
         { servedTool: "browser_console", servedInput: {}, page: ReplyRunTests.paid }
       ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData("Pi")
+  @TestData("Model server")
+  public addsTheRecordToTheOneStepThatProviderStoresOfItsCall(provider: string): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const element = { role: "button", name: "Pay", isSecret: false };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.started(provider), "c1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", RecordedClicks.input, { page: ReplyRunTests.cart, element }, null,
+          new ToolCallPermission("request-1", "Low", "AllowedOnce", false))),
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.ended(provider), "c1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...RecordedClicks.ended(provider), page: ReplyRunTests.cart, element,
+        permission: { risk: "Low", decision: "AllowedOnce", isRemembered: false, isAsked: false } }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
     });
   }
 
