@@ -7,6 +7,8 @@
  */
 
 import { createInterface } from "node:readline";
+
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 const SESSION: string = "pages-session";
@@ -29,7 +31,7 @@ const answer = (id: number, text: string): void => {
 };
 
 const postAsync = async (message: object): Promise<JsonReader | null> => {
-  if (server === null)
+  if (Object.isNull(server))
     throw new Error("The session has no TeamRun server.");
   const headers = Object.fromEntries(server.readObjectArray("headers").map(t => [t.readString("name"), t.readString("value")]));
   const response = await fetch(server.readString("url"), { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", ...message }),
@@ -44,8 +46,8 @@ const callAsync = async (tool: string, args: object): Promise<JsonReader> => {
   update({ sessionUpdate: "tool_call", toolCallId, title: `teamrun-${tool}`, kind: "execute", status: "pending", rawInput: args });
   const answered = await postAsync({ id: ++nextCall, method: "tools/call", params: { name: tool, arguments: args } });
   const result = answered?.hasField("result") === true ? answered.readObject("result") : null;
-  const text = result === null ? "" : result.readObjectArray("content").map(t => t.hasField("text") ? t.readString("text") : "").join("\n");
-  const failed = result === null || result.hasField("isError") && result.readValue("isError") === true;
+  const text = Object.isNull(result) ? "" : result.readObjectArray("content").map(t => t.hasField("text") ? t.readString("text") : "").join("\n");
+  const failed = Object.isNull(result) || result.hasField("isError") && result.readValue("isError") === true;
   update({ sessionUpdate: "tool_call_update", toolCallId, status: failed ? "failed" : "completed", content: [{ type: "content", content: { type: "text", text } }] });
   if (failed)
     throw new Error(`${tool} failed: ${text}`);
@@ -61,7 +63,7 @@ const editAsync = async (id: number, edit: string): Promise<void> => {
   const read = await callAsync("teamrun_read_page", { page_id: pageId });
   const edited = await callAsync("teamrun_edit_page", { page_id: pageId, base_version: read.readInteger("version"), edits: [{ find, replace }] });
   say(`${EDIT_PREFIX}v${edited.readInteger("version")} made by ${edited.readObject("madeBy").readString("name")}, edited by ${edited.readObject("editedBy").readString("name")}`);
-  if (HOLD_ADDRESS !== undefined)
+  if (!Object.isUndefined(HOLD_ADDRESS))
     await (await fetch(HOLD_ADDRESS)).arrayBuffer();
   write({ id, result: { stopReason: "end_turn" } });
 };
