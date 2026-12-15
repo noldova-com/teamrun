@@ -10,7 +10,7 @@ import { type FactoryProvider, InjectionToken, type Signal, type WritableSignal,
 
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import { CommandRun, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
 import {
@@ -298,7 +298,7 @@ export class ChatStoreService {
   private readonly selectedProjectIdSignal: WritableSignal<string | null> = signal(null);
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly stoppingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly unreadRestsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly conversationsInViewSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly focusSignal: WritableSignal<MessageFocus | null> = signal(null);
@@ -1698,8 +1698,7 @@ export class ChatStoreService {
   }
 
   public isCancelling(messageId: string): boolean {
-    const conversationId = this.workingSignal().get(messageId)?.chatId;
-    return this.cancellingSignal().has(messageId) || (!Object.isUndefined(conversationId) && this.isStopping(conversationId));
+    return this.cancellingSignal().has(messageId) || [...this.stoppingSignal().values()].some(t => t.includes(messageId));
   }
 
   public async cancel(messageId: string): Promise<boolean> {
@@ -1707,11 +1706,7 @@ export class ChatStoreService {
       return false;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => ChatStoreService.unlessRefused(async () => {
-        const message = Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson()));
-        this.trackWorking(message);
-        this.upsertMessage(message);
-      }), this.actionFailed(ChatAction.StopReply, messageId));
+      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId));
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -1734,19 +1729,22 @@ export class ChatStoreService {
   public async stop(conversationId: string): Promise<boolean> {
     if (this.isStopping(conversationId))
       return false;
-    this.stoppingSignal.update(t => new Set([...t, conversationId]));
+    const open = this.workingReplies().filter(t => t.chatId === conversationId).map(t => t.id);
+    this.stoppingSignal.update(t => new Map([...t, [conversationId, open]]));
     try {
-      return await this.perform(() => ChatStoreService.unlessRefused(async () => {
+      return await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
         const replies = ChatStoreService.readArray(await this.request(MethodName.ChatCancel, new ChatIdParams(conversationId).toJson()),
           Message.fromJson);
         for (const reply of replies) {
           this.trackWorking(reply);
           this.upsertMessage(reply);
         }
-      }), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
+      }, async () => {
+        await Promise.all(open.map(t => this.stopReply(t)));
+      })), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
     }
     finally {
-      this.stoppingSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
+      this.stoppingSignal.update(t => new Map([...t].filter(([id]) => id !== conversationId)));
     }
   }
 
@@ -3818,6 +3816,14 @@ export class ChatStoreService {
     return { ...environment, ...profile.signInValues };
   }
 
+  private stopReply(messageId: string): Promise<void> {
+    return ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
+      const message = Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson()));
+      this.trackWorking(message);
+      this.upsertMessage(message);
+    }, () => this.stopReply(messageId)));
+  }
+
   private async perform(action: () => Promise<void>, report: (message: string, error: unknown) => void,
     count: WritableSignal<number> = this.busySignal): Promise<boolean> {
     count.update(t => t + 1);
@@ -3969,6 +3975,17 @@ export class ChatStoreService {
     catch (error) {
       if (!(error instanceof RuntimeRequestException) || error.code !== ErrorCode.Conflict)
         throw error;
+    }
+  }
+
+  private static async unlessOverdue(action: () => Promise<void>, whenOverdue: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    }
+    catch (error) {
+      if (!(error instanceof RuntimeRequestException) || error.code !== FailureCode.DeadlineExceeded)
+        throw error;
+      await whenOverdue();
     }
   }
 
