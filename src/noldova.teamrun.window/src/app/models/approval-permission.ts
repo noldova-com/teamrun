@@ -57,7 +57,7 @@ export class ApprovalPermission {
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
     const lines = [UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval)),
       ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))]];
-    const descriptions = [...JsonDepth.isCut(approval.payload) ? [Resources.approvalCutNote] : [],
+    const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
@@ -66,6 +66,20 @@ export class ApprovalPermission {
       options,
       ...ApprovalPermission.state(answer)
     });
+  }
+
+  public static lineOf(approval: Approval): string | null {
+    const line = approval.summary;
+    const isShown = !line.includes(Resources.lineBreak) && UnseenCharacters.escape(line) === line && line.trim() === line;
+    return approval.isSummaryWhole && isShown && Resources.answerLineKinds.includes(approval.kind) ? line : null;
+  }
+
+  public static isCut(approval: Approval): boolean {
+    return JsonDepth.isCut(approval.payload);
+  }
+
+  public static wordsOf(approval: Approval): string {
+    return UnseenCharacters.escape(approval.kind === ApprovalKind.Permission ? approval.summary : ApprovalPermission.shownSummaryOf(approval));
   }
 
   public static subAgentOf(approval: Approval): string | null {
@@ -171,6 +185,9 @@ export class ApprovalPermission {
   }
 
   private static state(answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
-    return Object.isNull(answer) ? {} : { status: answer.status, decision: new PermissionDecision(answer.optionId, Resources.approvalDecidedBy, answer.answeredAt) };
+    if (Object.isNull(answer))
+      return {};
+    return String.isNullOrEmpty(answer.optionId) ? { status: answer.status }
+      : { status: answer.status, decision: new PermissionDecision(answer.optionId, Resources.approvalDecidedBy, answer.answeredAt) };
   }
 }

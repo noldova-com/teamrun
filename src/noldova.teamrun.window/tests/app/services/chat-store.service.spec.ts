@@ -3125,23 +3125,23 @@ describe("ChatStoreService", () => {
     const release = store.showConversation("c1");
     await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
 
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 1]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 1]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 2]);
     isFolder = false;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 2]);
     context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 2).toJson());
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 3]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 3]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 4]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 4]);
     isFolder = false;
     release();
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 5]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 5]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 6]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 6]);
     isFolder = false;
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 7]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 7]);
   });
 
   it("drops a chat another window or the CLI deleted, forgetting its tab and telling the deletion watchers", async () => {
@@ -3871,6 +3871,36 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
 
     expect(store.approvalsOf("m2").map(t => [t.id, t.status])).toEqual([["ap1", ApprovalStatus.Approved], ["ap2", ApprovalStatus.Pending]]);
+  });
+
+  const tied = (id: string): Approval => new Approval(id, "m2", ApprovalKind.Tool, "tool", id, null, SampleData.approval.options,
+    ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+  it("keeps a reply's requests of one moment in the order they were asked, whatever their ids, live and after a refresh", async () => {
+    const ids = (): readonly string[] => store.approvalsOf("m2").map(t => t.id);
+    context.answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    for (const id of ["z", "m", "b"])
+      context.emit(EventName.ApprovalCreated, tied(id).toJson());
+    const live = ids();
+    context.emit(EventName.ApprovalUpdated, tied("z").withCancellation(SampleData.timestamp).toJson());
+    const decided = ids();
+
+    context.answer(MethodName.ApprovalListPending, () => [tied("m").toJson(), tied("b").toJson(), tied("a").toJson()]);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(ids()).toContain("a"));
+
+    const order = ["z", "m", "b"];
+    expect([live, decided, ids()]).toEqual([order, order, [...order, "a"]]);
+  });
+
+  it("lists a reply's requests of one moment in the order they were asked after a reload, whatever their ids", async () => {
+    context.answer(MethodName.ApprovalListPending, () => [tied("b").toJson()]);
+    context.answer(MethodName.ApprovalList, () => [tied("z").withCancellation(SampleData.timestamp), tied("m"), tied("b"), tied("a")].map(t => t.toJson()));
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    expect(store.approvalsOf("m2").map(t => t.id)).toEqual(["z", "m", "b", "a"]);
   });
 
   it("counts a person's decision that another window's beat as settled, with no error", async () => {
