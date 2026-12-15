@@ -261,13 +261,15 @@ describe("ChatDraft", () => {
     expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 3 });
   });
 
-  it("keeps what a tab writes while it sends as its own text, and gives the latest back when the send fails", async () => {
+  it("keeps what a tab writes while it sends as its own text, and gives the latest back when the send and its retry fail", async () => {
     context.answer(MethodName.DraftRead, () => stored(4).toJson());
     const box = await open();
     box.type("hello more");
 
     box.draft.startSending();
     box.type("hello more, again");
+    box.draft.endSending(false);
+    box.draft.startSending();
     box.draft.endSending(false);
     box.show();
 
