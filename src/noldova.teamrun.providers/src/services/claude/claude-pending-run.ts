@@ -27,6 +27,7 @@ export class ClaudePendingRun {
   public isStopSent: boolean = false;
   public ranAfterWrite: boolean | null = null;
   public hadWork: boolean = false;
+  public followsTask: boolean = false;
 
   public constructor(turn: ClaudeTurn, uuid: string, done: PromiseWithResolvers<boolean>, environment: Readonly<Record<string, string>>,
     interrupted: () => void) {
@@ -42,8 +43,9 @@ export class ClaudePendingRun {
     this.written.resolve();
   }
 
-  public noteRun(): void {
+  public noteRun(followsTask: boolean): void {
     this.ranAfterWrite = this.isWritten;
+    this.followsTask = followsTask;
     this.hadWork = false;
   }
 }

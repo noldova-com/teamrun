@@ -594,6 +594,8 @@ export class ClaudeChat {
       const wake = Object.isNull(subAgent) ? await this.tasks.handleNotificationAsync(message) : new TurnWake(message.task_id, subAgent);
       this.ended.push(new EndedClaudeTask(wake, message));
       this.notified = true;
+      if (this.pending?.hadWork === false)
+        this.pending.followsTask = true;
       return;
     }
     if (message.subtype === Resources.sessionStateChangedSubtype) {
@@ -637,7 +639,7 @@ export class ClaudeChat {
     if (Object.isNull(pending) || !Object.isNull(pending.held))
       return;
     if (state === Resources.runningSessionState) {
-      pending.noteRun();
+      pending.noteRun(this.ended.length > 0);
       this.sendStop();
     }
     else if (state === Resources.idleSessionState && pending.isDropped)
@@ -677,7 +679,7 @@ export class ClaudeChat {
     await this.routedAsync();
     if (this.pending !== pending || this.closed || !this.idleReported)
       return;
-    if (!this.tellsStates && (pending.hadWork || (pending.ranAfterWrite === true && this.ended.length === 0)))
+    if (!this.tellsStates && (pending.hadWork || (pending.ranAfterWrite === true && !pending.followsTask)))
       await this.settleInOwnTurnAsync(pending);
     else
       await this.settleAsync(this.tellsStates ? Resources.claudeMessageNotTaken : Resources.claudeMessageUnclear);
@@ -689,7 +691,7 @@ export class ClaudeChat {
       return null;
     if (pending.isDropped)
       return Resources.claudeMessageDropped;
-    return !this.tellsStates && !pending.isTaken && !pending.hadWork && (pending.ranAfterWrite === false || this.ended.length > 0) && result.result.length === 0
+    return !this.tellsStates && !pending.isTaken && !pending.hadWork && (pending.ranAfterWrite === false || pending.followsTask) && result.result.length === 0
       ? Resources.claudeMessageUnclear : null;
   }
 
@@ -713,7 +715,7 @@ export class ClaudeChat {
 
   private infersPending(pending: ClaudePendingRun): boolean {
     return (!Object.isNull(this.init) || this.replying === pending.turn) && !this.tellsStates && !this.waking && this.applied === pending.turn
-      && (!this.running || (pending.ranAfterWrite === true && this.ended.length === 0));
+      && (!this.running || (pending.ranAfterWrite === true && !pending.followsTask));
   }
 
   private async routedAsync(): Promise<void> {
@@ -1218,6 +1220,7 @@ export class ClaudeChat {
   private sendPending(pending: ClaudePendingRun, message: SDKUserMessage): void {
     this.idleReported = false;
     pending.isSent = true;
+    pending.followsTask = this.ended.length > 0;
     this.input.push(message, () => pending.markWritten());
   }
 

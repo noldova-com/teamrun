@@ -298,7 +298,7 @@ export class ChatStoreService {
   private readonly selectedProjectIdSignal: WritableSignal<string | null> = signal(null);
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly stoppingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly unreadRestsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly conversationsInViewSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly focusSignal: WritableSignal<MessageFocus | null> = signal(null);
@@ -1698,8 +1698,7 @@ export class ChatStoreService {
   }
 
   public isCancelling(messageId: string): boolean {
-    const conversationId = this.workingSignal().get(messageId)?.chatId;
-    return this.cancellingSignal().has(messageId) || (!Object.isUndefined(conversationId) && this.isStopping(conversationId));
+    return this.cancellingSignal().has(messageId) || [...this.stoppingSignal().values()].some(t => t.includes(messageId));
   }
 
   public async cancel(messageId: string): Promise<boolean> {
@@ -1730,8 +1729,8 @@ export class ChatStoreService {
   public async stop(conversationId: string): Promise<boolean> {
     if (this.isStopping(conversationId))
       return false;
-    const open = this.workingReplies().filter(t => t.chatId === conversationId);
-    this.stoppingSignal.update(t => new Set([...t, conversationId]));
+    const open = this.workingReplies().filter(t => t.chatId === conversationId).map(t => t.id);
+    this.stoppingSignal.update(t => new Map([...t, [conversationId, open]]));
     try {
       return await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
         const replies = ChatStoreService.readArray(await this.request(MethodName.ChatCancel, new ChatIdParams(conversationId).toJson()),
@@ -1741,11 +1740,11 @@ export class ChatStoreService {
           this.upsertMessage(reply);
         }
       }, async () => {
-        await Promise.all(open.map(t => this.stopReply(t.id)));
+        await Promise.all(open.map(t => this.stopReply(t)));
       })), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
     }
     finally {
-      this.stoppingSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
+      this.stoppingSignal.update(t => new Map([...t].filter(([id]) => id !== conversationId)));
     }
   }
 

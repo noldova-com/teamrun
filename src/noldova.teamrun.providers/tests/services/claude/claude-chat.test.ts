@@ -1596,6 +1596,34 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData(true, 0)
+  @TestData(false, 1)
+  public async interruptsAStartedTurnOnlyWhenNoTaskHadEndedBeforeItWhenClaudeCodeDoesNotSayWhatItTook(taskEnded: boolean, expected: number): Promise<void> {
+    const started = new GateStep();
+    const seen = new GateStep();
+    const stop = new AbortController();
+    const query = ClaudeChatTests.restarted([
+      SdkMessages.messageStart("s-1496", "22222222-2222-2222-2222-222222222222"),
+      started,
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5"),
+      seen,
+      SdkMessages.failure("s-1496", "error_during_execution", ["Interrupted"])
+    ], "2.1.205", true, taskEnded);
+    let interrupts = -1;
+
+    const { result } = await ClaudeChatTests.answerAfterRestart(query, async () => {
+      await started.reached;
+      stop.abort();
+      started.open();
+      await seen.reached;
+      interrupts = query.interruptCount;
+      seen.open();
+    }, stop.signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, expected]), JSON.stringify([result.outcome, interrupts]));
+  }
+
+  @TestMethod
   public async leavesATurnAlreadyRunningWhenAStoppedMessageCameRunningWhenClaudeCodeDoesNotSayWhatItTook(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

@@ -34,18 +34,20 @@ export class ClaudePendingRunTests {
   }
 
   @TestMethod
-  public async notesWhetherAClaudeCodeTurnRanAfterItsMessageWasWritten(): Promise<void> {
+  public async notesWhetherAClaudeCodeTurnRanAfterItsMessageWasWrittenAndWhetherATaskHadEnded(): Promise<void> {
     const listener = new RecordingTurnListener();
     const run = new ClaudePendingRun(new ClaudeTurn(listener, null, new DeltaStream(listener, 1)), "u-1", Promise.withResolvers<boolean>(), {}, () => undefined);
     run.hadWork = true;
 
     const untold = run.ranAfterWrite;
-    run.noteRun();
+    run.noteRun(true);
     const ranBefore = run.ranAfterWrite;
+    const followed = run.followsTask;
     run.markWritten();
     await run.written.promise;
-    run.noteRun();
+    run.noteRun(false);
 
-    Assert.areEqual(JSON.stringify([null, false, true, true, false]), JSON.stringify([untold, ranBefore, run.ranAfterWrite, run.isWritten, run.hadWork]));
+    Assert.areEqual(JSON.stringify([null, false, true, true, true, false, false]),
+      JSON.stringify([untold, ranBefore, followed, run.ranAfterWrite, run.isWritten, run.hadWork, run.followsTask]));
   }
 }
