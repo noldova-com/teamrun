@@ -1226,6 +1226,8 @@ export class Resources {
     "DELETE FROM runOutputs WHERE rowid IN (SELECT rowid FROM (SELECT rowid, SUM(length(json)) OVER (ORDER BY updatedAt DESC, rowid DESC) AS kept "
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
+  public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
   public static readonly saveBackgroundTask: string = "INSERT OR REPLACE INTO backgroundTasks (id, chatId, json, output) VALUES (?, ?, ?, ?)";
@@ -3101,8 +3103,8 @@ export class Resources {
     return `A message steered into a reply in the chat ${chatId} wasn't kept in the chat: ${failureKind}.`;
   }
 
-  public static formatSteerRefused(replyId: string, failureKind: string): string {
-    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't take a steer: ${failureKind}.`;
+  public static formatSteerUnknown(replyId: string, failureKind: string): string {
+    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't say whether it took a steer: ${failureKind}.`;
   }
 
   public static formatBackgroundTaskSkipped(taskId: string, reason: string): string {

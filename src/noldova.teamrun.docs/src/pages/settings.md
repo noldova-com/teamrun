@@ -48,7 +48,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
-- **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them.
+- **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that only send messages to other chats.
+- **Group messages sent to other chats in a row**, on by default, folds two or more **To** lines in a row in a reply into [one line](messages.md#messages-to-other-chats) that opens to all of them.
   Off, each message has its own line.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.

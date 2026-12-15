@@ -42,7 +42,7 @@ export class ReplyLinePart {
     this.fixture.componentRef.setInput("replyIndex", index);
     const source = new ConversationHistorySource(new MessagePage([message], false, false, 1), () => Promise.resolve([]));
     this.fixture.componentRef.setInput("rows", new SourceRows(source, new SourceChoices(), ChatStoreService.of(context), TestBed.inject(FormatterService),
-      new SourceLabels(ChatStoreService.of(context), OrganizationCatalog.of(context)), () => false, () => received));
+      new SourceLabels(ChatStoreService.of(context), OrganizationCatalog.of(context)), () => false, () => received, () => false));
     this.fixture.componentRef.setInput("labelId", "reply-label");
     this.fixture.autoDetectChanges();
   }

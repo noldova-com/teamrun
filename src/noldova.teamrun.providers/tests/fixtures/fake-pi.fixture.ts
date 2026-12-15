@@ -211,6 +211,8 @@ export class FakePi {
           refuse("No turn is running");
           return;
         }
+        if (command["message"] === "Answer never")
+          process.exit(0);
         answer();
         this.holding = false;
         this.reply(command);
