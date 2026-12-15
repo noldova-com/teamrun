@@ -385,12 +385,28 @@ describe("ComposerDraftService", () => {
     box.type("mine", [new PickedAttachment(new File(["a"], "a.txt", { type: "text/plain" }))]);
     await box.draft.flush();
     stored.losesSaves = false;
-    stored.store("c1", "mine", [new AttachmentInput("a.txt", "text/plain", btoa("a"), null), new AttachmentInput("theirs.txt", "text/plain", btoa("theirs"), null)]);
+    stored.store("c1", "mine", [new AttachmentInput("a.txt", "text/plain", null, "D:/data/attachments/drafts/c1/a.txt"), new AttachmentInput("theirs.txt", "text/plain", btoa("theirs"), null)]);
     box.type("mine, next", []);
 
     await drafts.save();
 
     expect([stored.textOf("c1"), stored.filesOf("c1")]).toEqual(["mine, next", ["theirs.txt"]]);
+  });
+
+  it("keeps a file another window removed out when it was saved and answered before a save whose answer was lost", async () => {
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    box.type("mine", [new PickedAttachment(new File(["a"], "a.txt", { type: "text/plain" }))]);
+    await box.draft.flush();
+    stored.losesSaves = true;
+    box.type("mine, next");
+    await box.draft.flush();
+    stored.losesSaves = false;
+    stored.store("c1", "mine, next");
+
+    await drafts.save();
+
+    expect([box.text, box.attachments, stored.filesOf("c1")]).toEqual(["mine, next", [], []]);
   });
 
   it("keeps a saved file removed in the box removed when a save is refused because another window saved only new text", async () => {

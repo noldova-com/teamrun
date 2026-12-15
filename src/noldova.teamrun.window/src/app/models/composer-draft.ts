@@ -77,7 +77,7 @@ export class ComposerDraft {
         continue;
       lines.splice(place + above.length * (1 - attempt % 2), removed.length, ...added);
       const text = lines.join(Resources.lineSeparator);
-      return added.every(t => String.isNullOrWhitespace(t)) ? text.trimEnd() : text;
+      return added.every(t => String.isNullOrWhitespace(t)) ? text.replace(Resources.leadingLineSeparators, String.empty).trimEnd() : text;
     }
     return ComposerDraft.join(this.text, added.join(Resources.lineSeparator).replace(Resources.leadingLineSeparators, String.empty));
   }

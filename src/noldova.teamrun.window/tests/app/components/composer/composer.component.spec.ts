@@ -5416,7 +5416,7 @@ describe("ComposerComponent", () => {
     it("says when the unsent message could not be read, saves nothing written there over it while it still can't be read, and saves it once it can", async () => {
       let readable = false;
       context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1"
-        ? readable ? null : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"))
+        ? readable ? SampleData.draftState(null) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"))
         : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline")));
       await prepare();
       await render();

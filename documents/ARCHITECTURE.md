@@ -349,6 +349,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
   A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.
   When it is the window's last recorded write, it was applied, so the window compares with exactly that text and knows its new files' stored paths; otherwise it wasn't, and the read raises the revision in the same transaction, so a copy of it that arrives later is refused.
+  A new file of that write which another window's newer draft no longer holds stays in the box and is stored again, since the window never learned that it was saved.
   So a window has at most one write without an answer, and nothing is added twice or lost.
   A row of `draftWrites` is old only when Desktop no longer knows its window: each time Desktop gives the keys of its windows through `onWindowKeys`, Core deletes the rows of all others.
   A window that is open, reloads or is kept for a restart is among those keys, so its row outlives a restart of the runtime, however long ago it wrote; a deleted chat's rows go with the chat.

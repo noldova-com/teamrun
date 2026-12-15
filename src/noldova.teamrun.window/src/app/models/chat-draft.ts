@@ -17,6 +17,7 @@ import { DraftUnreadableException } from "../exceptions/draft-unreadable.excepti
 import type { IDraftView } from "../interfaces/i-draft-view";
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { ClockService } from "../services/clock.service";
+import type { ComposerAttachment } from "./composer-attachment";
 import { ComposerDraft } from "./composer-draft";
 import { DraftTab } from "./draft-tab";
 import { UnansweredWrite } from "./unanswered-write";
@@ -248,14 +249,14 @@ export class ChatDraft {
         throw new DraftUnreadableException(this.conversationId, error);
       throw error;
     }
+    const found = Object.isNull(state.draft) ? this.empty() : ComposerDraft.from(state.draft);
     if (!Object.isNull(this.unanswered) && this.unanswered.id === state.lastWrite?.id)
-      this.keep(this.unanswered.draft, state.lastWrite.attachments);
+      this.keepLanded(this.unanswered.draft, state.lastWrite.attachments, found);
     this.unanswered = null;
     this.isRead = true;
     this.revision = state.revision;
     for (const tab of this.tabs)
       tab.missing = state.draft?.missing ?? [];
-    const found = Object.isNull(state.draft) ? this.empty() : ComposerDraft.from(state.draft);
     const merged = found.merged(this.stored, this.content);
     for (const attachment of this.content.attachments)
       if (!merged.attachments.includes(attachment))
@@ -378,6 +379,18 @@ export class ChatDraft {
     this.failure = reason;
     if (this.closings === 0 && !this.isTold)
       this.store.reportDraftNotSaved(this.conversationId, reason);
+  }
+
+  private keepLanded(draft: ComposerDraft, files: readonly MessageAttachment[], found: ComposerDraft): void {
+    const attachments: ComposerAttachment[] = [];
+    const kept: MessageAttachment[] = [];
+    for (const [index, file] of files.entries())
+      for (const attachment of draft.attachments.slice(index, index + 1))
+        if (attachment.isSaved || found.attachments.some(t => t.savedPath === file.path)) {
+          attachments.push(attachment);
+          kept.push(file);
+        }
+    this.keep(new ComposerDraft(this.conversationId, draft.text, attachments), kept);
   }
 
   private keep(draft: ComposerDraft, files: readonly MessageAttachment[]): void {
