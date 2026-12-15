@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalStatus, ChatRenameParams, Event, EventName } from "@noldova/teamrun.protocol";
+import { ApprovalStatus, ChatRenameParams, ChatRewoundPayload, Event, EventName } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.runtime";
 
 import { WaitingScene } from "../fixtures/waiting-scene.fixture.js";
@@ -115,6 +115,26 @@ export class WaitingAnswersTests {
 
     Assert.areEqual("Ada waits for you in Release notes|Bo waits for you in Maps", answered);
     Assert.areEqual("Ada waits for you in Release notes|Bo waits for you in Offline maps", scene.titles);
+  }
+
+  @TestMethod
+  public async dropsAReplyThatARewindOfItsChatRemoved(): Promise<void> {
+    await using scene = new WaitingScene();
+    const notes = await scene.replyAsync("m1", "Release notes", "Ada");
+    await scene.replyAsync("m2", "Maps", "Bo");
+    await scene.approvals.insertAsync(scene.approval("a1", "m1"));
+    await scene.approvals.insertAsync(scene.approval("a2", "m2"));
+    await scene.answers.refresh();
+    const listed = scene.titles;
+    await scene.chats.removeFromAsync(notes.id, 0);
+    const ended = scene.context.whenWaitingEnds();
+
+    scene.answers.onEvent(new Event(EventName.ChatRewound, new ChatRewoundPayload(notes.id, 0).toJson()));
+    scene.answers.onEvent(new Event(EventName.StateInvalidated, null));
+    await ended;
+
+    Assert.areEqual("Ada waits for you in Release notes|Bo waits for you in Maps", listed);
+    Assert.areEqual("Bo waits for you in Maps", scene.titles);
   }
 
   @TestMethod

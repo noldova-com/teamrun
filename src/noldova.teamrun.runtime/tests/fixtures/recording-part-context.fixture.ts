@@ -85,6 +85,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   private workEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private workBegun: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private awakeEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private waitingEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly closureListeners: ((closure: ClientClosure) => void | Promise<void>)[] = [];
   private readonly ownServices: Map<string, object> = new Map();
   private readonly lineWaiters: { readonly line: string; readonly resolve: () => void }[] = [];
@@ -155,7 +156,11 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public reportWaiting(item: WaitingItem): WaitingHandle {
     this.waiting.push(item);
-    return new WaitingHandle(() => this.waiting.splice(this.waiting.indexOf(item), 1));
+    return new WaitingHandle(() => {
+      this.waiting.splice(this.waiting.indexOf(item), 1);
+      this.waitingEnded.resolve();
+      this.waitingEnded = Promise.withResolvers<void>();
+    });
   }
 
   public keepAwake(reason: string): WorkItem {
@@ -170,6 +175,10 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public whenAwakeEnds(): Promise<void> {
     return this.awakeEnded.promise;
+  }
+
+  public whenWaitingEnds(): Promise<void> {
+    return this.waitingEnded.promise;
   }
 
   public whenWorkEnds(): Promise<void> {

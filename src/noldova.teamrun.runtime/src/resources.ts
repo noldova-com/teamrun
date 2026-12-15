@@ -149,7 +149,7 @@ export class Resources {
   public static readonly replyWork: string = "A reply is running.";
   public static readonly replyAwake: string = "Teammates are replying.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
-  public static readonly waitingAnswerEvents: ReadonlySet<string> = new Set<string>([EventName.ApprovalCreated, EventName.ApprovalUpdated, EventName.ChatDeleted]);
+  public static readonly waitingAnswerEvents: ReadonlySet<string> = new Set<string>([EventName.ApprovalCreated, EventName.ApprovalUpdated, EventName.ChatDeleted, EventName.ChatRewound]);
   public static readonly commandKind: WorkKind = new WorkKind("command", "commands");
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
