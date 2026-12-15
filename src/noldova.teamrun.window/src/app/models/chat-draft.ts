@@ -434,6 +434,7 @@ export class ChatDraft {
   }
 
   private static isSameSave(draft: ComposerDraft, found: Draft | null): found is Draft {
-    return JSON.stringify([draft.text, draft.attachments.map(t => t.savedPath)]) === JSON.stringify([found?.text, found?.attachments.map(t => t.path)]);
+    return found?.text === draft.text && JSON.stringify(draft.attachments.map(t => t.name)) === JSON.stringify(found.attachments.map(t => t.name))
+      && draft.attachments.every(t => Object.isNull(t.savedPath) || found.attachments.some(f => f.path === t.savedPath));
   }
 }

@@ -421,6 +421,23 @@ describe("ChatDraft", () => {
     expect([box.text, drafted.textOf("c1"), box.attachments, attachment.isSaved]).toEqual(["mine, next", "mine, next", [attachment], true]);
   });
 
+  it("puts nothing twice when a save with a file saved before was stored and only its answer got lost", async () => {
+    const drafted = new StoredDrafts(context);
+    const box = await open();
+    const attachment = file();
+    box.type("mine", [attachment]);
+    await box.draft.flush();
+    box.type("mine, more");
+    drafted.losesSaves = true;
+    await box.draft.flush();
+    drafted.losesSaves = false;
+    box.type("mine, next");
+
+    await drafts.save();
+
+    expect([box.text, drafted.textOf("c1"), box.attachments, drafted.filesOf("c1")]).toEqual(["mine, next", "mine, next", [attachment], ["notes.txt"]]);
+  });
+
   it("keeps a word an input method composes below the newer draft of a save refused as stale, and saves both before the window closes", async () => {
     const drafted = new StoredDrafts(context);
     const box = await open();

@@ -100,6 +100,8 @@ export class ComposerDraft {
 
   private static placeOf(lines: readonly string[], pattern: readonly string[]): number {
     const wanted = pattern.map(t => t.trimEnd()).join(Resources.lineSeparator);
+    if (String.isNullOrWhitespace(wanted))
+      return -1;
     let place = -1;
     let count = 0;
     for (let index = 0; index + pattern.length <= lines.length; index++)
