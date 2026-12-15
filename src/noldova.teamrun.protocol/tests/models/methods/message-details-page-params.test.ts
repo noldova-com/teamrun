@@ -25,6 +25,15 @@ export class MessageDetailsPageParamsTests {
   }
 
   @TestMethod
+  public asksForShortenedStepsOnlyWhenSetAndSaysSoOnlyThen(): void {
+    const asked = new MessageDetailsPageParams("m1", 4, true).toJson();
+
+    Assert.areEqual(JSON.stringify({ messageId: "m1", beforeSequence: 4, shortensSteps: true }), JSON.stringify(asked));
+    Assert.isTrue(MessageDetailsPageParams.fromJson(asked).shortensSteps);
+    Assert.isFalse(MessageDetailsPageParams.fromJson({ messageId: "m1", beforeSequence: 4 }).shortensSteps);
+  }
+
+  @TestMethod
   public refusesABlankIdAndASequenceOutOfRange(): void {
     Assert.throws(() => new MessageDetailsPageParams(String.empty, null), ArgumentException);
     Assert.throws(() => new MessageDetailsPageParams("m1", -1), ArgumentOutOfRangeException);
