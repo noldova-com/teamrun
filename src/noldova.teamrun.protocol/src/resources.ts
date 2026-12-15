@@ -813,6 +813,15 @@ export class Resources {
   public static readonly chatTerminalOwnerPrefix: string = "teamrun.chat/";
   public static readonly projectlessPageProfile: string = "teamrun-chats";
   public static readonly mcpServerName: string = "teamrun";
+  public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
+    "terminal_interrupt", "terminal_close"];
+  public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
+    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", "computer_type",
+    "computer_key", "computer_batch"];
+  public static readonly browserTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
+    "browser_wait_for", "browser_screenshot", "browser_console"];
+  public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
+    "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
   public static readonly transportField: string = "transport";
   public static readonly variablesField: string = "variables";
   public static readonly headersField: string = "headers";

@@ -33,7 +33,8 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
-  AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
+  AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
+  WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -122,6 +123,7 @@ import { SentGroup } from "../../models/sent-group";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
+import { StepRoster } from "../../models/step-roster";
 import { TimeSpan } from "../../models/time-span";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
@@ -366,9 +368,10 @@ export class HistoryMessageComponent implements OnInit {
     if (Object.isNull(running) || !this.hasLiveLine())
       return null;
     if (running === this.message())
-      return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing());
+      return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing(), this.rosterOf(running));
 
-    return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity);
+    return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity,
+      this.rosterOf(running));
   });
   protected readonly opensFoldedRun: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.isGroupActive() && this.isActivityOpen());
   protected readonly listsLiveStep: Signal<boolean> = computed(() => this.opensFoldedRun() && this.isActive());
@@ -523,6 +526,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
   protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.workingMembers()));
+  protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
     const message = this.message();
@@ -681,7 +685,7 @@ export class HistoryMessageComponent implements OnInit {
     const emptyText = this.emptyText();
     if (this.isActive() || this.copiedOf(message).length > 0 || !Object.isNull(emptyText) && this.stepEntries().slice(-1).some(t => t.detail.kind === DetailKind.Reasoning))
       return null;
-    const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false)?.title ?? null;
+    const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false, this.rosterOf(message))?.title ?? null;
     return String.isNullOrWhitespace(title) ? null : title;
   });
   protected readonly outcome: Signal<string | null> = computed(() => this.fold().isLastTextOnly && !this.isActivityOpen() ? this.lastStepTitle() : null);
@@ -978,6 +982,10 @@ export class HistoryMessageComponent implements OnInit {
     this.initialKeys = new Set(this.segments().map(t => t.key));
     if (!this.areStepsEntering())
       this.stepEntries().forEach(t => this.shownSteps.add(String(t.detail.sequence)));
+  }
+
+  private rosterOf(message: Message): StepRoster {
+    return new StepRoster(this.store.teammates(), message.teammateId);
   }
 
   protected stepTitleOf(step: ActivityStep): string {

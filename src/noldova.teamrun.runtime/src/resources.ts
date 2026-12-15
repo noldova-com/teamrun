@@ -7,7 +7,7 @@
  */
 
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -242,17 +242,13 @@ export class Resources {
   public static readonly toolsClient: string = "teamrun.tools";
   public static readonly toolsConnection: number = 0;
   public static readonly toolPrefix: string = "teamrun_";
-  public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
-    "terminal_interrupt", "terminal_close"];
-  public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
-    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", "computer_type", "computer_key", "computer_batch"];
+  public static readonly terminalTools: readonly string[] = ProtocolResources.terminalTools;
+  public static readonly computerUseTools: readonly string[] = ProtocolResources.computerUseTools;
   public static readonly terminalFolderBinding: string = "terminal.folder";
   public static readonly terminalSharedBinding: string = "terminal.shared";
   public static readonly terminalOwnerBinding: string = "terminal.owner";
-  public static readonly browserTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
-    "browser_wait_for", "browser_screenshot", "browser_console"];
-  public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
-    "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
+  public static readonly browserTools: readonly string[] = ProtocolResources.browserTools;
+  public static readonly gitTools: readonly string[] = ProtocolResources.gitTools;
   public static readonly pullRequestCreateTool: string = "git_github_pr_create";
   public static readonly referenceField: string = "reference";
   public static readonly urlField: string = "url";

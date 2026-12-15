@@ -10,7 +10,8 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { DetailKind, type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
+import { DetailKind, type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary,
+  type Teammate } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonSize,
@@ -122,6 +123,7 @@ export class ReplyHistoryRowComponent {
   protected readonly showsTooLargeNote: Signal<boolean> = computed(() => this.formatter.showsTooLargeNote(this.summary().preview)
     && !this.dismissals.isDismissed(this.summary().preview.id));
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
+  protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
     const rootPath = this.rootPath();
