@@ -10,11 +10,12 @@ import { createHash, randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
 
+import { SessionTokenEntry } from "../../models/session-token-entry.js";
 import { Resources } from "../../resources.js";
 
 export class SessionTokens {
   private readonly now: () => number;
-  private readonly entries: Map<string, { sessions: readonly string[]; owner: string | null; usedAt: number; kept: boolean }> = new Map();
+  private readonly entries: Map<string, SessionTokenEntry> = new Map();
   private readonly sessions: Map<string, string> = new Map();
 
   public constructor(now: () => number = Date.now) {
@@ -31,7 +32,7 @@ export class SessionTokens {
       if (!entry.sessions.includes(session))
         continue;
       if (entry.kept)
-        this.entries.set(hash, { ...entry, sessions: entry.sessions.filter(t => t !== session), usedAt: this.now() });
+        this.entries.set(hash, new SessionTokenEntry(entry.sessions.filter(t => t !== session), entry.owner, this.now(), true));
       else
         this.entries.delete(hash);
     }
@@ -51,7 +52,7 @@ export class SessionTokens {
     const owner = this.sessions.get(session);
     if (Object.isUndefined(entry) || !entry.kept || this.isExpired(entry) || entry.owner !== owner)
       return false;
-    this.entries.set(hash, { ...entry, sessions: [...entry.sessions.filter(t => t !== session), session] });
+    this.entries.set(hash, new SessionTokenEntry([...entry.sessions.filter(t => t !== session), session], entry.owner, entry.usedAt, true));
     return true;
   }
 
@@ -83,19 +84,19 @@ export class SessionTokens {
         this.entries.delete(hash);
     }
     const token = randomBytes(Resources.mcpTokenBytes).toString("base64url");
-    this.entries.set(SessionTokens.hashOf(token), { sessions: [session], owner: this.sessions.get(session) ?? null, usedAt: this.now(), kept });
+    this.entries.set(SessionTokens.hashOf(token), new SessionTokenEntry([session], this.sessions.get(session) ?? null, this.now(), kept));
     return token;
   }
 
-  private isLapsed(entry: { sessions: readonly string[]; usedAt: number; kept: boolean }): boolean {
+  private isLapsed(entry: SessionTokenEntry): boolean {
     return this.isExpired(entry) || !entry.kept && !this.isInUse(entry);
   }
 
-  private isExpired(entry: { sessions: readonly string[]; usedAt: number }): boolean {
+  private isExpired(entry: SessionTokenEntry): boolean {
     return !this.isInUse(entry) && this.now() - entry.usedAt >= Resources.sessionTokenLifetime;
   }
 
-  private isInUse(entry: { sessions: readonly string[] }): boolean {
+  private isInUse(entry: SessionTokenEntry): boolean {
     return entry.sessions.some(t => this.sessions.has(t));
   }
 
