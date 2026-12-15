@@ -456,9 +456,10 @@ export class CodexTurnTests {
 
     const masked = { summary: "terminal_write", payload: { server: "teamrun", message: "terminal_write", tool: "terminal_write",
       arguments: { terminal_id: "t1", keys: "••••••••" } } };
+    const unread = { ...masked, payload: { ...masked.payload, arguments: Resources.unreadTypedInput } };
     const unnamed = { summary: Resources.unnamedTypedCall, payload: { server: "teamrun", message: Resources.unnamedTypedCall, tool: null,
       arguments: Resources.unreadTypedInput } };
-    Assert.areEqual(JSON.stringify([masked, masked, unnamed, unnamed, null, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+    Assert.areEqual(JSON.stringify([masked, masked, unread, unnamed, null, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
   }
 
   @TestMethod
