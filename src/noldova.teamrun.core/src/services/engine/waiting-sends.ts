@@ -49,7 +49,7 @@ export class WaitingSends {
   private readonly attachments: AttachmentStore;
   private readonly state: TurnState;
   private readonly waiting: WaitingMessages;
-  private readonly steering: Map<string, PromiseWithResolvers<void>> = new Map();
+  private readonly steering: Map<string, Promise<void>> = new Map();
   private readonly held: Set<string> = new Set();
   private readonly unsettled: Map<string, HandedSteer> = new Map();
   private uncertainCopies: readonly HandedSteer[] = [];
@@ -208,7 +208,7 @@ export class WaitingSends {
 
   public async joinNextAsync(chat: Chat, place: GroupPlace, busy: ReadonlySet<string | null>): Promise<boolean> {
     if (busy.size === 0)
-      await this.steering.get(chat.id)?.promise;
+      await this.steering.get(chat.id);
     await this.settleAgainAsync(t => t.chatId === chat.id);
     const next = await this.takeAsync(async transaction => ReplyOrder.nextMessage(await this.listShownAsync(chat.id, transaction), chat, busy));
     if (Object.isNull(next))
@@ -372,8 +372,9 @@ export class WaitingSends {
     for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure) && !t.fromOutside))
       for (const [item, run] of this.state.replyRuns)
         if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message)) {
-          this.steering.set(chatId, Promise.withResolvers());
-          this.track(chatId, this.steerNextAsync(steered, item.message, run, group));
+          const handed = Promise.withResolvers<void>();
+          this.steering.set(chatId, handed.promise);
+          this.track(chatId, this.steerNextAsync(steered, item.message, run, group).finally(() => handed.resolve()));
           return;
         }
   }
@@ -393,7 +394,6 @@ export class WaitingSends {
       this.log?.write(Resources.formatSteeredMessageNotKept(chatId, Resources.formatFailureKind(error)));
     }
     finally {
-      this.steering.get(chatId)?.resolve();
       this.steering.delete(chatId);
       this.track(chatId, this.sendWaitingAsync(chatId));
     }

@@ -10,9 +10,10 @@ import { setImmediate } from "node:timers/promises";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, UsageLimit } from "@noldova/teamrun.core";
+import { ApprovalAsk, Resources, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, MessageDelivery, MessageIdParams, MessageSendParams,
-  MessageStatus, ProviderEnabledParams, RequestedSettings, SenderEnvironment, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+  MessageStatus, OrganizationChat, OrganizationParent, ProviderEnabledParams, RequestedSettings, SenderEnvironment, TeammateFallback, TeammatePlaceParams,
+  TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -88,6 +89,7 @@ export class ReplyOrderTests {
     chat.steer = null;
     release();
     await host.until("the end of the first reply", async () => (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.status === MessageStatus.Completed);
+    await chat.goOnAsync();
     const before = chat.order().join();
     answer.resolve(false);
     const order = await chat.endsAsync(3);
@@ -308,6 +310,28 @@ export class ReplyOrderTests {
     Assert.areEqual("first,bob,b2", during);
     Assert.areEqual("ada:Queue,both:Queue,behind:Queue", waiting);
     Assert.areEqual("first,bob,b2,ada,both,both,behind,a1", order);
+  }
+
+  @TestMethod
+  public async keepsAMessageToAnOrganizationChatWaitingWhileItsTeammatesReplyWaitsForTheirAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, chat.ada.id, OrganizationParent.person, 0));
+    const home = await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, chat.ada.id));
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyOrderTests.accept]);
+    const reply = Listed.at((await host.engine.sendAsync(new MessageSendParams(home.id, "#first", null, null))).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    host.adapter.approvalAsk = null;
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", null, null), MessageDelivery.Queue));
+    await chat.goOnAsync();
+    const during = chat.order().join();
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    const order = await chat.endsAsync(2);
+
+    Assert.areEqual("first", during);
+    Assert.areEqual("first,next", order);
   }
 
   @TestMethod

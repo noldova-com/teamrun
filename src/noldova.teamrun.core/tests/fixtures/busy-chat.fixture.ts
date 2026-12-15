@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { TurnRequest, TurnSteer } from "@noldova/teamrun.core";
 import { type Chat, ChatIdParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
@@ -84,6 +86,13 @@ export class BusyChat {
 
   public async startedAsync(label: string): Promise<void> {
     await this.host.until(`the turn of ${label}`, () => this.labels().includes(label));
+  }
+
+  public async goOnAsync(): Promise<void> {
+    for (let turn = 0; turn < 50; turn++) {
+      await this.messagesAsync();
+      await setImmediate();
+    }
   }
 
   public async endsAsync(count: number): Promise<string> {
