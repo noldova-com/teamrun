@@ -17,6 +17,7 @@ import { Required } from "../../fixtures/required.fixture";
 import { ResyncCase } from "../../fixtures/resync-case.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../fixtures/sample-flags.fixture";
+import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("PersonFlagStoreService", () => {
@@ -151,6 +152,23 @@ describe("PersonFlagStoreService", () => {
 
     await Wait.until(() => expect([between, ids(store.flags())]).toEqual([["f2"], ["f2", "f3"]]));
     expect(context.count(MethodName.PersonFlagList)).toBe(3);
+  });
+
+  it("lets a fault that isn't a failed request or a bad reply through a read, and keeps what it shows", async () => {
+    const store = await listen(branch);
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answer(MethodName.PersonFlagList, () => {
+        throw new TypeError("A fault in the list.");
+      });
+      context.emit(EventName.StateInvalidated, null);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect(ids(store.flags())).toEqual(["f1"]);
+    }
+    finally {
+      failures.stop();
+    }
   });
 
   it("keeps what it shows when a read fails or answers something else, and reads again on the next change of the state", async () => {

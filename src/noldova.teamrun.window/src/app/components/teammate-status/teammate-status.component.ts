@@ -40,8 +40,8 @@ export class TeammateStatusComponent {
 
   protected readonly shown: Signal<TeammateStatus> = computed(() => this.status() ?? this.statuses.statusOf(this.teammateId())());
   protected readonly label: Signal<string> = computed(() => {
-    const until = this.shown() === TeammateStatus.UsageLimit && Object.isNull(this.status())
-      ? this.usage.usedUpTimeOf(this.chats.planUsageOfProvider(this.chats.teammate(this.teammateId())?.providerId ?? String.empty)) : null;
+    const teammate = this.shown() === TeammateStatus.UsageLimit && Object.isNull(this.status()) ? this.chats.teammate(this.teammateId()) : null;
+    const until = Object.isNull(teammate) ? null : this.usage.usedUpTimeOf(this.chats.planUsageOfProvider(teammate.providerId));
     return Object.isNull(until) ? Resources.teammateStatusLabels[this.shown()] : Resources.formatUsageLimitUntil(until);
   });
   protected readonly note: Signal<string | null> = computed(() => {
@@ -53,8 +53,10 @@ export class TeammateStatusComponent {
     return Object.isNull(this.status()) ? this.statuses.stopTextOf(this.teammateId()) : null;
   });
   protected readonly explains: Signal<boolean> = computed(() => !Object.isNull(this.note()) || (!this.labelled() && this.shown() === TeammateStatus.UsageLimit));
-  protected readonly works: Signal<boolean> = computed(() => this.shown() === TeammateStatus.ForYou
-    && (Object.isNull(this.chatId()) ? this.statuses.isWorking(this.teammateId()) : this.chats.isWorking(this.chatId() ?? String.empty)));
+  protected readonly works: Signal<boolean> = computed(() => {
+    const chatId = this.chatId();
+    return this.shown() === TeammateStatus.ForYou && (Object.isNull(chatId) ? this.statuses.isWorking(this.teammateId()) : this.chats.isWorking(chatId));
+  });
   protected readonly spoken: Signal<string> = computed(() => this.shown() === TeammateStatus.ForYou
     ? Resources.formatFlagStatus(this.label(), this.works(), this.note()) : this.label());
   protected readonly image: string = Resources.imageRole;

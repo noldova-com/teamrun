@@ -679,6 +679,20 @@ describe("ProjectsViewComponent", () => {
     expect([flagged, waiting]).toEqual([["For you, no rush, still working: Which branch?"], [Resources.awaitingApprovalLabel]]);
   });
 
+  it("opens nothing from a blue dot whose last flag ended just before the click", async () => {
+    await create();
+    const row = conversationRow(SampleData.conversation.title);
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
+    await settle();
+
+    const dot = part(row, ".nol-teamrun-flag");
+    SampleFlags.emitIn(context, SampleData.conversation.id);
+    dot.click();
+    await settle();
+
+    expect([opened(), store.focus(), row.querySelector(".nol-teamrun-flag")]).toEqual([[], null, null]);
+  });
+
   it("opens a flagged chat at the newest flag's message from its blue dot, and from its row's menu for the keyboard", async () => {
     await create();
     const row = conversationRow(SampleData.conversation.title);
