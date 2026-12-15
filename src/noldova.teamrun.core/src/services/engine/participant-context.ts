@@ -20,6 +20,7 @@ import { MentionLine } from "../../models/mention-line.js";
 import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
 import type { InstructionEditStore } from "../instructions/instruction-edit-store.js";
+import type { PersonFlagStore } from "../person-flags/person-flag-store.js";
 import type { ChatSummary } from "../sustain/chat-summary.js";
 import { Handover } from "../sustain/handover.js";
 import { HandoverPrompt } from "../sustain/handover-prompt.js";
@@ -32,12 +33,15 @@ export class ParticipantContext {
   private readonly teammates: ITeammatesService;
   private readonly chats: IChatsService;
   private readonly instructions: InstructionEditStore | null;
+  private readonly flags: PersonFlagStore | null;
 
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions: InstructionEditStore | null = null) {
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions: InstructionEditStore | null = null,
+    flags: PersonFlagStore | null = null) {
     this.messages = messages;
     this.teammates = teammates;
     this.chats = chats;
     this.instructions = instructions;
+    this.flags = flags;
   }
 
   private editsAsync(): Promise<ReadonlyMap<string, string>> {
@@ -139,7 +143,7 @@ export class ParticipantContext {
       else
         before = earliest.sequence;
     }
-    const text = this.askedTextOf(sent, reply, teammates);
+    const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
     const asked = Object.isNull(sent.sender) ? text : this.prefixOf(sent, titles, [], false, true) + text;
     if (Object.isNull(reply.teammateId) && lines.size === 0)
       return asked;
@@ -161,7 +165,7 @@ export class ParticipantContext {
     const edits = await this.editsAsync();
     const titles = await this.titlesAsync([...chat, sent]);
     const all = this.turnsOf(reply, sent.id, chat, teammates, titles, edits);
-    const text = this.askedTextOf(sent, reply, teammates);
+    const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
     const asked = this.prefixOf(sent, titles, [], false, true) + text;
     const lines = new Map<number, string>([...all.map((t): [number, string] => [t.sequence, t.text]), [sent.sequence, asked]]);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
@@ -319,6 +323,12 @@ export class ParticipantContext {
       && ParticipantContext.fieldOf(t.payload, Resources.organizationRoleTeammateIdField) === reply.teammateId)
       .map(t => ParticipantContext.fieldOf(t.payload, Resources.organizationRoleField)).find(t => Object.isString(t));
     return Object.isString(role) ? Resources.formatOrganizationRolePrompt(role, text) : text;
+  }
+
+  private async flagsPromptAsync(sent: Message, reply: Message, edits: ReadonlyMap<string, string>): Promise<string> {
+    if (Object.isNull(this.flags) || sent.author !== MessageAuthor.User || !Object.isNull(sent.sender) || !Object.isNull(ParticipantContext.commandOf(sent)))
+      return String.empty;
+    return await this.flags.promptOfAsync(reply.chatId, reply.teammateId, edits);
   }
 
   private static promptOf(message: Message): string | null {

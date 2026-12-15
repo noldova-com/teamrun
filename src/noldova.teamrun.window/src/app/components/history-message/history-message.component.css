@@ -127,29 +127,19 @@
   content: "";
   position: absolute;
   inset: calc(var(--nol-border-width) * -1);
-  border-radius: var(--nol-radius-small);
 }
 
 .running-work:hover {
   color: var(--nol-text);
 }
 
-.running-work:focus-visible,
-.running-work:only-child:focus-visible::after {
+.running-work:focus-visible {
   outline: var(--nol-border-width) solid var(--nol-accent);
   outline-offset: var(--nol-border-width);
 
   @media (forced-colors: active) {
     outline: calc(var(--nol-border-width) * 2) solid Highlight;
   }
-}
-
-.running-work:only-child:focus-visible {
-  outline: none;
-}
-
-.running-work:only-child:focus-visible::after {
-  outline-offset: calc(var(--nol-border-width) * -1);
 }
 
 .activity-toggle,

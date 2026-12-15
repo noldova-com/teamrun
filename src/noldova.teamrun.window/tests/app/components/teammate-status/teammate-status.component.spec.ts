@@ -9,17 +9,21 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { EventName, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { EventName, Message, MessageAuthor, MessageStatus, PlanUsage } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { TeammateStatusComponent } from "../../../../src/app/components/teammate-status/teammate-status.component";
+import { TeammateStatus } from "../../../../src/app/enums/teammate-status";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -36,6 +40,11 @@ describe("TeammateStatusComponent", () => {
     if (Object.isNull(found))
       throw new Error("The status has no dot.");
     return found;
+  };
+  const mark = (): HTMLElement => Required.of(element().querySelector<HTMLElement>(".mark"));
+  const spoken = (): (string | null)[] => {
+    const words = Required.of(element().querySelector(".label"));
+    return [words.getAttribute("role"), words.getAttribute("aria-label")];
   };
   const label = (): string => element().querySelector(".label")?.textContent?.trim() ?? "";
   const colour = (token: string): string => {
@@ -110,11 +119,69 @@ describe("TeammateStatusComponent", () => {
     expect([idle, keyframes, timing, reduced]).toEqual(["none", [[0, "1"], [0.5, "0.25"], [1, "1"]], ["1.6s", "ease-in-out", "infinite", "none"], "none"]);
   });
 
-  it("marks a teammate whose provider can't serve as stopped", async () => {
+  it("marks a teammate whose provider can't serve with a red ring, and says why on hover", async () => {
     await render("offline");
-    await Wait.until(() => expect(label()).toBe("Stopped"));
+    await Wait.until(() => expect(label()).toBe("Can't work"));
+    const style = getComputedStyle(dot());
 
-    expect(getComputedStyle(dot()).borderTopColor).toBe(colour("--nol-status-failed"));
+    expect([style.borderTopColor, style.backgroundColor]).toEqual([colour("--nol-status-failed"), "rgba(0, 0, 0, 0)"]);
+    expect(await HoverTooltip.readAsync(mark())).toBe("Can't workIts provider was deleted");
+  });
+
+  it("marks a used-up plan with a red ring and the time it ends, which a dot alone says on hover", async () => {
+    await render("alice");
+    context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [], started, null, true, "2099-01-01T08:00:00.000Z").toJson());
+    await fixture.whenStable();
+    const labelled = label();
+    fixture.componentRef.setInput("labelled", false);
+    await fixture.whenStable();
+
+    expect([labelled.startsWith("Usage limit until "), getComputedStyle(dot()).borderTopColor]).toEqual([true, colour("--nol-status-failed")]);
+    expect(await HoverTooltip.readAsync(mark())).toBe(labelled);
+  });
+
+  it("says a status it is given in its own words alone, whoever's it is", async () => {
+    await render("offline");
+    fixture.componentRef.setInput("status", TeammateStatus.UsageLimit);
+    await fixture.whenStable();
+
+    expect([label(), ...spoken()]).toEqual(["Usage limit", null, null]);
+  });
+
+  it("is blue while a teammate has something for you, names its flags on hover, and fades while it works", async () => {
+    await render("alice");
+    SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Two tests are slow."));
+    await fixture.whenStable();
+    const still = [...shown(), getComputedStyle(dot()).animationName];
+    const heard = spoken();
+    const told = await HoverTooltip.readAsync(mark());
+    context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
+    await fixture.whenStable();
+
+    expect([still, told]).toEqual([["For you, no rush", colour("--nol-accent"), "none"], "For you, no rushWhich branch? · Two tests are slow."]);
+    expect([label(), getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", true]);
+    expect([heard, spoken()]).toEqual([["img", "For you, no rush: Which branch? · Two tests are slow."],
+      ["img", "For you, no rush, still working: Which branch? · Two tests are slow."]]);
+  });
+
+  it("names a chat's flags alone when it stands for the chat, fading while a reply of that chat runs", async () => {
+    await render("");
+    fixture.componentRef.setInput("status", TeammateStatus.ForYou);
+    fixture.componentRef.setInput("chatId", "c1");
+    fixture.componentRef.setInput("labelled", false);
+    await fixture.whenStable();
+    const bare = dot().getAttribute("aria-label");
+    SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "bob"));
+    SampleFlags.emitIn(context, "c2", SampleFlags.of("f2", "Elsewhere.", "bob", "c2"));
+    await fixture.whenStable();
+    const told = await HoverTooltip.readAsync(mark());
+    const still = getComputedStyle(dot()).animationName;
+    const heard = dot().getAttribute("aria-label");
+    context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
+    await fixture.whenStable();
+
+    expect([bare, told, still, getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
+    expect([heard, dot().getAttribute("aria-label")]).toEqual(["For you, no rush: Which branch?", "For you, no rush, still working: Which branch?"]);
   });
 
   describe.each([

@@ -143,7 +143,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.putAsync(3, "m1", [...steps, SampleData.detail(2, DetailKind.Text, ".")], MessageStatus.Completed, 1);
     const rows = ["m2", "m3"].map(t => Required.of(feed.all(`[data-message-id=${t}]`)[0]));
 
-    const contents = rows.map(t => Required.of(t.querySelector(".nol-message-content > .nol-message-part:not(:empty)")));
+    const contents = rows.map(t => Required.of([...t.querySelectorAll(".nol-message-content > .nol-message-part:not(:empty)")].at(-1)));
 
     expect(Required.of(rows[0]).textContent.trim()).not.toBe("");
     expect(Required.of(contents[1]).textContent).toBe(Required.of(contents[0]).textContent);
@@ -169,18 +169,17 @@ describe("HistoryComponent with messages from other chats", () => {
     await Wait.until(() => expect(feed.messageIds()).toEqual(["m0", "m1", "m2", "m3"]));
   });
 
-  it("gives a finished task's reply with steps and an empty text no room with only the last text shown, and its steps once the line opens", async () => {
+  it("gives a finished task's reply with steps and an empty text no room but its group's line with only the last text shown, and its steps once the line opens", async () => {
     const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .own("Go.", 0).reply("Started.", 0).claudeWake(".", 1, [step]);
     await feed.openAsync();
     const row = Required.of(feed.all("[data-message-id=m2]")[0]);
-    const closed = row.getBoundingClientRect().height;
-    await feed.clickAsync("[data-message-id=m1] .activity-toggle");
+    const closed = row.querySelector(".nol-message-content")?.textContent.trim();
+    await feed.clickAsync("[data-message-id=m2] .activity-toggle");
 
-    expect(closed).toBe(0);
+    expect(closed).toBe(`${Resources.formatWorkedFor("1s")}${Resources.collapsedIcon}`);
     await Wait.until(() => expect(row.querySelector("nol-teamrun-activity-block")).not.toBeNull());
-    expect(row.getBoundingClientRect().height).toBeGreaterThan(0);
   });
 
   it.each<[string, (feed: OtherChatsFeed) => OtherChatsFeed, string, string, boolean]>([

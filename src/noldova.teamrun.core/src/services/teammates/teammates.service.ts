@@ -129,6 +129,7 @@ export class TeammatesService implements ITeammatesService {
       await this.chats.removeTeammateMembersAsync(teammate.id, transaction);
       const departed = await this.organization.removeTeammateAsync(teammate.id, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteTeammate, [teammate.id]));
+      await this.context.personFlags.removeTeammateAsync(teammate.id, transaction);
       await this.context.recordDeletionAsync(ChangeEntity.Teammate, teammate.id, transaction);
       const updatedAt = new Date().toISOString();
       for (const other of (await this.listAsync(transaction)).filter(t => t.usageHandOffs.includes(teammate.id)))
