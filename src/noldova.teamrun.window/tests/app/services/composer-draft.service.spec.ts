@@ -227,6 +227,21 @@ describe("ComposerDraftService", () => {
     expect([tries, again, context.noticeText(), box.text, stored.textOf("c1")]).toEqual([1, 1, null, "old and newer", "old"]);
   });
 
+  it("waits a second for a waiting message's edit that is being saved, then refuses the close once and lets the next one close", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.editSave = new Promise(() => undefined);
+    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+
+    clock.advance(Resources.draftCloseTimeout);
+    await refused;
+    const closing = drafts.save();
+    clock.advance(Resources.draftCloseTimeout);
+
+    await expect(closing).resolves.toBeUndefined();
+  });
+
   it("takes the notice of a save that failed while typing away when the close says the same", async () => {
     const drafts = provide();
     const box = new DraftBox(drafts);

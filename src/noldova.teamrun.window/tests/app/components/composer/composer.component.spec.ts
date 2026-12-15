@@ -3750,6 +3750,27 @@ describe("ComposerComponent", () => {
       expect([editingNote(), box().value, stored.textOf("c1"), edited()]).toEqual([undefined, "first, changed", "first, changed", []]);
     });
 
+    it("waits at closing for an edit that is being saved, and keeps its words as the unsent message when that save fails", async () => {
+      const stored = new StoredDrafts(context);
+      const saving = new DeferredResponse();
+      await running();
+      await listed(waiting("w1", "first"));
+      context.answer(MethodName.WaitingMessageEdit, () => saving.promise.then(() => {
+        throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+      }));
+      await key("ArrowUp");
+      await type("first, changed");
+      await key("Enter");
+      await Wait.until(() => expect(edited()).toHaveLength(1));
+
+      const closing = Promise.all([...context.saves].map(t => t()));
+      saving.resolve(null);
+      await closing;
+      await fixture.whenStable();
+
+      expect([editingNote(), box().value, stored.textOf("c1")]).toEqual([undefined, "first, changed", "first, changed"]);
+    });
+
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {
       await running();
       await listed(waiting("w1", "first"));

@@ -199,6 +199,7 @@ export class ComposerComponent {
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
   private readonly draftView: IDraftView = {
     leaveEdit: () => this.leaveEdit(),
+    savingEdit: () => this.editSave,
     show: () => this.showArrived()
   };
   private readonly dialogs: DialogService = inject(DialogService);
@@ -217,6 +218,7 @@ export class ComposerComponent {
   private draft: IComposerDraft = new ClosedDraft();
   private sending: IComposerDraft | null = null;
   private isComposing: boolean = false;
+  private editSave: Promise<boolean> | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
@@ -1459,7 +1461,15 @@ export class ComposerComponent {
   private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[]): Promise<boolean> {
     const draft = this.draft;
     const edited = new ComposerDraft(conversationId, this.value(), []);
-    const saved = await this.store.editWaiting(editing, text, editing.message.attachments, mentioned);
+    const saving = this.store.editWaiting(editing, text, editing.message.attachments, mentioned);
+    this.editSave = saving;
+    let saved: boolean;
+    try {
+      saved = await saving;
+    }
+    finally {
+      this.editSave = null;
+    }
     if (saved && this.editingSignal() === editing)
       this.editingSignal.set(null);
     if (!saved && draft !== this.draft)

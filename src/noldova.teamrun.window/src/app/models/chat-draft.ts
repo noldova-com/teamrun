@@ -64,7 +64,11 @@ export class ChatDraft {
   }
 
   public get holdsUnsaved(): boolean {
-    return this.isUnsaved && !this.full.isEmpty;
+    return this.isUnsaved && !this.full.isEmpty || this.views.some(t => !Object.isNull(t.savingEdit()));
+  }
+
+  private get views(): readonly IDraftView[] {
+    return [...this.tabs].filter(t => !t.isReleased).map(t => t.view);
   }
 
   public get isTold(): boolean {
@@ -156,8 +160,13 @@ export class ChatDraft {
 
   public startClosing(): void {
     this.closings++;
-    for (const tab of [...this.tabs].filter(t => !t.isReleased))
-      tab.view.leaveEdit();
+  }
+
+  public async close(): Promise<boolean> {
+    await Promise.allSettled(this.views.map(t => t.savingEdit()));
+    for (const view of this.views)
+      view.leaveEdit();
+    return this.save();
   }
 
   public endClosing(): void {

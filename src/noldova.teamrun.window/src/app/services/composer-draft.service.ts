@@ -75,7 +75,7 @@ export class ComposerDraftService implements IComposerDrafts {
     const drafts = [...this.drafts.values()];
     let failure: unknown;
     try {
-      await this.waitFor(Promise.all(drafts.map(t => t.save())), drafts.some(t => !told.has(t) && t.isReading && t.holdsUnsaved));
+      await this.waitFor(Promise.all(drafts.map(t => t.close())), drafts.some(t => !told.has(t) && t.isReading && t.holdsUnsaved));
     }
     catch (error) {
       failure = error;
