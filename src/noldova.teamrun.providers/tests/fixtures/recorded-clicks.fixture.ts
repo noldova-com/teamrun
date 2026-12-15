@@ -1,0 +1,23 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { JsonReader, type JsonObject } from "@noldova/context.json";
+
+export class RecordedClicks {
+  private static readonly recording: JsonReader = JsonReader.parse(
+    readFileSync(join(process.cwd(), "src/noldova.teamrun.window/tests/fixtures/recorded-clicks.json"), "utf8"));
+  public static readonly input: JsonObject = RecordedClicks.recording.readObject("input").toJson();
+
+  public static of(provider: string): string {
+    const steps = RecordedClicks.recording.readObject(provider);
+    return JSON.stringify([steps.readObject("started").toJson(), steps.readObject("ended").toJson()]);
+  }
+}

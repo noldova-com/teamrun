@@ -123,7 +123,8 @@ Choose **Retry** beside that count to load the rest of that part.
 
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows where it was sent, as **To** *the teammates* **in** *the chat* **›**, and not as a step too.
-A send that hasn't finished shows only its step, **Sending a message**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
+A send that hasn't finished shows only its step, such as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
+The step names up to three teammates and counts the others.
 Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
@@ -133,6 +134,10 @@ Choose **›** to read the answer here, or select **Operations** or **First** to
 If the answer never reaches that chat, the text stays in full where it was written.
 
 ![To Bob · Operations and Reply to Bob · Operations folded beneath Builder's text](/screenshots/messages-reply-to.png)
+
+A step that uses one of TeamRun's own tools, or the Terminal's, the Browser's, Git's or computer use's, says in words what it does, such as **Listing the chats** while it runs and **Listed the chats** after it.
+
+![A working reply's steps: Listed the teammates, Read a chat's messages, Checked the Git status, Read the changes, Started a sub-agent, Committed changes and Sending a message to Bob and Ana](/screenshots/messages-steps.png)
 
 **Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to**, **From** and **No reply from** lines, and messages from other chats, start folded or open.
 Click **›** or press Enter on it to open or fold a line.
@@ -259,6 +264,7 @@ A teammate has at most five open flags, and can take one back once it no longer 
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
+When that reply joins after you chose Stop, the line still says **Stopping…**, and choosing Stop again stops the new reply too.
 With **Show only a reply's last text** on, that line stands under every text they wrote before.
 When the newest reply ends last, the line stays with it, above its text, as in the second picture below.
 When an earlier reply ends after the newest one, the line doesn't move: it stays below the newest reply's text.
@@ -266,6 +272,10 @@ When an earlier reply ends after the newest one, the line doesn't move: it stays
 ![Five replies from Lead under one name, each with its last text, and the working line under the fourth text while the fifth reply runs](/screenshots/messages-working-line.png)
 
 ![The same five replies once all ended, the fifth one last, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
+
+If a Claude Code reply hasn't ended within 8 seconds of your Stop, TeamRun closes that Claude Code, which also ends the background tasks it was running.
+It doesn't do that while the same Claude Code works on another reply that you haven't stopped.
+Your next message starts Claude Code again and goes on with the same conversation.
 
 ## A reply's footer
 

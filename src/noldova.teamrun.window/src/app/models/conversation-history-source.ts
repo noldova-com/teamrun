@@ -14,18 +14,27 @@ import { VirtualListSource } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { HistoryReadException } from "../exceptions/history-read.exception";
+import { EarlierPageRead } from "./earlier-page-read";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
-  private readonly reader: (start: number, end: number, isWhole: boolean) => Promise<readonly Message[]>;
+  private readonly reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>;
+  private readonly kept: (messages: readonly Message[]) => void;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
-  private earlierRead: Promise<void> | null = null;
+  private earlierRead: EarlierPageRead | null = null;
+  private wantedStart: number = 0;
+  private wantedEnd: number = 0;
+  private wantedAbort: AbortSignal = new AbortController().signal;
+  private landedStart: number = 0;
+  private landedEnd: number = 0;
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
 
-  public constructor(page: MessagePage, reader: (start: number, end: number, isWhole: boolean) => Promise<readonly Message[]>) {
+  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>,
+    kept: (messages: readonly Message[]) => void = () => undefined) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
+    this.kept = kept;
     this.hold(page);
   }
 
@@ -44,28 +53,48 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return this.rows.get(sequence) ?? null;
   }
 
+  public distanceOf(sequence: number): number {
+    return this.wantedAbort.aborted ? ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd)
+      : ConversationHistorySource.distance(sequence, this.wantedStart, this.wantedEnd);
+  }
+
   public holdsNewest(): boolean {
     return !Object.isNull(this.slice(Math.max(0, this.length() - Resources.messagePageSize), this.length()));
   }
 
-  public override async readAsync(start: number, end: number): Promise<readonly Message[]> {
-    const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end);
-    this.forget(start, end);
+  public override async readAsync(start: number, end: number, abort: AbortSignal = new AbortController().signal): Promise<readonly Message[]> {
+    this.wantedStart = start;
+    this.wantedEnd = end;
+    this.wantedAbort = abort;
+    const held = this.slice(start, end);
+    if (!Object.isNull(held)) {
+      this.land(start, end, abort);
+      return held;
+    }
+
+    const messages = await this.readAndHoldAsync(start, end, abort);
+    this.land(start, end, abort);
+    this.tellKept(messages);
     return messages;
   }
 
-  public async readEarlierAsync(start: number, before: number): Promise<void> {
-    while (!Object.isNull(this.earlierRead) && Object.isNull(this.heldAt(before - 1)))
-      await this.earlierRead.catch(() => undefined);
-    if (!Object.isNull(this.heldAt(before - 1)))
+  public async readEarlierAsync(start: number, before: number, left: AbortSignal): Promise<void> {
+    while (!Object.isNull(this.earlierRead) && Object.isNull(this.heldAt(before - 1))) {
+      this.earlierRead.join(before, left);
+      await this.earlierRead.ended;
+    }
+    if (left.aborted || !Object.isNull(this.heldAt(before - 1)))
       return;
 
-    this.earlierRead = this.readPageBeforeAsync(this.firstMissing(start, before), before);
+    const read = new EarlierPageRead(this.firstMissing(start, before), before);
+    read.join(before, left);
+    this.earlierRead = read;
     try {
-      await this.earlierRead;
+      await this.readPageBeforeAsync(read);
     }
     finally {
       this.earlierRead = null;
+      read.end();
     }
   }
 
@@ -134,15 +163,29 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return messages;
   }
 
-  private async readAndHoldAsync(start: number, end: number): Promise<readonly Message[]> {
-    return this.holdRead(await this.reader(start, end, true), start, end);
+  private async readAndHoldAsync(start: number, end: number, abort: AbortSignal): Promise<readonly Message[]> {
+    return this.holdRead(await this.reader(start, end, abort, true), start, end);
   }
 
-  private async readPageBeforeAsync(start: number, before: number): Promise<void> {
-    const messages = await this.reader(start, before, false);
+  private async readPageBeforeAsync(read: EarlierPageRead): Promise<void> {
+    const { start, before } = read;
+    const messages = await this.reader(start, before, read.abort, false);
     const first = Math.min(before - 1, Math.max(start, before - messages.length));
     this.holdRead(messages, first, before);
     this.forget(first, before);
+    this.tellKept(messages);
+  }
+
+  private land(start: number, end: number, abort: AbortSignal): void {
+    if (!abort.aborted) {
+      this.landedStart = start;
+      this.landedEnd = end;
+    }
+    this.forget(this.landedStart, this.landedEnd);
+  }
+
+  private tellKept(messages: readonly Message[]): void {
+    this.kept(messages.filter(t => !Object.isNull(this.heldAt(t.sequence))));
   }
 
   private holdRead(messages: readonly Message[], start: number, end: number): readonly Message[] {
@@ -167,7 +210,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return;
     const newest = this.length() - Resources.messagePageSize;
     for (const sequence of [...this.rows.keys()])
-      if (sequence < newest && (sequence < start - Resources.historyHeldRows || sequence >= end + Resources.historyHeldRows))
+      if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
+        && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows
+        && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows)
         this.rows.delete(sequence);
+  }
+
+  private static distance(sequence: number, start: number, end: number): number {
+    return Math.max(0, start - sequence, sequence - end + 1);
   }
 }

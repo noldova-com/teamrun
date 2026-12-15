@@ -26,6 +26,7 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
+import type { ConversationHistorySource } from "../../../../src/app/models/conversation-history-source";
 import { SourceRows } from "../../../../src/app/models/source-rows";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
 import { Resources } from "../../../../src/resources";
@@ -285,6 +286,21 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(reads[1]).toEqual(new EarlierRead(first, Required.of(reads[0]).start));
     expect(listed).toEqual([...new Set(listed)]);
     expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
+  });
+
+  it("holds no earlier replies of a run whose last reply was scrolled away before they came, and reads them once it's back", async () => {
+    const said = Array.from({ length: 3_000 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    await feed.holdEarlier().openAsync();
+    const source = (): ConversationHistorySource => Required.of(feed.view.store().historyOf("c1"));
+    await feed.scrollByAsync(-Required.of(feed.view.viewport()).scrollTop);
+    await feed.readEarlierAsync();
+    await Wait.until(() => expect(source().heldAt(0)).not.toBeNull());
+    const away = source().heldAt(2_800);
+    await feed.scrollToEndAsync();
+
+    expect(away).toBeNull();
+    await Wait.until(() => expect(source().heldAt(2_800)).not.toBeNull());
   });
 
   it("takes a page cut short as it comes, and reads nothing more once it reaches the run's start", async () => {

@@ -19,8 +19,10 @@ export class TurnDetail {
   public readonly payload: JsonValue;
   public readonly providerItemId: string | null;
   public readonly parentItemId: string | null;
+  readonly #typed: string | null;
 
-  public constructor(kind: DetailKind, text: string, payload: JsonValue, providerItemId: string | null, parentItemId: string | null = null) {
+  public constructor(kind: DetailKind, text: string, payload: JsonValue, providerItemId: string | null, parentItemId: string | null = null,
+    typed: string | null = null) {
     if (!Object.isNull(providerItemId))
       ArgumentException.throwIfNullOrWhitespace(providerItemId, Resources.providerItemIdParameterName);
     if (!Object.isNull(parentItemId))
@@ -33,5 +35,10 @@ export class TurnDetail {
     this.payload = payload;
     this.providerItemId = providerItemId;
     this.parentItemId = parentItemId;
+    this.#typed = typed;
+  }
+
+  public get typed(): string | null {
+    return this.#typed;
   }
 }
