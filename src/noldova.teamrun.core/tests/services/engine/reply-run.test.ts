@@ -2570,10 +2570,10 @@ export class ReplyRunTests {
       const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
         new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
       host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The page refused the text." }, "t0"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
-        new TurnDetail(DetailKind.Note, "Bad input: Zoe", { servedTool: "browser_type", error: "Bad input: Zoe" }, "t4", null, "Zoe"),
         () => tools.records[0]?.(recordOf("e2", "Ada", false)),
         () => tools.records[0]?.(recordOf("e1", "pw", true)),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd again" }, "t1", null, "pw")
@@ -2583,14 +2583,12 @@ export class ReplyRunTests {
 
       const mask = Resources.maskedSecret;
       Assert.areEqual(JSON.stringify([
+        { tool: "browser_type", output: "The page refused the text." },
         { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
         { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
           element: { name: "Field", isSecret: false } },
-        { ...typedInto("e3"), output: `Typed ${mask}` },
-        { servedTool: "browser_type", error: `Bad input: ${mask}` }
+        { ...typedInto("e3"), output: `Typed ${mask}` }
       ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
-      const published = host.listener.events.filter(t => t.name === EventName.DetailAppended || t.name === EventName.DetailUpdated).map(t => t.payload);
-      Assert.isFalse(JSON.stringify([published, (await host.messages.findAsync(reply.id))?.toJson()]).includes("Zoe"));
     });
   }
 

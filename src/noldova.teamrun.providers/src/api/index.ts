@@ -335,6 +335,7 @@ export { TerminalSignIn } from "../services/terminal-sign-in.js";
 export { TerminalToolResult } from "../models/terminal-tool-result.js";
 export { TerminalToolCall } from "../models/terminal-tool-call.js";
 export { TypedCall } from "../models/typed-call.js";
+export { TypedDispatcher } from "../models/typed-dispatcher.js";
 export { TypedTool } from "../models/typed-tool.js";
 export { TypedCallReader } from "../services/typed-call.reader.js";
 export { AcpTypedCall } from "../services/acp/acp-typed-call.js";

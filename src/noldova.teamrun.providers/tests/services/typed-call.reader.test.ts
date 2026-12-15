@@ -77,27 +77,29 @@ export class TypedCallReaderTests {
   @TestData("{\"reference\":\"e1\",\"text\":\"hunter2\",\"submit\":\"hunter2\"}")
   @TestData("{\"reference\":\"e1\",\"text\":\"hunter2\",\"tab\":true}")
   @TestData("{\"ref\":\"e1\",\"text\":\"hunter2\"}")
-  public keepsNothingOfAPagesUnreadInputButGivesItsTextApart(json: string): void {
+  public keepsNothingOfAPagesInputThatIsntTheTools(json: string): void {
     const call = TypedCallReader.read(JSON.parse(json) as JsonValue, "browser_type");
 
     Assert.isNull(call.input);
-    Assert.areEqual("hunter2", call.text);
+    Assert.isNull(call.text);
+    Assert.isTrue(TypedCallReader.isUnreadPage(call));
   }
 
   @TestMethod
-  @TestData("{\"tool_name\":\"teamrun__terminal_write\",\"tool_input\":{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}}",
+  @TestData("use_tool", "{\"tool_name\":\"teamrun__terminal_write\",\"tool_input\":{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}}",
     "{\"tool_name\":\"teamrun__terminal_write\",\"tool_input\":{\"terminal_id\":\"t1\",\"keys\":\"••••••••\"}}")
-  @TestData("{\"server\":\"teamrun\",\"tool\":\"terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunter2\\\"}\"}",
-    "{\"server\":\"teamrun\",\"tool\":\"terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"••••••••\\\"}\"}")
-  @TestData("{\"ServerName\":\"teamrun\",\"ToolName\":\"terminal_write\",\"Arguments\":{\"terminal_id\":\"t1\",\"keys\":5}}",
+  @TestData("use_tool", "{\"tool_name\":\"teamrun__terminal_write\",\"tool_input_file\":\"/tmp/hunter2\"}", "{\"tool_name\":\"teamrun__terminal_write\"}")
+  @TestData("call_mcp_tool", "{\"ServerName\":\"teamrun\",\"ToolName\":\"terminal_write\",\"Arguments\":{\"terminal_id\":\"t1\",\"keys\":5}}",
     "{\"ServerName\":\"teamrun\",\"ToolName\":\"terminal_write\"}")
-  @TestData("{\"tool\":\"teamrun_terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunt\",\"note\":\"hunter2\"}",
+  @TestData("mcp", "{\"server\":\"teamrun\",\"tool\":\"terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunter2\\\"}\"}",
+    "{\"server\":\"teamrun\",\"tool\":\"terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"••••••••\\\"}\"}")
+  @TestData("mcp", "{\"tool\":\"teamrun_terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunt\",\"note\":\"hunter2\"}",
     "{\"tool\":\"teamrun_terminal_write\"}")
-  @TestData("{\"tool_name\":\"teamrun__terminal_write\",\"tool_input_file\":\"/tmp/hunter2\"}", "{\"tool_name\":\"teamrun__terminal_write\"}")
-  public readsACallWrappedAsAgentsWrapIt(json: string, expected: string): void {
-    const call = TypedCallReader.read(JSON.parse(json) as JsonValue, "mcp");
+  public readsACallThroughAToolThatCallsMcpTools(tool: string, json: string, expected: string): void {
+    const call = TypedCallReader.read(JSON.parse(json) as JsonValue, tool);
 
     Assert.areEqual(expected, JSON.stringify(call.input));
+    Assert.areEqual(expected, TypedCallReader.read(json, tool).input);
     Assert.isTrue(call.isTyped);
   }
 
@@ -114,7 +116,12 @@ export class TypedCallReaderTests {
   @TestData("{\"input\":\"Compare this text with the API reference\"}", "other")
   @TestData("{\"params\":\"{\\\"reference\\\": \\\"e1\\\", \\\"text\\\": \\\"cut\"}", "other")
   @TestData("{\"reference\":\"RFC 1\",\"text\":\"Ada\"}", "other")
-  @TestData("{\"name\":\"terminal_write\",\"description\":\"Types keys\"}", "search")
+  @TestData("{\"name\":\"teamrun__terminal_write\",\"description\":\"Types keys\"}", "search")
+  @TestData("{\"tool_name\":\"teamrun__terminal_write\",\"tool_input\":{\"terminal_id\":\"t1\",\"keys\":\"x\"}}", "search")
+  @TestData("{\"tool\":\"terminal_write\",\"args\":\"x\"}", "mcp")
+  @TestData("{\"tool\":\"teamrun_terminal_write in notes\",\"args\":\"x\"}", "mcp")
+  @TestData("{\"search\":\"teamrun_terminal_write\"}", "mcp")
+  @TestData("{\"server\":\"notes\",\"tool\":\"teamrun_terminal_write\",\"args\":\"x\"}", "mcp")
   @TestData("{\"calls\":[{\"terminal_id\":\"t1\",\"keys\":\"x\"}]}", "other")
   @TestData("[{\"a\":1}]", "other")
   public leavesEveryOtherCallAsItCame(json: string, tool: string): void {
@@ -148,10 +155,13 @@ export class TypedCallReaderTests {
     const other = TypedCallReader.read({ path: "a" }, "read");
 
     Assert.areEqual(JSON.stringify(["The keys were sent.", "Typed Ada.", "Done.", "Typed Ada."]),
-      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Typed Ada.", false))));
-    Assert.areEqual(JSON.stringify(["The call failed, so the keys may not have been sent.", "The call failed.", "The call failed.", "Bad Ada."]),
-      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Bad Ada.", true))));
-    Assert.areEqual(JSON.stringify(["", "", ""]), JSON.stringify([keys, page, unread].map(t => TypedCallReader.outputOf(t, "", false))));
+      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Typed Ada.", false, false))));
+    Assert.areEqual(JSON.stringify(["The call failed, so the keys may not have been sent.", "The call failed.", "The page refused the text.", "Bad Ada."]),
+      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Bad Ada.", true, false))));
+    Assert.areEqual(JSON.stringify(["The keys weren't sent: the call was denied.", "The call failed.",
+      "The text wasn't typed: the call was denied.", "Bad Ada."]),
+      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Bad Ada.", true, true))));
+    Assert.areEqual(JSON.stringify(["", "", ""]), JSON.stringify([keys, page, unread].map(t => TypedCallReader.outputOf(t, "", false, false))));
   }
 
   @TestMethod

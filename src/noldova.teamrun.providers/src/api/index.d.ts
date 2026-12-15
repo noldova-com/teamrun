@@ -6460,19 +6460,23 @@ export declare class Resources {
   public static readonly terminalKeysSent: string;
   /** What a step says when a `terminal_write` failed for a reason Terminal doesn't give in one of `terminalKeysRefusals`. */
   public static readonly terminalKeysFailed: string;
+  /** What a step says when a `terminal_write` was denied. */
+  public static readonly terminalKeysDenied: string;
   /** What a step says of each of Terminal's known reasons, with the pattern that matches the whole error. */
   public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp>;
   /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
+  /** What a denied `browser_type` whose input wasn't the tool's says. */
+  public static readonly typedPageDenied: string;
+  /** What a `browser_type` step says when the call failed and its input wasn't the tool's. */
+  public static readonly typedPageRefused: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
-  /** The fields agents name a call's MCP server in. */
-  public static readonly typedServerFields: readonly string[];
-  /** The fields agents name a call's tool in. */
-  public static readonly typedNameFields: readonly string[];
-  /** The fields agents wrap a call's arguments in. */
+  /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
+  public static readonly typedDispatchers: readonly TypedDispatcher[];
+  /** The fields beside a typing call's input that may hold a copy of it. */
   public static readonly typedInputFields: readonly string[];
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
@@ -12826,6 +12830,20 @@ export declare class TypedTool {
   public textOf(input: JsonObject): string | null;
 }
 
+/** An agent's own tool that calls MCP tools, by its name and the fields of its input. */
+export declare class TypedDispatcher {
+  /** The agent's tool, such as `use_tool`. */
+  public readonly tool: string;
+  /** The field that names the MCP server, or `null` when only the tool's name says it. */
+  public readonly server: string | null;
+  /** The field that names the MCP tool. */
+  public readonly name: string;
+  /** The field that holds the MCP tool's input. */
+  public readonly input: string;
+
+  public constructor(tool: string, server: string | null, name: string, input: string);
+}
+
 /** A tool call as TeamRun may keep it: without the text it types. */
 export declare class TypedCall {
   /** The typing tool as the call names it, such as `teamrun__terminal_write`, or `null` for any other call. */
@@ -12843,25 +12861,29 @@ export declare class TypedCall {
 
 /**
  * Takes the typed text out of a call where a provider first reads it, before anything is cut, written as text, noted or stored.
- * It reads the input's structure, an object or a text of JSON, also inside the fields agents wrap a call's arguments in.
+ * It reads the input's structure, an object or a text of JSON, also inside a call of one of `Resources.typedDispatchers`.
  * A call that names `terminal_write` or `browser_type` and whose input can't be read, or misses, misnames or adds a field, keeps none of it.
  */
 export declare class TypedCallReader {
   /**
    * @param input The call's input as the provider sent it.
    * @param tool The tool's name or the call's title, or `null` when the provider gives none.
+   * @param via The agent's own tool that the call went through, or may have; `tool` when left out.
    * @returns The call to keep; `input` unchanged when it isn't a typing call.
    */
-  public static read(input: JsonValue, tool?: string | null): TypedCall;
+  public static read(input: JsonValue, tool?: string | null, via?: string | null): TypedCall;
 
   /** The name of a typing tool of TeamRun's that a text starts with, as the text writes it, or `null`. */
   public static nameIn(text: string): string | null;
 
   /**
    * What to keep of a call's output. Any other call's stays as it came. A `terminal_write` keeps none of its result, only TeamRun's own words for
-   * whether the keys were sent. A `browser_type` keeps that it failed, or its output while its typed text is at hand to be hidden in it.
+   * whether the keys were sent. A `browser_type` keeps that it failed, or its output, but when its input wasn't the tool's only TeamRun's words.
    */
-  public static outputOf(call: TypedCall, text: string, isError: boolean): string;
+  public static outputOf(call: TypedCall, text: string, isError: boolean, isDenied: boolean): string;
+
+  /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
+  public static isUnreadPage(call: TypedCall): boolean;
 
   /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
   public static withoutCopies(value: JsonValue, name: string): JsonValue;
@@ -12879,15 +12901,20 @@ export declare class AcpTypedCall {
   public readonly tool: JsonObject;
   /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
   public readonly text: string | null;
+  /** Whether it is a `browser_type` whose input isn't the tool's, so that its step pairs with no record. */
+  public readonly isUnread: boolean;
 
-  public constructor(tool: JsonObject, text: string | null);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
    * @param mcp The MCP tool the agent says the call is for, or `null`.
    * @param known The call as kept before, whose title names the tool when a later title doesn't.
+   * @param routed The agent's own tool that calls MCP tools, when its calls' titles don't name it, or `null`.
+   * @param isDenied Whether the call was denied, which its step then says.
    */
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, routed?: string | null,
+    isDenied?: boolean): AcpTypedCall;
 }
 
 /**
@@ -12904,12 +12931,16 @@ export declare class TerminalToolReader {
   /** Whether a tool is `terminal_write`, by its own name or with its server's before it. */
   public static isWrite(tool: string): boolean;
 
-  /** What a step says of a failed `terminal_write`: one of Terminal's known reasons, matched as a whole, or that the call failed, in TeamRun's words. */
-  public static writeFailureOf(text: string): string;
+  /**
+   * What a step says of a failed `terminal_write`: one of Terminal's known reasons, matched as a whole, that the call was denied,
+   * or that it failed, in TeamRun's words.
+   */
+  public static writeFailureOf(text: string, isDenied: boolean): string;
 
   /**
-   * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code and the output from Terminal's
-   * report, a status of `inProgress` until the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
+   * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
+   * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
+   * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
    * {@link Resources.formatTerminalStepTitle} gives.
    * @param tool The tool, `terminal_run` or `terminal_write`.
    * @param input The call's arguments.

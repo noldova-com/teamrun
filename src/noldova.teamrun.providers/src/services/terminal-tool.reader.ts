@@ -25,8 +25,9 @@ export class TerminalToolReader {
     return tool.endsWith(Resources.terminalWriteTool);
   }
 
-  public static writeFailureOf(text: string): string {
-    return [...Resources.terminalKeysRefusals].find(([, pattern]) => pattern.test(text.trim()))?.[0] ?? Resources.terminalKeysFailed;
+  public static writeFailureOf(text: string, isDenied: boolean): string {
+    return isDenied ? Resources.terminalKeysDenied
+      : [...Resources.terminalKeysRefusals].find(([, pattern]) => pattern.test(text.trim()))?.[0] ?? Resources.terminalKeysFailed;
   }
 
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string,
@@ -39,7 +40,8 @@ export class TerminalToolReader {
     const terminalTitle = TerminalToolReader.nameOf(report);
     const exitCode = report?.[Resources.terminalExitCodeKey];
     const reported = TerminalToolReader.stringOf(report?.[Resources.terminalStatusKey]);
-    const output = TerminalToolReader.isWrite(tool) ? result?.isError === true ? TerminalToolReader.writeFailureOf(result.text) : String.empty
+    const isDenied = payload[Resources.deniedField] === true;
+    const output = TerminalToolReader.isWrite(tool) ? result?.isError === true ? TerminalToolReader.writeFailureOf(result.text, isDenied) : String.empty
       : Object.isNull(report) ? result?.text ?? String.empty : TerminalToolReader.stringOf(report[Resources.terminalOutputKey]) ?? String.empty;
     const shown = output.length > Resources.maximumCommandOutputLength ? `${Resources.ellipsis}${output.slice(-Resources.maximumCommandOutputLength)}` : output;
     const code = Number.isInteger(exitCode) ? exitCode as number : null;
