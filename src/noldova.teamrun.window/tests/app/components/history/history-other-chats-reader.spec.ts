@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChatSearchHit, MessageStatus } from "@noldova/teamrun.protocol";
+import { ChatSearchHit, DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -94,6 +95,27 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(before).toBeLessThan(-200);
     expect(flashed).toBe(1);
     expect(Math.abs(feed.textTopOf("m51") - before)).toBeLessThan(1);
+  });
+
+  it("keeps the words of a long message where they were when an earlier page takes the listed text out of the reply above it", async () => {
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).holdEarlier();
+    for (let index = 0; index < 49; index++)
+      feed.own("Before.", 0);
+    feed.from("Bob", "Is it done?", 1).thought(".", 2, [step]).own(long, 3);
+    for (let index = 0; index < 48; index++)
+      feed.own("After.", 4);
+    await feed.openAsync();
+    await feed.showAsync(51, "a long message");
+    await feed.scrollToAsync("m51", 200);
+    await Wait.until(() => expect(feed.all("[data-message-id=m50] .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.all("[data-message-id=m51] .nol-markdown-view")).toHaveLength(1));
+    const before = feed.topOf("m51");
+    await feed.readEarlierAsync();
+    await Wait.until(() => expect(feed.all("[data-message-id=m50] .nol-markdown-view")).toHaveLength(0));
+
+    expect(before).toBeLessThan(-100);
+    expect(Math.abs(feed.topOf("m51") - before)).toBeLessThan(1);
   });
 
   it("keeps the first drawn message where it was when a setting changes while the page above it still loads", async () => {
