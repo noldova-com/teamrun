@@ -382,16 +382,18 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
   });
   private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.message()));
-  private readonly earlierReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter() ? this.sharers().filter(t => t !== this.message()) : [],
+  private readonly hasOwnFiles: Signal<boolean> = computed(() => this.ownFiles().files.length > 0 || this.changesLeftOf(this.ownFiles()).length > 0);
+  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter() ? this.sharers().filter(t => t !== this.message()) : [],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
-  private readonly loadedEarlier: Signal<readonly Message[]> = computed(() => this.earlierReplies().map(t => this.clipped.withLoaded(t)),
+  private readonly loadedOthers: Signal<readonly Message[]> = computed(() => this.otherReplies().map(t => this.clipped.withLoaded(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
-  private readonly earlierFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedEarlier().map(t => this.filesOf(t)));
-  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => this.holdsFooter() ? [...this.earlierFiles(), this.ownFiles()] : []);
+  private readonly otherFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedOthers().map(t => this.filesOf(t)));
+  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => this.holdsFooter()
+    ? [...this.otherFiles(), this.ownFiles()].toSorted((a, b) => a.reply.sequence - b.reply.sequence) : []);
   protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => JoinedFileEdit.of(this.cardFiles().flatMap(t => t.files)));
   protected readonly filesExpansion: Signal<ReplyExpansion> = computed(() => {
     const own = this.state().expansion;
-    return this.earlierReplies().map(t => this.store.messageControlsOf(t.chatId, t.id)?.expansion).find(t => t?.hasFileChanges === true) ?? own;
+    return this.otherReplies().map(t => this.store.messageControlsOf(t.chatId, t.id)?.expansion).find(t => t?.hasFileChanges === true) ?? own;
   });
   private readonly openFiles: Signal<readonly string[]> = computed(() => {
     const expansion = this.filesExpansion();
@@ -419,7 +421,7 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
   private readonly cutReplies: Signal<readonly Message[]> = computed(() =>
-    this.earlierFiles().filter(t => t.reply.hasEarlierDetails && this.openFiles().some(path => t.changes(path))).map(t => t.reply));
+    this.otherFiles().filter(t => t.reply.hasEarlierDetails && this.openFiles().some(path => t.changes(path))).map(t => t.reply));
   protected readonly clippedChangesState: Signal<ToolCallOutputState> = computed(() => {
     const states = [...this.cardFiles().map(t => this.clipped.stateOf(t.reply.id, this.changesLeftOf(t))),
       ...this.cutReplies().map(t => this.store.hasUnreadRest(t.id) ? ToolCallOutputState.Failed : ToolCallOutputState.Loading)];
@@ -663,7 +665,7 @@ export class HistoryMessageComponent implements OnInit {
     return rows.slice(0, next + 1).reduce((_, row) => row);
   });
   protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.fold().isLastTextOnly
-    ? this.continued() && !this.blocks().some(t => this.isOwnBlock(t))
+    ? this.continued() && !this.hasOwnFiles() && !this.blocks().some(t => this.isOwnBlock(t))
     : this.isActive() && this.followsText() && !this.hasOwnContent()));
   private readonly worksBelow: Signal<boolean> = linkedSignal<LinePlace, boolean>({
     source: () => {
@@ -871,8 +873,8 @@ export class HistoryMessageComponent implements OnInit {
       untracked(() => this.clipped.loadShown(this, message, Object.isNull(message.files)));
     });
     effect(() => {
-      const earlier = this.earlierReplies();
-      untracked(() => this.clipped.holdChanges(this, earlier));
+      const others = this.otherReplies();
+      untracked(() => this.clipped.holdChanges(this, others));
     });
     effect(() => {
       this.cardFiles();
@@ -1470,7 +1472,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private isOwnBlock(block: MessageBlock): boolean {
-    return this.ownFiles().files.length > 0 || this.changesLeftOf(this.ownFiles()).length > 0 || !(block instanceof MessageSlot)
+    return this.hasOwnFiles() || !(block instanceof MessageSlot)
       || block.id !== Resources.filesSlot && block.id !== Resources.clippedFilesSlot;
   }
 

@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentRange, CutRange, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import {
+  ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
+} from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
@@ -16,6 +18,8 @@ import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
+import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
@@ -134,6 +138,26 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect(seen).toEqual(["waits: m2, Edited 1 file +2 -1, m1 0 px, m2 0 px", "runs: m2, Edited 1 file +2 -1, m1 0 px, m2 0 px",
       "edits: m3, Edited 1 file +3 -2, m1 0 px, m2 0 px", "edits more: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px",
       "ended: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px"]);
+  });
+
+  it("moves the card under a woken reply that only ran steps and then edits, changes in order, with Show only a reply's last text on", async () => {
+    const woken = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
+    feed.set(Resources.showLastTextOnlySetting, true);
+    await feed.openAsync();
+    await feed.playAsync(JoinedFiles.momentOf("edits", 1, [first, JoinedFiles.said("I fixed the link.")], MessageStatus.Running));
+    await feed.playAsync(new ReplyMoment("looks", 2, "m1", woken, MessageStatus.Running));
+    const looked = [joined.owners, joined.summaries];
+    await feed.playAsync(new ReplyMoment("edits too", 2, "m1", [...woken, JoinedFiles.edit("a.ts", secondDiff, "update", 2)], MessageStatus.Running));
+    const moved = [joined.owners, joined.summaries];
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    const lines = joined.lines;
+    await feed.reopenAsync();
+
+    expect([looked, moved]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +3 -2"]]]);
+    expect(lines).toEqual([...firstLines, "next reply: @@ -2 +2 @@", "-three", "+four"]);
+    expect([joined.owners, joined.summaries]).toEqual(moved);
   });
 
   it("keeps what the person opened when another reply joins, and what they folded", async () => {
