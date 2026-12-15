@@ -3917,8 +3917,23 @@ export declare class Resources {
    * Terminal's agent tools TeamRun's tool server offers beside its own.
    */
   public static readonly terminalTools: readonly string[];
-  /** The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`. */
+  /** Computer use's tool that types text, `computer_type`. */
+  public static readonly computerTypeTool: string;
+  /** Computer use's tool that takes several actions, some of which may type text, `computer_batch`. */
+  public static readonly computerBatchTool: string;
+  /** Computer use's tools that type text, whose steps hide it. */
+  public static readonly computerTypingTools: readonly string[];
+  /**
+   * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `browser_type`,
+   * of `computer_type` and of the actions of `computer_batch`.
+   */
   public static readonly hiddenInputFields: ReadonlyMap<string, string>;
+  /** The field of a typing tool's input in which the agent says what it does, by the tool: `explanation` of `terminal_write`, else `summary`. */
+  public static readonly typedSummaryFields: ReadonlyMap<string, string>;
+  /** Matches the spaces and control characters at a typed text's ends, which don't count when a summary is searched for the text. */
+  public static readonly typedTextEnds: RegExp;
+  /** What stands in place of a summary that repeats the typed text. */
+  public static readonly hiddenSummary: string;
   /**
    * Computer use's agent tools TeamRun's tool server offers beside its own.
    */
@@ -5052,7 +5067,8 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order and without the text of `Resources.hiddenInputFields`, which the step may hide; `false` otherwise, including for a step without its input.
+   * order and without the text of `Resources.hiddenInputFields`, which the step may hide,
+   * and with a summary that repeats it hidden as the step hides it (`TypedSummary`); `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
@@ -5062,6 +5078,20 @@ export declare class PermissionPayload {
    * its call.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * Hides the summary an agent gives a call that types text, when it repeats that text.
+ */
+export declare class TypedSummary {
+  /**
+   * Hides the input's summary when it contains a text the call types, ignoring spaces and control characters at that text's ends.
+   * @param tool The tool's name, without the server's.
+   * @param input The call's input, with its typed text still in it.
+   * @returns The input with `Resources.hiddenSummary` as its summary; the same input when the summary repeats nothing, or when the tool types no
+   * text or takes no summary.
+   */
+  public static hideIn(tool: string, input: JsonObject): JsonObject;
 }
 
 /**

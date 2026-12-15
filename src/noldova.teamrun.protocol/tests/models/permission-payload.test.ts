@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
+import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class PermissionPayloadTests {
@@ -71,6 +71,21 @@ export class PermissionPayloadTests {
   }
 
   @TestMethod
+  public tellsTheStepOfACallThatTypesOnTheComputerWhoseTextTheStepHides(): void {
+    const ask = (tool: string, input: JsonObject): PermissionPayload => new PermissionPayload("computer-use", null, PermissionRisk.Medium, [], { tool, input });
+    const type = ask("computer_type", { text: "Ada", summary: "Types the name" });
+    const batch = ask("computer_batch", { actions: [{ action: "type", text: "Ada" }, { action: "key", keys: "enter" }], summary: "Signs in" });
+
+    Assert.areEqual(JSON.stringify([true, false, true, false, false]), JSON.stringify([
+      type.isCallOf("computer_type", { summary: "Types the name", text: "••••••••" }),
+      type.isCallOf("computer_type", { summary: "Types the city", text: "••••••••" }),
+      batch.isCallOf("computer_batch", { actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "enter" }], summary: "Signs in" }),
+      batch.isCallOf("computer_batch", { actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "tab" }], summary: "Signs in" }),
+      ask("teamrun_send", { text: "Hi" }).isCallOf("teamrun_send", { text: "••••••••" })
+    ]));
+  }
+
+  @TestMethod
   public tellsTheStepOfATerminalWriteThatHidesItsKeys(): void {
     const payload = new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool: "terminal_write", input: { terminal_id: "t1", keys: "y" } });
 
@@ -78,6 +93,18 @@ export class PermissionPayloadTests {
       payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t1" }),
       payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t2" }),
       payload.isCallOf("terminal_write", { terminal_id: "t1" })
+    ]));
+  }
+
+  @TestMethod
+  public tellsTheStepOfACallWhoseSummaryRepeatsTheTypedText(): void {
+    const payload = new PermissionPayload("computer-use", null, PermissionRisk.High, [],
+      { tool: "computer_type", input: { text: "sample-42", summary: "Enter sample-42" } });
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([
+      payload.isCallOf("computer_type", { text: "••••••••", summary: Resources.hiddenSummary }),
+      payload.isCallOf("computer_type", { text: "••••••••", summary: "Enters the code" }),
+      payload.isCallOf("computer_type", "sample-42")
     ]));
   }
 

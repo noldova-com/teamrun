@@ -12,7 +12,7 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
   SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
@@ -1364,6 +1364,37 @@ export class AcpTurnTests {
     const refused = JsonReader.fromValue(listener.details.at(-1)?.payload).toJson();
     Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The call failed."]),
       JSON.stringify([refused["tool"], refused["servedTool"] ?? null, refused["rawOutput"]]));
+  }
+
+  @TestMethod
+  @TestData("teamrun__computer_type", "{\"text\":\"hunter&<2>\\\"'\\\\é\",\"summary\":\"Types it\"}", "{\"text\":\"••••••••\",\"summary\":\"Types it\"}")
+  @TestData("teamrun-computer_type: hunter", "\"{\\\"text\\\":\\\"hunter\\\\u0026\\\\u003c2\\\\u003e\\\\\\\"é\\\",\\\"summary\\\":\\\"Types it\\\"}\"",
+    "{\"text\":\"••••••••\",\"summary\":\"Types it\"}")
+  @TestData("use_tool", "{\"tool_name\":\"teamrun__computer_batch\",\"tool_input\":{\"actions\":[{\"action\":\"type\",\"text\":\"hunter&<2>\\\"'\\\\é\"},"
+    + "{\"action\":\"key\",\"keys\":\"enter\"}],\"summary\":\"Signs in\"}}",
+    "{\"actions\":[{\"action\":\"type\",\"text\":\"••••••••\"},{\"action\":\"key\",\"keys\":\"enter\"}],\"summary\":\"Signs in\"}")
+  @TestData("teamrun__computer_batch", "{\"actions\":[{\"action\":\"type\",\"value\":\"hunter2\"}],\"summary\":\"Signs in\"}", null)
+  @TestData("teamrun__computer_type (text, summary)", "{\"text\":\"hunter2\",\"summary\":\"Enter hunter2\"}",
+    "{\"text\":\"••••••••\",\"summary\":\"Hidden, because it repeats the typed text.\"}")
+  @TestData("teamrun-computer_batch (actions, summary)", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}],\"summary\":\"Enter hunter2\"}",
+    "{\"actions\":[{\"action\":\"type\",\"text\":\"••••••••\"}],\"summary\":\"Hidden, because it repeats the typed text.\"}")
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(title: string, rawInput: string, expected: string | null): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    const call = { toolCallId: "a", title, kind: "other", status: "pending", rawInput: JSON.parse(rawInput) as JsonValue };
+    for (const update of [{ sessionUpdate: "tool_call", ...call }, { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed",
+      rawOutput: "Typed hunter2", content: [{ type: "content", content: { type: "text", text: "Typed hunter2" } }] },
+    { sessionUpdate: "tool_call", ...call, toolCallId: "b", status: "failed", rawOutput: "Bad input: hunter2" }])
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
+
+    const shown = JSON.stringify(listener.details.map(t => [t.text, t.payload, t.typed]));
+    Assert.isFalse(shown.includes("hunter"), shown);
+    Assert.areEqual(!Object.isNull(expected), shown.includes(CoreResources.maskedSecret));
+    Assert.isTrue(Object.isNull(expected) || shown.includes(expected) || shown.includes(JSON.stringify(expected).slice(1, -1)), shown);
+    Assert.areEqual(JSON.stringify(title.includes("computer_type") ? ["The text was typed.", "The call failed, so the text may not have been typed."]
+      : ["The actions ran.", "The call failed, so some of the actions may not have run."]),
+      JSON.stringify(listener.details.slice(1).map(t => JsonReader.fromValue(t.payload).toJson()["rawOutput"])));
   }
 
   @TestMethod
