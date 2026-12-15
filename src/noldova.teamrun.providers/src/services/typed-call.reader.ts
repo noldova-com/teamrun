@@ -41,6 +41,10 @@ export class TypedCallReader {
     return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => t.isWhole(value) && t.isTyping(value))?.name ?? null;
   }
 
+  public static mayCarry(name: string, input: JsonObject): boolean {
+    return TypedCallReader.toolOf(name).mayCarry(input);
+  }
+
   public static parsed(input: JsonValue): JsonValue {
     return Object.isString(input) ? TypedCallReader.parse(input) ?? input : input;
   }

@@ -47,6 +47,10 @@ export class TypedTool implements ITypedTool {
     return true;
   }
 
+  public mayCarry(input: JsonObject): boolean {
+    return Object.keys(input).some(t => t !== this.target && !this.texts.includes(t) && !this.flags.includes(t));
+  }
+
   public hide(input: JsonObject): JsonObject {
     return { ...TypedSummary.hideIn(this.name, input), [this.typed]: CoreResources.maskedSecret };
   }

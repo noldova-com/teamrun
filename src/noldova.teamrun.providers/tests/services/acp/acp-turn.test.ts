@@ -53,6 +53,26 @@ export class AcpTurnTests {
   private static readonly readOnlyReject: JsonObject = { optionId: "no", name: "Reject", kind: "reject_once" };
 
   @TestMethod
+  @TestData("Types hunter2")
+  @TestData("teamrun__browser_type")
+  public async keepsATypingStepHiddenInALateFailureThatCarriesOnlyItsOutputOnceItWasDropped(title: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const send = (update: JsonObject): Promise<void> => turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    turn.expectCalls();
+
+    await send({ sessionUpdate: "tool_call", toolCallId: "typing", title, status: "pending", rawInput: { reference: "e1", text: "hunter2" } });
+    for (let index = 0; index < Resources.acpMaximumPending; index++)
+      await send({ sessionUpdate: "tool_call", toolCallId: `other-${index}`, title: "Reads", status: "pending" });
+    await send({ sessionUpdate: "tool_call_update", toolCallId: "typing", status: "failed", rawOutput: "Couldn't type hunter2" });
+
+    Assert.areEqual(Resources.acpMaximumPending + 2, listener.details.length);
+    Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("hunter2"));
+    Assert.isTrue(JSON.stringify(listener.details.at(-1)?.payload).includes(Resources.typedCallFailed));
+  }
+
+  @TestMethod
   public async keepsUpdatesInsideTheirSessionAndTurnBoundary(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);

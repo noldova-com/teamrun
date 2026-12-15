@@ -18,7 +18,9 @@ import { AcpTypedCall } from "./acp-typed-call.js";
 export class AcpServedCalls {
   private readonly served: Map<string, string> = new Map();
   private readonly held: Map<string, JsonObject> = new Map();
+  private readonly shown: Map<string, JsonObject> = new Map();
   private readonly owned: Set<string> = new Set();
+  private readonly typed: Map<string, JsonObject> = new Map();
   private isExpecting: boolean = false;
   private isFollowing: boolean = false;
   private isForgetful: boolean = false;
@@ -33,7 +35,7 @@ export class AcpServedCalls {
   }
 
   public note(name: string, input: JsonObject): readonly AcpHeldCall[] {
-    if (TypedCallReader.nameIn(name) !== name)
+    if (TypedCallReader.nameIn(name) !== name || !TypedCallReader.mayCarry(name, input))
       return [];
     const served = AcpServedCalls.canonical(input);
     this.served.set(served, name);
@@ -41,7 +43,7 @@ export class AcpServedCalls {
       this.isForgetful = true;
       AcpServedCalls.dropOldest(this.served);
     }
-    return [...this.held].filter(([, t]) => AcpServedCalls.inputsOf(t).some(u => AcpServedCalls.canonical(u) === served))
+    return [...this.held, ...this.shown].filter(([, t]) => AcpServedCalls.inputsOf(t).some(u => AcpServedCalls.canonical(u) === served))
       .map(([id, t]) => new AcpHeldCall(id, t));
   }
 
@@ -50,7 +52,38 @@ export class AcpServedCalls {
   }
 
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall {
-    const before = this.held.delete(id) ? undefined : known;
+    const before = this.held.delete(id) ? undefined : known ?? this.typed.get(id);
+    const call = this.readCall(id, tool, mcp, before, isDenied, isActive);
+    if (call.isTyped)
+      this.typed.set(id, Object.fromEntries(Object.entries(call.tool).filter(([field]) => field === Resources.titleField)));
+    else
+      this.typed.delete(id);
+    this.shown.delete(id);
+    if (!call.isTyped && this.isExpecting && Object.isNull(mcp) && isActive && !isDenied && AcpServedCalls.isOpen(tool))
+      AcpServedCalls.keep(this.shown, id, tool);
+    return call;
+  }
+
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall {
+    const named = AcpTypedCall.read(tool, mcp, known ?? this.typed.get(id));
+    const fitting = this.isExpecting && Object.isNull(mcp) && !named.isTyped ? AcpServedCalls.fittingOf(tool) : null;
+    return Object.isNull(fitting) ? named : AcpTypedCall.read(fitting, null, undefined);
+  }
+
+  public forget(id: string): void {
+    this.held.delete(id);
+    this.shown.delete(id);
+    this.owned.delete(id);
+  }
+
+  public clear(): void {
+    this.served.clear();
+    this.held.clear();
+    this.shown.clear();
+    this.owned.clear();
+  }
+
+  private readCall(id: string, tool: JsonObject, mcp: AcpMcpTool | null, before: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall {
     const named = AcpTypedCall.read(tool, mcp, before, isDenied, !this.isExpecting);
     if (!this.isExpecting || !Object.isNull(mcp) || named.isTyped && !this.owned.has(id))
       return named;
@@ -62,38 +95,26 @@ export class AcpServedCalls {
     }
     if (named.isTyped)
       return named;
-    const fitting = AcpServedCalls.fittingNameOf(tool);
+    const fitting = AcpServedCalls.fittingOf(tool);
     if (Object.isNull(fitting))
       return AcpTypedCall.read(tool, null, before, isDenied);
     const status = tool[Resources.statusField];
     if (status === Resources.acpCompletedStatus && isActive && !isDenied && this.isFollowing && !this.isForgetful)
       return named;
-    if (isActive && !isDenied && status !== Resources.acpCompletedStatus && status !== Resources.acpFailedStatus)
-      this.hold(id, tool);
-    return AcpServedCalls.hidden(tool, fitting, isDenied);
+    if (isActive && !isDenied && AcpServedCalls.isOpen(tool))
+      AcpServedCalls.keep(this.held, id, tool);
+    return AcpTypedCall.read(fitting, null, undefined, isDenied);
   }
 
-  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall {
-    const named = AcpTypedCall.read(tool, mcp, known);
-    const fitting = this.isExpecting && Object.isNull(mcp) && !named.isTyped ? AcpServedCalls.fittingNameOf(tool) : null;
-    return Object.isNull(fitting) ? named : AcpServedCalls.hidden(tool, fitting, false);
+  private static isOpen(tool: JsonObject): boolean {
+    const status = tool[Resources.statusField];
+    return status !== Resources.acpCompletedStatus && status !== Resources.acpFailedStatus;
   }
 
-  public forget(id: string): void {
-    this.held.delete(id);
-    this.owned.delete(id);
-  }
-
-  public clear(): void {
-    this.served.clear();
-    this.held.clear();
-    this.owned.clear();
-  }
-
-  private hold(id: string, tool: JsonObject): void {
-    this.held.set(id, tool);
-    if (this.held.size > Resources.acpMaximumPending)
-      AcpServedCalls.dropOldest(this.held);
+  private static keep(steps: Map<string, JsonObject>, id: string, tool: JsonObject): void {
+    steps.set(id, tool);
+    if (steps.size > Resources.acpMaximumPending)
+      AcpServedCalls.dropOldest(steps);
   }
 
   private static dropOldest<T>(entries: Map<string, T>): void {
@@ -101,12 +122,10 @@ export class AcpServedCalls {
       entries.delete(oldest);
   }
 
-  private static hidden(tool: JsonObject, name: string, isDenied: boolean): AcpTypedCall {
-    return AcpTypedCall.read({ ...tool, [Resources.titleField]: name }, null, undefined, isDenied);
-  }
-
-  private static fittingNameOf(tool: JsonObject): string | null {
-    return TypedCallReader.nameFitting(tool[Resources.acpRawInputField] ?? null);
+  private static fittingOf(tool: JsonObject): JsonObject | null {
+    const input = AcpServedCalls.inputsOf(tool).find(t => !Object.isNull(TypedCallReader.nameFitting(t)));
+    return Object.isUndefined(input) ? null
+      : { ...tool, [Resources.titleField]: TypedCallReader.nameFitting(input), [Resources.acpRawInputField]: input };
   }
 
   private static inputsOf(tool: JsonObject): readonly JsonObject[] {

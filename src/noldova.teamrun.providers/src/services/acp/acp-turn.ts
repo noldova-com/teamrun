@@ -547,9 +547,8 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private hiddenCallOf(tool: JsonReader, scope: string | null): AcpTypedCall {
-    const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
-    const known = Object.isUndefined(toolCallId) ? undefined : this.tools.get(AcpTurn.keyOf(toolCallId, scope));
-    return this.served.hide(tool.toJson(), this.mcpToolOf(tool), known);
+    const id = AcpTurn.keyOf(tool.readOptionalString(Resources.acpToolCallIdField) ?? String.empty, scope);
+    return this.served.hide(id, tool.toJson(), this.mcpToolOf(tool), this.tools.get(id));
   }
 
   private hiddenRequestOf(tool: JsonReader, scope: string | null, subAgent: string | null): HiddenRequest | null {

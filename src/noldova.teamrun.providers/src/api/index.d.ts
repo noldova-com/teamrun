@@ -12849,6 +12849,9 @@ export interface ITypedTool {
   /** Whether a whole input types any text. */
   isTyping(input: JsonObject): boolean;
 
+  /** Whether an input, also one that isn't whole, may hold typed text: it has the typed field, or a field the tool doesn't have. */
+  mayCarry(input: JsonObject): boolean;
+
   /** The input with `••••••••` in place of the typed text. */
   hide(input: JsonObject): JsonObject;
 
@@ -12876,6 +12879,8 @@ export declare class TypedTool implements ITypedTool {
   public isWhole(input: JsonObject): boolean;
 
   public isTyping(): boolean;
+
+  public mayCarry(input: JsonObject): boolean;
 
   public hide(input: JsonObject): JsonObject;
 
@@ -12926,6 +12931,8 @@ export declare class TypedBatchTool implements ITypedTool {
   public isWhole(input: JsonObject): boolean;
 
   public isTyping(input: JsonObject): boolean;
+
+  public mayCarry(input: JsonObject): boolean;
 
   public hide(input: JsonObject): JsonObject;
 
@@ -12989,6 +12996,12 @@ export declare class TypedCallReader {
    * @returns The tool's name, or `null`, also for a `computer_batch` that types nothing.
    */
   public static nameFitting(input: JsonValue): string | null;
+
+  /**
+   * Whether a call's input may hold typed text, also when it isn't whole.
+   * @param name The typing tool's name.
+   */
+  public static mayCarry(name: string, input: JsonObject): boolean;
 
   /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
   public static parsed(input: JsonValue): JsonValue;
@@ -13064,10 +13077,10 @@ export declare class AcpServedCalls {
   public follow(): void;
 
   /**
-   * Notes a call TeamRun serves; any tool but the typing ones is ignored.
+   * Notes a call TeamRun serves; any tool but the typing ones is ignored, and so is an input that holds no typed text, such as `{}`.
    * @param name The tool.
    * @param input The call's whole input.
-   * @returns The held steps that are this call, to be read again.
+   * @returns The steps that are this call, held or still open and readable, to be read again.
    */
   public note(name: string, input: JsonObject): readonly AcpHeldCall[];
 
@@ -13085,10 +13098,10 @@ export declare class AcpServedCalls {
    */
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
 
-  /** Reads a request's call for a note, holding nothing. */
-  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+  /** Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped. */
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 
-  /** Drops what is kept of a step; a step on hold stays hidden. */
+  /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. */
   public forget(id: string): void;
 
   /** Drops everything that is kept; each step on hold stays hidden. */
