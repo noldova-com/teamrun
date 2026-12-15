@@ -3535,7 +3535,7 @@ export declare class Resources {
   public static readonly mcpTokenBytes: number;
   /** The refusal of an MCP token that names no member: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted. */
   public static readonly mcpTokenRefused: string;
-  /** How long a provider session's MCP token lasts at most from its issue, in milliseconds: 12 hours. */
+  /** How long a provider session's kept MCP token lasts while no turn or wake uses it, in milliseconds: 12 hours. */
   public static readonly sessionTokenLifetime: number;
   /** The refusal of a tool call for a member with no running turn. */
   public static readonly mcpNoRunningTurn: string;
@@ -12583,10 +12583,11 @@ export declare class MemberTokens {
 
 /**
  * The bearer tokens of provider sessions for TeamRun's MCP endpoint, kept only in memory as their SHA-256 hashes: each names the
- * turn's tool session it was issued for, and lasts until it is revoked, that tool session closes, or `Resources.sessionTokenLifetime`
- * after its issue. A kept token, for a provider session that outlives its turn, outlives its tool session's close too, reaching nothing
- * until a later tool session of the same member adopts it; it keeps every session that adopted it and reaches the latest still open, so a
- * wake that runs beside its turn hands the token back to the turn as it closes.
+ * turn's tool session it was issued for, and lasts until it is revoked or that tool session closes. A kept token, for a provider session
+ * that outlives its turn, outlives its tool session's close too, reaching nothing until a later tool session of the same member adopts
+ * it; it keeps every session that adopted it and reaches the latest still open, so a wake that runs beside its turn hands the token back
+ * to the turn as it closes. It never expires while one of those sessions is open, and expires `Resources.sessionTokenLifetime` after the
+ * last of them closed.
  */
 export declare class SessionTokens {
   /**
@@ -12616,7 +12617,8 @@ export declare class SessionTokens {
   public issue(session: string): string;
 
   /**
-   * Issues a kept token for a tool session, as `issue` does: it outlives that session's close, until it's revoked or expires.
+   * Issues a kept token for a tool session, as `issue` does: it outlives that session's close, until it's revoked or no session uses it for
+   * `Resources.sessionTokenLifetime`.
    * @param session The tool session's id.
    * @returns The token: `Resources.mcpTokenBytes` random bytes as base64url.
    */

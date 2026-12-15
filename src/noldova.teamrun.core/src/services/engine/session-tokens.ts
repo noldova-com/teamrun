@@ -14,7 +14,7 @@ import { Resources } from "../../resources.js";
 
 export class SessionTokens {
   private readonly now: () => number;
-  private readonly entries: Map<string, { sessions: readonly string[]; owner: string | null; issuedAt: number; kept: boolean }> = new Map();
+  private readonly entries: Map<string, { sessions: readonly string[]; owner: string | null; usedAt: number; kept: boolean }> = new Map();
   private readonly sessions: Map<string, string> = new Map();
 
   public constructor(now: () => number = Date.now) {
@@ -28,11 +28,12 @@ export class SessionTokens {
   public close(session: string): void {
     this.sessions.delete(session);
     for (const [hash, entry] of this.entries) {
-      const sessions = entry.sessions.filter(t => t !== session);
-      if (!entry.kept && sessions.length === 0)
-        this.entries.delete(hash);
+      if (!entry.sessions.includes(session))
+        continue;
+      if (entry.kept)
+        this.entries.set(hash, { ...entry, sessions: entry.sessions.filter(t => t !== session), usedAt: this.now() });
       else
-        this.entries.set(hash, { ...entry, sessions });
+        this.entries.delete(hash);
     }
   }
 
@@ -59,7 +60,7 @@ export class SessionTokens {
     const entry = this.entries.get(hash);
     if (Object.isUndefined(entry))
       return null;
-    const session = this.isExpired(entry) ? undefined : entry.sessions.findLast(t => this.sessions.has(t));
+    const session = entry.sessions.findLast(t => this.sessions.has(t));
     if (!Object.isUndefined(session))
       return session;
     if (this.isLapsed(entry))
@@ -82,16 +83,20 @@ export class SessionTokens {
         this.entries.delete(hash);
     }
     const token = randomBytes(Resources.mcpTokenBytes).toString("base64url");
-    this.entries.set(SessionTokens.hashOf(token), { sessions: [session], owner: this.sessions.get(session) ?? null, issuedAt: this.now(), kept });
+    this.entries.set(SessionTokens.hashOf(token), { sessions: [session], owner: this.sessions.get(session) ?? null, usedAt: this.now(), kept });
     return token;
   }
 
-  private isLapsed(entry: { sessions: readonly string[]; issuedAt: number; kept: boolean }): boolean {
-    return this.isExpired(entry) || !entry.kept && !entry.sessions.some(t => this.sessions.has(t));
+  private isLapsed(entry: { sessions: readonly string[]; usedAt: number; kept: boolean }): boolean {
+    return this.isExpired(entry) || !entry.kept && !this.isInUse(entry);
   }
 
-  private isExpired(entry: { issuedAt: number }): boolean {
-    return this.now() - entry.issuedAt >= Resources.sessionTokenLifetime;
+  private isExpired(entry: { sessions: readonly string[]; usedAt: number }): boolean {
+    return !this.isInUse(entry) && this.now() - entry.usedAt >= Resources.sessionTokenLifetime;
+  }
+
+  private isInUse(entry: { sessions: readonly string[] }): boolean {
+    return entry.sessions.some(t => this.sessions.has(t));
   }
 
   private static hashOf(token: string): string {
