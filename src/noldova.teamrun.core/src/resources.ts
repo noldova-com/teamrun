@@ -313,6 +313,9 @@ export class Resources {
     "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
     + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
     + "WHERE m.url = createdPullRequests.url AND p.chatId = createdPullRequests.chatId AND p.isShared = 0)";
+  public static readonly selectUntiedPush: string =
+    "SELECT id FROM branchPushes WHERE host = ? AND path = ? AND branch = ? AND isShared = 0 "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m WHERE m.url = ? AND m.pushId = branchPushes.id) LIMIT 1";
   public static readonly insertPullRequestPush: string = "INSERT OR IGNORE INTO pullRequestPushes (url, pushId) VALUES (?, ?)";
   public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
   public static readonly deleteLostTeammatePullRequests: string =

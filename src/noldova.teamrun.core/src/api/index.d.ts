@@ -4096,6 +4096,8 @@ export declare class Resources {
   public static readonly selectBranchPushers: string;
   /** Reads the pushed branches of a repository. */
   public static readonly selectPushedBranches: string;
+  /** Finds a push to a branch that isn't kept as having given the pull request with the given page. */
+  public static readonly selectUntiedPush: string;
   /** Keeps that a push gave a pull request, by the pull request's page, until the push is forgotten. */
   public static readonly insertPullRequestPush: string;
   /** Reads a chat's pull requests found on one branch that none of its pushes gives any more. */
@@ -16625,7 +16627,7 @@ export declare class BranchPush {
 export declare class PullRequestClaims {
   /** The pull requests new to a chat. */
   public readonly created: readonly CreatedPullRequest[];
-  /** The pages of the pull requests that need all their commits to decide about a pusher. */
+  /** The pages of the pull requests that need all their commits to decide about a push. */
   public readonly undecided: readonly string[];
   public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
 }

@@ -17426,8 +17426,8 @@ export declare class PullRequestsMatch {
    */
   public readonly unmatchedBranches: readonly string[];
   /**
-   * The pages of the given pull requests whose branch somebody pushed none of the given commits to, while more commits may follow. All their
-   * commits decide whether that pusher has them.
+   * The pages of the given pull requests whose branch has a push that isn't known to have given them, while more commits may follow. All their
+   * commits decide whether that push gave them.
    */
   public readonly undecided: readonly string[];
 
