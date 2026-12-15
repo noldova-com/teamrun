@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, MessageDelivery, MessageIdParams, MessageSendParams,
-  MessageStatus, ProviderEnabledParams, SenderEnvironment, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  MessageStatus, ProviderEnabledParams, RequestedSettings, SenderEnvironment, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -94,6 +94,36 @@ export class ReplyOrderTests {
 
     Assert.areEqual("first", before);
     Assert.areEqual("first,steer,one", order);
+  }
+
+  @TestMethod
+  public async answersAMessageWithoutANameRightAfterTheRunningReplyAndStoresASteerItCouldntKeepOnlyOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const connection = host.context.database.connection;
+    chat.steer = () => Promise.resolve(true);
+    const release = chat.hold("first");
+    await chat.startAsync("first");
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("one");
+    await connection.executeAsync(new SqlQuery("CREATE TRIGGER failsDelete BEFORE DELETE ON waitingMessages BEGIN SELECT RAISE(ABORT, 'disk full'); END"));
+    await chat.writeAsync("steer", MessageDelivery.Steer);
+    await host.until("the failed store", () => host.log.lines.some(t => t.startsWith(`A message steered into a reply in the chat ${chat.home.id} wasn't kept`)));
+    chat.steer = null;
+    chat.duringTurn = async label => {
+      if (label !== "one")
+        return;
+      await connection.executeAsync(new SqlQuery("DROP TRIGGER failsDelete"));
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.home.id, "#plain", new RequestedSettings("fake", null, null),
+        (await host.providerOfAsync()).id), MessageDelivery.Queue));
+      await chat.sendFromOtherAsync("two");
+    };
+    release();
+    const order = await chat.endsAsync(4);
+
+    Assert.areEqual("first,one,plain,two", order);
+    Assert.areEqual(1, (await chat.messagesAsync()).filter(t => t.details.some(d => d.text.endsWith("#steer"))).length);
+    Assert.areEqual("", await chat.waitingAsync());
   }
 
   @TestMethod

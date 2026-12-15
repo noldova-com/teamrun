@@ -1388,18 +1388,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (;;) {
         const joined = Promise.withResolvers<void>();
         this.state.groupJoins.set(work, joined.resolve);
+        const asks = [...asking.values()];
         const busy = new Set([...asking.keys()].map(t => t.message.teammateId));
         const item = work.find(t => !started.has(t) && !busy.has(t.message.teammateId));
         const isOpen = work.some(t => !t.isEnded && !t.run.isCancelled && (!started.has(t) || asking.has(t)));
         if (isOpen && await this.joinEarlierAsync(work, item ?? null, busy))
           continue;
         if (Object.isUndefined(item)) {
-          if (asking.size === 0) {
-            if (work.every(t => started.has(t)))
-              break;
-            continue;
-          }
-          await Promise.race([...asking.values(), joined.promise]);
+          if (asks.length === 0)
+            break;
+          await Promise.race([...asks, joined.promise]);
           continue;
         }
         for (const waiting of [...asking.keys()].filter(t => !told.has(t))) {
