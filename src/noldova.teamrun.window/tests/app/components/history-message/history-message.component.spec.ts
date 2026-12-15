@@ -2984,9 +2984,9 @@ describe("HistoryMessageComponent", () => {
 
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [call, failed]));
-    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Couldn't send a message to Robert"]));
+    await Wait.until(() => expect(titles(".activity-label")).toEqual(["Couldn't send a message to Robert"]));
     await click(one(".activity-toggle, .run-toggle"));
-    await Wait.until(() => expect(titles(".nol-tool-call-title")).toEqual(["Couldn't send a message to Robert"]));
+    await Wait.until(() => expect(titles(".step-title, .nol-tool-call-title")).toEqual(["Couldn't send a message to Robert"]));
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
