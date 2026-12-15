@@ -7,7 +7,8 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MessageQuery, MessageReach, SteppedReply } from "@noldova/teamrun.core";
+import { MessageQuery, MessageReach, Resources, SteppedReply } from "@noldova/teamrun.core";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageQueryTests {
@@ -21,13 +22,14 @@ export class MessageQueryTests {
   }
 
   @TestMethod
-  public givesAPageTheChatAndTheSequenceTwiceThenTheLimit(): void {
-    Assert.areEqual("c1,7,c1,7,20", MessageQuery.ofPage("SELECT ?", "c1", 7, 20).query.parameters.join());
+  public givesAPageTheChatAndTheSequenceAroundAMessagesMostBytesThenTheLimitAndTheLength(): void {
+    Assert.areEqual("c1,7,55,c1,7,20,99", MessageQuery.ofPage("SELECT ?", "c1", 7, 20, 99, 55).query.parameters.join());
   }
 
   @TestMethod
-  public givesAPageWithoutASequenceTheChatTwiceThenTheLimit(): void {
-    Assert.areEqual("c1,c1,20", MessageQuery.ofPage("SELECT ?", "c1", null, 20).query.parameters.join());
+  public givesAPageWithoutASequenceTheChatAroundTheUsualMostBytesThenTheLimitAndTheUsualLength(): void {
+    Assert.areEqual(`c1,${ProtocolResources.messagePageLength},c1,20,${Resources.messageReadLength}`,
+      MessageQuery.ofPage("SELECT ?", "c1", null, 20).query.parameters.join());
   }
 
   @TestMethod

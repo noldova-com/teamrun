@@ -1017,9 +1017,29 @@ export declare class UnsupportedServerRequestException extends ProvidersExceptio
 }
 
 /**
+ * The frame Claude Code says a message's state with, which the Agent SDK passes on without declaring it, so its fields are read before use.
+ */
+export interface IClaudeMessageStateFrame {
+  /**
+   * The frame's type.
+   */
+  readonly type: "command_lifecycle";
+
+  /**
+   * The message's uuid.
+   */
+  readonly command_uuid?: unknown;
+
+  /**
+   * The message's state, such as `queued`, `started` or `cancelled`.
+   */
+  readonly state?: unknown;
+}
+
+/**
  * One Claude Code session started through the Agent SDK: the message stream plus its controls.
  */
-export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
+export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageStateFrame> {
   /**
    * Asks Claude Code to stop the current turn.
    * @returns Resolves when the interrupt was delivered.
@@ -4185,6 +4205,10 @@ export declare class Resources {
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
   public static readonly claudeStampingVersion: string;
+  /**
+   * The first Claude Code version that says when it queued, started and completed each message.
+   */
+  public static readonly claudeMessageStatesVersion: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -5209,6 +5233,18 @@ export declare class Resources {
    * The session state of Claude Code once no turn runs and nothing is queued: `idle`.
    */
   public static readonly idleSessionState: string;
+  /**
+   * The type of the frame Claude Code says a message's state with: `command_lifecycle`.
+   */
+  public static readonly claudeMessageStateType: "command_lifecycle";
+  /**
+   * The state of a message a Claude Code turn took: `started`.
+   */
+  public static readonly claudeMessageStartedState: string;
+  /**
+   * The states of a message Claude Code won't answer: cancelled, discarded and refused.
+   */
+  public static readonly claudeMessageDroppedStates: readonly string[];
   /**
    * The type of a Claude Code task that runs a shell command: `local_bash`.
    */
@@ -6890,6 +6926,18 @@ export declare class Resources {
    * The note on a reply whose message Claude Code answered inside a turn it started itself.
    */
   public static readonly claudeAnsweredInOwnTurn: string;
+  /**
+   * Why a reply failed whose message Claude Code says it cancelled, discarded or refused.
+   */
+  public static readonly claudeMessageDropped: string;
+  /**
+   * Why a reply failed whose message Claude Code had read and then stayed idle without starting on.
+   */
+  public static readonly claudeMessageNotTaken: string;
+  /**
+   * Why a reply failed when a Claude Code that doesn't say which messages it took went idle after an empty turn that had another cause.
+   */
+  public static readonly claudeMessageUnclear: string;
   public static readonly claudeWakeRanNoTurn: string;
   public static readonly claudeWakeWentIdle: string;
   public static readonly claudeWakeUnanswered: string;
@@ -10507,8 +10555,9 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
   /**
    * Queues a message, unless the input ended.
    * @param message The message.
+   * @param onWritten Called once the message's reader asks for the next one, as the Agent SDK does after it wrote the message to Claude Code.
    */
-  public push(message: SDKUserMessage): void;
+  public push(message: SDKUserMessage, onWritten?: () => void): void;
 
   /**
    * Ends the input after the queued messages, which closes Claude Code's standard input.
@@ -10528,7 +10577,9 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
  * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. A Claude Code that its init
  * frame shows stamps (`claudeStampingVersion` or later) counts as stamping from that frame on, so on a query that resumes a session after a restart,
  * the turn Claude Code first runs itself for the turn the restart cut, whose frames name no turn, gets a wake reply of its own, and the waiting turn's
- * reply stays the one that answers its message. Such a turn asks the last
+ * reply stays the one that answers its message. A message counts as answered inside a turn of Claude Code's own only once Claude Code says it
+ * started on it; when it goes idle before that, the chat asks it for its settings, which it answers only after it has read the message, and the
+ * reply fails when it is still idle then. Such a turn asks the last
  * turn's listener for a wake reply (`onWake`), marked with the task that ended, and reports to it, with the tasks it starts; a wake reply that plans first
  * finds the query back in its plan mode, since the adapter returns it there as soon as the chat plans first again (`plansFirst`), and otherwise returns
  * it there before the turn goes on, or stops the turn if Claude Code refuses or doesn't answer in time; either way, the person's approval of the wake's
@@ -10805,10 +10856,17 @@ export declare class ClaudeChat {
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
-   * Code runs a turn of its own first, once this turn's reply begins; with `perTaskStopAffordance` declared, the tasks keep running.
+   * Code runs a turn of its own first or hasn't said whose turn it runs, once this turn's reply begins; with `perTaskStopAffordance` declared, the
+   * tasks keep running.
    * @param turn The turn to stop.
    */
   public interrupt(turn: ClaudeTurn): void;
+
+  /**
+   * Aborts Claude Code's process for a stopped turn that didn't end in time, unless Claude Code runs another turn, which nobody stopped.
+   * @param turn The stopped turn.
+   */
+  public abortStopped(turn: ClaudeTurn): void;
 
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to

@@ -970,6 +970,7 @@ export class Resources {
   public static readonly modelDiscoveryTimedOut: string = "The provider did not return its model catalog in time.";
   public static readonly claudeDefaultModel: string = "default";
   public static readonly claudeStampingVersion: string = "2.1.246";
+  public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
@@ -2789,6 +2790,9 @@ export class Resources {
   public static readonly commandsChangedSubtype: "commands_changed" = "commands_changed";
   public static readonly runningSessionState: string = "running";
   public static readonly idleSessionState: string = "idle";
+  public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
+  public static readonly claudeMessageStartedState: string = "started";
+  public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
@@ -2931,6 +2935,9 @@ export class Resources {
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";
   public static readonly claudeMessageWithoutId: string = "A message sent to Claude Code needs an id, which its turn's replies are matched by.";
   public static readonly claudeAnsweredInOwnTurn: string = "Claude Code answered this message inside a turn of its own, the one it started when a background task ended.";
+  public static readonly claudeMessageDropped: string = "Claude Code dropped this message without answering it. Send it again.";
+  public static readonly claudeMessageNotTaken: string = "Claude Code stopped without answering this message. Send it again.";
+  public static readonly claudeMessageUnclear: string = "TeamRun can't tell whether Claude Code read this message, and nothing answered it. Send it again.";
   public static readonly claudeWakeRanNoTurn: string = "Claude Code didn't answer this: its reply went to the message that was waiting.";
   public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";

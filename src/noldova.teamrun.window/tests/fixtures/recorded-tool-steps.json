@@ -1,0 +1,32 @@
+{
+  "Claude Code": {
+    "own": [
+      { "kind": "Note", "payload": { "tool": "mcp__teamrun__{tool}", "input": {}, "toolUseId": "tu-1", "title": "Used mcp__teamrun__{tool}", "servedTool": "{tool}", "servedInput": {} } },
+      { "kind": "Note", "payload": { "toolUseId": "tu-1", "isError": false } }
+    ],
+    "terminal_run": [
+      { "kind": "Command", "payload": { "toolUseId": "tu-1", "tool": "terminal_run", "command": "npm test", "terminalId": "t1", "terminalTitle": "Tools", "exitCode": 0, "status": "completed", "title": "Run in Tools", "shellCommand": "npm test", "shellOutput": "ok\n" } }
+    ],
+    "terminal_write": [
+      { "kind": "Command", "payload": { "toolUseId": "tu-1", "tool": "terminal_write", "command": "y\\r", "terminalId": "t1", "terminalTitle": "Tools", "exitCode": null, "status": "completed", "title": "Sent keys to Tools" } }
+    ],
+    "foreign": [
+      { "kind": "Note", "payload": { "tool": "mcp__other__{tool}", "input": {}, "toolUseId": "tu-1", "title": "Used mcp__other__{tool}" } },
+      { "kind": "Note", "payload": { "toolUseId": "tu-1", "isError": false } }
+    ]
+  },
+  "Codex": {
+    "own": [
+      { "kind": "Note", "payload": { "server": "teamrun", "tool": "{tool}", "status": "completed", "title": "Used {tool}", "arguments": {}, "servedTool": "{tool}", "servedInput": {} } }
+    ],
+    "terminal_run": [
+      { "kind": "Command", "payload": { "server": "teamrun", "tool": "terminal_run", "command": "npm test", "terminalId": "t1", "terminalTitle": "Tools", "exitCode": 0, "status": "completed", "title": "Run in Tools", "shellCommand": "npm test", "shellOutput": "ok\n" } }
+    ],
+    "terminal_write": [
+      { "kind": "Command", "payload": { "server": "teamrun", "tool": "terminal_write", "command": "y\\r", "terminalId": "t1", "terminalTitle": "Tools", "exitCode": null, "status": "completed", "title": "Sent keys to Tools" } }
+    ],
+    "foreign": [
+      { "kind": "Note", "payload": { "server": "other", "tool": "{tool}", "status": "completed", "title": "Used {tool}", "arguments": {} } }
+    ]
+  }
+}
