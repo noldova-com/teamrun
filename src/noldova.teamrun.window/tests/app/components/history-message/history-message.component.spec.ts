@@ -42,6 +42,7 @@ import {
   DetailKind,
   ErrorCode,
   EventName,
+  FileChangeSummary,
   Harness,
   Message,
   LinkedFolderListParams,
@@ -50,6 +51,7 @@ import {
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
+  MessageContentReadParams,
   MessageDetail,
   MessageIdParams,
   MessagePage,
@@ -119,7 +121,7 @@ import { OrganizationChats } from "../../../fixtures/organization-chats.fixture"
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
 import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
@@ -742,6 +744,62 @@ describe("HistoryMessageComponent", () => {
 
     expect(element().querySelector(".clipped-note")).toBeNull();
     expect(textOf("nol-teamrun-edited-files .header .added")).toBe("+1");
+  });
+
+  it("shows the counts a shortened reply's files came with, reads only an opened file's diff, and offers Retry when that fails", async () => {
+    const diffOf = (path: string): string => `@@ -1 +1 @@\n-old ${path}\n+new ${path}\n`;
+    const change = (sequence: number, path: string): MessageDetail => new MessageDetail(sequence, DetailKind.FileChange, "Changed files",
+      { changes: [{ path, kind: "update", diff: "" }] }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diffOf(path).length)]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [change(1, "D:\\a.ts"), change(2, "D:\\b.ts"), detail(3, DetailKind.Text, "Done.")])
+      .withFiles([new FileChangeSummary("D:\\a.ts", "update", 7, 2, true), new FileChangeSummary("D:\\b.ts", "update", 5, 1, true),
+        new FileChangeSummary("D:\\build.log", "add", 90, 0, true, true)]);
+    const answers = [(): Promise<never> => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))];
+    context.answer(MethodName.MessageContentRead, () => answers.shift()?.() ?? new ContentRange(diffOf("D:\\b.ts"), diffOf("D:\\b.ts").length, true).toJson());
+    const countsOf = (): (string | undefined)[] => [".header .added", ".header .removed"].map(t => textOf(`nol-teamrun-edited-files ${t}`) ?? undefined);
+    render(reply);
+    await click(one("nol-teamrun-edited-files button.header"));
+    const counts = [countsOf(), [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
+    const unopened = [context.count(MethodName.MessageContentRead), element().querySelector(".clipped-note")];
+
+    await click(Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-edited-files .name")][1]));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe(Resources.clippedDiffsNote);
+    });
+    const failed = [element().querySelector("nol-teamrun-edited-files .diff"), countsOf()];
+    await click(one(".clipped-retry"));
+    await Wait.until(() => expect(ClippedContentService.of(context).withLoaded(reply).details[1]?.clips).toEqual([]));
+    await show(ClippedContentService.of(context).withLoaded(reply));
+
+    expect(counts).toEqual([["+12", "-3"], ["D:\\a.ts", "D:\\b.ts"]]);
+    expect(unopened).toEqual([0, null]);
+    expect(failed).toEqual([null, ["+12", "-3"]]);
+    expect([...element().querySelectorAll("nol-teamrun-edited-files .diff > div")].map(t => t.textContent)).toEqual(
+      ["@@ -1 +1 @@", "-old D:\\b.ts", "+new D:\\b.ts"]);
+    expect([countsOf(), element().querySelector(".clipped-note")]).toEqual([["+12", "-3"], null]);
+    expect(new Set(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters).sequence))).toEqual(new Set([2]));
+  });
+
+  it("shows no files card while a reply's earlier steps are unread unless its files came with it, and an open file's diff once they are", async () => {
+    const change = detail(1, DetailKind.FileChange, "Changed files", { changes: [{ path: "D:\\a.ts", kind: "update", diff: "@@ -1 +1 @@\n-x\n+y\n" }] });
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [change, detail(2, DetailKind.Text, "Done.")]);
+    const cut = reply.withDetails(reply.details, true);
+    const files = [new FileChangeSummary("D:\\a.ts", "update", 3, 1, true)];
+    render(cut);
+    const unknown = element().querySelector("nol-teamrun-edited-files");
+
+    await show(cut.withFiles(files));
+    await click(one("nol-teamrun-edited-files button.header"));
+    await click(one("nol-teamrun-edited-files .name"));
+    const known = [textOf("nol-teamrun-edited-files .header .added"), element().querySelector("nol-teamrun-edited-files .diff")];
+    await show(reply.withFiles(files));
+
+    expect(unknown).toBeNull();
+    expect(known).toEqual(["+3", null]);
+    expect(element().querySelectorAll("nol-teamrun-edited-files .diff > div")).toHaveLength(3);
   });
 
   it("notes under a clipped plan and a clipped error that they show only their first part, says it loads the rest while it reads, and offers Retry when the read fails", async () => {
@@ -2961,6 +3019,32 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelector(".run-toggle, .activity-step-title")).not.toBeNull());
 
     expect([element().querySelector("nol-teamrun-sent-message"), element().querySelector(".sent-line")]).toEqual([null, null]);
+  });
+
+  it("names the teammates a message goes to in the running step's line, and follows a renamed one, but not in a step that ended without saying whom", async () => {
+    const bob = (name: string): JsonValue => new Teammate("bob", name, null, "a1", Harness.Provider, null, null, "t", "t").toJson();
+    const call = SendSteps.call(1, "teamrun_message_report", { teammate_id: "bob", text: "Check the release" });
+    const failed = detail(2, DetailKind.Note, "No chat c1.", { toolUseId: "tu-1", isError: true });
+    const rename = async (name: string): Promise<void> => {
+      context.answer(MethodName.TeammateList, () => [bob(name)]);
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(store().teammates().map(t => t.name)).toEqual([name]));
+      fixture.detectChanges();
+    };
+    const titles = (selector: string): readonly (string | undefined)[] => [...element().querySelectorAll(selector)].map(t => t.textContent?.trim());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [call]));
+
+    await rename("Bob");
+    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Sending a message to Bob"]));
+    await rename("Robert");
+    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Sending a message to Robert"]));
+
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [call, failed]));
+    await Wait.until(() => expect(titles(".activity-label")).toEqual(["Couldn't send a message"]));
+    await click(one(".activity-toggle, .run-toggle"));
+    await Wait.until(() => expect(titles(".step-title, .nol-tool-call-title")).toEqual(["Couldn't send a message"]));
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {

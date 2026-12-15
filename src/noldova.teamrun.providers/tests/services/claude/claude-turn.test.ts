@@ -219,7 +219,7 @@ export class ClaudeTurnTests {
     Assert.areEqual("claude-opus-5", turn.observed.model);
     Assert.areEqual("claude-opus-5", result.observed.model);
     Assert.areEqual("high", result.observed.effort);
-    Assert.areEqual("2.1.244", result.observed.harnessVersion);
+    Assert.areEqual("2.1.205", result.observed.harnessVersion);
     Assert.areEqual(0, query.accountInfoReads);
     Assert.isFalse(Object.hasOwn(result.observed.toJson(), "identity"));
     Assert.isFalse(JSON.stringify(listener.observations.map(t => t.toJson())).includes("a@b.c"));
@@ -785,6 +785,28 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async keepsTextTypedIntoAPageOnlyInMemoryAndNothingOfAnInputThatIsntTheTools(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, new TerminalSecrets()), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
+        SdkMessages.toolUse("tu-1", "mcp__teamrun__browser_type", { reference: "e1", text: "hunter2" }),
+        SdkMessages.toolUse("tu-2", "mcp__teamrun__browser_type", { reference: "e1", text: "hunter2", also: 1 })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Typed.", false),
+        SdkMessages.toolResult("tu-2", "Bad input: hunter2", true)]),
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const typed = listener.details.filter(t => t.text.startsWith("mcp__teamrun__browser_type"));
+    const input = { reference: "e1", text: CoreResources.maskedSecret };
+    Assert.areEqual(JSON.stringify([["hunter2", input, "browser_type", input], [null, null, null, null]]), JSON.stringify(typed.map(t =>
+      [t.typed, ...["input", "servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
+    Assert.areEqual(JSON.stringify(["Typed.", "The call failed."]),
+      JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
+  }
+
+  @TestMethod
   public async hidesAKeyAcrossTheCutOfATerminalReportAndAKeyThatOnlyDecodingAResultShows(): Promise<void> {
     const value = "placeholder-anthropic-value-0123456789abcdef";
     const tail = value.slice(-20);
@@ -850,7 +872,7 @@ export class ClaudeTurnTests {
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", run.at(-1)?.text);
     Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", denied: true, tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null,
       exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
-    Assert.areEqual("$ y\\r\nDenied by the TeamRun user.", write.at(-1)?.text);
+    Assert.areEqual("$ y\\r\nThe keys weren't sent: the call was denied.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
     Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),
       JSON.stringify(listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.payload));

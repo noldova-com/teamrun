@@ -27,8 +27,10 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplySegment } from "../models/reply-segment";
 import { SentMessage } from "../models/sent-message";
+import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
 import { SustainHandover } from "../models/sustain-handover";
+import type { ToolStepWords } from "../models/tool-step-words";
 import { WakeChat } from "../models/wake-chat";
 import { WakeReceived } from "../models/wake-received";
 import { WakeReply } from "../models/wake-reply";
@@ -96,6 +98,10 @@ export class FormatterService {
 
   public isActive(message: Message): boolean {
     return message.status === MessageStatus.Pending || message.status === MessageStatus.Running || message.status === MessageStatus.AwaitingApproval;
+  }
+
+  public rosterOf(message: Message, teammates: readonly Teammate[]): StepRoster {
+    return this.isActive(message) ? new StepRoster(teammates, message.teammateId) : StepRoster.none;
   }
 
   public canStop(message: Message): boolean {
@@ -475,24 +481,25 @@ export class FormatterService {
 
   public callsOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean = false, isAsking: boolean = false,
     askers: ReadonlySet<string | null> | null = null, catalog?: ModelCatalog, asked: readonly PermissionPayload[] = [],
-    clipped: ClippedContentService | null = null): readonly ToolCall[] {
+    clipped: ClippedContentService | null = null, roster: StepRoster = StepRoster.none): readonly ToolCall[] {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const isActive = this.isActive(message);
     const isAwaiting = this.waitsOn(message, askers) && (askers?.has(null) ?? true);
     return entries.map(t => {
       const agent = this.subAgentOf(t.detail);
       if (!Object.isNull(agent))
-        return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked, clipped);
+        return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked, clipped, roster);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
       const isLive = isGrowing && t.detail.sequence === last && t.detail.kind === DetailKind.Reasoning;
-      return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped);
+      return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped,
+        roster);
     });
   }
 
   public callOf(entry: ActivityEntry, isRunning: boolean, rootPath: string | null, isCutOff: boolean = false, isLive: boolean = false,
     isAwaiting: boolean = false, isAsking: boolean = false, asked: readonly PermissionPayload[] = [], messageId: string | null = null,
-    clipped: ClippedContentService | null = null): ToolCall {
+    clipped: ClippedContentService | null = null, roster: StepRoster = StepRoster.none): ToolCall {
     const detail = entry.detail;
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     const browser = BrowserStep.of(detail.payload);
@@ -515,7 +522,7 @@ export class FormatterService {
       : isRunning ? ToolCallStatus.Running : isCutOff || isDeclined ? ToolCallStatus.Cancelled : ToolCallStatus.Succeeded;
     const isAsked = [ToolCallStatus.Running, ToolCallStatus.AwaitingPermission, ToolCallStatus.AwaitingAnswer].includes(status)
       && asked.some(t => t.isCallOf(payload?.[ProtocolResources.servedToolField], payload?.[ProtocolResources.servedInputField]));
-    const title = isLive ? this.latestThought(detail) : Object.isNull(browser) ? this.stepTitle(entry, rootPath, status) : browser.title(Resources.browserStepPhases[status]);
+    const title = isLive ? this.latestThought(detail) : this.stepTitle(entry, rootPath, status, roster);
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     const shown = String.isNullOrWhitespace(title) || this.categoryOf(detail) === StepCategory.Command ? title : FormatterService.shortPaths(title);
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(shown) ? fallback : shown, FormatterService.kindOf(this.categoryOf(detail)),
@@ -530,7 +537,7 @@ export class FormatterService {
 
   public subAgentCallOf(message: Message, entry: ActivityEntry, agent: SubAgent, rootPath: string | null, isAsking: boolean = false,
     askers: ReadonlySet<string | null> | null = null, catalog?: ModelCatalog, asked: readonly PermissionPayload[] = [],
-    clipped: ClippedContentService | null = null): ToolCall {
+    clipped: ClippedContentService | null = null, roster: StepRoster = StepRoster.none): ToolCall {
     const detail = entry.detail;
     const entries = this.nestedEntriesOf(message, detail.sequence);
     const last = entries.at(-1)?.detail.sequence;
@@ -538,11 +545,11 @@ export class FormatterService {
     const children = entries.map(t => {
       const nested = this.subAgentOf(t.detail);
       if (!Object.isNull(nested))
-        return this.subAgentCallOf(message, t, nested, rootPath, isAsking, askers, catalog, asked, clipped);
+        return this.subAgentCallOf(message, t, nested, rootPath, isAsking, askers, catalog, asked, clipped, roster);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
       return this.callOf(t, agent.isRunning && isOpen, rootPath, !agent.isRunning && isTracked && isOpen, false, isAwaiting && isOpen, isAsking, asked,
-        message.id, clipped);
+        message.id, clipped, roster);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
     const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result), this.isCut(entry, true) ? Resources.stepCutNote : null].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
@@ -655,32 +662,36 @@ export class FormatterService {
     return this.isActive(message) && this.callOf(entry, this.isOpen(entry, Math.max(...this.activity(message).map(t => t.detail.sequence))), null).status === ToolCallStatus.Running;
   }
 
-  public stepOf(entry: ActivityEntry, rootPath: string | null): ActivityStep {
+  public stepOf(entry: ActivityEntry, rootPath: string | null, roster: StepRoster = StepRoster.none): ActivityStep {
     const detail = entry.detail;
     const category = this.categoryOf(detail);
     const agent = this.subAgentOf(detail);
     const status = Object.isNull(agent) ? this.callOf(entry, false, rootPath).status : Resources.subAgentStatuses[agent.status];
     const body = this.bodyOf(entry, true);
-    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category),
+    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status, roster), category, this.glyphOf(detail, category),
       this.isCut(entry, false) || this.isCut(entry, true) ? FormatterService.withCutNote(body) : body,
       status === ToolCallStatus.Failed, status === ToolCallStatus.Denied);
   }
 
-  public latestStepOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean): ActivityStep | null {
+  public latestStepOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean,
+    roster: StepRoster = StepRoster.none): ActivityStep | null {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const newest = entries.at(-1);
     const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.isUnderway(t, last)) ?? newest;
     if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
       return null;
-    const step = this.stepOf(entry, rootPath);
-    const title = this.callsOf(message, [entry], rootPath, isGrowing).map(t => t.title).join("");
-    return new ActivityStep(step.sequence, title, step.category, step.glyph, step.body, step.isFailed, step.isDenied, step.title);
+    const step = this.stepOf(entry, rootPath, roster);
+    return this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster).reduce((shown, t) => new ActivityStep(shown.sequence,
+      t.title, shown.category, shown.glyph, shown.body, shown.isFailed, shown.isDenied, this.stepTitle(entry, rootPath, t.status, roster)), step);
   }
 
-  public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus): string {
+  public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {
     const detail = entry.detail;
+    const browser = BrowserStep.of(detail.payload);
+    if (!Object.isNull(browser))
+      return browser.title(Resources.browserStepPhases[status]);
     return PageCardComponent.stepTitleOf(detail.payload, detail.text, entry.result?.text ?? null, status === ToolCallStatus.Running, status === ToolCallStatus.Failed)
-      ?? this.sendTitleOf(entry, status) ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
+      ?? this.ownToolTitleOf(entry, status, roster) ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
   }
 
   public bodyOf(entry: ActivityEntry, includeCommand: boolean = false): string | null {
@@ -910,12 +921,38 @@ export class FormatterService {
     return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
   }
 
-  private sendTitleOf(entry: ActivityEntry, status: ToolCallStatus): string | null {
-    if (Object.isNull(SentMessage.of(entry)))
+  private ownToolTitleOf(entry: ActivityEntry, status: ToolCallStatus, roster: StepRoster): string | null {
+    const words = Resources.toolStepWords.get(FormatterService.ownToolOf(entry.detail) ?? String.empty);
+    if (Object.isUndefined(words))
       return null;
-    if (!this.hasEnded(entry))
-      return Resources.sendingStepTitle;
-    return status === ToolCallStatus.Succeeded ? Resources.sentStepTitle : Resources.notSentStepTitle;
+    const title = this.wordsOf(words, entry, status);
+    const sent = SentMessage.of(entry);
+    const isSettled = status === ToolCallStatus.Failed || status === ToolCallStatus.Denied || this.hasEnded(entry);
+    return Object.isNull(sent) ? title : Resources.formatSendStep(title, isSettled ? sent.names : sent.addressedIn(roster));
+  }
+
+  private wordsOf(words: ToolStepWords, entry: ActivityEntry, status: ToolCallStatus): string {
+    if (status === ToolCallStatus.Failed || status === ToolCallStatus.Denied)
+      return words.failed;
+    if (this.isTracked(entry.detail) && !this.hasEnded(entry))
+      return words.running;
+    return status === ToolCallStatus.Succeeded ? words.done : status === ToolCallStatus.Cancelled ? words.failed : words.running;
+  }
+
+  private static ownToolOf(detail: MessageDetail): string | null {
+    const payload = FormatterService.payloadOf(detail);
+    const served = payload?.[ProtocolResources.servedToolField];
+    const tool = payload?.[Resources.toolField];
+    if (Object.isString(tool) && Resources.terminalStepTools.includes(tool))
+      return null;
+    if (Object.isString(served))
+      return served;
+    if (!Object.isString(tool))
+      return null;
+    const server = payload?.[Resources.mcpServerField];
+    if (Object.isString(server))
+      return server === ProtocolResources.mcpServerName ? tool : null;
+    return Resources.ownToolPattern.exec(tool)?.[1] ?? null;
   }
 
   private isUnderway(entry: ActivityEntry, last: number | undefined): boolean {

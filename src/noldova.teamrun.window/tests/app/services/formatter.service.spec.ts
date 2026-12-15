@@ -41,6 +41,7 @@ import { ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@no
 import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
@@ -895,7 +896,7 @@ describe("FormatterService", () => {
     expect([[call], [report]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles())).toEqual(["Sending a message", "Sending a message"]);
     expect(new ShownSteps(formatter(), MessageStatus.Cancelled, [call]).titles()).toEqual(["Sending a message"]);
     expect([[call, SendSteps.answer(1, 0, sendResult)], [SendSteps.codex(0, { chat_id: "c1", text: "Check it" }, sendResult)]]
-      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message", "Sent a message"]);
+      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message to Bob", "Sent a message to Bob"]);
     expect([[call, failed], [call, denied], [report, failed]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles()))
       .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
   });
@@ -1068,6 +1069,44 @@ describe("FormatterService", () => {
         [naming("browser_click", { ref: "e5" })])
     ]).toEqual([[null, "waiting for your answer"], ["waiting for your answer", null], [null, null], [null, null], [null, null], [null],
       [null, "waiting for your answer"]]);
+  });
+
+  it.each(RecordedClicks.providers)("shows the element and page of a click %s made, lists it as allowed without asking, and says when it waits", provider => {
+    const fields = { page: { url: "https://shop.test/cart", title: "Cart" }, element: { role: "button", name: "Pay", isSecret: false },
+      permission: { risk: "Low", decision: "AllowedOnce", isRemembered: false, isAsked: false } };
+    const ended = reply([RecordedClicks.ended(provider, fields)]);
+    const waiting = reply([RecordedClicks.started(provider)], MessageStatus.AwaitingApproval);
+    const asked = [new PermissionPayload("browser", "p1", PermissionRisk.Medium, [], { tool: "browser_click", input: RecordedClicks.input })];
+    const [call] = formatter().callsOf(ended, formatter().activity(ended), null);
+
+    expect([call?.title, formatter().pageOf(ended, 0), formatter().allowedWithoutAsking(ended)])
+      .toEqual(["Clicked \"Pay\" · low risk, allowed", "shop.test/cart", ["clicked \"Pay\""]]);
+    expect(formatter().callsOf(waiting, formatter().activity(waiting), null, false, false, null, undefined, asked).map(t => t.note))
+      .toEqual(["waiting for your answer"]);
+  });
+
+  it("notes \"waiting for your answer\" on a step of text typed into a page while its text is still hidden", () => {
+    const served = { servedTool: "browser_type", servedInput: { reference: "e5", text: "••••••••" } };
+    const waiting = reply([detail(0, DetailKind.Note, "browser_type", { tool: "mcp__teamrun__browser_type", toolUseId: "c1", ...served })],
+      MessageStatus.AwaitingApproval);
+    const noteOf = (reference: string): string | null | undefined => formatter().callsOf(waiting, formatter().activity(waiting), null, false, false, null,
+      undefined, [new PermissionPayload("browser", "p1", PermissionRisk.Medium, [], { tool: "browser_type", input: { reference, text: "shoes" } })])[0]?.note;
+
+    expect([noteOf("e5"), noteOf("e6")]).toEqual(["waiting for your answer", null]);
+  });
+
+  it("notes \"waiting for your answer\" on a step of keys sent to a terminal, whose keys it hides, and of a command run in one", () => {
+    const noteOf = (tool: string, servedInput: JsonObject, input: JsonObject): string | null | undefined => {
+      const step = detail(0, DetailKind.Command, "$ a", { tool, toolUseId: "c1", status: "inProgress", servedTool: tool, servedInput });
+      const shown = reply([step], MessageStatus.AwaitingApproval);
+      return formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined,
+        [new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool, input })])[0]?.note;
+    };
+
+    expect([noteOf("terminal_write", { terminal_id: "t1", keys: "••••••••" }, { terminal_id: "t1", keys: "y" }),
+      noteOf("terminal_run", { terminal_id: "t1", command: "npm test" }, { terminal_id: "t1", command: "npm test" }),
+      noteOf("terminal_run", { terminal_id: "t1", command: "npm test" }, { terminal_id: "t1", command: "npm ci" })])
+      .toEqual(["waiting for your answer", "waiting for your answer", null]);
   });
 
   it("says each open step of a reply awaiting approval waits for permission, or for an answer when only questions wait, a Claude call, a Codex step or an untracked last step, and keeps the others' states", () => {

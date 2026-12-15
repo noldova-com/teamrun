@@ -737,4 +737,20 @@ describe("HistoryComponent with messages from other chats", () => {
 
     await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["3 messages from Bob, Alice · 12:01 PM–12:03 PM"]));
   });
+
+  it("takes the listed last text out of a reply with a step once the message it answers is read", async () => {
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).holdEarlier();
+    for (let index = 0; index < 99; index++)
+      feed.own("Before.", 0);
+    feed.from("Bob", "Is it done?", 1).thought(".", 2, [step]);
+    for (let index = 0; index < 49; index++)
+      feed.own("After.", 4);
+    feed.view.element().style.height = "6000px";
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline()[0]).toBe("Lead | 12:02 PM | ."), MarkdownWait.coldImport);
+    await feed.readEarlierAsync();
+
+    await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["From Bob | 12:01 PM", "Lead | 12:02 PM"]));
+  });
 });

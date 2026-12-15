@@ -5,6 +5,38 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.29
+
+*December 15, 2026*
+
+Long chats that scroll at once, a flag for what can wait, and a calmer chat when teammates write to each other.
+
+- **Long chats scroll at once.**
+  Drag the scrollbar far through a long chat, and the messages there show in a fraction of a second.
+  TeamRun also stays quick while many long replies run, since it saves only the step that changed.
+- **For you, no rush.**
+  A teammate can put one line in front of you for something that can wait, while it works on.
+  A blue dot marks the chat, and the line shows above the message box with **Answer** and **Done**.
+- **Names start only who is addressed.**
+  When a teammate writes to another chat, only the teammates named at the start of the message or of a line answer there.
+  A name in the middle of a sentence no longer pulls a teammate into the chat.
+- **A calmer chat between teammates.**
+  Messages a teammate sends to other chats in a row fold into one line, and each shows once.
+  Replies in a row under one name share one footer, with one **Copy** and one **Show stats**.
+  Steps, notes and times are a lighter gray than the text written for you.
+- **More texts to edit.**
+  **Settings › Instructions** now also lists the wake, handover and compaction texts, and the other texts TeamRun adds for a teammate.
+- **No message lost, and no freeze.**
+  A message sent while a reply runs stays in the queue until it's in the chat, also with a full disk.
+  Two cases in which TeamRun stopped answering until a restart are fixed, and a step with a very deep input no longer locks its chat.
+- **From a reply to its running tasks.**
+  Choose the count in a reply's header, such as `1 task running`, to open Background tasks at that reply's tasks.
+- **Staging one line in the Git view.**
+  A line staged alone lands where the file has it, and a file deep in the tree keeps its counts inside its row.
+
+The first start after the update takes longer, because TeamRun first makes a checked copy of your database.
+Please leave TeamRun open until its window shows.
+
 ## 0.0.28
 
 *December 14, 2026*
