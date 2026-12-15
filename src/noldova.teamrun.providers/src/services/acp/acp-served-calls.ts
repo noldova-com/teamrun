@@ -19,6 +19,7 @@ export class AcpServedCalls {
   private readonly served: Map<string, string> = new Map();
   private readonly held: Map<string, JsonObject> = new Map();
   private readonly owned: Set<string> = new Set();
+  private readonly typed: Map<string, JsonObject> = new Map();
   private isExpecting: boolean = false;
   private isFollowing: boolean = false;
   private isForgetful: boolean = false;
@@ -33,7 +34,7 @@ export class AcpServedCalls {
   }
 
   public note(name: string, input: JsonObject): readonly AcpHeldCall[] {
-    if (TypedCallReader.nameIn(name) !== name)
+    if (TypedCallReader.nameIn(name) !== name || !TypedCallReader.mayCarry(name, input))
       return [];
     const served = AcpServedCalls.canonical(input);
     this.served.set(served, name);
@@ -50,33 +51,19 @@ export class AcpServedCalls {
   }
 
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall {
-    const before = this.held.delete(id) ? undefined : known;
-    const named = AcpTypedCall.read(tool, mcp, before, isDenied, !this.isExpecting);
-    if (!this.isExpecting || !Object.isNull(mcp) || named.isTyped && !this.owned.has(id))
-      return named;
-    const own = AcpServedCalls.inputsOf(tool).find(t => this.served.has(AcpServedCalls.canonical(t)));
-    if (!Object.isUndefined(own)) {
-      this.owned.add(id);
-      const name = `${Resources.routedTeamRunToolPrefix}${this.served.get(AcpServedCalls.canonical(own))}`;
-      return AcpTypedCall.read({ ...tool, [Resources.titleField]: name, [Resources.acpRawInputField]: own }, null, before, isDenied);
-    }
-    if (named.isTyped)
-      return named;
-    const fitting = AcpServedCalls.fittingNameOf(tool);
-    if (Object.isNull(fitting))
-      return AcpTypedCall.read(tool, null, before, isDenied);
-    const status = tool[Resources.statusField];
-    if (status === Resources.acpCompletedStatus && isActive && !isDenied && this.isFollowing && !this.isForgetful)
-      return named;
-    if (isActive && !isDenied && status !== Resources.acpCompletedStatus && status !== Resources.acpFailedStatus)
-      this.hold(id, tool);
-    return AcpServedCalls.hidden(tool, fitting, isDenied);
+    const before = this.held.delete(id) ? undefined : known ?? this.typed.get(id);
+    const call = this.readCall(id, tool, mcp, before, isDenied, isActive);
+    if (call.isTyped)
+      this.typed.set(id, Object.fromEntries(Object.entries(call.tool).filter(([field]) => field === Resources.titleField)));
+    else
+      this.typed.delete(id);
+    return call;
   }
 
   public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall {
     const named = AcpTypedCall.read(tool, mcp, known);
-    const fitting = this.isExpecting && Object.isNull(mcp) && !named.isTyped ? AcpServedCalls.fittingNameOf(tool) : null;
-    return Object.isNull(fitting) ? named : AcpServedCalls.hidden(tool, fitting, false);
+    const fitting = this.isExpecting && Object.isNull(mcp) && !named.isTyped ? AcpServedCalls.fittingOf(tool) : null;
+    return Object.isNull(fitting) ? named : AcpTypedCall.read(fitting, null, undefined);
   }
 
   public forget(id: string): void {
@@ -90,6 +77,29 @@ export class AcpServedCalls {
     this.owned.clear();
   }
 
+  private readCall(id: string, tool: JsonObject, mcp: AcpMcpTool | null, before: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall {
+    const named = AcpTypedCall.read(tool, mcp, before, isDenied, !this.isExpecting);
+    if (!this.isExpecting || !Object.isNull(mcp) || named.isTyped && !this.owned.has(id))
+      return named;
+    const own = AcpServedCalls.inputsOf(tool).find(t => this.served.has(AcpServedCalls.canonical(t)));
+    if (!Object.isUndefined(own)) {
+      this.owned.add(id);
+      const name = `${Resources.routedTeamRunToolPrefix}${this.served.get(AcpServedCalls.canonical(own))}`;
+      return AcpTypedCall.read({ ...tool, [Resources.titleField]: name, [Resources.acpRawInputField]: own }, null, before, isDenied);
+    }
+    if (named.isTyped)
+      return named;
+    const fitting = AcpServedCalls.fittingOf(tool);
+    if (Object.isNull(fitting))
+      return AcpTypedCall.read(tool, null, before, isDenied);
+    const status = tool[Resources.statusField];
+    if (status === Resources.acpCompletedStatus && isActive && !isDenied && this.isFollowing && !this.isForgetful)
+      return named;
+    if (isActive && !isDenied && status !== Resources.acpCompletedStatus && status !== Resources.acpFailedStatus)
+      this.hold(id, tool);
+    return AcpTypedCall.read(fitting, null, undefined, isDenied);
+  }
+
   private hold(id: string, tool: JsonObject): void {
     this.held.set(id, tool);
     if (this.held.size > Resources.acpMaximumPending)
@@ -101,12 +111,10 @@ export class AcpServedCalls {
       entries.delete(oldest);
   }
 
-  private static hidden(tool: JsonObject, name: string, isDenied: boolean): AcpTypedCall {
-    return AcpTypedCall.read({ ...tool, [Resources.titleField]: name }, null, undefined, isDenied);
-  }
-
-  private static fittingNameOf(tool: JsonObject): string | null {
-    return TypedCallReader.nameFitting(tool[Resources.acpRawInputField] ?? null);
+  private static fittingOf(tool: JsonObject): JsonObject | null {
+    const input = AcpServedCalls.inputsOf(tool).find(t => !Object.isNull(TypedCallReader.nameFitting(t)));
+    return Object.isUndefined(input) ? null
+      : { ...tool, [Resources.titleField]: TypedCallReader.nameFitting(input), [Resources.acpRawInputField]: input };
   }
 
   private static inputsOf(tool: JsonObject): readonly JsonObject[] {

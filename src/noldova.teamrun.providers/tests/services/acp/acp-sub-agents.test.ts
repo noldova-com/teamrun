@@ -564,7 +564,7 @@ export class AcpSubAgentsTests {
   }
 
   @TestMethod
-  public async hidesAFailedTypingCallOfAWakeWhetherOrNotTeamRunServedIt(): Promise<void> {
+  public async hidesAWakesTypingCallsBeforeItsToolsComeAndThenShowsOnlyTheOneTeamRunDidntServe(): Promise<void> {
     const tokens = new SessionTokens();
     const tools = (session: string): TurnTools => {
       tokens.open(session, "c1/t1");
@@ -585,13 +585,21 @@ export class AcpSubAgentsTests {
     const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "background-sub-agent", new RequestedSettings("grok", null, null), null,
       [], null, null, {}, false, served), listener, new AbortController().signal);
     Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
-    await listener.wakeTurn.useToolsAsync(tools("wake"));
     AcpSubAgentsTests.end(host, { types: true });
+    await Wait.until(() => reply.details.filter(t => t.text === "browser_type").length === 2, "The wake's calls were not shown.");
+    const before = JSON.stringify(reply.details.map(t => [t.text, t.payload]));
+    const own = tools("wake");
+    await listener.wakeTurn.useToolsAsync(own);
+    own.noteCall("browser_type", { reference: "e1", text: "hunter2" });
+    writeFileSync(AcpSubAgentsTests.pathOf(host, "typing-released.txt"), "");
     await woken;
     await host.programs.endedAt(1);
 
-    Assert.isTrue(reply.texts.includes("browser_type"), JSON.stringify(reply.texts));
-    Assert.isFalse(JSON.stringify(reply.details.map(t => [t.text, t.payload])).includes("hunter2"));
+    const textsOf = (id: string): string => reply.details.filter(t => t.providerItemId === `grok-tool-${id}`).map(t => t.text).join("|");
+    Assert.isFalse(before.includes("hunter2"), before);
+    Assert.areEqual("browser_type|teamrun__browser_type|teamrun__browser_type", textsOf("e1"));
+    Assert.areEqual("browser_type|Types hunter2", textsOf("e2"));
+    Assert.isFalse(JSON.stringify(reply.details.filter(t => t.providerItemId === "grok-tool-e1").map(t => [t.text, t.payload])).includes("hunter2"));
   }
 
   @TestMethod

@@ -43,6 +43,11 @@ export class TypedBatchTool implements ITypedTool {
     return this.itemsOf(input).some(t => this.actions.some(action => action.isTyping(t)));
   }
 
+  public mayCarry(input: JsonObject): boolean {
+    return Object.keys(input).some(t => t !== this.list && t !== this.summary)
+      || Object.hasOwn(input, this.list) && (this.isTyping(input) || !this.isWhole(input));
+  }
+
   public hide(input: JsonObject): JsonObject {
     return { ...TypedSummary.hideIn(this.name, input), [this.list]: this.itemsOf(input).map(t => this.actions.reduce((item, action) => action.hide(item), t)) };
   }

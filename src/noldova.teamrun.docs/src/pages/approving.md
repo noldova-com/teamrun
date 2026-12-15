@@ -297,7 +297,7 @@ When the teammate runs on Pi, a model server or an ACP agent, all keys it types 
 Text a teammate types on the computer is always stored masked, on its own or among several steps at once.
 An ACP agent may not name the tool it calls, so TeamRun recognizes its own typing calls by what they send, and hides the text of any call with the same fields until it knows whose call it is.
 When another server's call with the same fields fails, its text stays hidden too.
-TeamRun can't recognize a call when the agent changes what it shows of the input, or writes the text only into the step's title or a message.
+TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
 

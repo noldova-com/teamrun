@@ -43,8 +43,9 @@ export class AcpServedCallsTests {
   @TestMethod
   public leavesEveryOtherInputReadable(): void {
     const calls = AcpServedCallsTests.following();
-    const inputs: readonly JsonValue[] = [{ reference: "e1" }, { ...AcpServedCallsTests.PAGE, also: 1 }, { call: AcpServedCallsTests.PAGE }, "hunter2", null,
-      [AcpServedCallsTests.PAGE], { actions: [{ action: "key", keys: "enter" }], summary: "Confirms" }];
+    const inputs: readonly JsonValue[] = [{ reference: "e1" }, { ...AcpServedCallsTests.PAGE, also: 1 },
+      { call: { ...AcpServedCallsTests.PAGE, also: 1 } }, "hunter2", null, [AcpServedCallsTests.PAGE],
+      { actions: [{ action: "key", keys: "enter" }], summary: "Confirms" }];
     for (const rawInput of inputs) {
       const call = { ...AcpServedCallsTests.CALL, rawInput };
       Assert.areEqual(JSON.stringify(call), JSON.stringify(AcpServedCallsTests.read(calls, call).tool));
@@ -56,6 +57,46 @@ export class AcpServedCallsTests {
     Assert.areEqual(JSON.stringify({ status: "pending", title: "Types" }), JSON.stringify(without.tool));
     const keys = AcpServedCallsTests.read(calls, { title: "Types hunter2", rawInput: { terminal_id: "t1", keys: "hunter2", also: 1 } });
     Assert.areEqual(JSON.stringify({ title: "terminal_write" }), JSON.stringify(keys.tool));
+  }
+
+  @TestMethod
+  public holdsAnInputOneLevelInsideAnotherObjectUntilItIsServedOrCompletes(): void {
+    const page = AcpServedCallsTests.PAGE;
+    const text = { args: { text: "hunter2", summary: "Fill field" } };
+    for (const rawInput of [{ args: page }, JSON.stringify({ args: page }), { input: JSON.stringify(page) }, text]) {
+      const calls = AcpServedCallsTests.following();
+      const call = { ...AcpServedCallsTests.CALL, rawInput };
+      const shown = calls.hide(call, null, undefined);
+      const held = AcpServedCallsTests.read(calls, call);
+      const noted = rawInput === text ? calls.note("computer_type", text.args) : calls.note("browser_type", page);
+      const named = AcpServedCallsTests.read(calls, noted[0]?.tool ?? {}, held.tool);
+      const other = AcpServedCallsTests.following();
+      AcpServedCallsTests.read(other, call);
+      const done = AcpServedCallsTests.read(other, { ...call, status: "completed" }, held.tool);
+
+      Assert.isFalse(JSON.stringify([shown.tool, held.tool, named.tool]).includes("hunter2"), JSON.stringify([shown.tool, held.tool, named.tool]));
+      Assert.areEqual(`teamrun__${rawInput === text ? "computer_type" : "browser_type"}`, named.tool["title"]);
+      Assert.areEqual(JSON.stringify({ ...call, status: "completed" }), JSON.stringify(done.tool));
+    }
+  }
+
+  @TestMethod
+  public matchesNoCallThatCarriedNoTypedText(): void {
+    const calls = AcpServedCallsTests.following();
+    calls.note("browser_type", {});
+    calls.note("terminal_write", { terminal_id: "t1" });
+    calls.note("computer_batch", { actions: [{ action: "key", keys: "enter" }], summary: "Confirms" });
+    const steps: readonly JsonObject[] = [{ title: "Starts", rawInput: {} }, { title: "Lists", rawInput: { command: "ls", env: {} } },
+      { title: "teamrun__terminal_read", rawInput: { terminal_id: "t1" }, status: "completed", rawOutput: "ready" },
+      { title: "Presses", rawInput: { actions: [{ action: "key", keys: "enter" }], summary: "Confirms" } }];
+
+    for (const step of steps)
+      Assert.areEqual(JSON.stringify(step), JSON.stringify(AcpServedCallsTests.read(calls, step).tool));
+    const filled = { title: "Starts", rawInput: { command: "ls" } };
+    Assert.areEqual(JSON.stringify(filled), JSON.stringify(AcpServedCallsTests.read(calls, filled, { title: "Starts", rawInput: {} }).tool));
+    calls.note("terminal_write", { terminal_id: "t1", key: "hunter2" });
+    const misnamed = AcpServedCallsTests.read(calls, { title: "Types", rawInput: { terminal_id: "t1", key: "hunter2" } });
+    Assert.areEqual(JSON.stringify({ title: "teamrun__terminal_write" }), JSON.stringify(misnamed.tool));
   }
 
   @TestMethod
@@ -100,7 +141,7 @@ export class AcpServedCallsTests {
           JSON.stringify(read.tool));
       }
     calls.clear();
-    const cleared = AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, status: "completed" });
+    const cleared = calls.read("b", { ...AcpServedCallsTests.CALL, status: "completed" }, null, undefined, false, true);
     Assert.areEqual("Types hunter2", cleared.tool["title"]);
   }
 
@@ -138,19 +179,22 @@ export class AcpServedCallsTests {
   @TestMethod
   public dropsTheOldestHeldStepAtTheLimitAndHidesWhatItDroppedForGood(): void {
     const calls = AcpServedCallsTests.following();
-    const first = calls.read("0", AcpServedCallsTests.CALL, null, undefined, false, true);
+    calls.read("0", AcpServedCallsTests.CALL, null, undefined, false, true);
     for (let index = 1; index <= Resources.acpMaximumPending; index++)
       calls.read(String(index), AcpServedCallsTests.CALL, null, undefined, false, true);
     const dropped = calls.heldOf("0");
     const second = calls.heldOf("1");
     calls.forget("1");
-    const done = calls.read("0", { ...AcpServedCallsTests.CALL, status: "completed" }, null, first.tool, false, true);
+    calls.forget("0");
+    const done = calls.read("0", { ...AcpServedCallsTests.CALL, status: "completed" }, null, undefined, false, true);
+    const failed = calls.read("0", { status: "failed", rawOutput: "hunter2" }, null, undefined, false, true);
 
     Assert.isUndefined(dropped);
     Assert.areEqual(JSON.stringify(AcpServedCallsTests.CALL), JSON.stringify(second));
     Assert.isUndefined(calls.heldOf("1"));
     Assert.areEqual("browser_type", done.tool["title"]);
     Assert.isFalse(JSON.stringify(done.tool["rawInput"]).includes("hunter2"));
+    Assert.areEqual(JSON.stringify({ status: "failed", rawOutput: Resources.typedCallFailed, title: "browser_type" }), JSON.stringify(failed.tool));
   }
 
   @TestMethod
