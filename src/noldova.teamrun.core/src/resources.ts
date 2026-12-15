@@ -291,6 +291,8 @@ export class Resources {
   public static readonly owedPushesTable: string = "owedPushes";
   public static readonly createBranchPushes: readonly string[] = ["CREATE INDEX IX_branchPushes_host_path_branch ON branchPushes (host, path, branch)",
     "ALTER TABLE createdPullRequests ADD COLUMN isMatched INTEGER NOT NULL DEFAULT 0",
+    "CREATE TABLE pullRequestPushes (url TEXT NOT NULL, pushId TEXT NOT NULL REFERENCES branchPushes (id) ON DELETE CASCADE, PRIMARY KEY (url, pushId))",
+    "CREATE INDEX IX_pullRequestPushes_pushId ON pullRequestPushes (pushId)",
     "INSERT INTO earlierPushes (position) VALUES ('')"];
   public static readonly insertBranchPush: string =
     "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, isShared) "
@@ -305,19 +307,18 @@ export class Resources {
   public static readonly selectPushedRepositories: string =
     "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectBranchPushers: string =
-    "SELECT DISTINCT branch, chatId, teammateId, commitId FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
+    "SELECT id, branch, chatId, teammateId, commitId FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectLostChatPullRequests: string =
     "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
-    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM branchPushes p WHERE p.chatId = createdPullRequests.chatId "
-    + "AND p.isShared = 0 AND p.host = json_extract(createdPullRequests.json, '$.host') AND p.path = json_extract(createdPullRequests.json, '$.path') "
-    + "AND p.branch = json_extract(createdPullRequests.json, '$.branch'))";
+    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    + "WHERE m.url = createdPullRequests.url AND p.chatId = createdPullRequests.chatId AND p.isShared = 0)";
+  public static readonly insertPullRequestPush: string = "INSERT OR IGNORE INTO pullRequestPushes (url, pushId) VALUES (?, ?)";
   public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
   public static readonly deleteLostTeammatePullRequests: string =
     "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
-    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM branchPushes p WHERE p.teammateId = teammatePullRequests.teammateId "
-    + "AND p.isShared = 0 AND p.host = json_extract(teammatePullRequests.json, '$.host') AND p.path = json_extract(teammatePullRequests.json, '$.path') "
-    + "AND p.branch = json_extract(teammatePullRequests.json, '$.branch'))";
+    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    + "WHERE m.url = teammatePullRequests.url AND p.teammateId = teammatePullRequests.teammateId AND p.isShared = 0)";
   public static readonly insertTeammatePullRequest: string =
     "INSERT INTO teammatePullRequests (teammateId, url, json, createdAt, isMatched) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
     + "ON CONFLICT(teammateId, url) DO UPDATE SET isMatched = 0 WHERE teammatePullRequests.isMatched = 1 AND excluded.isMatched = 0";

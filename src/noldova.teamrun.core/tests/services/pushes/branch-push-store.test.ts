@@ -210,6 +210,38 @@ export class BranchPushStoreTests {
   }
 
   @TestMethod
+  public async takesAPullRequestWhoseOnlyPushTurnsOutSharedAlsoWithAnOlderPushOfTheBranchThatIsNotInIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const root = await host.openProjectAsync("root");
+    const [one, two] = [await host.createChatAsync(root), await host.createChatAsync(root)];
+    const [alice, bob] = [await PushRecording.teammateAsync(host, "Alice"), await PushRecording.teammateAsync(host, "Bob")];
+    const clone = new PushedClone(join(root.rootPath, "app"));
+    const recorder = PushRecording.recorderOf(host);
+    const details = PushRecording.ended("git push origin reused grown", "a");
+    const started = Date.now();
+    const at = (seconds: number): string => new Date(started + seconds * 1000).toISOString();
+    for (const name of ["reused", "grown"]) {
+      clone.push(name, at(-1000), "aaaaaaaaaa");
+      clone.push(name, at(-500), "bbbbbbbbbb");
+    }
+    const older = await PushRecording.askAsync(host, one, "@Alice push", alice, details);
+    const newer = await PushRecording.askAsync(host, one, "@Alice push again", alice, details);
+    const late = await PushRecording.askAsync(host, two, "@Bob push", bob, details);
+
+    await recorder.recordAsync(PushRecording.movedTo(older, at(-1001), at(-999)));
+    await recorder.recordAsync(PushRecording.movedTo(newer, at(-501), at(-499)));
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "reused", "bbbbbbbbbb"),
+      PushRecording.wholeOf(2, "grown", "aaaaaaaaaa", "bbbbbbbbbb"));
+    const before = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).sort().join();
+    await recorder.recordAsync(PushRecording.movedTo(late, at(-501), at(-499)));
+
+    Assert.areEqual("1,2", before);
+    Assert.areEqual("2", (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).join());
+    Assert.areEqual("2,", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));
+    Assert.areEqual(1, host.listener.names().filter(t => t === EventName.PullRequestReleased).length);
+  }
+
+  @TestMethod
   public async leavesABranchToTheOnePushingItWhenGitRefusedTheOthersPush(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync("app");

@@ -21,6 +21,7 @@ export class PushedRepositoryReads {
   public askedBranch: string | null = null;
   public readAt: number = 0;
   public commits: Map<string, KnownCommits> = new Map();
+  public commitReads: number = 0;
   public failures: number = 0;
 
   public constructor(repository: PushedRepository) {

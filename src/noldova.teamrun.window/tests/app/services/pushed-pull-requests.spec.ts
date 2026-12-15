@@ -166,6 +166,20 @@ describe("PushedPullRequests", () => {
     expect([sent[1]?.pullRequests.length, sent[3]?.pullRequests.length, context.requestCount(commits)]).toEqual([20, 23, 23]);
   });
 
+  it("asks for at most twenty also with those found by branch, and goes on at the next read with the branch it had no read left for", async () => {
+    answer = fullList();
+    undecided = [...answer.rows.slice(0, 20).map(t => t.reference.number), 300];
+    context.answerModule(commits, () => new HostPullRequestCommitIds([newer]).toJson());
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(3));
+    const before = [context.requestCount(commits), context.requestCount(branch)];
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(context.requestCount(branch)).toBe(4));
+
+    expect([before, context.requestCount(commits), sent[3]?.afterBranch]).toEqual([[20, 1], 21, null]);
+  });
+
   it("goes on after the branch last asked about, also after a failure between two", async () => {
     answer = fullList();
     const asked: string[] = [];

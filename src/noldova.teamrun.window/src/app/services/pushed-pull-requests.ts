@@ -188,6 +188,7 @@ export class PushedPullRequests {
     if (!listed.isSignedIn)
       return;
     entry.isLarge = listed.hasMore;
+    entry.commitReads = 0;
     const left = await this.sendAsync(entry, listed.rows.flatMap(t => Object.isNull(t.headCommit) ? []
       : [new OpenPullRequest(t.reference, t.headBranch, t.url, t.headCommit)]));
     if (!listed.hasMore)
@@ -197,8 +198,12 @@ export class PushedPullRequests {
         return;
       const item = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
         new BranchQuery(host, path, branch, null).toJson())).pullRequest;
-      if (!Object.isNull(item) && !Object.isNull(item.changes) && PushedPullRequests.openStates.includes(item.state))
-        await this.sendAsync(entry, [new OpenPullRequest(item.reference, branch, item.url, item.changes.headCommit)]);
+      if (!Object.isNull(item) && !Object.isNull(item.changes) && PushedPullRequests.openStates.includes(item.state)) {
+        const opened = new OpenPullRequest(item.reference, branch, item.url, item.changes.headCommit);
+        const match = await this.sendAsync(entry, [opened]);
+        if (match.undecided.includes(opened.url) && PushedPullRequests.isOutOfReads(entry, opened))
+          return;
+      }
       entry.askedBranch = branch;
     }
   }
@@ -207,13 +212,12 @@ export class PushedPullRequests {
     const match = await this.sendCommitsAsync(entry, opened.map(t => t.last));
     const { commits } = entry;
     const whole: PullRequestCommits[] = [];
-    let reads = 0;
     for (const pullRequest of opened.filter(t => match.undecided.includes(t.url))) {
       let known = commits.get(pullRequest.url);
       if (known?.headCommit !== pullRequest.headCommit) {
-        if (entry.isForgotten || reads === Resources.pullRequestCommitReads)
+        if (entry.isForgotten || PushedPullRequests.isOutOfReads(entry, pullRequest))
           continue;
-        reads++;
+        entry.commitReads++;
         known = new KnownCommits(pullRequest.headCommit, HostPullRequestCommitIds.fromJson(await this.context.requestAsync(
           GitHubNames.readPullRequestCommitIdsMethod, pullRequest.reference.toJson())));
         if (!known.commits.isKnown || known.commits.ids.includes(pullRequest.headCommit))
@@ -237,6 +241,10 @@ export class PushedPullRequests {
       entry.cancel = null;
       this.readNow(entry);
     });
+  }
+
+  private static isOutOfReads(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): boolean {
+    return entry.commitReads === Resources.pullRequestCommitReads && entry.commits.get(pullRequest.url)?.headCommit !== pullRequest.headCommit;
   }
 
   private static intervalOf(entry: PushedRepositoryReads): number {

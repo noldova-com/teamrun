@@ -4078,7 +4078,7 @@ export declare class Resources {
   public static readonly earlierPushesTable: string;
   /** The table of the replies whose pushes are still to be recorded: `owedPushes`. */
   public static readonly owedPushesTable: string;
-  /** Indexes the pushes by repository and branch, marks the created pull requests found by their branch, and starts the reading of earlier pushes. */
+  /** Indexes the pushes by repository and branch, marks the created pull requests found by their branch, adds `pullRequestPushes` with the pushes that gave each pull request, and starts the reading of earlier pushes. */
   public static readonly createBranchPushes: readonly string[];
   /** Keeps a push once, unless its chat or its teammate is gone. */
   public static readonly insertBranchPush: string;
@@ -4090,15 +4090,17 @@ export declare class Resources {
   public static readonly deleteOtherPushes: string;
   /** Reads the pushed repositories, the one with the latest push first. */
   public static readonly selectPushedRepositories: string;
-  /** Reads who pushed each branch of a repository, and with which commits. */
+  /** Reads each push of a repository with its branch, who made it and its commit. */
   public static readonly selectBranchPushers: string;
   /** Reads the pushed branches of a repository. */
   public static readonly selectPushedBranches: string;
-  /** Reads a chat's pull requests found by a branch none of its pushes gives any more. */
+  /** Keeps that a push gave a pull request, by the pull request's page, until the push is forgotten. */
+  public static readonly insertPullRequestPush: string;
+  /** Reads a chat's pull requests found on one branch that none of its pushes gives any more. */
   public static readonly selectLostChatPullRequests: string;
   /** Forgets one created pull request of a chat. */
   public static readonly deleteCreatedPullRequest: string;
-  /** Forgets a teammate's pull requests found by a branch none of its pushes gives any more. */
+  /** Forgets a teammate's pull requests found on one branch that none of its pushes gives any more. */
   public static readonly deleteLostTeammatePullRequests: string;
   /** Keeps a teammate's pull request once, unless the teammate is gone. One its tool opened stays its own when it was found by its branch before. */
   public static readonly insertTeammatePullRequest: string;

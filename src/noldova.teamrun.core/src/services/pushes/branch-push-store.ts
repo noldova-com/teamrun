@@ -61,8 +61,10 @@ export class BranchPushStore {
       t => t.readString(Resources.branchColumn));
     for (const pullRequest of found.pullRequests) {
       const pushes = pushed.get(pullRequest.head.branch) ?? [];
-      const given = new Map(pushes.filter(t => pullRequest.commitIds.includes(t.readString(Resources.commitIdColumn)))
-        .map(t => [BranchPushStore.pusherOf(t), t]));
+      const giving = pushes.filter(t => pullRequest.commitIds.includes(t.readString(Resources.commitIdColumn)));
+      for (const push of giving)
+        await transaction.executeAsync(new SqlQuery(Resources.insertPullRequestPush, [pullRequest.head.url, push.readString(Resources.idColumn)]));
+      const given = new Map(giving.map(t => [BranchPushStore.pusherOf(t), t]));
       for (const push of given.values())
         created.push(...await this.givePushedAsync(push, found, pullRequest.head, createdAt, transaction));
       if (!pullRequest.isWhole && pushes.some(t => !given.has(BranchPushStore.pusherOf(t))))
