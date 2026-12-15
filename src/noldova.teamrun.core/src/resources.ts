@@ -2065,6 +2065,10 @@ export class Resources {
     return `UPDATE ${table} SET ${column} = json_remove(${column}, '${path}') WHERE ${conditions.join(" AND ")}`;
   }
 
+  public static formatApprovalContentNotFound(approvalId: string, path: string): string {
+    return `The approval "${approvalId}" has no text at ${path}.`;
+  }
+
   public static formatApprovalNotFound(approvalId: string): string {
     return `The approval "${approvalId}" does not exist.`;
   }

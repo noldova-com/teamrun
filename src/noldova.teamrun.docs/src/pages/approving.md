@@ -283,14 +283,18 @@ If you allow it, the tool gets all of it, so deny it when you want to know first
 ![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
-For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
-**Show all N lines** expands that preview.
+A provider's card shows every input the tool gets, each with its name, such as the text to type into a terminal or the contents of a file to write.
+It also shows the folder a command runs in, Claude's description of its command, the provider's reason, and the files Codex is about to change with their diffs, whenever the provider gives them.
+Inputs TeamRun knows have plain names, such as **Time limit** for Claude Code's `timeout`, **Old text** and **New text**; any other input keeps the name the tool gives it.
+When Claude Code asks to use one of TeamRun's tools, the card says what the tool does, such as **Send keys to a terminal**, and its **Kind** line gives the tool's name.
+A value of several lines has its name on a line of its own, and each of its lines starts with a bar, `│`.
+In a file's text and its diffs a tab at the start of a line shows as indentation; a tab anywhere else shows as `\t`.
+When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
 A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
 A secret keeps its label and shows as hidden.
 
-A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
-A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page, a terminal or the computer shows only the keys' names.
+A step's one-line summary can cut a command short, ending in `…`, or name only a few of a tool's inputs; the card shows them all.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.

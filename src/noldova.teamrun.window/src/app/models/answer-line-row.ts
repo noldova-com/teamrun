@@ -26,13 +26,13 @@ export class AnswerLineRow {
   public readonly allow: ApprovalOption | null;
   public readonly deny: ApprovalOption | null;
 
-  public constructor(approval: Approval) {
+  public constructor(approval: Approval, chatFolder: string | null) {
     this.approval = approval;
     this.heading = Resources.answerLineHeadings[approval.kind];
     this.isCode = Resources.answerLineCodeKinds.includes(approval.kind);
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
     this.isCut = ApprovalPermission.isCut(approval);
-    this.line = ApprovalPermission.lineOf(approval);
+    this.line = ApprovalPermission.lineOf(approval, chatFolder);
     this.words = this.line ?? ApprovalPermission.wordsOf(approval).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText);
     const [allow, ...others] = approval.options.filter(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
     this.allow = others.length === 0 ? allow ?? null : null;
@@ -83,7 +83,7 @@ export class AnswerLineRow {
     return this.isDenied ? Resources.answerLineDeniedGlyph : Resources.answerLineWithdrawnGlyph;
   }
 
-  public static of(approvals: readonly Approval[]): readonly AnswerLineRow[] {
-    return approvals.map(t => new AnswerLineRow(t));
+  public static of(approvals: readonly Approval[], chatFolder: string | null): readonly AnswerLineRow[] {
+    return approvals.map(t => new AnswerLineRow(t, chatFolder));
   }
 }

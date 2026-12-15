@@ -29,6 +29,7 @@ import type {
   ApiKeyRenameParams,
   ApiKeyVendor,
   Approval,
+  ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -2402,6 +2403,14 @@ export interface IApprovalsService {
    * @returns The approval, or `null` when it does not exist.
    */
   findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
+
+  /**
+   * Reads a range of a string in an approval, such as an input a window got cut short.
+   * @param params The approval, the string's path in it and where to read from.
+   * @returns The range.
+   * @throws ServiceException with `NotFound` when the approval doesn't exist or holds no text at the path.
+   */
+  readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange>;
 
   /**
    * Lists a message's pending approvals, oldest first.
@@ -7796,6 +7805,10 @@ export declare class Resources {
    */
   public static formatRemoveJsonField(table: string, column: string, path: string, filters: Readonly<Record<string, string>>): string;
   /**
+   * Composes the message for a path in an approval that holds no text.
+   */
+  public static formatApprovalContentNotFound(approvalId: string, path: string): string;
+  /**
    * Composes the not-found message for an approval.
    */
   public static formatApprovalNotFound(approvalId: string): string;
@@ -8911,7 +8924,7 @@ export declare class ApprovalAsk {
   public readonly options: readonly ApprovalOption[];
   /**
    * Whether the summary holds the whole request, character for character: every input, line break, space and hidden character, and no
-   * reason, folder or sub-agent beside it. `false` whenever the adapter can't tell.
+   * reason or sub-agent beside it. The folder of a Codex command is in the payload alone. `false` whenever the adapter can't tell.
    */
   public readonly isSummaryWhole: boolean;
 
@@ -11683,6 +11696,11 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange>;
 
   /**
    * @inheritdoc

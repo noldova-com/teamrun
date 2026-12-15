@@ -12,6 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity } from "@noldova/teamrun.core";
 import {
   Approval,
+  ApprovalContentReadParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -20,12 +21,15 @@ import {
   ApprovalStatus,
   ChatIdParams,
   DetailKind,
+  ErrorCode,
   Message,
   MessageAuthor,
   MessageDetail,
   MessageStatus,
-  QuestionOption
+  QuestionOption,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -132,6 +136,29 @@ export class ApprovalsServiceTests {
     Assert.areEqual(`a2:${other.id}`, await ApprovalsServiceTests.listChatsAsync(host));
     Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual("a2", (await host.approvals.listAsync(new ChatIdParams(other.id))).map(t => t.id).join(","));
+  }
+
+  @TestMethod
+  public async readsAnInputInRangesAndRefusesAnUnknownApprovalOrAPathWithNoText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const text = `a${"b".repeat(ProtocolResources.contentRangeLength)}`;
+    await host.approvals.insertAsync(new Approval("a1", "m1", ApprovalKind.Tool, "Write", "Write notes.md", { input: { text, count: 2 } },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
+    const path = "$.\"payload\".\"input\".\"text\"";
+    const failureOf = async (id: string, at: string): Promise<string | undefined> => {
+      const error = await Assert.throwsAsync(() => host.approvals.readContentAsync(new ApprovalContentReadParams(id, at, 0)), ServiceException);
+      return error.info.name;
+    };
+
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", path, 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", path, first.next));
+
+    Assert.isTrue(first.text + last.text === text);
+    Assert.areEqual("false,true", [first.isEnd, last.isEnd].join(","));
+    Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound].join(","),
+      [await failureOf("gone", path), await failureOf("a1", "$.\"payload\".\"input\".\"count\"")].join(","));
   }
 
   private static async listChatsAsync(host: CoreHost): Promise<string> {

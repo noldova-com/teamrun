@@ -9,7 +9,9 @@
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import type { Approval, ChatIdParams } from "@noldova/teamrun.protocol";
+import { type Approval, type ApprovalContentReadParams, type ChatIdParams, ContentClip, ContentRange, ErrorCode, Resources as ProtocolResources }
+  from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
@@ -47,6 +49,17 @@ export class ApprovalsService implements IApprovalsService {
       return null;
 
     return this.context.messageTable.reader.readApproval(record);
+  }
+
+  public async readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange> {
+    const approval = await this.findAsync(params.approvalId);
+    if (Object.isNull(approval))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalNotFound(params.approvalId), [params.approvalId]);
+    const value = new ContentClip(params.path, 0).valueIn(approval.toJson());
+    if (!Object.isString(value))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalContentNotFound(params.approvalId, params.path), [params.approvalId]);
+    const next = Math.min(value.length, params.offset + ProtocolResources.contentRangeLength);
+    return new ContentRange(value.slice(params.offset, next), next, next >= value.length);
   }
 
   public async listPendingAsync(messageId: string, transaction?: SqlTransaction): Promise<readonly Approval[]> {

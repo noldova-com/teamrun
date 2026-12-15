@@ -9,8 +9,8 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ErrorCode,
-  MethodName, QuestionOption }
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ContentClip,
+  ContentRange, ErrorCode, MethodName, QuestionOption }
   from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
@@ -109,6 +109,46 @@ describe("WaitingLineComponent", () => {
     expect([...shown, part.context.parametersOf(MethodName.ApprovalDecide), part.buttonsOf(0), outcomeOf(0)])
       .toEqual([`${Resources.answerLineClosedGlyph} Run a command npm run docs:build`, ["Allow", "Deny"], { approvalId: "a1", optionId: "allow" }, [],
         `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`]);
+  });
+
+  it("allows a Codex command from the line in the chat's own folder, names another folder there, and shows its folder and reason on the card", async () => {
+    const chats = SampleData.attachedChats;
+    const run = (cwd: string): Approval => ask("a1", ApprovalKind.Command, "Run command: npm test", { command: "npm test", cwd, reason: "To check" });
+    const shown: unknown[] = [];
+    for (const cwd of ["/data/chats/c6", "/data"]) {
+      part = await WaitingLinePart.createAsync(new WaitingNote("c6", "m2", "Bob", at), [run(cwd)], chats);
+      await part.showAsync(1);
+      await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+      shown.push(PartReads.text(part.root, ".nol-teamrun-answer-words"));
+      PartReads.one(part.root, ".nol-teamrun-answer-toggle").click();
+      await part.fixture.whenStable();
+      shown.push(PartReads.text(part.root, "nol-permission-card")?.includes(`Folder: ${cwd}\nReason: To check`));
+      part.release();
+      TestBed.resetTestingModule();
+    }
+    part = await WaitingLinePart.createAsync(note, [run("/data")]);
+
+    expect(shown).toEqual(["Run command: npm test", true, "Run command: npm test in /data", true]);
+  });
+
+  it("reads a request's cut input once its card opens, and says until then that a part isn't shown", async () => {
+    const path = "$.\"payload\".\"input\".\"text\"";
+    const cut = new Approval("a1", "m2", ApprovalKind.Tool, "write", "write", { tool: "write", input: { text: "abc…" } }, options,
+      ApprovalStatus.Pending, null, at, null, [], null, false, [new ContentClip(path, 9_000)]);
+    const held = new DeferredResponse();
+    part = await WaitingLinePart.createAsync(note, [cut]);
+    part.context.answer(MethodName.ApprovalContentRead, () => held.promise);
+    await part.showAsync(1);
+    const before = part.context.count(MethodName.ApprovalContentRead);
+    part.button(0, "Review").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ApprovalContentRead)).toBe(1));
+    await part.fixture.whenStable();
+    const card = (): string | undefined => PartReads.text(part.root, "nol-permission-card");
+    const waiting = [card()?.includes(Resources.approvalPartialNote), card()?.includes("Text: abc…")];
+    held.resolve(new ContentRange("abc and the rest", 9_000, true).toJson());
+    await Wait.until(() => expect(card()).toContain("Text: abc and the rest"));
+
+    expect([before, ...waiting, card()?.includes(Resources.approvalPartialNote)]).toEqual([0, true, true, false]);
   });
 
   it("shows only the time of a decision made today, as the card does", async () => {

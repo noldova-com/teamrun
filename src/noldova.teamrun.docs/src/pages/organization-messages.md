@@ -72,9 +72,10 @@ Under the line, each request of that reply has a row of its own, oldest first, a
 
 - **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
   **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and the row fits it without cutting.
+  When a Codex command runs in another folder than the chat's own, the row names that folder after the command.
   The row leaves out two things that change nothing in what runs: the provider's own kind of request, which the card names, and Claude's own note about a command.
 - **Review** shows instead of **Allow** for everything else.
-  That includes a command that comes with a folder or a time limit the row doesn't show, a second line, a warning, a reason, a sub-agent, and a request from an earlier version.
+  That includes a command with a time limit or another input the row doesn't show, a second line, a warning, a reason, a sub-agent, and a request from an earlier version.
   A request that nests too deeply to show whole also says **Part of it can't be shown**.
   It opens the request's own card under the row, with every option it offers.
 - **Answer** opens a question's card.

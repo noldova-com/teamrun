@@ -199,6 +199,11 @@ export class CodexItemReader {
       .some(t => Resources.writingCommandWords.includes(t) || t.startsWith(Resources.findPrintOptionPrefix));
   }
 
+  public static changesOf(item: JsonReader): readonly JsonObject[] {
+    return item.readObjectArray(Resources.changesField).map(t => CodexItemReader.readChange(t))
+      .map(t => ({ path: Object.isNull(t.movePath) ? t.path : Resources.formatMovedFile(t.path, t.movePath), kind: t.kind, diff: t.diff }));
+  }
+
   private static readFileChange(item: JsonReader, id: string, denied: boolean): TurnDetail {
     const status = item.readString(Resources.statusField);
     const changes = item.readObjectArray(Resources.changesField).map(t => CodexItemReader.readChange(t));

@@ -20,6 +20,8 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  ContentClip,
+  ContentRange,
   DetailKind,
   ErrorCode,
   EventName,
@@ -121,6 +123,17 @@ describe("ReplyApprovalsComponent", () => {
     ChatStoreService.release(context);
   });
 
+  it("reads a pending request's cut input for its card, and shows it whole", async () => {
+    const cut = new Approval("ap1", "m2", ApprovalKind.Tool, "write", "write", { tool: "write", input: { text: "abc…" } }, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false, [new ContentClip("$.\"payload\".\"input\".\"text\"", 9_000)]);
+    context.answer(MethodName.ApprovalList, () => [cut.toJson()])
+      .answer(MethodName.ApprovalContentRead, () => new ContentRange("abc and the rest", 9_000, true).toJson());
+    await render();
+    await Wait.until(() => expect(cards()[0]?.textContent).toContain("Text: abc and the rest"));
+
+    expect(cards()[0]?.textContent).not.toContain(Resources.approvalPartialNote);
+  });
+
   it("shows a pending approval in its reply with what the teammate asks to do", async () => {
     await render();
 
@@ -141,7 +154,7 @@ describe("ReplyApprovalsComponent", () => {
     await render();
     const note = required(".nol-permission-card-description");
 
-    expect(textOf(".nol-permission-card-more")).toBe("Show all 31 lines");
+    expect(textOf(".nol-permission-card-more")).toBe("Show all 32 lines");
     expect(textOf(".nol-permission-card-code")).not.toContain("line 30");
     expect(note.textContent?.trim()).toBe("Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.");
     expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
@@ -163,7 +176,7 @@ describe("ReplyApprovalsComponent", () => {
 
     expect(shown).toEqual([["Codex · command", true, true], ["Codex · file change", true, true]]);
     expect(cards().slice(1).map(t => [t.querySelector(".nol-permission-card-heading")?.textContent?.trim(), t.querySelector(".nol-permission-card-code")?.textContent]))
-      .toEqual([["Run a command", "run tests\nKind: commandExecution"], ["Change files", "run tests\nKind: fileChange"]]);
+      .toEqual([["Run a command", "run tests"], ["Change files", "run tests"]]);
   });
 
   it("names the requested provider when the reply observed none, and leaves the kind line out for a provider TeamRun doesn't know or its own message", async () => {

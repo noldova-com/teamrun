@@ -6404,6 +6404,14 @@ export declare class Resources {
    */
   public static readonly acpCommandCallFields: readonly string[];
   /**
+   * The fields of any Codex request that say nothing of what it asks for, such as its thread and its time.
+   */
+  public static readonly codexRequestFields: readonly string[];
+  /**
+   * The field of a Codex request's payload that holds the request's fields TeamRun has no name for.
+   */
+  public static readonly codexOtherFieldsField: string;
+  /**
    * The fields of a Codex command request that its summary holds or that say nothing of the command. Any other field with a value, such as
    * `cwd` or `reason`, leaves the summary short of the whole request.
    */
@@ -11725,6 +11733,14 @@ export declare class CodexLogin implements INotificationHandler, IExitHandler {
  * Converts Codex thread items into turn details.
  */
 export declare class CodexItemReader {
+  /**
+   * Reads what a file change item does to each of its files.
+   * @param item The item.
+   * @returns For each file its `path`, with its new path for a moved one, its `kind` and its `diff`, `null` when Codex gives none.
+   * @throws JsonException when the item has no changes, or a change no path.
+   */
+  public static changesOf(item: JsonReader): readonly JsonObject[];
+
   /**
    * Reads a started item; only command executions are reported, as the command under the item's own id, so the completed item
    * replaces it in place.

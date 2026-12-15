@@ -8,8 +8,8 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, PermissionDetail, PermissionDetailKind, PermissionPayload,
-  PermissionRisk as RequestRisk, QuestionOption
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, ContentClip, PermissionDetail, PermissionDetailKind,
+  PermissionPayload, PermissionRisk as RequestRisk, QuestionOption
 } from "@noldova/teamrun.protocol";
 import { PermissionEffect, type PermissionRequest, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
 
@@ -45,7 +45,7 @@ describe("ApprovalPermission", () => {
     expect([request.status, request.decision, request.chosenOption]).toEqual([PermissionStatus.Pending, null, null]);
   });
 
-  it("says the provider and the request's kind in plain words for each provider's own kind, and names that kind on the details' last line", () => {
+  it("says the provider and the request's kind in plain words, and names the provider's own kind on the last line when it says more", () => {
     const ask = (kind: ApprovalKind, nativeKind: string): Approval => new Approval("ap1", "m2", kind, nativeKind, "summary", null, SampleData.approval.options,
       ApprovalStatus.Pending, null, SampleData.timestamp, null);
     const asks = [new ProviderAsk("Codex", ApprovalKind.Command, "commandExecution"), new ProviderAsk("Codex", ApprovalKind.FileChange, "fileChange"),
@@ -58,7 +58,8 @@ describe("ApprovalPermission", () => {
 
     expect(requests.map(t => t.kind)).toEqual(["Codex · command", "Codex · file change", "Codex · tool", "Claude Code · command", "Claude Code · file change",
       "Claude Code · tool", "Pi · command", "Pi · file change", "Copilot · command", "Antigravity · tool"]);
-    expect(requests.map(t => [t.details, t.description])).toEqual(asks.map(t => [`summary\nKind: ${t.nativeKind}`, null]));
+    expect(requests.map(t => [t.details, t.description])).toEqual(asks
+      .map(t => [["commandExecution", "fileChange", "elicitation", "execute"].includes(t.nativeKind) ? "summary" : `summary\nKind: ${t.nativeKind}`, null]));
   });
 
   it("leaves the kind line out for a permission request no served call made, whose title says what it does, or without a provider's name", () => {
@@ -119,8 +120,8 @@ describe("ApprovalPermission", () => {
       ApprovalStatus.Pending, null, SampleData.timestamp, null));
 
     expect(asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
-      .toEqual(["Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files\nKind: Bash",
-        ...Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash")]);
+      .toEqual(["Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files",
+        ...Array.from({ length: 2 }, () => "Bash: rm -rf build"), "Bash: rm -rf build\nReason: apply"]);
   });
 
   it("says above a request's text that it is nested too deeply to show whole, before a sub-agent's line, and nothing of it for any other", () => {
@@ -129,10 +130,12 @@ describe("ApprovalPermission", () => {
       input = { a: input };
     const ask = (payload: JsonValue): PermissionRequest => ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Tool, "Deep", "Deep", payload,
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null), "Alice", null, "Codex");
+    const deep = "Deep\na: {…}";
     const note = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
 
-    expect([ask({ input }), ask({ input: { a: 1 } }), ask({ input, subAgent: "Explore" })].map(t => [t.description, t.details])).toEqual([
-      [note, "Deep\nKind: Deep"], [null, "Deep\nKind: Deep"], [`${note} ${Resources.formatSubAgentAsks("Explore")}`, "Deep\nKind: Deep"]]);
+    expect([ask({ input }), ask({ input: { a: 1 } }), ask({ input, subAgent: "Explore" })]
+      .map(t => [t.description, t.details?.replace(/\{.*\}/u, "{…}")])).toEqual([
+      [note, deep], [null, "Deep\na: 1"], [`${note} ${Resources.formatSubAgentAsks("Explore")}`, deep]]);
   });
 
   it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {
@@ -147,10 +150,10 @@ describe("ApprovalPermission", () => {
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
 
     expect(cut.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Codex").details))
-      .toEqual([`${command}\nKind: Bash`, `${command}\nKind: commandExecution`]);
+      .toEqual([`${command}\nKind: Bash`, `${command}\nFolder: D:/w`]);
     expect(kept.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Codex").details))
-      .toEqual(Array.from({ length: 4 }, () => "Apply file changes: apply…\nKind: fileChange"));
-    expect(ApprovalPermission.toRequest(whole, "Alice", null, "Codex").details).toBe("Bash: ls\nKind: Bash");
+      .toEqual(["\nReason: apply", "\ncommand: 3", String.empty, "\nInput: [\"echo\"]"].map(t => `Apply file changes: apply…${t}`));
+    expect(ApprovalPermission.toRequest(whole, "Alice", null, "Codex").details).toBe("Bash: ls\ncommand: ls -la");
   });
 
   it("shows a cut terminal card's whole command, its folder and its variables from its input, and falls back as before without them", () => {
@@ -161,8 +164,8 @@ describe("ApprovalPermission", () => {
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null));
 
     expect(cards.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Agent").details)).toEqual([
-      `${command} in /w with NODE_OPTIONS=--require=./x.js, PATH=/tmp\nKind: execute`, `${command} in /w\nKind: execute`,
-      `${command}\nKind: execute`, `${command.slice(0, 499)}…\nKind: execute`]);
+      `${command} in /w with NODE_OPTIONS=--require=./x.js, PATH=/tmp`, `${command} in /w`,
+      `${command}`, `${command.slice(0, 499)}…`]);
   });
 
   it("escapes unseen characters in a provider's summary and command, the sub-agent's name, a permission's title and the chat title under it", () => {
@@ -192,11 +195,11 @@ describe("ApprovalPermission", () => {
     const bare = new Approval("ap2", "m2", ApprovalKind.Command, "execute", "Run: rm x…", { sessionId: "s1", toolCall: ["rm"] }, SampleData.approval.options,
       ApprovalStatus.Pending, null, SampleData.timestamp, null);
 
-    expect(cut.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Grok").details)).toEqual(Array.from({ length: 3 }, () => `${command}\nKind: execute`));
-    expect(ApprovalPermission.toRequest(bare, "Alice", null, "Grok").details).toBe("Run: rm x…\nKind: execute");
+    expect(cut.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Grok").details)).toEqual(Array.from({ length: 3 }, () => `${command}`));
+    expect(ApprovalPermission.toRequest(bare, "Alice", null, "Grok").details).toBe("Run: rm x…\ntoolCall: [\"rm\"]");
   });
 
-  it("keeps a cut summary when a Claude or Pi tool's input names its value an ACP agent's command field, outside a tool call's raw input", () => {
+  it("lists a tool's inputs in place of a cut summary, and takes no command for it from a field only an ACP agent's raw input names so", () => {
     const summary = `mcp__x__run (command_line: ${"x".repeat(199)}…, mode: fast)`;
     const cut = ["CommandLine", "command_line"].map(t => new Approval("ap1", "m2", ApprovalKind.Tool, "mcp__x__run", summary,
       { tool: "mcp__x__run", input: { [t]: "y".repeat(600), mode: "fast" } }, SampleData.approval.options, ApprovalStatus.Pending, null,
@@ -205,7 +208,8 @@ describe("ApprovalPermission", () => {
       ApprovalStatus.Pending, null, SampleData.timestamp, null);
 
     expect([...cut, top].map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
-      .toEqual([`${summary}\nKind: mcp__x__run`, `${summary}\nKind: mcp__x__run`, `${summary}\nKind: run`]);
+      .toEqual([...["CommandLine", "command_line"].map(t => `mcp__x__run\n${t}: ${"y".repeat(600)}\nmode: fast`),
+        `${summary}\ncommand_line: ${"y".repeat(600)}\nKind: run`]);
   });
 
   it("escapes unseen characters in the native kind line and in each option's label", () => {
@@ -361,8 +365,8 @@ describe("ApprovalPermission", () => {
       asked("npm test\nnpm run lint"), asked("npm test\rnpm run lint"), asked(`npm ${flip}test`), asked("rm -r notes\\ "), asked(" npm test"),
       asked("Delete the chat", true, ApprovalKind.Permission)];
 
-    expect(shown.map(t => ApprovalPermission.lineOf(t))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
-    expect(hidden.map(t => ApprovalPermission.lineOf(t))).toEqual(hidden.map(() => null));
+    expect(shown.map(t => ApprovalPermission.lineOf(t, "/w"))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
+    expect(hidden.map(t => ApprovalPermission.lineOf(t, "/w"))).toEqual(hidden.map(() => null));
   });
 
   it("names a request by its whole command, also when its summary is cut, and a permission request by its title", () => {
@@ -374,6 +378,15 @@ describe("ApprovalPermission", () => {
 
     expect(requests.map(t => ApprovalPermission.wordsOf(t))).toEqual(["npm run docs:build", "npm run docs:build…", "npm test\nnpm run lint", "npm test",
       UnseenCharacters.escape(`npm ${flip}test`), "Delete the chat \"Old\""]);
+  });
+
+  it("says when a part of a request isn't here, beside its other notes", () => {
+    const partial = new Approval("ap1", "m2", ApprovalKind.Tool, "Write", "Write: a.txt", { tool: "Write", input: { file_path: "a.txt", content: "abc…" } },
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"input\".\"content\"", 9_000)]);
+
+    expect(ApprovalPermission.toRequest(partial, "Alice", null, "Claude Code").description)
+      .toBe("Part of this request isn't shown here. If you allow it, the tool gets all of it.");
   });
 
   it("shows a withdrawn request's status without a decision", () => {
