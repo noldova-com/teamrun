@@ -219,7 +219,7 @@ export class AcpServedCallsTests {
     Assert.isUndefined(calls.heldOf("1"));
     Assert.areEqual("browser_type", done.tool["title"]);
     Assert.isFalse(JSON.stringify(done.tool["rawInput"]).includes("hunter2"));
-    Assert.areEqual(JSON.stringify({ status: "failed", rawOutput: Resources.typedCallFailed, title: "browser_type" }), JSON.stringify(failed.tool));
+    Assert.areEqual(JSON.stringify({ status: "failed", title: "browser_type", rawOutput: Resources.typedCallFailed }), JSON.stringify(failed.tool));
   }
 
   @TestMethod
