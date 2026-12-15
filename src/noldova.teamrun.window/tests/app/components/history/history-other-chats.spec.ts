@@ -373,36 +373,75 @@ describe("HistoryComponent with messages from other chats", () => {
     AppearanceFixture.expectPixels(time.bottom, probe.getBoundingClientRect().bottom);
   });
 
-  it.each([12, 13, 18])("keeps a continued row's widest time, 12:55 PM, whole in the history and clear of its text where the column has its least side, at %i",
-    async size => {
-      const clock = new TimeFormats(t => DatePattern.format(t, Resources.defaultTimeFormat));
-      feed = new OtherChatsFeed("600px", "Second", false, clock).own("Go.", 55).reply("First.", 55).reply("Second.", 55);
-      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
-      await feed.openAsync();
-      await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
-      const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
-      const label = Required.of(continued.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
-      const time = label.getBoundingClientRect();
-      const text = Required.of(continued.querySelector<HTMLElement>(".nol-message-part-run")).getBoundingClientRect();
-      const history = feed.view.element().getBoundingClientRect();
+  it.each([
+    { size: 12, format: "h:mm a", shown: "12:55 PM" },
+    { size: 13, format: "h:mm a", shown: "12:55 PM" },
+    { size: 18, format: "h:mm a", shown: "12:55 PM" },
+    { size: 12, format: "HH:mm:ss", shown: "12:55:00" },
+    { size: 13, format: "HH:mm:ss", shown: "12:55:00" },
+    { size: 18, format: "h:mm:ss a", shown: "12:55:00 PM" }
+  ])("shows a continued row's time $shown on its footer's line after the last button, in a narrow gutter, at $size", async ({ size, format, shown }) => {
+    feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, format)))
+      .own("Go.", 55).reply("First.", 55).reply("Second.", 55).replyWithStep("Third.", 55);
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
+    const history = feed.view.element().getBoundingClientRect();
+    const row = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m3]")[0]);
+    const label = Required.of(row.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+    const footer = Required.of(row.querySelector<HTMLElement>(".nol-message-footer"));
+    const buttons = [...footer.querySelectorAll<HTMLElement>("button")].map(t => t.getBoundingClientRect());
+    const last = Required.of(buttons.at(-1));
+    const work = Required.of(footer.querySelector<HTMLElement>(".activity-label")).getBoundingClientRect();
+    const time = label.getBoundingClientRect();
+    const footerLook = getComputedStyle(footer);
+    const look = getComputedStyle(label);
 
-      expect(label.textContent?.trim()).toBe("12:55 PM");
-      expect(time.width).toBeGreaterThan(0);
-      expect(time.left).toBeGreaterThanOrEqual(history.left);
-      expect(time.right).toBeLessThanOrEqual(text.left);
-      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
-    });
+    expect([label.textContent?.trim(), look.visibility, look.whiteSpace]).toEqual([shown, "visible", "nowrap"]);
+    expect([look.fontSize, look.color]).toEqual([footerLook.fontSize, footerLook.color]);
+    expect(time.right).toBeLessThanOrEqual(history.right);
+    AppearanceFixture.expectPixels(time.left - last.right, AppearanceFixture.measureLook("space-2"));
+    expect(time.top).toBeCloseTo(work.top, 1);
+    expect(time.bottom).toBeCloseTo(work.bottom, 1);
+  });
 
-  it("ends a continued row's time a space-3 before its text where the time fits beside it", async () => {
-    feed = new OtherChatsFeed().own("Go.", 5).reply("First.", 5).reply("Second.", 5);
+  it("hides a continued row's time where neither the gutter nor a footer holds it", async () => {
+    feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, "h:mm a")))
+      .own("Go.", 55).reply("First.", 55).reply("Second.", 55).reply("Third.", 55);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
+    const rows = ["m2", "m3"].map(t => Required.of(feed.all(`nol-teamrun-history-message[data-message-id=${t}]`)[0]));
+
+    expect(rows.map(t => t.querySelector(".nol-message-footer") !== null)).toEqual([false, true]);
+    expect(rows.map(t => getComputedStyle(Required.of(t.querySelector(".nol-message-gutter > .nol-message-time"))).visibility)).toEqual(["hidden", "visible"]);
+  });
+
+  it("hides a continued row's time where its footer's line has too little room left for it", async () => {
+    feed = new OtherChatsFeed("250px", "Second", false, new TimeFormats(t => DatePattern.format(t, "h:mm:ss a")))
+      .own("Go.", 55).reply("First.", 55).replyWithStep("Second.", 55);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
+    const row = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
+
+    expect(row.querySelectorAll(".nol-message-footer button").length).toBeGreaterThan(0);
+    expect(getComputedStyle(Required.of(row.querySelector(".nol-message-gutter > .nol-message-time"))).visibility).toBe("hidden");
+  });
+
+  it("puts a continued row's time a space-3 before its text where the gutter holds it, also after a narrow history grows wide again", async () => {
+    feed = new OtherChatsFeed("1200px", "Second", false, new TimeFormats(t => DatePattern.format(t, "h:mm:ss a")))
+      .own("Go.", 55).reply("First.", 55).reply("Second.", 55);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
     const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
-    const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time")).getBoundingClientRect();
-    const text = Required.of(continued.querySelector<HTMLElement>(".nol-message-part-run")).getBoundingClientRect();
+    const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+    const text = Required.of(continued.querySelector<HTMLElement>(".nol-message-part-run"));
+    const gap = AppearanceFixture.measureLook("space-3");
 
-    expect(time.width).toBeGreaterThan(0);
-    AppearanceFixture.expectPixels(text.left - time.right, AppearanceFixture.measureLook("space-3"));
+    AppearanceFixture.expectPixels(text.getBoundingClientRect().left - time.getBoundingClientRect().right, gap);
+    feed.view.element().style.width = "600px";
+    await Wait.until(() => expect(time.getBoundingClientRect().top).toBeGreaterThan(text.getBoundingClientRect().bottom));
+    feed.view.element().style.width = "1200px";
+    await Wait.until(() => AppearanceFixture.expectPixels(text.getBoundingClientRect().left - time.getBoundingClientRect().right, gap));
   });
 
   it("keeps one column of times and one of checks for every From line, in groups too, wherever its sender's name ends", async () => {
