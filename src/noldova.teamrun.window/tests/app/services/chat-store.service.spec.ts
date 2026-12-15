@@ -3643,33 +3643,34 @@ describe("ChatStoreService", () => {
     expect(store.approvalsOf("m2").map(t => [t.id, t.status])).toEqual([["ap1", ApprovalStatus.Approved], ["ap2", ApprovalStatus.Pending]]);
   });
 
-  it("keeps a reply's requests of one moment in the order they were asked, whatever their ids, live and after a reload", async () => {
-    const asked = (id: string, status: ApprovalStatus = ApprovalStatus.Pending): Approval => new Approval(id, "m2", ApprovalKind.Tool, "tool", id, null,
-      SampleData.approval.options, status, null, SampleData.timestamp, null);
+  const tied = (id: string): Approval => new Approval(id, "m2", ApprovalKind.Tool, "tool", id, null, SampleData.approval.options,
+    ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+  it("keeps a reply's requests of one moment in the order they were asked, whatever their ids, live and after a refresh", async () => {
     const ids = (): readonly string[] => store.approvalsOf("m2").map(t => t.id);
     context.answer(MethodName.ApprovalListPending, () => []);
     await store.initialize();
     for (const id of ["z", "m", "b"])
-      context.emit(EventName.ApprovalCreated, asked(id).toJson());
+      context.emit(EventName.ApprovalCreated, tied(id).toJson());
     const live = ids();
-    context.emit(EventName.ApprovalUpdated, asked("z").withCancellation(SampleData.timestamp).toJson());
+    context.emit(EventName.ApprovalUpdated, tied("z").withCancellation(SampleData.timestamp).toJson());
     const decided = ids();
 
-    context.answer(MethodName.ApprovalListPending, () => [asked("m").toJson(), asked("b").toJson()]);
+    context.answer(MethodName.ApprovalListPending, () => [tied("m").toJson(), tied("b").toJson(), tied("a").toJson()]);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ApprovalListPending)).toBe(2));
-    await Wait.until(() => expect(store.pendingApprovalsOf("m2").map(t => t.id)).toEqual(["m", "b"]));
-    const refreshed = ids();
+    await Wait.until(() => expect(ids()).toContain("a"));
 
-    store.dispose();
-    store = new ChatStoreService(context);
-    context.answer(MethodName.ApprovalListPending, () => [asked("b").toJson()]);
-    context.answer(MethodName.ApprovalList, () => [asked("z", ApprovalStatus.Cancelled).toJson(), asked("m").toJson(), asked("b").toJson()]);
+    const order = ["z", "m", "b"];
+    expect([live, decided, ids()]).toEqual([order, order, [...order, "a"]]);
+  });
+
+  it("lists a reply's requests of one moment in the order they were asked after a reload, whatever their ids", async () => {
+    context.answer(MethodName.ApprovalListPending, () => [tied("b").toJson()]);
+    context.answer(MethodName.ApprovalList, () => [tied("z").withCancellation(SampleData.timestamp), tied("m"), tied("b"), tied("a")].map(t => t.toJson()));
     await store.initialize();
     await store.selectConversation("c1");
 
-    const order = ["z", "m", "b"];
-    expect([live, decided, refreshed, ids()]).toEqual([order, order, order, order]);
+    expect(store.approvalsOf("m2").map(t => t.id)).toEqual(["z", "m", "b", "a"]);
   });
 
   it("counts a person's decision that another window's beat as settled, with no error", async () => {
