@@ -32,6 +32,8 @@ export enum EventName {
   ChatRewound = "ChatRewound",
   ChatDeleted = "ChatDeleted",
   PullRequestCreated = "PullRequestCreated",
+  PullRequestReleased = "PullRequestReleased",
+  BranchPushed = "BranchPushed",
   PlanUsageUpdated = "PlanUsageUpdated",
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
   BackgroundTaskOutput = "BackgroundTaskOutput",

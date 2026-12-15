@@ -37,6 +37,17 @@ export class MessageDetailTests {
   }
 
   @TestMethod
+  public keepsWhenItsCommandEndedOnlyWhenThatIsKnown(): void {
+    const ended = new MessageDetail(0, DetailKind.Command, "npm test", null, "t", null, [], [], "u");
+    const open = new MessageDetail(0, DetailKind.Command, "npm test", null, "t");
+
+    Assert.areEqual("u", MessageDetail.fromJson(ended.toJson()).endedAt);
+    Assert.isNull(MessageDetail.fromJson(open.toJson()).endedAt);
+    Assert.isFalse("endedAt" in open.toJson());
+    Assert.throws(() => new MessageDetail(0, DetailKind.Command, "npm test", null, "t", null, [], [], " "), ArgumentException);
+  }
+
+  @TestMethod
   public allowsEmptyTextWhenTheContentIsInThePayload(): void {
     const detail = new MessageDetail(0, DetailKind.FileChange, String.empty, { paths: ["src/app.ts"] }, "t");
 

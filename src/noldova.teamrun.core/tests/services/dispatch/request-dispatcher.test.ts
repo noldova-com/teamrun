@@ -2380,7 +2380,7 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     const created = new CreatedPullRequest(chat.id, "github.com", "noldova-com/app", 7, "feature", "https://github.com/noldova-com/app/pull/7",
       "2026-12-11T08:00:00.000Z");
-    await host.chats.recordPullRequestAsync(created);
+    await host.chats.recordPullRequestAsync(created, null);
 
     const listed = CreatedPullRequestList.fromJson(await RequestDispatcherTests.succeed(host, MethodName.CreatedPullRequestList, null));
 
