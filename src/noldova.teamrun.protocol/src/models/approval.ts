@@ -17,6 +17,7 @@ import { Resources } from "../resources.js";
 import { JsonDepth } from "../services/json-depth.js";
 import { ApprovalOption } from "./approval-option.js";
 import { ApprovalQuestion } from "./approval-question.js";
+import { HiddenRequest } from "./hidden-request.js";
 import { QuestionAnswer } from "./question-answer.js";
 
 export class Approval {
@@ -33,6 +34,7 @@ export class Approval {
   public readonly decidedAt: string | null;
   public readonly questions: readonly ApprovalQuestion[];
   public readonly answers: readonly QuestionAnswer[] | null;
+  public readonly hidden: HiddenRequest | null;
 
   public constructor(
     id: string,
@@ -47,7 +49,8 @@ export class Approval {
     createdAt: string,
     decidedAt: string | null,
     questions: readonly ApprovalQuestion[] = [],
-    answers: readonly QuestionAnswer[] | null = null) {
+    answers: readonly QuestionAnswer[] | null = null,
+    hidden: HiddenRequest | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
     ArgumentException.throwIfNullOrWhitespace(nativeKind, Resources.nativeKindField);
@@ -57,6 +60,8 @@ export class Approval {
       throw new ArgumentException(Resources.approvalWithoutOptions, Resources.optionsField);
     if ((status === ApprovalStatus.Pending) !== Object.isNull(decidedAt))
       throw new ArgumentException(Resources.approvalDecisionMismatch, Resources.decidedAtField);
+    if (status !== ApprovalStatus.Pending && !Object.isNull(hidden))
+      throw new ArgumentException(Resources.hiddenRequestEnded, Resources.hiddenField);
     Approval.validateDecision(options, status, decision);
     Approval.validateQuestions(kind, status, questions, answers);
 
@@ -73,6 +78,7 @@ export class Approval {
     this.decidedAt = decidedAt;
     this.questions = [...questions];
     this.answers = Object.isNull(answers) ? null : [...answers];
+    this.hidden = Object.isNull(hidden) ? null : new HiddenRequest(hidden.summary, JsonDepth.limit(hidden.payload, Resources.payloadMaximumDepth));
   }
 
   public static fromJson(value: unknown, path?: string): Approval {
@@ -92,7 +98,8 @@ export class Approval {
       reader.hasField(Resources.questionsField)
         ? reader.readObjectArray(Resources.questionsField).map(t => ApprovalQuestion.fromReader(t)) : [],
       reader.hasField(Resources.answersField)
-        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null);
+        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null,
+      reader.hasField(Resources.hiddenField) ? HiddenRequest.fromReader(reader.readObject(Resources.hiddenField)) : null);
   }
 
   public toJson(): JsonObject {
@@ -109,7 +116,8 @@ export class Approval {
       [Resources.createdAtField]: this.createdAt,
       [Resources.decidedAtField]: this.decidedAt,
       ...(this.questions.length === 0 ? {} : { [Resources.questionsField]: this.questions.map(t => t.toJson()) }),
-      ...(Object.isNull(this.answers) ? {} : { [Resources.answersField]: this.answers.map(t => t.toJson()) })
+      ...(Object.isNull(this.answers) ? {} : { [Resources.answersField]: this.answers.map(t => t.toJson()) }),
+      ...(Object.isNull(this.hidden) ? {} : { [Resources.hiddenField]: this.hidden.toJson() })
     };
   }
 
@@ -119,13 +127,21 @@ export class Approval {
       throw new ArgumentException(Resources.unknownDecision, Resources.decisionField);
 
     const status = chosen.outcome === ApprovalOutcome.Approved ? ApprovalStatus.Approved : ApprovalStatus.Denied;
-    return new Approval(this.id, this.messageId, this.kind, this.nativeKind, this.summary, this.payload, this.options, status, optionId, this.createdAt, decidedAt,
-      this.questions, status === ApprovalStatus.Approved ? answers : null);
+    return this.withoutTypedTextAs(status, optionId, decidedAt, status === ApprovalStatus.Approved ? answers : null);
   }
 
   public withCancellation(decidedAt: string): Approval {
-    return new Approval(this.id, this.messageId, this.kind, this.nativeKind, this.summary, this.payload, this.options, ApprovalStatus.Cancelled, null, this.createdAt, decidedAt,
-      this.questions);
+    return this.withoutTypedTextAs(ApprovalStatus.Cancelled, null, decidedAt, null);
+  }
+
+  public withoutTypedText(): Approval {
+    return Object.isNull(this.hidden) ? this : this.withoutTypedTextAs(this.status, this.decision, this.decidedAt, this.answers);
+  }
+
+  private withoutTypedTextAs(status: ApprovalStatus, decision: string | null, decidedAt: string | null, answers: readonly QuestionAnswer[] | null): Approval {
+    const { summary, payload } = this.hidden ?? this;
+    return new Approval(this.id, this.messageId, this.kind, this.nativeKind, summary, payload, this.options, status, decision, this.createdAt,
+      decidedAt, this.questions, answers);
   }
 
   private static validateQuestions(kind: ApprovalKind, status: ApprovalStatus, questions: readonly ApprovalQuestion[], answers: readonly QuestionAnswer[] | null): void {

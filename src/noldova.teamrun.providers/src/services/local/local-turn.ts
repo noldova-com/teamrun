@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, type IMcpToolHost,
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, HiddenRequest, type IMcpToolHost,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
@@ -223,9 +223,11 @@ export class LocalTurn {
   }
 
   private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject): Promise<boolean> {
+    const typed = TypedCallReader.read(input, tool);
     const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)],
+    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.input }) : null);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
   }
 

@@ -4548,6 +4548,11 @@ export declare class Approval {
    * otherwise. A secret question's answer is left out, since it is never stored.
    */
   public readonly answers: readonly QuestionAnswer[] | null;
+  /**
+   * What replaces the summary and the payload once the request has ended, for a call that types text; `null` for every other call and once
+   * it has ended.
+   */
+  public readonly hidden: HiddenRequest | null;
 
   /**
    * Initializes the approval.
@@ -4570,7 +4575,8 @@ export declare class Approval {
    * kind; copied.
    * @param answers The person's answers to an approved `Question` approval; `null`, the default,
    * otherwise; copied.
-   * @throws ArgumentException when the id, message id, native kind, summary, or creation timestamp
+   * @param hidden What replaces the summary and the payload once the request has ended; `null`, the default, when nothing does.
+   * @throws ArgumentException when a request that isn't pending has a hidden version; when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
    * pending or cancelled one names one; when the decision names no offered option; when the
@@ -4591,14 +4597,15 @@ export declare class Approval {
     createdAt: string,
     decidedAt: string | null,
     questions?: readonly ApprovalQuestion[],
-    answers?: readonly QuestionAnswer[] | null);
+    answers?: readonly QuestionAnswer[] | null,
+    hidden?: HiddenRequest | null);
 
   /**
    * Reads an approval from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `messageId`, `kind`, `nativeKind`,
    * `summary`, `payload`, the `options` array of objects, `status`, the nullable `decision`,
    * `createdAt`, and the nullable `decidedAt`, and optionally the `questions` and `answers`
-   * arrays, which only a `Question` approval carries.
+   * arrays, which only a `Question` approval carries, and the `hidden` object of a pending call that types text.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -4610,13 +4617,13 @@ export declare class Approval {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `messageId`, `kind`, `nativeKind`, `summary`, `payload`, the
    * `options` array of objects, `status`, the nullable `decision`, `createdAt`, and the nullable
-   * `decidedAt`, then the `questions` array when it asks questions and the `answers` array when
-   * they were answered.
+   * `decidedAt`, then the `questions` array when it asks questions, the `answers` array when
+   * they were answered and the `hidden` object when it has one.
    */
   public toJson(): JsonObject;
 
   /**
-   * Returns a decided copy: the status follows the chosen option's outcome.
+   * Returns a decided copy, with the hidden version's summary and payload when it has one: the status follows the chosen option's outcome.
    * @param optionId Id of the chosen option.
    * @param decidedAt ISO 8601 timestamp of the decision.
    * @param answers The person's answers, kept only when the chosen option approves; `null` by
@@ -4628,11 +4635,53 @@ export declare class Approval {
   public withDecision(optionId: string, decidedAt: string, answers?: readonly QuestionAnswer[] | null): Approval;
 
   /**
-   * Returns a cancelled copy, for a request whose reply ended first.
+   * Returns a cancelled copy, with the hidden version's summary and payload when it has one, for a request whose reply ended first.
    * @param decidedAt ISO 8601 timestamp of the cancellation.
    * @returns The copy.
    */
   public withCancellation(decidedAt: string): Approval;
+
+  /**
+   * Returns a copy with the hidden version's summary and payload and the same status, for a record that must never hold the typed text.
+   * @returns The copy, or this approval when it has no hidden version.
+   */
+  public withoutTypedText(): Approval;
+}
+
+/**
+ * What an approval shows of a call that types text once the request has ended: the same call without the text.
+ */
+export declare class HiddenRequest {
+  /**
+   * One line for the user, without the typed text.
+   */
+  public readonly summary: string;
+  /**
+   * The request's detail, without the typed text.
+   */
+  public readonly payload: JsonValue;
+
+  /**
+   * Initializes the hidden version.
+   * @param summary One line for the user; must not be blank.
+   * @param payload The request's detail.
+   * @throws ArgumentException when the summary is blank.
+   */
+  public constructor(summary: string, payload: JsonValue);
+
+  /**
+   * Reads a hidden version from a reader.
+   * @param reader The reader of an object with `summary` and `payload`.
+   * @returns The hidden version.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): HiddenRequest;
+
+  /**
+   * Renders the JSON object `fromReader` accepts.
+   * @returns The object with `summary` and `payload`.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -5057,6 +5106,13 @@ export declare class PermissionPayload {
    * and with a summary that repeats it hidden as the step hides it (`TypedSummary`); `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
+
+  /**
+   * Returns the request without the text a typing call sends: its served input masked, and of Terminal's and Computer use's details only those
+   * that never hold the text.
+   * @returns The copy, or this payload when its call types no text.
+   */
+  public withoutTypedText(): PermissionPayload;
 
   /**
    * Renders the JSON object `fromJson` accepts.

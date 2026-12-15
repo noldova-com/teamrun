@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
+import { PermissionDetailKind } from "../enums/permission-detail-kind.js";
 import { PermissionRisk } from "../enums/permission-risk.js";
 import { Resources } from "../resources.js";
 import { PermissionDetail } from "./permission-detail.js";
@@ -51,6 +52,19 @@ export class PermissionPayload {
       && PermissionPayload.canonical(input, tool) === PermissionPayload.canonical(this.served.input, tool);
   }
 
+  public withoutTypedText(): PermissionPayload {
+    const typed = Resources.typedDetailLabels.get(this.module) ?? [];
+    const served = this.served;
+    if (Object.isNull(served))
+      return this.details.some(t => typed.includes(t.label)) ? this.withHiddenDetails([], null) : this;
+    const field = Resources.hiddenInputFields.get(served.tool);
+    if (Object.isUndefined(field))
+      return this;
+    const input = TypedSummary.hideIn(served.tool, served.input);
+    const reasons = input === served.input ? Resources.typedReasonLabels : [];
+    return this.withHiddenDetails(reasons, { tool: served.tool, input: PermissionPayload.masked(input, field) });
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.moduleField]: this.module,
@@ -61,11 +75,29 @@ export class PermissionPayload {
     };
   }
 
+  private withHiddenDetails(reasons: readonly string[], served: { readonly tool: string; readonly input: JsonObject } | null): PermissionPayload {
+    const untyped = Resources.untypedDetailLabels.get(this.module);
+    const details = Object.isUndefined(untyped) ? this.details : this.details.map(t => Object.isNull(t.value)
+      || untyped.includes(t.label) || reasons.includes(t.label) ? t : new PermissionDetail(t.label, PermissionDetailKind.Secret, null));
+    return new PermissionPayload(this.module, this.subject, this.risk, details, served);
+  }
+
   private static canonical(value: JsonValue, tool: string): string {
     const hidden = Resources.hiddenInputFields.get(tool);
     const shown = PermissionPayload.isJsonObject(value) ? TypedSummary.hideIn(tool, value) : value;
     return JSON.stringify(shown, (key, entry: unknown) => key === hidden ? null : Object.isObject(entry) && !Array.isArray(entry)
       ? Object.fromEntries(Object.entries(entry).toSorted(([a], [b]) => a.localeCompare(b))) : entry);
+  }
+
+  private static masked(value: JsonObject, field: string): JsonObject {
+    return Object.fromEntries(Object.entries(value).map(([name, entry]) =>
+      [name, name === field ? Resources.maskedText : PermissionPayload.maskedEntry(entry, field)]));
+  }
+
+  private static maskedEntry(value: JsonValue, field: string): JsonValue {
+    if (Array.isArray(value))
+      return value.map(t => PermissionPayload.maskedEntry(t, field));
+    return PermissionPayload.isJsonObject(value) ? PermissionPayload.masked(value, field) : value;
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {

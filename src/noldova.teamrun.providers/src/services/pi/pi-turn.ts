@@ -11,7 +11,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, Resources as CoreResources, TurnDetail,
   TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, JsonDepth, type QuestionAnswer, QuestionOption,
-  ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+  HiddenRequest, ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -283,9 +283,11 @@ export class PiTurn {
     const input = call.hasField(Resources.inputField) ? call.readValue(Resources.inputField) : null;
     const controller = new AbortController();
     this.approvals.set(id, controller);
+    const typed = TypedCallReader.read(input, tool);
     const ask = new ApprovalAsk(id, PiTurn.classify(tool), tool, PiTurn.summarize(tool, input), { tool, input }, [
       new ApprovalOption(Resources.piAllowDecision, Resources.allowLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)],
+    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.input }) : null);
     let decision: string;
     try {
       decision = await this.listener.onApprovalRequested(ask, controller.signal);

@@ -32,6 +32,7 @@ import type {
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
+  HiddenRequest,
   ApprovalQuestion,
   AttachedFolderState,
   AttachmentContent,
@@ -8646,6 +8647,10 @@ export declare class ApprovalAsk {
    * The options the provider offers; a copy.
    */
   public readonly options: readonly ApprovalOption[];
+  /**
+   * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
+   */
+  public readonly hidden: HiddenRequest | null;
 
   /**
    * Initializes the ask.
@@ -8655,6 +8660,7 @@ export declare class ApprovalAsk {
    * @param summary One line for the user; must not be blank.
    * @param payload The provider's payload.
    * @param options The offered options; at least one.
+   * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -8663,7 +8669,8 @@ export declare class ApprovalAsk {
     nativeKind: string,
     summary: string,
     payload: JsonValue,
-    options: readonly ApprovalOption[]);
+    options: readonly ApprovalOption[],
+    hidden?: HiddenRequest | null);
 }
 
 /**

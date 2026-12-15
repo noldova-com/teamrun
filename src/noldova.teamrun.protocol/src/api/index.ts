@@ -31,6 +31,7 @@ export { Approval } from "../models/approval.js";
 export { ApprovalDecideParams } from "../models/methods/approval-decide-params.js";
 export { ApprovalOption } from "../models/approval-option.js";
 export { PermissionDetail } from "../models/permission-detail.js";
+export { HiddenRequest } from "../models/hidden-request.js";
 export { PermissionPayload } from "../models/permission-payload.js";
 export { TypedSummary } from "../models/typed-summary.js";
 export { ApprovalQuestion } from "../models/approval-question.js";

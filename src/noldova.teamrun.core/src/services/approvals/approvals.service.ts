@@ -59,7 +59,8 @@ export class ApprovalsService implements IApprovalsService {
     const json = JSON.stringify(approval.toJson());
     const parameters = [approval.id, approval.messageId, approval.messageId, approval.status, json, approval.createdAt, approval.createdAt];
     await this.context.messageTable.executeAsync(new MessageQuery(Resources.insertApproval, parameters, MessageReach.none), transaction);
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Insert, json, transaction);
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Insert,
+      ApprovalsService.recordedOf(approval), transaction);
   }
 
   public async updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void> {
@@ -69,7 +70,12 @@ export class ApprovalsService implements IApprovalsService {
     }
     const json = JSON.stringify(approval.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.updateApproval, [approval.status, json, new Date().toISOString(), approval.id]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Update, json, transaction);
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Update,
+      ApprovalsService.recordedOf(approval), transaction);
+  }
+
+  private static recordedOf(approval: Approval): string {
+    return JSON.stringify(approval.withoutTypedText().toJson());
   }
 
   private async queryAsync(statement: string, parameter: string, transaction?: SqlTransaction): Promise<readonly Approval[]> {

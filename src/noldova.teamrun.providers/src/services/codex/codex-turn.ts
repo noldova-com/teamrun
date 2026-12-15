@@ -11,7 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnOutcome, TurnResult, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, DetailKind, ObservedSettings, PlanStepStatus,
-  type QuestionAnswer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+  HiddenRequest, type QuestionAnswer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { UnsupportedServerRequestException } from "../../exceptions/unsupported-server-request.exception.js";
@@ -22,6 +22,7 @@ import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { PlanDetails } from "../plan-details.js";
 import { SummaryText } from "../summary-text.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { UsageValues } from "../usage-values.js";
 import type { CodexItemReader } from "./codex-item.reader.js";
 
@@ -391,7 +392,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       SummaryText.cut(values.length === 0 ? message : Resources.formatToolWithKeys(message, values)),
       { server, message, tool: approval[Resources.codexToolTitleField] ?? null, arguments: approval[Resources.codexToolParamsField] ?? null,
         ...CodexTurn.askerOf(subAgent) },
-      CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once)), signal);
+      CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once),
+      server === ProtocolResources.mcpServerName ? CodexTurn.hiddenOf(tool, toolParams, subAgent) : null), signal);
     if (decision !== Resources.declineDecision)
       return { [Resources.acpActionField]: Resources.acpAcceptAction, [Resources.contentField]: {},
         [Resources.acpMetaField]: decision === Resources.acceptForSessionDecision ? { [Resources.codexPersistField]: Resources.codexPersistSession } : null };
@@ -399,6 +401,16 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     if (!Object.isNull(asker))
       this.declined.add(asker);
     return { [Resources.acpActionField]: Resources.acpDeclineAction };
+  }
+
+  private static hiddenOf(tool: string | undefined, input: JsonObject | null, subAgent: string | null): HiddenRequest | null {
+    const typed = TypedCallReader.read(input, tool ?? TypedCallReader.nameFitting(input));
+    const mayType = Object.isUndefined(tool) && Resources.typedCallFields.some(t => Object.hasOwn(input ?? {}, t));
+    if (!typed.isTyped && !mayType)
+      return null;
+    const name = typed.name ?? Resources.unnamedTypedCall;
+    return new HiddenRequest(name, { server: ProtocolResources.mcpServerName, message: name, tool: typed.name,
+      arguments: typed.isTyped ? typed.input : null, ...CodexTurn.askerOf(subAgent) });
   }
 
   private runningCall(server: string): string | null {

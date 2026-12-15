@@ -823,6 +823,16 @@ export class Resources {
   public static readonly typedSummaryFields: ReadonlyMap<string, string> = new Map([["terminal_write", Resources.explanationField],
     [Resources.computerTypeTool, Resources.summaryField], [Resources.computerBatchTool, Resources.summaryField]]);
   public static readonly typedTextEnds: RegExp = /^[\s\p{Cc}]+|[\s\p{Cc}]+$/gu;
+  public static readonly maskedText: string = "••••••••";
+  public static readonly hiddenField: string = "hidden";
+  public static readonly hiddenRequestEnded: string = "Only a pending request holds a hidden version.";
+  public static readonly typedDetailLabels: ReadonlyMap<string, readonly string[]> = new Map([["terminal", ["Keys"]], ["computer-use", ["text", "arguments"]]]);
+  public static readonly askedReasonLabel: string = "Why you're asked";
+  public static readonly untypedDetailLabels: ReadonlyMap<string, readonly string[]> = new Map([
+    ["terminal", ["Terminal", "Terminal id", "Shared by you", "Shell", "Shell program", "Working folder", "Inside the session's working folder",
+      "At an empty prompt", "Holds characters that hide or reorder text, shown escaped", Resources.askedReasonLabel]],
+    ["computer-use", ["app", "identity", "input", "tool", Resources.askedReasonLabel]]]);
+  public static readonly typedReasonLabels: readonly string[] = ["Why", "summary"];
   public static readonly hiddenSummary: string = "Hidden, because it repeats the typed text.";
   public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
     "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", Resources.computerTypeTool,

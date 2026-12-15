@@ -10,7 +10,7 @@
 import "@noldova/context.core";
 import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer,
   TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalOption, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
+import { ApprovalOption, HiddenRequest, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
 
 import { ClaudeOutputScope } from "../../models/claude-output-scope.js";
 import { ClaudeShownQuestions } from "../../models/claude-shown-questions.js";
@@ -48,7 +48,9 @@ export class ClaudeHiddenListener implements ITurnListener {
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     return this.#listener.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, this.#diagnostics.hide(ask.nativeKind),
       this.#diagnostics.hide(ask.summary), this.#diagnostics.hideValue(ask.payload),
-      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson())))), signal);
+      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson()))),
+      Object.isNull(ask.hidden) ? null : new HiddenRequest(this.#diagnostics.hide(ask.hidden.summary),
+        this.#diagnostics.hideValue(ask.hidden.payload))), signal);
   }
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {

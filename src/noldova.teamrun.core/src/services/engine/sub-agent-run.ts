@@ -16,6 +16,7 @@ import {
   type ApprovalOption,
   type ObservedSettings,
   type PlanWindow,
+  HiddenRequest,
   type QuestionAnswer,
   type ReplyUsage,
   SubAgent,
@@ -298,7 +299,8 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     if (!this.asksThrough || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
       return await this.denyAsync(ask);
     const answer = await this.parent.onApprovalRequested(
-      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), this.signalOf(signal), this.id);
+      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options,
+        Object.isNull(ask.hidden) ? null : new HiddenRequest(ask.hidden.summary, this.named(ask.hidden.payload))), this.signalOf(signal), this.id);
     return !this.asksThrough || this.controller.signal.aborted ? SubAgentRun.deniedOf(ask) : answer;
   }
 

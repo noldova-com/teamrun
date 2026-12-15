@@ -36,8 +36,10 @@ import { ChatMemberParams,
   type Provenance,
   ReplyAction,
   ReplyPlan,
+  PermissionPayload,
   ReplyRetryingPayload,
   type RequestedSettings,
+  HiddenRequest,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -503,7 +505,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
-      ApprovalStatus.Pending, null, ReplyRun.now(), null);
+      ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.hidden);
     if (!Object.isNull(helper))
       this.helperApprovals.set(approval.id, helper);
     return (await this.awaitDecisionAsync(approval, signal)).optionId;
@@ -543,13 +545,19 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return null;
     this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
-      ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null);
+      ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ReplyRun.hiddenOf(ask));
     try {
       return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
     catch {
       return null;
     }
+  }
+
+  private static hiddenOf(ask: PermissionAsk): HiddenRequest | null {
+    const payload = PermissionPayload.fromJson(ask.payload);
+    const hidden = payload.withoutTypedText();
+    return hidden === payload ? null : new HiddenRequest(ask.title, hidden.toJson());
   }
 
   public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
