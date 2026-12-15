@@ -3792,6 +3792,22 @@ describe("ComposerComponent", () => {
       expect([...added().map(t => t.split(":").slice(2).join(":")), ...sent().slice(1).map(t => t.text)]).toEqual([rewound]);
     });
 
+    it("keeps an edit and its words when the question about a rewound message is closed", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, [], null).toJson());
+      await key("ArrowUp");
+      await type("first, changed");
+
+      await ChatStoreService.of(context).rewind(SampleData.userMessage, false);
+      ChatStoreService.of(context).offerRewoundDraft(SampleData.userMessage);
+      await Wait.until(() => expect(document.querySelector(".nol-teamrun-cancel")).not.toBeNull());
+      document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
+      await fixture.whenStable();
+
+      expect([Object.isUndefined(editingNote()), box().value, edited()]).toEqual([false, "first, changed", []]);
+    });
+
     it("keeps the text of an edit out of the chat's unsent message while it is open and after Escape, and adds a changed one when its tab closes", async () => {
       await running();
       await listed(waiting("w1", "And run the linter after that"));

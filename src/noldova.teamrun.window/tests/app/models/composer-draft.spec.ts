@@ -41,6 +41,13 @@ describe("ComposerDraft", () => {
     expect([after(""), after("typed more "), after("other")]).toEqual(["hello", "hello\n\ntyped more ", "hello\n\nother"]);
   });
 
+  it("changes only the lines between those a box's change kept at its start and end", () => {
+    const content = new ComposerDraft("c1", "hello\n\nfirst\nA\nend", []);
+    const merged = content.merged(new ComposerDraft("c1", "first\nA\nend", []), new ComposerDraft("c1", "first\nB\nend", []));
+
+    expect(merged.text).toBe("hello\n\nfirst\nB\nend");
+  });
+
   it("lets its files go, and empties for the same chat", () => {
     const attachment = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/other.txt"));
     const dispose = vi.spyOn(attachment, "dispose");
