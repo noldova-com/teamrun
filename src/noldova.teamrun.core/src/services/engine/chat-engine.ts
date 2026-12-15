@@ -165,7 +165,7 @@ import { WorkFolder } from "../../models/work-folder.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import type { LastingWork } from "../../models/lasting-work.js";
 import { LostWake } from "../../models/lost-wake.js";
-import type { ReplyMode } from "../../models/reply-mode.js";
+import { ReplyMode } from "../../models/reply-mode.js";
 import { SendAllowance } from "../../models/send-allowance.js";
 import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
@@ -1167,10 +1167,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async withdrawRefusedAsync(teammateId: string | null, chatId: string | null): Promise<void> {
     for (const [item, run] of [...this.state.replyRuns])
-      if ((Object.isNull(teammateId) || item.message.teammateId === teammateId) && (Object.isNull(chatId) || item.message.chatId === chatId)) {
-        const open = this.state.sessions.find(t => t.run === run);
-        await run.withdrawRefusedAsync(!Object.isUndefined(open) && (await this.toolModeOfAsync(open))?.readOnly === true ? open.session.readTools() : null);
-      }
+      if ((Object.isNull(teammateId) || item.message.teammateId === teammateId) && (Object.isNull(chatId) || item.message.chatId === chatId))
+        await run.withdrawRefusedAsync();
+  }
+
+  private async readsLeftAsync(run: ReplyRun, reply: Message, requested: RequestedSettings): Promise<readonly string[] | null> {
+    const open = this.state.sessions.find(t => t.run === run);
+    const mode = await this.toolModeOfAsync(open ?? new ReplyMode(reply, this.modeIn(requested)));
+    return mode?.readOnly === true ? open?.session.readTools() ?? [] : null;
   }
 
   private async modeGateCeilingAsync(item: ModeGateItem): Promise<ModeGateCeiling | null> {
@@ -1556,6 +1560,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain, this.owedWakes,
       ModeCeiling.of(this.registry.all(), handed));
     run.guardMode(this.modeGate);
+    run.followReads(() => this.readsLeftAsync(run, item.message, requested));
     return run;
   }
 

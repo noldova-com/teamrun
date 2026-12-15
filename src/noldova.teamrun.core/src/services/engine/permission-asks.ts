@@ -22,6 +22,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import { DecidedApproval } from "../../models/decided-approval.js";
+import type { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import { QueuedAnswer } from "../../models/queued-answer.js";
 import { QuestionReply } from "../../models/question-reply.js";
@@ -82,23 +83,56 @@ export class PermissionAsks {
 
   public async decideAsync(asked: ApprovalDecideParams): Promise<Approval> {
     const pending = await this.approvals.findAsync(asked.approvalId);
-    const reply = Object.isNull(pending) || !Object.isNull(ReplyRun.replyToOf(pending)) ? undefined
-      : [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId);
-    const allows = pending?.kind !== ApprovalKind.Question
-      && pending?.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved) === true;
-    const verdict = Object.isUndefined(reply) || !allows || Object.isNull(pending) ? null : await reply.decisionVerdictAsync(pending);
-    const refusal = verdict?.refusal ?? null;
-    const denial = Object.isNull(refusal) ? undefined : pending?.options.find(t => t.outcome === ApprovalOutcome.Denied);
-    const params = Object.isUndefined(denial) ? asked : new ApprovalDecideParams(asked.approvalId, denial.id);
-    const cancels = !Object.isNull(refusal) && Object.isUndefined(denial);
-    const gated = allows && Object.isNull(refusal) ? reply : undefined;
-    const generation = verdict?.generation ?? "";
-    const moved = (): boolean => !Object.isUndefined(gated) && gated.modeGeneration !== generation;
-    const saved = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval> => {
+    const allows = pending?.status === ApprovalStatus.Pending && pending.kind !== ApprovalKind.Question
+      && pending.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved);
+    const reply = allows ? [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId) : undefined;
+    const judgeAsync = async (): Promise<ModeGateVerdict | null> =>
+      Object.isUndefined(reply) || Object.isNullOrUndefined(pending) ? null : await reply.decisionVerdictAsync(pending);
+    let verdict = await judgeAsync();
+    let saved = await this.saveDecisionAsync(asked, reply, verdict);
+    while (Object.isNull(saved)) {
+      verdict = await judgeAsync();
+      saved = await this.saveDecisionAsync(asked, reply, verdict);
+    }
+    const { approval, queued } = saved;
+    if (saved.isWithdrawn)
+      return approval;
+    while (PermissionAsks.hasMoved(reply, verdict))
+      verdict = await judgeAsync();
+    const refused = !Object.isNull(verdict) && !Object.isNull(verdict.refusal);
+    const decided = refused && approval.status === ApprovalStatus.Approved ? PermissionAsks.refusedOf(approval) : approval;
+    if (decided !== approval)
+      await this.approvals.updateAsync(decided);
+    this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
+    const run = this.state.runs.get(decided.messageId);
+    const delivered = refused ? PermissionAsks.denialOf(decided) : asked;
+    if (Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id)) {
+      if (Object.isNull(delivered))
+        run.withdraw(decided.id);
+      else
+        run.decide(delivered);
+    }
+    const stop = verdict?.refusal ?? null;
+    if (!Object.isUndefined(reply) && !Object.isNull(stop) && verdict?.stops === true)
+      reply.stopRefused(stop);
+    if (!Object.isNull(queued)) {
+      this.queueAnswer(queued);
+      await this.sendAnswersAsync(queued.params.chatId);
+    }
+    return decided;
+  }
+
+  private async saveDecisionAsync(params: ApprovalDecideParams, reply: ReplyRun | undefined,
+    verdict: ModeGateVerdict | null): Promise<DecidedApproval | null> {
+    return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval | null> => {
       const approval = await this.approvals.findAsync(params.approvalId, transaction);
       if (Object.isNull(approval))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalNotFound(params.approvalId), [params.approvalId]);
-      if (approval.status !== ApprovalStatus.Pending)
+      const refused = !Object.isNull(verdict) && !Object.isNull(verdict.refusal);
+      const waits = approval.status === ApprovalStatus.Pending;
+      if (refused && !(waits && this.state.runs.get(approval.messageId)?.hasDecision(approval.id) === true))
+        return new DecidedApproval(waits ? PermissionAsks.refusedOf(approval) : approval, null, true);
+      if (!waits)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalNotPending(approval.id), [approval.id]);
       if (!approval.options.some(t => t.id === params.optionId))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatUnknownDecisionOption(approval.id, params.optionId), [approval.id, params.optionId]);
@@ -108,34 +142,13 @@ export class PermissionAsks {
         return await this.decidePostedAsync(approval, params, replyTo, transaction);
 
       this.requireDecision(approval);
-      const decision = moved() ? PermissionAsks.refusedOf(approval) : cancels ? approval.withCancellation(new Date().toISOString())
+      if (PermissionAsks.hasMoved(reply, verdict))
+        return null;
+      const decision = refused ? PermissionAsks.refusedOf(approval)
         : approval.withDecision(params.optionId, new Date().toISOString(), PermissionAsks.keptAnswers(approval, params));
       await this.approvals.updateAsync(decision, transaction);
       return new DecidedApproval(decision, null);
     });
-    const { queued } = saved;
-    const late = moved();
-    const decided = late && saved.approval.status === ApprovalStatus.Approved ? PermissionAsks.refusedOf(saved.approval) : saved.approval;
-    if (decided !== saved.approval)
-      await this.approvals.updateAsync(decided);
-    const again = late && !Object.isUndefined(gated) ? await gated.decisionVerdictAsync(saved.approval) : verdict;
-    this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
-    const run = this.state.runs.get(decided.messageId);
-    const delivered = late ? PermissionAsks.denialOf(decided) : cancels ? null : params;
-    if (Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id)) {
-      if (Object.isNull(delivered))
-        run.withdraw(decided.id);
-      else
-        run.decide(delivered);
-    }
-    const stop = again?.refusal ?? null;
-    if (!Object.isUndefined(reply) && !Object.isNull(stop) && again?.stops === true)
-      reply.stopRefused(stop);
-    if (!Object.isNull(queued)) {
-      this.queueAnswer(queued);
-      await this.sendAnswersAsync(queued.params.chatId);
-    }
-    return decided;
   }
 
   public async askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
@@ -158,20 +171,15 @@ export class PermissionAsks {
     if (PermissionAsks.isRefusedReading(turn, mode, ask))
       return PermissionAnswer.Denied;
     if (Object.isNull(mode) || !mode.unrestricted)
-      return await this.askInModeAsync(turn, ask, signal);
+      return await turn.run.onPermissionRequested(ask, signal);
     const payload = PermissionPayload.fromJson(ask.payload);
     const reason = PermissionAsks.unrestrictedReasonOf(ask, payload);
     if (Object.isNull(reason))
       return PermissionAnswer.AllowedOnce;
     const explained = new PermissionPayload(payload.module, payload.subject, payload.risk,
       [...payload.details, new PermissionDetail(Resources.unrestrictedAskReasonLabel, PermissionDetailKind.Text, reason)], payload.served);
-    return await this.askInModeAsync(turn, new PermissionAsk(ask.action, ask.title, explained.toJson(), ask.remembersInChat, ask.allowAlwaysLabel,
+    return await turn.run.onPermissionRequested(new PermissionAsk(ask.action, ask.title, explained.toJson(), ask.remembersInChat, ask.allowAlwaysLabel,
       ask.takeOverLabel, ask.id, ask.offersAllowOnce, ask.isSessionOwned), signal);
-  }
-
-  private async askInModeAsync(turn: TurnToolSession, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
-    const answer = await turn.run.onPermissionRequested(ask, signal);
-    return answer !== PermissionAnswer.Denied && PermissionAsks.isRefusedReading(turn, await this.toolModeOfAsync(turn), ask) ? PermissionAnswer.Denied : answer;
   }
 
   private static isRefusedReading(turn: TurnToolSession, mode: ProviderMode | null, ask: PermissionAsk): boolean {
@@ -196,8 +204,7 @@ export class PermissionAsks {
       new PermissionDetail(Resources.sendMessageLabel, PermissionDetailKind.AgentText, text)
     ]);
     if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended, mode?.readOnly === true)
-      !== PermissionAnswer.AllowedOnce
-      || (mode?.readOnly !== true && (await this.toolModeOfAsync(open))?.readOnly === true))
+      !== PermissionAnswer.AllowedOnce)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     return ask.binding;
   }
@@ -308,6 +315,10 @@ export class PermissionAsks {
     return new Approval(approval.id, approval.messageId, approval.kind, approval.nativeKind, approval.summary,
       { [Resources.replyToField]: replyTo, ...isUnsent ? { [Resources.answerUnsentField]: true } : {} }, approval.options, approval.status, approval.decision,
       approval.createdAt, approval.decidedAt, approval.questions, approval.answers);
+  }
+
+  private static hasMoved(reply: ReplyRun | undefined, verdict: ModeGateVerdict | null): boolean {
+    return !Object.isUndefined(reply) && !Object.isNull(verdict) && Object.isNull(verdict.refusal) && reply.modeGeneration !== verdict.generation;
   }
 
   private static refusedOf(approval: Approval): Approval {

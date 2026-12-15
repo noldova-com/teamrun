@@ -163,6 +163,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly helperApprovals: Map<string, string> = new Map();
   private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
+  private readsAsync: () => Promise<readonly string[] | null> = () => Promise.resolve(null);
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
@@ -364,17 +365,28 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
     const gated = this.gated;
-    return await this.grantVerdictAsync(Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision
-      : this.gate.decisionPathOf(gated.kind, approval.nativeKind), this.helperApprovals.get(approval.id) ?? null);
+    const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.gate.decisionPathOf(gated.kind, approval.nativeKind);
+    for (;;) {
+      const verdict = await this.grantVerdictAsync(path, this.helperApprovals.get(approval.id) ?? null);
+      if (!Object.isNull(verdict.refusal) || this.readOnlyAsks.has(approval.id))
+        return verdict;
+      const reads = await this.readsAsync();
+      if (this.modeGeneration === verdict.generation)
+        return Object.isNull(reads) || !ReplyRun.isRefusedReading(approval, reads) ? verdict
+          : new ModeGateVerdict(Resources.formatApprovalWithdrawn(approval.id), false, verdict.generation);
+    }
   }
 
-  public async withdrawRefusedAsync(reads: readonly string[] | null): Promise<void> {
+  public followReads(readsAsync: () => Promise<readonly string[] | null>): void {
+    this.readsAsync = readsAsync;
+  }
+
+  public async withdrawRefusedAsync(): Promise<void> {
     for (const approval of await this.approvals.listPendingAsync(this.message.id)) {
       if (!Object.isNull(ReplyRun.replyToOf(approval)) || !ReplyRun.offersGrant(approval) || !this.run.hasDecision(approval.id))
         continue;
       const verdict = await this.decisionVerdictAsync(approval);
-      if ((Object.isNull(verdict.refusal) && !(!Object.isNull(reads) && !this.readOnlyAsks.has(approval.id) && ReplyRun.isRefusedReading(approval, reads)))
-        || !this.run.hasDecision(approval.id))
+      if (Object.isNull(verdict.refusal) || !this.run.hasDecision(approval.id))
         continue;
       const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
       if (Object.isUndefined(denial))
@@ -384,7 +396,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       const effective = Object.isUndefined(denial) ? approval.withCancellation(ReplyRun.now()) : approval.withDecision(denial.id, ReplyRun.now());
       await this.approvals.updateAsync(effective);
       this.events.publish(new Event(EventName.ApprovalUpdated, effective.toJson()));
-      if (!Object.isNull(verdict.refusal) && verdict.stops)
+      if (verdict.stops)
         this.stopRefused(verdict.refusal);
     }
   }
@@ -582,7 +594,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
     await this.startAsync();
-    return await this.onPermissionRequested(ask, signal);
+    return await this.onPermissionRequested(ask, signal, true);
   }
 
   public async onObservedAsync(observed: ObservedSettings): Promise<void> {
