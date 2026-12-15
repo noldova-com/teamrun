@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
-  MessageStatus, MethodName, ReplyRetryingPayload
+  MessageStatus, MethodName, ReplyRetryingPayload, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -270,6 +270,21 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
     expect(statsNotes()).toContain(Resources.tooManyRepliesNote);
     expect(await copiedAsync("m1200")).toEqual([said.slice(first - 1).join("\n\n")]);
+  });
+
+  it("reads a long run's earlier replies in pages as large as allowed, without reading rows twice, up to the rows it counts", async () => {
+    const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    await feed.openAsync();
+    const first = said.length - Resources.joinedRepliesReach;
+    await Wait.until(() => expect(feed.view.store().historyOf("c1")?.held.at(0)?.sequence).toBe(first));
+    await feed.view.settleAsync();
+    const reads = feed.earlierReads();
+
+    expect(reads.length).toBeLessThan(Resources.joinedRepliesReach / Resources.messagePageSize);
+    expect(reads.reduce((sum, t) => sum + t, 0)).toBeLessThanOrEqual(said.length - Resources.messagePageSize);
+    expect(reads.every(t => t <= ProtocolResources.maximumPageSize)).toBe(true);
+    expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
   });
 
   it("says the earlier replies aren't counted while they're read, also past a hidden reply, and copies them all once they are", async () => {

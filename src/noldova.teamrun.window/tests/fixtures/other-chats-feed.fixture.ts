@@ -37,6 +37,7 @@ export class OtherChatsFeed {
   private readonly messages: Message[] = [];
   private readonly pages: ListedPages = new ListedPages(() => this.messages);
   private readonly earlier: DeferredResponse = new DeferredResponse();
+  private readonly earlierLimits: number[] = [];
   private readonly fixture: ComponentFixture<HistoryComponent>;
 
   public readonly context: FakeWindowPartContext;
@@ -50,7 +51,7 @@ export class OtherChatsFeed {
         .map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
-      .answer(MethodName.MessagePage, t => this.pages.pageOf(t));
+      .answer(MethodName.MessagePage, t => this.pageOf(t));
     ChatDetails.register(this.context);
     const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
       ChatStoreService.provider];
@@ -175,20 +176,24 @@ export class OtherChatsFeed {
   }
 
   public holdEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
-      : this.earlier.promise.then(() => this.pages.pageOf(t)));
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
+      : this.earlier.promise.then(() => this.pageOf(t)));
     return this;
   }
 
   public failEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
       : Promise.reject(new Error("The chat can't be read.")));
     return this;
   }
 
   public allowEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => this.pages.pageOf(t));
+    this.context.answer(MethodName.MessagePage, t => this.pageOf(t));
     return this;
+  }
+
+  public earlierReads(): readonly number[] {
+    return [...this.earlierLimits];
   }
 
   public async readEarlierAsync(): Promise<void> {
@@ -351,6 +356,13 @@ export class OtherChatsFeed {
     ChatStoreService.release(this.context);
     AppearanceFixture.reset();
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+  }
+
+  private pageOf(parameters: JsonValue): JsonValue {
+    const read = MessagePageParams.fromJson(parameters);
+    if (!Object.isNull(read.beforeSequence))
+      this.earlierLimits.push(read.limit);
+    return this.pages.pageOf(parameters);
   }
 
   private textsOf(row: HTMLElement): string[] {
