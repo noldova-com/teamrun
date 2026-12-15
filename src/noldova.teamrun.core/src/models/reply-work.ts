@@ -23,6 +23,7 @@ export class ReplyWork {
   private depth: number;
   private count: number;
   private chosen: Provider | null;
+  private order: number;
 
   public readonly message: Message;
   public readonly instructions: string | null;
@@ -40,6 +41,7 @@ export class ReplyWork {
     this.trigger = trigger;
     this.depth = hop;
     this.count = turns;
+    this.order = message.sequence;
     this.wake = wake;
     this.chain = chain ?? message.id;
     this.continued = continued;
@@ -56,6 +58,10 @@ export class ReplyWork {
 
   public get turns(): number {
     return this.count;
+  }
+
+  public get place(): number {
+    return this.order;
   }
 
   public get provenance(): Provenance {
@@ -111,6 +117,10 @@ export class ReplyWork {
 
   public moveTo(provider: Provider): void {
     this.chosen = provider;
+  }
+
+  public moveToPlace(place: number): void {
+    this.order = place;
   }
 
   public start(): void {

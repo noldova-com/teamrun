@@ -426,6 +426,50 @@ export class ParticipantContextTests {
     Assert.isNull(await context.createSummaryPromptAsync(ParticipantContextTests.answer(chat.id, 5, sent.id, bob.id, "Bob"), sent, null, null));
   }
 
+  @TestMethod
+  public async leavesAMessageThatStillWaitsForTheTeammateOutOfAHandoverAndKeepsOneThatWaitsForAnother(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 5, "Mine first");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "Build it"), ParticipantContextTests.user(chat.id, 1, "For Alice later"),
+      ParticipantContextTests.reply(chat.id, 2, "u1"), ParticipantContextTests.user(chat.id, 3, "For Bob later"),
+      ParticipantContextTests.turn(chat.id, 4, "u3", MessageStatus.Pending, null, "bob"), sent])
+      await host.messages.insertAsync(message);
+
+    const handover = await new ParticipantContext(host.messages, host.teammates, host.chats).createHandoverAsync(ParticipantContextTests.reply(chat.id, 6, sent.id), sent,
+      null, [], null, null);
+
+    Assert.areEqual("true,false,true,true", ["Build it", "For Alice later", "For Bob later", "Mine first"].map(t => handover?.text.includes(t)).join());
+  }
+
+  @TestMethod
+  public async givesAResumedSessionEachEarlierMessageWhoseReplyItNeverRanOnceAndLeavesOutOneThatStillWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 13, "Go on");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "Stopped before its turn"), ParticipantContextTests.turn(chat.id, 1, "u0", MessageStatus.Cancelled, null),
+      ParticipantContextTests.turn(chat.id, 2, "u0", MessageStatus.Cancelled, null), ParticipantContextTests.turn(chat.id, 3, "gone", MessageStatus.Cancelled, null),
+      ParticipantContextTests.turn(chat.id, 4, null, MessageStatus.Cancelled, null),
+      ParticipantContextTests.user(chat.id, 5, "Read by the session"), ParticipantContextTests.turn(chat.id, 6, "u5", MessageStatus.Completed, "s1"),
+      ParticipantContextTests.user(chat.id, 7, "Read by another session"), ParticipantContextTests.turn(chat.id, 8, "u7", MessageStatus.Completed, "s2"),
+      ParticipantContextTests.user(chat.id, 9, "Still waits"), ParticipantContextTests.reply(chat.id, 10, "u9"),
+      ParticipantContextTests.user(chat.id, 11, "Went first"), ParticipantContextTests.turn(chat.id, 12, "u11", MessageStatus.Completed, "s1"), sent])
+      await host.messages.insertAsync(message);
+
+    const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats).createAsync(ParticipantContextTests.reply(chat.id, 14, sent.id), sent, "s1");
+
+    Assert.areEqual("1,0,1,0,0,1", ["Stopped before its turn", "Read by the session", "Read by another session", "Still waits", "Went first", "Go on"]
+      .map(t => prompt.split(t).length - 1).join(), prompt);
+    Assert.isTrue(prompt.endsWith("User: Go on"), prompt);
+  }
+
+  private static turn(chatId: string, sequence: number, inReplyTo: string | null, status: MessageStatus, session: string | null, teammateId: string = "alice"): Message {
+    const ran = !Object.isNull(session);
+    return new Message(`r${sequence}`, chatId, sequence, MessageAuthor.Provider, inReplyTo, status, [],
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), session, ran),
+      "t", ran ? "t1" : null, status === MessageStatus.Pending ? null : "t2", [], teammateId, teammateId);
+  }
+
   private static user(chatId: string, sequence: number, text: string, sender: MessageSender | null = null): Message {
     return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t")], null, "t", null, "t", [], null, null, [], sender);

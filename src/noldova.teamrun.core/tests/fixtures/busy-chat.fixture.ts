@@ -1,0 +1,143 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { SqlQuery } from "@noldova/context.data.sql";
+import type { TurnRequest, TurnSteer } from "@noldova/teamrun.core";
+import { type Chat, ChatIdParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
+  RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, type WaitingMessage, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+
+import { ChangeSignal } from "./change-signal.fixture.js";
+import type { CoreHost } from "./core-host.fixture.js";
+import { Listed } from "./listed.fixture.js";
+
+export class BusyChat {
+  public static readonly wake: string = "wake";
+  private static readonly outsider: string = "outsider";
+  private readonly host: CoreHost;
+  private readonly other: Chat;
+  private readonly gates: Map<string, PromiseWithResolvers<void>> = new Map();
+  public readonly home: Chat;
+  public readonly ada: Teammate;
+  public readonly bob: Teammate;
+  public steer: ((steer: TurnSteer) => Promise<boolean>) | null = null;
+  public duringTurn: ((label: string) => Promise<void>) | null = null;
+
+  private constructor(host: CoreHost, home: Chat, other: Chat, ada: Teammate, bob: Teammate) {
+    this.host = host;
+    this.home = home;
+    this.other = other;
+    this.ada = ada;
+    this.bob = bob;
+  }
+
+  public static async createAsync(host: CoreHost): Promise<BusyChat> {
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const addAsync = async (name: string): Promise<Teammate> => host.teammates.createAsync(new TeammateCreateParams(name, null,
+      (await host.createProviderAsync("fake", name)).id, Harness.Provider, null, null));
+    const chat = new BusyChat(host, await host.createChatAsync(project, "Home"), await host.createChatAsync(project, "Other"), await addAsync("Ada"),
+      await addAsync("Bob"));
+    host.adapter.holdTurn = (request, signal) => chat.holdAsync(request, signal);
+    return chat;
+  }
+
+  public hold(label: string): () => void {
+    const gate = Promise.withResolvers<void>();
+    this.gates.set(label, gate);
+    return () => gate.resolve();
+  }
+
+  public async startAsync(label: string): Promise<MessageSendResult> {
+    const sent = await this.host.engine.sendAsync(this.paramsOf(label, [this.ada]));
+    await this.startedAsync(label);
+    return sent;
+  }
+
+  public async startOutsiderAsync(): Promise<void> {
+    this.hold(BusyChat.outsider);
+    await this.host.engine.sendAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, new RequestedSettings("fake", null, null),
+      (await this.host.providerOfAsync()).id));
+    await this.startedAsync(BusyChat.outsider);
+  }
+
+  public sendFromOtherAsync(label: string, teammate: Teammate = this.ada): Promise<MessageSendResult> {
+    return this.host.engine.sendAsync(new MessageSendParams(this.home.id, `@${teammate.name} #${label}`, null, null, [], [teammate.id], null,
+      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment)));
+  }
+
+  public writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
+    return this.host.engine.addWaitingAsync(new WaitingMessageAddParams(this.paramsOf(label, teammates), delivery));
+  }
+
+  public async addWakeAsync(id: string, source: Message, place: number | null = null, text: string | null = `#${id}`): Promise<void> {
+    const json = { id, kind: "Reply", chatId: this.home.id, sourceMessageId: source.id, watchedChatId: this.other.id, watchedIds: ["gone"], state: "Ready", text,
+      hop: 1, createdAt: "t", turns: 1, ...Object.isNull(place) ? {} : { place } };
+    await this.host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, 'Ready', ?, 't')",
+      [id, this.home.id, JSON.stringify(json)]));
+  }
+
+  public async startedAsync(label: string): Promise<void> {
+    await this.host.until(`the turn of ${label}`, () => this.labels().includes(label));
+  }
+
+  public async endsAsync(count: number): Promise<string> {
+    await this.host.until(`${count} turns`, () => this.order().length >= count);
+    this.gates.get(BusyChat.outsider)?.resolve();
+    await this.host.engine.waitForIdle();
+    return this.order().join();
+  }
+
+  public order(): readonly string[] {
+    return this.labels().filter(t => t !== BusyChat.outsider);
+  }
+
+  public requestOf(label: string): TurnRequest {
+    return Listed.at(this.host.adapter.requests.filter(t => BusyChat.labelOf(t) === label), 0);
+  }
+
+  public async messagesAsync(): Promise<readonly Message[]> {
+    return this.host.messages.listAsync(new MessageListParams(this.home.id, null));
+  }
+
+  public async replyToAsync(label: string): Promise<Message> {
+    const messages = await this.messagesAsync();
+    const asked = messages.find(t => t.author === MessageAuthor.User && t.details[0]?.text.endsWith(`#${label}`) === true);
+    return Listed.at(messages.filter(t => t.inReplyTo === asked?.id), 0);
+  }
+
+  public async waitingAsync(): Promise<string> {
+    return (await this.host.engine.listWaitingAsync(new ChatIdParams(this.home.id))).messages.map(t => `${t.message.text.split("#").at(-1)}:${t.delivery}`).join();
+  }
+
+  private labels(): readonly string[] {
+    return this.host.adapter.requests.map(t => BusyChat.labelOf(t));
+  }
+
+  private async holdAsync(request: TurnRequest, signal: AbortSignal): Promise<void> {
+    const label = BusyChat.labelOf(request);
+    if (!Object.isNull(this.steer) && label !== BusyChat.outsider)
+      this.host.adapter.lastListener?.onSteerable?.(this.steer);
+    ChangeSignal.notify();
+    await this.duringTurn?.(label);
+    const gate = this.gates.get(label);
+    if (Object.isUndefined(gate))
+      return;
+    const stopped = Promise.withResolvers<void>();
+    signal.addEventListener("abort", () => stopped.resolve(), { once: true });
+    await Promise.race([gate.promise, stopped.promise]);
+  }
+
+  private paramsOf(label: string, teammates: readonly Teammate[]): MessageSendParams {
+    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [], teammates.map(t => t.id));
+  }
+
+  private static labelOf(request: TurnRequest): string {
+    return [...request.prompt.matchAll(/#(\w+)/g)].at(-1)?.[1] ?? BusyChat.wake;
+  }
+}

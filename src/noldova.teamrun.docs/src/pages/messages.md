@@ -185,7 +185,7 @@ A message you send then goes one of three ways:
 | Way | What it does | Key |
 |---|---|---|
 | **Steer** | Goes into the running reply, once the reply can take it. | Enter, by default |
-| **Queue** | Waits, and goes as the next turn once the replies end. | Alt+Enter |
+| **Queue** | Waits, and goes as the next turn once the running reply ends. | Alt+Enter |
 | **Stop and send** | Stops the running replies and goes first. | Ctrl+Enter, Cmd+Enter on macOS |
 
 Enter does what **While a reply runs, Enter** in [Settings](settings.md#composer) says: **Steer** by default, **Queue** or **Stop and send**.
@@ -200,6 +200,13 @@ On other providers, a steered message waits as a queued one, and the list says w
 ### Waiting messages
 
 Messages waiting their turn show above the box, under **Waiting** with their count.
+
+Your messages go first: each is answered right after the running reply, in the order you wrote them.
+Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
+A steered message that can't go into the running reply gets the same place.
+A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
+While a reply waits for your answer, your message to another teammate goes ahead.
+
 Each one's menu has:
 
 - **Edit:** change its text.

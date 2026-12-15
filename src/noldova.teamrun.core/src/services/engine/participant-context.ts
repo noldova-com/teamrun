@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, InstructionKey, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
-  MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+  MessagePageParams, MessageStatus, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -56,6 +56,7 @@ export class ParticipantContext {
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
     const steered = new Map<string, number[]>();
+    const waits = new Set<string>();
     let remaining = Resources.joinPreambleMaximumCharacters;
     let before = reply.sequence;
     let omitted = false;
@@ -102,19 +103,21 @@ export class ParticipantContext {
             lines.delete(sequence);
           lateRead = true;
           const ended = await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt);
-          late = new MessagePage(ended, false, false, page.count);
+          late = new MessagePage(await this.withUnreadAsync(ended, message, reply, sent, nativeSessionId, forked), false, false, page.count);
           break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
         if (!Object.isNull(into))
           steered.set(into, [...steered.get(into) ?? [], message.sequence]);
         if (message.author === MessageAuthor.Provider && !Object.isNull(message.inReplyTo)) {
-          if (message.teammateId === reply.teammateId)
+          if (ParticipantContext.waitsFor(message, reply.teammateId))
+            waits.add(message.inReplyTo);
+          else if (message.teammateId === reply.teammateId)
             answered.add(message.inReplyTo);
           else
             ParticipantContext.addRecipient(recipients, message.inReplyTo, message.teammateName);
         }
-        if (message.id === sent.id)
+        if (message.id === sent.id || waits.has(message.id))
           continue;
         const text = this.textOf(message, teammates);
         if (text.length === 0)
@@ -160,7 +163,9 @@ export class ParticipantContext {
 
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
     instructions: string | null, summary: ChatSummary | null = null): Promise<HandoverPrompt | null> {
-    const chat = await this.chatBeforeAsync(reply, continued);
+    const before = await this.chatBeforeAsync(reply, continued);
+    const waits = new Set(before.filter(t => ParticipantContext.waitsFor(t, reply.teammateId)).map(t => t.inReplyTo));
+    const chat = before.filter(t => !waits.has(t.id));
     const teammates = await this.teammatesAsync();
     const edits = await this.editsAsync();
     const titles = await this.titlesAsync([...chat, sent]);
@@ -360,6 +365,25 @@ export class ParticipantContext {
     const chat = (await this.messages.listAsync(new MessageListParams(reply.chatId, null))).filter(t => t.sequence < reply.sequence);
     const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
     return chat.slice(reset + 1).filter(t => t.sequence < end.sequence);
+  }
+
+  private async withUnreadAsync(ended: readonly Message[], previous: Message, reply: Message, sent: Message, nativeSessionId: string, forked: boolean)
+    : Promise<readonly Message[]> {
+    const read = new Set([sent.id, ...ended.map(t => t.id)]);
+    const unread: Message[] = [];
+    for (const { inReplyTo } of ended.filter(t => t.author === MessageAuthor.Provider && t.teammateId === reply.teammateId
+      && t.status !== MessageStatus.Pending && !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked))) {
+      const asked = Object.isNull(inReplyTo) || read.has(inReplyTo) ? null : await this.messages.findAsync(inReplyTo);
+      if (Object.isNull(asked) || asked.sequence > previous.sequence)
+        continue;
+      read.add(asked.id);
+      unread.push(asked);
+    }
+    return [...ended, ...unread].toSorted((t, u) => t.sequence - u.sequence);
+  }
+
+  private static waitsFor(message: Message, teammateId: string | null): boolean {
+    return message.author === MessageAuthor.Provider && message.teammateId === teammateId && message.status === MessageStatus.Pending;
   }
 
   private async teammatesAsync(): Promise<ReadonlyMap<string, Teammate>> {

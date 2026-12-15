@@ -17553,6 +17553,12 @@ export declare class ReplyWork {
   public get hop(): number;
 
   /**
+   * Where this reply stands among the waiting replies to other chats' messages and the ready wakes of its chat: its message's number, or for a
+   * wake's reply the number the chat's next message had when the wake became ready.
+   */
+  public get place(): number;
+
+  /**
    * How many turns led to this one along its chain's path, counting itself: 1 for a reply to the person's message, one more for each mention,
    * send or wake, and the most of the hand-offs it joined; `hop` and one unless the constructor says otherwise.
    */
@@ -17623,6 +17629,12 @@ export declare class ReplyWork {
    * @param origin The sending reply.
    */
   public sendFrom(origin: ReplyWork): void;
+
+  /**
+   * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.
+   * @param place The number to stand at.
+   */
+  public moveToPlace(place: number): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
