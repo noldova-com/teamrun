@@ -4958,7 +4958,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(marked()).toEqual(["late"]));
 
     release();
-    await store().linkedFoldersAsync(SampleData.reply, [early]);
+    await store().linkedFoldersAsync(SampleData.reply.chatId, [early]);
     await fixture.whenStable();
 
     expect(marked()).toEqual(["late"]);

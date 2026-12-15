@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   Approval,
@@ -206,5 +206,21 @@ export class ApprovalTests {
     Assert.areEqual(ApprovalStatus.Cancelled, cancelled.status);
     Assert.isNull(cancelled.decision);
     Assert.areEqual("decision", Assert.throws(() => pending.withDecision("mystery", "t2"), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public recordsAWholeSummaryOnlyWhenToldAndNothingWasLeftOut(): void {
+    const of = (isWhole: boolean, payload: JsonValue = null): Approval => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", payload,
+      ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, isWhole);
+    let deep: JsonValue = {};
+    for (let level = 0; level < 60; level++)
+      deep = { a: deep };
+    const whole = of(true);
+    const kept = [whole, Approval.fromJson(whole.toJson()), whole.withDecision("accept", "t2"), whole.withCancellation("t2")];
+
+    Assert.isTrue(kept.every(t => t.isSummaryWhole));
+    Assert.isFalse([of(false), of(true, deep), Approval.fromJson(ApprovalTests.json)].some(t => t.isSummaryWhole));
+    Assert.isFalse("summaryWhole" in of(false).toJson());
+    Assert.areEqual("$.summaryWhole", Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, summaryWhole: "yes" }), JsonException).path);
   }
 }

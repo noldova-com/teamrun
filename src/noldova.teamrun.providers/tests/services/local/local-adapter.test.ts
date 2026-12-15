@@ -1436,6 +1436,22 @@ export class LocalAdapterTests {
     bytes.writeBigInt64LE(BigInt(value));
     return bytes;
   }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({
+      calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } },
+        { name: "run_command", arguments: { command: LocalAdapterTests.MAKE, note: "x" } },
+        { name: "run_command", arguments: { command: "x".repeat(600) } }, { name: "write_file", arguments: { path: LocalAdapterTests.MADE, content: "made" } },
+        { name: "teamrun_rename", arguments: {} }, { name: "teamrun_send", arguments: { text: "hi" } }]
+    });
+    turn.listener.decisions.push("deny", "deny", "deny", "deny", "deny", "deny");
+
+    await turn.runAsync({ tools: new TurnTools(new LocalToolHost(), []) });
+
+    Assert.areEqual(JSON.stringify([["run_command", true], ["run_command", false], ["run_command", false], ["write_file", false], ["teamrun_rename", true],
+      ["teamrun_send", false]]), JSON.stringify(turn.listener.asks.map(t => [t.nativeKind, t.isSummaryWhole])));
+  }
 }
 
 class LocalToolHost implements IMcpToolHost {

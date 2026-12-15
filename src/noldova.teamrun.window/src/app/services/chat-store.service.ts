@@ -184,7 +184,7 @@ import { ComposerSettings } from "../models/composer-settings";
 import { ConversationHistorySource } from "../models/conversation-history-source";
 import { ConversationWindow } from "../models/conversation-window";
 import { FileShare } from "../models/file-share";
-import type { MessageControlState } from "../models/message-control-state";
+import { MessageControlState } from "../models/message-control-state";
 import { MessageFocus } from "../models/message-focus";
 import { MessageIndex } from "../models/message-index";
 import type { MessageIndexEntry } from "../models/message-index-entry";
@@ -333,6 +333,8 @@ export class ChatStoreService {
   private readonly whileReplyingSignal: WritableSignal<MessageDelivery> = signal(MessageDelivery.Steer);
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
+  private readonly readReplies: Set<string> = new Set();
+  private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
   private dataFolderRead: Promise<void> | null = null;
   private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
@@ -417,6 +419,7 @@ export class ChatStoreService {
   });
   public readonly rewoundDraft: Signal<RewoundDraft | null> = this.rewoundDraftSignal.asReadonly();
   public readonly loaded: Signal<boolean> = this.loadedSignal.asReadonly();
+  public readonly waitingControls: MessageControlState = new MessageControlState();
   public readonly resyncs: Signal<number> = this.resyncsSignal.asReadonly();
   public readonly sendKey: Signal<SendKey> = this.sendKeySignal.asReadonly();
   public readonly whileReplying: Signal<MessageDelivery> = this.whileReplyingSignal.asReadonly();
@@ -615,16 +618,16 @@ export class ChatStoreService {
     return LinkedFile.fromJson(await this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()));
   }
 
-  public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
-    return (await this.linkedFoldersAsync(message, [path], true)).has(path);
+  public async isLinkedFolderAsync(chatId: string, path: string): Promise<boolean> {
+    return (await this.linkedFoldersAsync(chatId, [path], true)).has(path);
   }
 
-  public async linkedFoldersAsync(message: Message, paths: readonly string[], clicked: boolean = false): Promise<ReadonlySet<string>> {
-    const known = this.linkedFolders.get(message.chatId) ?? new Map<string, Promise<boolean>>();
-    this.linkedFolders.set(message.chatId, known);
+  public async linkedFoldersAsync(chatId: string, paths: readonly string[], clicked: boolean = false): Promise<ReadonlySet<string>> {
+    const known = this.linkedFolders.get(chatId) ?? new Map<string, Promise<boolean>>();
+    this.linkedFolders.set(chatId, known);
     const unknown = [...new Set(paths.filter(t => !known.has(t)))];
     if (unknown.length > 0) {
-      const asked = this.request(MethodName.LinkedFolderList, new LinkedFolderListParams(message.chatId, unknown, clicked).toJson())
+      const asked = this.request(MethodName.LinkedFolderList, new LinkedFolderListParams(chatId, unknown, clicked).toJson())
         .then(t => LinkedPaths.fromJson(t).paths, (): readonly string[] => []);
       for (const path of unknown)
         known.set(path, asked.then(t => {
@@ -1175,6 +1178,20 @@ export class ChatStoreService {
 
   public answerOf(approvalId: string): ApprovalAnswer | null {
     return this.answersSignal().get(approvalId) ?? null;
+  }
+
+  public isAnswerRefused(approvalId: string): boolean {
+    return this.refusedAnswersSignal().has(approvalId);
+  }
+
+  public async readReplyApprovals(conversationId: string, messageId: string): Promise<void> {
+    if (this.readReplies.has(messageId))
+      return;
+    this.readReplies.add(messageId);
+    const isRead = await this.attempt(() => this.listReplyApprovals(conversationId, messageId),
+      this.actionFailed(ChatAction.ShowRequests, messageId, conversationId));
+    if (!isRead)
+      this.readReplies.delete(messageId);
   }
 
   public loadedCatalogOf(message: Message): ModelCatalog | undefined {
@@ -2779,6 +2796,7 @@ export class ChatStoreService {
           this.resyncRequested = false;
           const held = [...this.windowsSignal().values()].filter(t => this.hasConversation(t.conversationId));
           await Promise.all([...held.map(t => this.loadWindow(t)), ...held.map(t => this.loadWaiting(t.conversationId))]);
+          this.readReplies.clear();
           this.resyncsSignal.update(t => t + 1);
         }
       } while (this.catalogDirty && !this.disposed);
@@ -2881,9 +2899,9 @@ export class ChatStoreService {
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.retryingSignal.update(t => resyncing ? new Map() : new Map([...t].filter(([u]) => this.workingSignal().has(u))));
-      this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
-      for (const approval of approvals)
-        this.upsertApproval(approval);
+      const asked = new Set(approvals.map(t => t.id));
+      this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending || asked.has(u.id)));
+      this.upsertListedApprovals(approvals);
       this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
@@ -3299,8 +3317,7 @@ export class ChatStoreService {
       this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, conversationId));
       this.learnChats(ChatStoreService.mapped(listed, t => t.messageId, () => conversationId));
       this.learnTeammates(page.messages.filter(t => listed.some(u => u.messageId === t.id)));
-      for (const approval of listed)
-        this.upsertApproval(approval);
+      this.upsertListedApprovals(listed);
       for (const message of page.messages)
         this.trackWorking(message);
       this.replaySnapshot(events);
@@ -3634,7 +3651,14 @@ export class ChatStoreService {
       this.setAnswer(approval.id, null);
       for (const index of this.messageIndexes.values())
         index.find(approval.messageId)?.controls?.dropDraft(approval.id);
+      this.waitingControls.dropDraft(approval.id);
     }
+  }
+
+  private upsertListedApprovals(listed: readonly Approval[]): void {
+    for (const approval of listed)
+      this.upsertApproval(approval);
+    this.updateApprovals(t => ChatStoreService.inListedOrder(t, listed));
   }
 
   private applySendKey(value: JsonValue | undefined): void {
@@ -3663,10 +3687,26 @@ export class ChatStoreService {
       this.upsertApproval(Approval.fromJson(await this.request(MethodName.ApprovalDecide, new ApprovalDecideParams(approvalId, optionId, answers).toJson())));
     }
     catch (error) {
-      const withdrawn = this.approvalsSignal().find(t => t.id === approvalId && ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, t.messageId));
+      if (ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, approvalId))
+        this.refusedAnswersSignal.update(t => new Set([...t, approvalId]));
+      const withdrawn = this.approvalsSignal().find(t => t.id === approvalId && t.status === ApprovalStatus.Pending
+        && ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, t.messageId));
       if (Object.isUndefined(withdrawn))
         throw error;
       this.upsertApproval(withdrawn.withCancellation(new Date().toISOString()));
+    }
+  }
+
+  private async listReplyApprovals(conversationId: string, messageId: string): Promise<void> {
+    const events = this.beginSnapshot();
+    try {
+      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t, messageId).toJson(), []);
+      this.learnChats(new Map([[messageId, conversationId]]));
+      this.upsertListedApprovals(listed);
+      this.replaySnapshot(events);
+    }
+    finally {
+      this.snapshots.delete(events);
     }
   }
 
@@ -4053,6 +4093,12 @@ export class ChatStoreService {
       : new TeammateModelSettings(model, null, null);
   }
 
+  private static inListedOrder(approvals: readonly Approval[], listed: readonly Approval[]): readonly Approval[] {
+    const places = new Map(listed.map((t, index) => [t.id, index]));
+    const ordered = approvals.filter(t => places.has(t.id)).toSorted((a, b) => places.get(a.id)! - places.get(b.id)!).values();
+    return approvals.map(t => places.has(t.id) ? ordered.next().value! : t);
+  }
+
   private static byMessage(approvals: readonly Approval[]): ReadonlyMap<string, readonly Approval[]> {
     const grouped = new Map<string, Approval[]>();
     for (const approval of approvals) {
@@ -4063,7 +4109,7 @@ export class ChatStoreService {
         group.push(approval);
     }
     for (const group of grouped.values())
-      group.sort((a, b) => a.id < b.id ? -1 : 1);
+      group.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return grouped;
   }
 

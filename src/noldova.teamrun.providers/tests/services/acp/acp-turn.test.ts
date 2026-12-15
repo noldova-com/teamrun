@@ -1868,4 +1868,37 @@ export class AcpTurnTests {
     await turn.onResponseAsync(Resources.acpSessionPrompt);
     return replies;
   }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const askOf = async (toolCall: JsonObject, fields: JsonObject = {}): Promise<boolean> => {
+      await turn.onRequest("p", "session/request_permission", JsonReader.fromValue({ sessionId: "s",
+        toolCall: { toolCallId: "p", kind: "execute", ...toolCall }, options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject], ...fields }));
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    const launchedOf = async (command: string, directory: string, variables: Readonly<Record<string, string>> = {}): Promise<boolean> => {
+      await turn.authorizeTerminalAsync("t", AcpTurnTests.launchOf(command, directory, variables));
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    listener.defaultDecision = "no";
+
+    const whole = [await askOf({ title: "npm test", rawInput: { command: "npm test" } }),
+      await askOf({ title: "Run tests", rawInput: { command: "npm test" } }),
+      await askOf({ rawInput: { CommandLine: "npm test" } }), await askOf({ title: "Execute `npm test`", rawInput: { command: "npm test" } }),
+      await launchedOf("npm test", "/w")];
+    const short = [await askOf({ title: "npm test", rawInput: { command: "npm test\nnpm run lint" } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test " } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test", cwd: "/w" } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test" }, content: [] }),
+      await askOf({ title: "Run", rawInput: { command: "npm test" } }, { _meta: { note: "x" } }), await askOf({ title: "Run", rawInput: {} }),
+      await askOf({ title: "Run", rawInput: { command: "x".repeat(600) } }), await askOf({ title: "Read a.ts", kind: "read", rawInput: { path: "a.ts" } }),
+      await askOf({ title: "Use", kind: "other", rawInput: { tool_name: "docs__search", tool_input: { query: "x" } } }),
+      await launchedOf("npm test", "/w\na"), await launchedOf("npm test", "/w", { PATH: "/tmp" })];
+
+    Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
+    Assert.isFalse(short.some(t => t), JSON.stringify(short));
+  }
 }
