@@ -167,6 +167,29 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect(sent.length).toBe(1));
   });
 
+  it("sends nothing more when none of the pushes left has an open pull request", async () => {
+    answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "two"), headOf(3, "three")], true);
+    context.answerModule(branch, () => new BranchPullRequest(null, []).toJson());
+
+    await pushed.startAsync();
+
+    await Wait.until(() => {
+      context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
+      expect(timer.waits).toEqual([1_800_000]);
+    });
+    expect([context.requestCount(branch), sent.length]).toEqual([3, 1]);
+  });
+
+  it("asks again later when the host's answer can't be read", async () => {
+    context.answerModule(heads, () => ({}));
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(timer.waits).toEqual([120_000]));
+    expect(context.lines.some(t => t.startsWith("Couldn't read the open pull requests of noldova-com/app for the pushed branches: "))).toBe(true);
+    expect(sent.length).toBe(0);
+  });
+
   it("asks nothing for a reply that goes on or a sign-in that still waits", async () => {
     await pushed.startAsync();
     await Wait.until(() => {
