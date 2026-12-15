@@ -63,6 +63,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
 
+![Builder's reply that ended on a thought, showing only its Worked for 9s line and its To Bob in Website line](/screenshots/settings-last-text-only.png)
+
 ![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
 
 ## Composer
