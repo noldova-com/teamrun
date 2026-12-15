@@ -94,13 +94,12 @@ describe("PushedPullRequests", () => {
     });
   });
 
-  it("asks again after a push, once more when a push comes while it asks, and no sooner than five minutes after a reply", async () => {
+  it("asks once more when pushes come while it asks, no sooner than five minutes after a reply, and at once after a push", async () => {
     await pushed.startAsync();
-    await Wait.until(() => expect(sent.length).toBe(1));
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(sent.length).toBe(2));
 
-    context.emit(EventName.BranchPushed, app.toJson());
-    context.emit(EventName.BranchPushed, app.toJson());
-    await Wait.until(() => expect(sent.length).toBe(3));
     timer.time += 60_000;
     await Wait.until(() => {
       context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
@@ -109,6 +108,13 @@ describe("PushedPullRequests", () => {
     context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m2"));
     expect(timer.waits).toEqual([240_000]);
     timer.fire();
+    await Wait.until(() => expect(sent.length).toBe(3));
+    await Wait.until(() => {
+      context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m3"));
+      expect(timer.pending).toBe(1);
+    });
+    context.emit(EventName.BranchPushed, app.toJson());
+    expect(timer.pending).toBe(0);
     await Wait.until(() => expect(sent.length).toBe(4));
   });
 
@@ -132,8 +138,9 @@ describe("PushedPullRequests", () => {
     context.activeDependencies.delete("git-github");
 
     await pushed.startAsync();
+    context.emit(EventName.BranchPushed, app.toJson());
 
-    expect(context.requestCount(heads)).toBe(0);
+    expect(context.requests).toEqual([]);
   });
 
   it("says why a read failed and waits twice as long after each failure, or until the host's limit ends", async () => {

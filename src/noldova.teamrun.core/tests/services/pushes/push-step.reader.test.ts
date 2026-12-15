@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PushStepReader } from "@noldova/teamrun.core";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class PushStepReaderTests {
@@ -22,8 +22,9 @@ export class PushStepReaderTests {
   private static readonly replyEnd: string = "2026-12-15T09:00:00.000Z";
 
   private static replyOf(details: readonly MessageDetail[], endedAt: string | null = PushStepReaderTests.replyEnd): Message {
-    return new Message("m1", "c1", 0, MessageAuthor.TeamRun, null, Object.isNull(endedAt) ? MessageStatus.Running : MessageStatus.Completed, details, null,
-      PushStepReaderTests.start, PushStepReaderTests.start, endedAt);
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    return new Message("m1", "c1", 0, MessageAuthor.Provider, "m0", Object.isNull(endedAt) ? MessageStatus.Running : MessageStatus.Completed, details,
+      provenance, PushStepReaderTests.start, PushStepReaderTests.start, endedAt);
   }
 
   private static stepOf(payload: JsonValue, endedAt: string | null = null, sequence: number = 0): MessageDetail {

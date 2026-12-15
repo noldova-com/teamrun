@@ -44,6 +44,8 @@ export class PushedPullRequests {
   }
 
   public async startAsync(): Promise<void> {
+    if (!this.context.isDependencyActive(GitHubNames.moduleId))
+      return;
     try {
       const list = PushedRepositoryList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PushedRepositoryList), null));
       for (const repository of list.repositories)
@@ -81,7 +83,7 @@ export class PushedPullRequests {
 
   private onDependency(moduleId: string): void {
     if (moduleId === GitHubNames.moduleId)
-      this.readAll();
+      void this.startAsync();
   }
 
   private readAll(): void {
