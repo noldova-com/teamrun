@@ -390,7 +390,7 @@ LICENSE file in the root directory of this source tree.
       <span class="step-live-end">
         @let movable = liveMovable();
         @if (movable !== null) {
-          <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="movingSteps().has(movable) ? 'true' : null"
+          <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="pendingMoves().has(liveCardMessage().id, movable) ? 'true' : null"
             (click)="moveCommand(movable, liveCardMessage())">{{ resources.moveToBackgroundLabel }}</button>
         }
         @if (liveWaiting(); as waiting) {

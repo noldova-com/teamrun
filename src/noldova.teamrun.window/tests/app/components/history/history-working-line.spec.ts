@@ -8,11 +8,16 @@
 
 import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { GroupStateCase } from "../../../fixtures/group-state-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { NewestReplyCase } from "../../../fixtures/newest-reply-case.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { StepsOpenCase } from "../../../fixtures/steps-open-case.fixture";
+import { TextShownCase } from "../../../fixtures/text-shown-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
@@ -39,11 +44,12 @@ describe("HistoryComponent's line of a group of replies", () => {
 
   afterEach(() => feed.release());
 
-  describe.each([["every step folded", false], ["only the last text shown", true]])("with %s", (_, isLastTextOnly) => {
-    it.each([...states.keys()].flatMap(state => [...background.keys()].map(between => [state, between])))(
-      "has one line for %s, with %s between, at the group's end while one runs and on the newest reply once all ended", async (state, between) => {
-        const statuses = Required.of(states.get(String(state)));
-        const group = new WorkingGroup(feed.set(Resources.showLastTextOnlySetting, isLastTextOnly), statuses, Required.of(background.get(String(between))));
+  describe.each([new TextShownCase("every step folded", false), new TextShownCase("only the last text shown", true)])("with $name", ({ isLastTextOnly }) => {
+    it.each([...states.keys()].flatMap(state => [...background.keys()].map(between => new GroupStateCase(state, between))))(
+      "has one line for $state, with $between between, at the group's end while one runs and on the newest reply once all ended",
+      async ({ state, between }) => {
+        const statuses = Required.of(states.get(state));
+        const group = new WorkingGroup(feed.set(Resources.showLastTextOnlySetting, isLastTextOnly), statuses, Required.of(background.get(between)));
         await group.openAsync();
         const isRunning = statuses.includes(running);
         const endedCount = statuses.filter(t => t === ended).length;
@@ -67,8 +73,9 @@ describe("HistoryComponent's line of a group of replies", () => {
   describe("with only the last text shown", () => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, true));
 
-    it.each([["closed", false], ["open", true]])(
-      "keeps the line, its focus and the steps under it in place under the earlier text as the newest reply writes and ends, with the steps %s", async (_, isOpen) => {
+    it.each([new StepsOpenCase("closed", false), new StepsOpenCase("open", true)])(
+      "keeps the line, its focus and the steps under it in place under the earlier text as the newest reply writes and ends, with the steps $name",
+      async ({ isOpen }) => {
         const group = new WorkingGroup(feed, [ended, ended, ended, ended, running]);
         await group.openAsync();
         const toggle = Required.of(feed.all(".activity-toggle")[0]);
@@ -88,8 +95,9 @@ describe("HistoryComponent's line of a group of replies", () => {
         expect(group.ownersOf("nol-teamrun-activity-block")).toEqual(isOpen ? group.rows : []);
       });
 
-    it.each([["ended", ended], ["running", running]])(
-      "opens every reply's steps from the line, the newest one's right under it, and moves the line by nothing, with the newest %s", async (_, newest) => {
+    it.each([new NewestReplyCase("ended", ended), new NewestReplyCase("running", running)])(
+      "opens every reply's steps from the line, the newest one's right under it, and moves the line by nothing, with the newest $name",
+      async ({ status: newest }) => {
         for (let minute = 0; minute < 8; minute++)
           feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
         const group = new WorkingGroup(feed, [ended, ended, ended, ended, newest], [], 17);
@@ -109,8 +117,9 @@ describe("HistoryComponent's line of a group of replies", () => {
         expect(feed.all("nol-teamrun-activity-block")).toEqual([]);
       });
 
-    it.each([["closed, at the end", false, 0], ["open, at the end", true, 0], ["closed, reading the answer", false, -200], ["open, reading the answer", true, -200]])(
-      "keeps the line under the newest reply's long answer as the earlier reply ends last, with the steps %s", async (_, isOpen, distance) => {
+    it.each([new StepsOpenCase("closed, at the end", false), new StepsOpenCase("open, at the end", true),
+      new StepsOpenCase("closed, reading the answer", false, -200), new StepsOpenCase("open, reading the answer", true, -200)])(
+      "keeps the line under the newest reply's long answer as the earlier reply ends last, with the steps $name", async ({ isOpen, distance }) => {
         const group = new WorkingGroup(feed, [running, running]);
         const answer = [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(16))];
         await group.openAsync();
@@ -155,15 +164,41 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(feed.context.parametersOf(MethodName.MessageCommandMove)).toEqual(new CommandMoveParams("m2", 1).toJson());
     });
 
+    it("moves a newer reply's command while an earlier reply's move of a step with the same number is still pending", async () => {
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      const moved = new DeferredResponse();
+      feed.context.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.MessageCommandMove, () => moved.promise);
+      feed.put(1, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0).put(2, "m1", WorkingGroup.runningCommand("Check the style"), running, 0);
+      await feed.openAsync();
+      feed.context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(feed.all(".step-move-live")).toHaveLength(1));
+      await feed.clickAsync(".step-move-live");
+      const pending = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
+      await feed.putAsync(3, "m1", WorkingGroup.runningCommand("Build the app"), running, 0);
+      await Wait.until(() => expect(feed.shownTexts(".activity-step-title")).toEqual(["Build the app"]));
+      const newer = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
+      await feed.clickAsync(".step-move-live");
+      const moves = feed.context.allParametersOf(MethodName.MessageCommandMove);
+      moved.resolve(feed.messageAt(2).toJson());
+
+      expect([pending, newer]).toEqual(["true", null]);
+      expect(moves).toEqual([new CommandMoveParams("m2", 1).toJson(), new CommandMoveParams("m3", 1).toJson()]);
+    });
+
     it("keeps no shared choice for replies on their own as they scroll by", async () => {
       const shared = vi.spyOn(GroupActivityService.prototype, "of");
-      for (let minute = 0; minute < 12; minute++)
-        feed.replyWithStep("A long answer. ".repeat(60), 0).own("Go.", 0);
-      await feed.openAsync();
-      for (let page = 0; page < 6; page++)
-        await feed.scrollByAsync(-500);
+      try {
+        for (let minute = 0; minute < 12; minute++)
+          feed.replyWithStep("A long answer. ".repeat(60), 0).own("Go.", 0);
+        await feed.openAsync();
+        for (let page = 0; page < 6; page++)
+          await feed.scrollByAsync(-500);
 
-      expect(shared).not.toHaveBeenCalled();
+        expect(shared).not.toHaveBeenCalled();
+      }
+      finally {
+        shared.mockRestore();
+      }
     });
 
     it("keeps the steps open, and closed again, once the chat is left and shown again, when the group's first reply has scrolled out of the list", async () => {

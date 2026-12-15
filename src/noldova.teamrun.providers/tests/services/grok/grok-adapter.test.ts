@@ -19,7 +19,7 @@ import { Resources as CoreResources, ForkRequest, McpEndpoint, OfferedSettings, 
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
   SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
+import { AcpConnectionException, ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -679,6 +679,180 @@ export class GrokAdapterTests {
 
     Assert.areEqual(`${TurnOutcome.Completed} true {"restarted":["${CoreResources.planApprovedPrompt}","Check the tests too."],"sets":["mode=plan","mode=ask"]}`,
       [turn.outcome, await taken, listener.texts.find(t => t.includes("\"restarted\""))].join(" "));
+  }
+
+  @TestMethod
+  public async countsAHeldSteerAsTakenAtGrokFirstUpdateForTheRestartedPromptBeforeItsTurnEnds(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    let ended = false;
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal).finally(() => {
+      ended = true;
+    });
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    let early: boolean | null = null;
+    void (offers.at(-1)?.(new TurnSteer("Answer later", [])) ?? Promise.resolve(null)).then(t => {
+      early = t;
+    });
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    await Wait.until(() => !Object.isNull(early), "The held steer was not taken before the restarted prompt's turn ended.");
+    const endedEarly = ended;
+    writeFileSync(host.directory.resolve("restart-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`true false ${TurnOutcome.Completed}`, [early, endedEarly, turn.outcome].join(" "));
+  }
+
+  @TestMethod
+  public async leavesAHeldSteerUnknownWhenGrokExitsBeforeItAnswersTheRestartedPrompt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(null))
+      .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`${TurnOutcome.Failed} unknown`, [turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
+  public async countsNoLateUpdateForTheCancelledPromptThatLandsWhileAHeldSteersImageIsReadAsTakingTheSteer(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1", TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    const image = host.directory.resolve("late.png");
+    writeFileSync(image, "image");
+    let taken: Promise<string> = Promise.resolve("not offered");
+
+    const turn = await GrokAdapterTests.holdingWhileReading(image, async () => {
+      writeFileSync(host.directory.resolve("late-update.txt"), "");
+      await Wait.until(() => listener.texts.some(t => t.includes("Late tool")), "Grok's late update was not handled while the image was read.");
+    }, async () => {
+      const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+      taken = (offers.at(-1)?.(new TurnSteer("Answer never", [new MessageAttachment("late.png", "image/png", 5, image)])) ?? Promise.resolve(null))
+        .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+      writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+      return running;
+    });
+
+    Assert.areEqual(`${TurnOutcome.Failed} unknown`, [turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
+  public async countsNoUpdateThatArrivedBeforeTheRestartedPromptWentOutThoughASlowSaveHasItHandledAfter(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1", TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE: "queued" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    const save = Promise.withResolvers<void>();
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Exit when released", [])) ?? Promise.resolve(null))
+      .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+    listener.heldDetail = save.promise;
+    listener.heldDetailText = "Late tool";
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    await Wait.until(() => existsSync(host.directory.resolve("restart-received.txt")), "The restarted prompt was not sent.");
+    const handledBefore = listener.texts.some(t => t.includes("Later tool"));
+    save.resolve();
+    await Wait.until(() => listener.texts.some(t => t.includes("Later tool")), "The update queued behind the held save was not handled.");
+    writeFileSync(host.directory.resolve("exit-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`false ${TurnOutcome.Failed} unknown`, [handledBefore, turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
+  public async leavesAHeldSteerUnknownWhenGrokOnlyRetitlesTheChatBeforeExitingOnTheRestartedPrompt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Retitle then exit", [])) ?? Promise.resolve(null))
+      .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    await Wait.until(() => listener.titles.includes("Late title"), "Grok's title update was not handled.");
+    writeFileSync(host.directory.resolve("exit-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`${TurnOutcome.Failed} unknown`, [turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
+  public async takesNoSteerSentWhileTheRestartedPromptsImagesAreReadAndRestartsWithoutIt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    const image = host.directory.resolve("shot.png");
+    writeFileSync(image, "image");
+    let taken: Promise<boolean | null> = Promise.resolve(null);
+    let late: Promise<boolean | null> = Promise.resolve(null);
+
+    const turn = await GrokAdapterTests.holdingWhileReading(image, () => {
+      late = offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null);
+      return Promise.resolve();
+    }, async () => {
+      const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+      taken = offers.at(-1)?.(new TurnSteer("See the screenshot.", [new MessageAttachment("shot.png", "image/png", 5, image)])) ?? Promise.resolve(null);
+      writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+      return running;
+    });
+
+    Assert.areEqual(`${TurnOutcome.Completed} true false true false`, [turn.outcome, await taken, await late,
+      listener.texts.some(t => t.includes("See the screenshot.")), listener.texts.some(t => t.includes("Check the tests too."))].join(" "));
+  }
+
+  @TestMethod
+  public async takesNoHeldSteerWhenGrokExitsBeforeItAnswersTheCancelOfAnApprovedPlanFirstTurn(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null)).then(t => String(t), (error: unknown) => String(error));
+    writeFileSync(host.directory.resolve("plan-left-exit.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`${TurnOutcome.Failed} false`, [turn.outcome, await taken].join(" "));
   }
 
   @TestMethod
@@ -1787,6 +1961,20 @@ export class GrokAdapterTests {
         controller.abort();
       return original(...args);
     });
+    syncBuiltinESMExports();
+    try {
+      return await action();
+    }
+    finally {
+      read.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  private static async holdingWhileReading<T>(path: string, hold: () => Promise<void>, action: () => Promise<T>): Promise<T> {
+    const original = fsPromises.readFile;
+    const read = mock.method(fsPromises, "readFile", (...args: Parameters<typeof original>): ReturnType<typeof original> =>
+      args[0] === path ? hold().then(() => original(...args)) : original(...args));
     syncBuiltinESMExports();
     try {
       return await action();

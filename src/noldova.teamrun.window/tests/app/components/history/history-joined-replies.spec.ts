@@ -9,13 +9,14 @@
 import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
-  MessageStatus, MethodName, ReplyRetryingPayload
+  MessageStatus, MethodName, ReplyRetryingPayload, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { BackgroundCase } from "../../../fixtures/background-case.fixture";
+import { EarlierRead } from "../../../fixtures/earlier-read.fixture";
 import { LineGap } from "../../../fixtures/line-gap.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
@@ -248,8 +249,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     const said = Array.from({ length: 120 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 2 + 1));
     await feed.openAsync();
-    await Wait.until(() => expect(feed.view.store().historyOf("c1")?.heldAt(1)).not.toBeNull());
-    await feed.view.settleAsync();
+    await feed.readsToAsync(1);
 
     expect(await copiedAsync("m120")).toEqual([said.join("\n\n")]);
   });
@@ -259,8 +259,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
     await feed.openAsync();
     const first = said.length - Resources.joinedRepliesReach;
-    await Wait.until(() => expect(feed.view.store().historyOf("c1")?.held.at(0)?.sequence).toBe(first));
-    await feed.view.settleAsync();
+    await feed.readsToAsync(first);
     const reads = feed.context.count(MethodName.MessagePage);
     for (const text of ["Still", "Still here.", "Reply 1200."])
       await feed.finishAsync("m1200", text);
@@ -270,6 +269,36 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
     expect(statsNotes()).toContain(Resources.tooManyRepliesNote);
     expect(await copiedAsync("m1200")).toEqual([said.slice(first - 1).join("\n\n")]);
+  });
+
+  it("reads a long run's earlier replies a whole page at a time, each row once, up to the rows it counts", async () => {
+    const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    const first = said.length - Resources.joinedRepliesReach;
+    await feed.openAsync();
+    await feed.readsToAsync(first);
+    const reads = feed.longReads();
+    const listed = feed.listReads().map(t => t.before);
+
+    expect(reads).toHaveLength(2);
+    expect(reads[0]?.rows).toBe(ProtocolResources.maximumPageSize);
+    expect(reads[1]).toEqual(new EarlierRead(first, Required.of(reads[0]).start));
+    expect(listed).toEqual([...new Set(listed)]);
+    expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
+  });
+
+  it("takes a page cut short as it comes, and reads nothing more once it reaches the run's start", async () => {
+    const earlier = Array.from({ length: 200 }, (_, index) => `Earlier ${index + 1}.`);
+    earlier.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    feed.own("Check it again.", 60);
+    const said = Array.from({ length: 60 }, (_, index) => `Reply ${index + 1}.`);
+    said.forEach((text, index) => feed.reply(text, index / 4 + 61));
+    await feed.shortenLongReads(20).openAsync();
+    await feed.readsToAsync(earlier.length + 1);
+
+    expect(feed.longReads()).toHaveLength(1);
+    expect(await copiedAsync(`m${earlier.length + 1 + said.length}`)).toEqual([said.join("\n\n")]);
+    expect(feed.longReads()).toHaveLength(1);
   });
 
   it("says the earlier replies aren't counted while they're read, also past a hidden reply, and copies them all once they are", async () => {
