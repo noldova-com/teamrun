@@ -12,6 +12,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IPushRemotes } from "../../interfaces/i-push-remotes.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { MessagesService } from "../messages/messages.service.js";
@@ -67,7 +69,8 @@ export class EarlierPushes {
 
   private async stepAsync(position: string, signal: AbortSignal): Promise<void> {
     const connection = this.context.database.connection;
-    const rows = await connection.queryAsync(new SqlQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep]));
+    const rows = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep],
+      MessageReach.none));
     for (const row of rows) {
       if (signal.aborted)
         return;
