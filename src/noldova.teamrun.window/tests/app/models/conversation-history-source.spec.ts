@@ -100,6 +100,29 @@ describe("ConversationHistorySource", () => {
     expect(source.held.at(0)?.sequence).toBe(25);
   });
 
+  it("reads only the rows missing just before a run, also those still missing after it waited for another read", async () => {
+    const reads: string[] = [];
+    let answer: () => void = () => undefined;
+    const source = new ConversationHistorySource(page(range(80, 90), 90), (start, end, isWhole) => {
+      if (!isWhole)
+        reads.push(`${start}-${end}`);
+      return isWhole || reads.length > 1
+        ? Promise.resolve(range(start, end))
+        : new Promise(resolve => answer = () => resolve(range(start, end)));
+    });
+    await source.readAsync(50, 60);
+
+    const first = source.readEarlierAsync(40, 80);
+    const second = source.readEarlierAsync(10, 50);
+    await source.readAsync(20, 35);
+    expect(reads).toEqual(["60-80"]);
+    answer();
+    await Promise.all([first, second]);
+
+    expect(reads).toEqual(["60-80", "35-50"]);
+    expect(source.held.map(t => t.sequence)).toEqual(range(20, 90).map(t => t.sequence));
+  });
+
   it("holds an earlier page cut short, and reads again after a page that failed or came back empty", async () => {
     const answers: (readonly Message[] | null)[] = [range(5, 8), null, [], range(0, 5)];
     const source = new ConversationHistorySource(page(range(8, 10), 10), () => {

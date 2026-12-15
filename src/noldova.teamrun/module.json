@@ -5,7 +5,7 @@
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.21", "terminal": "0.0.24" },
-  "optionalDependencies": { "browser": "0.0.11", "computer-use": "0.0.5", "git": "0.0.54", "git-github": "0.0.54" },
+  "optionalDependencies": { "browser": "0.0.11", "computer-use": "0.0.6", "git": "0.0.54", "git-github": "0.0.54" },
   "noldovaDesktop": ">=0.0.55 <0.1.0",
   "contributes": {
     "methods": [
@@ -40,7 +40,7 @@
       "teamrun.chatRewound", "teamrun.chatDeleted", "teamrun.pullRequestCreated", "teamrun.signInLink", "teamrun.planUsageUpdated", "teamrun.backgroundTaskUpdated",
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
-      "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped",
+      "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
       "teamrun.apiKeysChanged", "teamrun.instructionsChanged"
     ],
     "commands": [
