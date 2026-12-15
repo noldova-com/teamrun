@@ -2063,6 +2063,36 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(answering()).toEqual(["f1,f3"]));
     });
 
+    it.each([new DraftCase("cut", null), new DraftCase("cut and pasted by hand", "again")])("answers only the flag quoted in an unsent message that is still read when the same line of another flag, answered meanwhile, is $when", async ({ kept }) => {
+      const same = SampleFlags.of("f4", branch.line, "bob");
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      SampleFlags.emitIn(context, "c1", branch, same);
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      button("answer").click();
+      fixture.detectChanges();
+      const quoted = box().value;
+      put("");
+      if (!Object.isNull(kept))
+        put(quoted);
+
+      read.resolve(null);
+      await Wait.until(() => expect(box().value.startsWith(text.trimEnd())).toBe(true));
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(quoted).toContain(branch.line);
+    });
+
     it.each([new DraftCase("fails", "f1,f3"), new DraftCase("goes out", "f3")])("answers a flag quoted in the chat's other tab while a message with another one is sent, when that send $when", async ({ when, kept }) => {
       const tests = SampleFlags.of("f3", "Should I run the tests first?");
       const sending = new DeferredResponse();

@@ -23,6 +23,7 @@ export class PersonFlagStoreService {
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
   private readonly releases: readonly (() => void)[];
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
+  private readonly unread: Map<string, readonly PersonFlag[]> = new Map();
   private version: number = 0;
   private reading: boolean = false;
 
@@ -81,7 +82,18 @@ export class PersonFlagStoreService {
     return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
   }
 
-  public keepAnswered(chatId: string, text: string): void {
+  public startReading(chatId: string): void {
+    if (this.unread.has(chatId))
+      return;
+    this.unread.set(chatId, this.linkedIn(chatId));
+    this.answered.delete(chatId);
+  }
+
+  public endReading(chatId: string, text: string): void {
+    const shown = this.linkedIn(chatId);
+    const unread = this.unread.get(chatId) ?? [];
+    this.unread.delete(chatId);
+    this.keep(chatId, [...unread.filter(t => !shown.some(u => u.id === t.id)), ...shown]);
     this.keep(chatId, this.answeredIn(chatId, text));
   }
 

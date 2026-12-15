@@ -1265,6 +1265,8 @@ export class ComposerComponent {
     this.shownConversationId = conversationId;
     this.draft = this.drafts.open(conversationId, this.draftView);
     this.isArriving = this.draft.isReading;
+    if (this.isArriving)
+      this.flags.startReading(conversationId);
     const { text, attachments } = this.draft.take();
     this.value.set(text);
     this.attachments.set(attachments);
@@ -1322,7 +1324,7 @@ export class ComposerComponent {
     this.fill(text);
     if (this.isArriving && !this.draft.isReading) {
       this.isArriving = false;
-      this.flags.keepAnswered(this.shownConversationId, this.text());
+      this.flags.endReading(this.shownConversationId, this.text());
     }
     this.changes.detectChanges();
     const added = box.value.length - length;
