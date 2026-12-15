@@ -785,6 +785,24 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async keepsTextTypedIntoAPageOnlyInMemoryAndNothingOfAnInputThatIsntTheTools(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, new TerminalSecrets()), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
+        SdkMessages.toolUse("tu-1", "mcp__teamrun__browser_type", { reference: "e1", text: "hunter2" }),
+        SdkMessages.toolUse("tu-2", "mcp__teamrun__browser_type", { reference: "e1", value: "hunter2" })], "claude-opus-5"),
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const typed = listener.details.filter(t => t.text.startsWith("mcp__teamrun__browser_type"));
+    const input = { reference: "e1", text: CoreResources.maskedSecret };
+    Assert.areEqual(JSON.stringify([["hunter2", input, input], [null, null, null]]),
+      JSON.stringify(typed.map(t => [t.typed, UsageValues.fieldOf(t.payload, "input"), UsageValues.fieldOf(t.payload, "servedInput")])));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
+  }
+
+  @TestMethod
   public async hidesAKeyAcrossTheCutOfATerminalReportAndAKeyThatOnlyDecodingAResultShows(): Promise<void> {
     const value = "placeholder-anthropic-value-0123456789abcdef";
     const tail = value.slice(-20);

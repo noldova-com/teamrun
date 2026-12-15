@@ -192,8 +192,6 @@ export { SecretMask } from "../models/secret-mask.js";
 export { TurnRetry } from "../models/turn-retry.js";
 export { TurnSteer } from "../models/turn-steer.js";
 export { TurnWake } from "../models/turn-wake.js";
-export { TypedInput } from "../models/typed-input.js";
-export { TypedInputFields } from "../models/typed-input-fields.js";
 export { WakeReach } from "../models/wake-reach.js";
 export { WakeTurn } from "../models/wake-turn.js";
 export { TaskEnd } from "../models/task-end.js";

@@ -2563,31 +2563,30 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public storesAndPublishesNoKeysTypedIntoATerminalFromAnyProvidersStep(): Promise<void> {
-    return ReplyRunTests.runAsync(async (host, _tools, alice) => {
-      const input = { terminal_id: "t1", keys: "hunter2\r" };
-      const pi = { tool: "mcp__teamrun__terminal_write", input, toolUseId: "p1" };
-      const local = { tool: "terminal_write", input, toolUseId: "l1" };
-      const agent = { toolCallId: "a1", kind: "other", rawInput: input, tool: "mcp__teamrun__terminal_write", input, servedTool: "terminal_write", servedInput: input };
-      const unnamed = { toolCallId: "u1", kind: "execute", rawInput: { name: "write", arguments: JSON.stringify(input) }, tool: "execute" };
+  public pairsAStepByTheTextItTypedAndShowsThatTextOnlyOnceItsRecordSaysItsFieldIsntSecret(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const typedInto = (reference: string): JsonObject => ({ input: { reference, text: Resources.maskedSecret }, servedTool: "browser_type",
+        servedInput: { reference, text: Resources.maskedSecret } });
+      const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
+        new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
       host.adapter.steps = [
-        new TurnDetail(DetailKind.Note, "mcp__teamrun__terminal_write", pi, "p1"),
-        new TurnDetail(DetailKind.Note, "mcp__teamrun__terminal_write", { ...pi, output: "Sent the keys to terminal t1.", isError: false }, "p1"),
-        new TurnDetail(DetailKind.Note, "terminal_write", { ...local, output: `Invalid input: ${JSON.stringify(input)}`, isError: true }, "l1"),
-        new TurnDetail(DetailKind.Note, "teamrun-terminal_write hunter2", { ...agent, status: "completed" }, "a1"),
-        new TurnDetail(DetailKind.Command, "write hunter", { ...unnamed, status: "failed", title: "write hunter2" }, "u1")
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
+        () => tools.records[0]?.(recordOf("e2", "Ada", false)),
+        () => tools.records[0]?.(recordOf("e1", "pw", true)),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd again" }, "t1", null, "pw")
       ];
 
       const reply = await ReplyRunTests.replyAsync(host, alice);
-      const stored = JSON.stringify((await host.messages.findAsync(reply.id))?.toJson());
-      const published = JSON.stringify(host.listener.events.map(t => t.payload));
-      const masked = { terminal_id: "t1", keys: Resources.maskedSecret };
 
-      Assert.areEqual(JSON.stringify([false, false]), JSON.stringify([stored.includes("hunter"), published.includes("hunter")]));
+      const mask = Resources.maskedSecret;
       Assert.areEqual(JSON.stringify([
-        { ...pi, input: masked, output: "Sent the keys to terminal t1.", isError: false },
-        { ...agent, rawInput: masked, input: masked, servedInput: masked, status: "completed" }
-      ]), JSON.stringify([0, 2].map(t => ReplyRunTests.notesOf(reply)[t])));
+        { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
+        { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
+          element: { name: "Field", isSecret: false } },
+        { ...typedInto("e3"), output: `Typed ${mask}` }
+      ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
     });
   }
 

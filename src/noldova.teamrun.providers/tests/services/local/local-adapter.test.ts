@@ -15,7 +15,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
-import { ForkUnavailableException, LocalAdapter, ProcessCommand } from "@noldova/teamrun.providers";
+import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
@@ -1164,6 +1164,36 @@ export class LocalAdapterTests {
     Assert.areEqual(path, turn.server.bodies.at(-1)?.["model"]);
   }
 
+  @TestMethod
+  public async hidesTypedTextInItsStepsAndStillRunsTheToolWithItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [
+      { name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } },
+      { name: "terminal_write", arguments: { terminal_id: "t2", keys: "hunter2" } },
+      { name: "browser_type", arguments: { reference: "e1", text: "hunter2" } }, { name: "terminal_write", arguments: { path: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" }, { name: "browser_type" });
+    host.echoes = true;
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const steps = turn.listener.details.filter(t => t.kind === DetailKind.Note);
+    Assert.areEqual(JSON.stringify(["The call failed.", "The call failed.", "The call failed.", "The call failed."]),
+      JSON.stringify(steps.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t))));
+    Assert.isFalse(JSON.stringify(steps).includes("hunter2"));
+    Assert.areEqual(JSON.stringify({ terminal_id: "t1", keys: "hunter2" }), host.inputs[0]);
+    Assert.isTrue(JSON.stringify(turn.server.messages(1)).includes("Bad input"));
+  }
+
+  @TestMethod
+  public async keepsWhyATypingCallDidntRunAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+
+    await turn.runAsync({ mode: "allow-all" });
+
+    const outputs = turn.listener.details.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t));
+    Assert.areEqual(JSON.stringify(["There's no tool terminal_write."]), JSON.stringify(outputs));
+  }
+
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
     const [model] = (await turn.adapter.listModels(turn.provider)).models;
     return Object.isUndefined(model) ? null : [model.description, model.supportsImages, LocalAdapterTests.windowsOf(model)];
@@ -1305,13 +1335,18 @@ class LocalToolHost implements IMcpToolHost {
     { name: "teamrun_rename", description: "Renames.", inputSchema: { type: "object" } }];
   public readonly results: Map<string, JsonObject> = new Map<string, JsonObject>();
   public readonly failures: Set<string> = new Set<string>();
+  public readonly inputs: string[] = [];
+  public echoes: boolean = false;
 
   public listToolsAsync(_signal: AbortSignal): Promise<readonly JsonObject[]> {
     return Promise.resolve(this.tools);
   }
 
-  public callToolAsync(name: string, _input: JsonObject, _signal: AbortSignal): Promise<JsonObject> {
+  public callToolAsync(name: string, input: JsonObject, _signal: AbortSignal): Promise<JsonObject> {
     this.calls.push(name);
+    this.inputs.push(JSON.stringify(input));
+    if (this.echoes)
+      return Promise.resolve({ content: [{ type: "text", text: `Bad input: ${JSON.stringify(input)}` }], isError: true });
     if (this.failures.has(name))
       return Promise.reject(new Error("The tool broke."));
     const result = this.results.get(name);

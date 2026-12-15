@@ -430,6 +430,24 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }), JSON.stringify(large?.payload));
   }
 
+  @TestMethod
+  public keepsTextTypedIntoAPageOnlyInMemoryAndNothingOfAnInputThatIsntTheTools(): void {
+    const type = { id: "m9", type: "mcpToolCall", server: "teamrun", tool: "browser_type", status: "completed",
+      result: { content: [{ type: "text", text: "Typed." }] } };
+    const whole = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", text: "hunter2" } }));
+    const misnamed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", value: "hunter2" } }));
+    const other = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, server: "playwright",
+      arguments: { reference: "e9", text: "Ada" } }));
+    const input = { reference: "e9", text: CoreResources.maskedSecret };
+
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", arguments: input,
+      servedTool: "browser_type", servedInput: input }), JSON.stringify(whole?.payload));
+    Assert.areEqual("hunter2", whole?.typed);
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }),
+      JSON.stringify(misnamed?.payload));
+    Assert.areEqual("{\"reference\":\"e9\",\"text\":\"Ada\"}", JSON.stringify(UsageValues.fieldOf(other?.payload, "arguments")));
+  }
+
   private static outputLanguageOf(command: string): JsonValue | null {
     const started = CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ id: "i1", type: "commandExecution", command, cwd: "/tmp/w", status: "inProgress" }));
     return UsageValues.fieldOf(started?.payload, "shellOutputLanguage") ?? null;

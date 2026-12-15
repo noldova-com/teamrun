@@ -21,6 +21,7 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { TypedTool } from "./models/typed-tool.js";
 import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
 import { ApiKeyResources } from "./services/keys/api-key-resources.js";
 
@@ -2502,6 +2503,18 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly typedTools: readonly TypedTool[] = [
+    new TypedTool(Resources.terminalWriteTool, Resources.terminalIdKey, Resources.terminalKeysKey, ["explanation"], false),
+    new TypedTool(Resources.browserTypeTool, "reference", "text", ["submit", "tab"], true)
+  ];
+  public static readonly typedToolNamePattern: RegExp =
+    /^(?:(?:[A-Za-z]+: )?(?:\S*[^A-Za-z0-9\s])?teamrun[^A-Za-z0-9]{1,3})?(?:terminal_write|browser_type)(?![A-Za-z0-9_])(?! \((?!teamrun)[^)]*\))/u;
+  public static readonly typedToolRefusalPattern: RegExp = /^[A-Za-z]+ \((?![A-Za-z]+\.invalidInput\))[A-Za-z]+\.[A-Za-z]+\): [^\r\n]*/u;
+  public static readonly typedCallFailed: string = "The call failed.";
+  public static readonly typedServer: string = ProtocolResources.mcpServerName;
+  public static readonly typedServerFields: readonly string[] = ["server", "server_name", "serverName", "ServerName"];
+  public static readonly typedNameFields: readonly string[] = ["name", "tool", "tool_name", "toolName", "ToolName"];
+  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";

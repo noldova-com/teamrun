@@ -37,6 +37,7 @@ import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import { TypedCall } from "../../models/typed-call.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { Resources } from "../../resources.js";
 import type { RoleApplication } from "@noldova/teamrun.protocol";
@@ -53,6 +54,7 @@ import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class ClaudeTurn {
@@ -432,19 +434,20 @@ export class ClaudeTurn {
         await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null, { toolUseId: block.id }, id, parentItemId));
         return;
       }
+      const served = ClaudeTurn.servedToolOf(block.name);
+      const call = Object.isNull(served) ? new TypedCall(null, input, null) : TypedCallReader.read(input, served);
       const kind = ClaudeTurn.classify(block.name) === ApprovalKind.Tool ? DetailKind.Note : ClaudeTurn.toDetailKind(block.name);
       const command = ClaudeTurn.commandOf(block.name, input);
       if (!Object.isNull(command))
         this.tasks.noteCommand(block.id, command);
-      const title = Object.isNull(command) ? ToolTitleReader.titleOf(block.name, input) : ClaudeTurn.titleOf(block.name, input, command);
+      const title = Object.isNull(command) ? ToolTitleReader.titleOf(block.name, call.input) : ClaudeTurn.titleOf(block.name, input, command);
       const writes = Object.isNull(command) ? null : WriteTargetReader.targetsOf(command, ClaudeTurn.dialectOf(block.name));
-      const served = ClaudeTurn.servedToolOf(block.name);
-      const payload = { tool: block.name, input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
+      const payload = { tool: block.name, input: call.input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
         ...(Object.isNull(writes) ? {} : writes.toJson()),
         ...(Object.isNull(command) ? {} : new ShellStep(command, ClaudeTurn.dialectOf(block.name)).toJson()),
         ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
-        ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: input }) };
-      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, input), payload, id, parentItemId));
+        ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: call.input }) };
+      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, call.input), payload, id, parentItemId, call.text));
     }
   }
 
