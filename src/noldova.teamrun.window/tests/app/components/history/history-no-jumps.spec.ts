@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Approval, ApprovalKind, ApprovalStatus, DetailKind, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalStatus, DetailKind, MessageDetail, MessageIdsParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -141,7 +141,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
 
   it.each([["every step folded", false], ["only the last text", true]])("%s: the line's Stop stops every reply of the group that runs, and not one that waits", async (_, isLastTextOnly) => {
     const linting = new MessageDetail(1, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b3" }, SampleData.timestamp);
-    feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
+    feed.context.answer(MethodName.RunningRepliesStop, t => MessageIdsParams.fromJson(t).messageIds.map(u => feed.messageAt(Number(u.slice(1))).toJson()));
     await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).openAsync();
     await feed.putAsync(17, "m16", [built, told, testing], MessageStatus.Running, 9);
     await feed.putAsync(18, "m17", [woke, linting], MessageStatus.Running, 9);
@@ -151,7 +151,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     await feed.clickAsync(".cancel");
 
     expect(stops).toBe(1);
-    expect(feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId)).toEqual(["m17", "m18"]);
+    expect(feed.context.requests.filter(t => t.method === "teamrun.runningRepliesStop").flatMap(t => MessageIdsParams.fromJson(t.parameters).messageIds)).toEqual(["m17", "m18"]);
   });
 
   it("with only the last text shown, gives a wake's steps no room under the line, and keeps the line under the wake's text while the reply above runs", async () => {

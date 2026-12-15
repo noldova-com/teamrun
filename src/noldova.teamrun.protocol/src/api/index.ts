@@ -150,6 +150,7 @@ export { ContentClip } from "../models/content-clip.js";
 export { ContentRange } from "../models/content-range.js";
 export { CutRange } from "../models/cut-range.js";
 export { MessageIdParams } from "../models/methods/message-id-params.js";
+export { MessageIdsParams } from "../models/methods/message-ids-params.js";
 export { MessageListParams } from "../models/methods/message-list-params.js";
 export { MessagePage } from "../models/methods/message-page.js";
 export { MessagePageParams } from "../models/methods/message-page-params.js";

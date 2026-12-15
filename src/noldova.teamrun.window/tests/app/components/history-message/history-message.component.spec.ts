@@ -2019,7 +2019,7 @@ describe("HistoryMessageComponent", () => {
       let calls = 0;
       const held = new DeferredResponse();
       context.answer(MethodName.MessageListOpen, () => [running.toJson()]);
-      context.answer(MethodName.MessageCancel, () => {
+      context.answer(MethodName.RunningRepliesStop, () => {
         calls += 1;
         return held.promise;
       });
@@ -2277,7 +2277,8 @@ describe("HistoryMessageComponent", () => {
 
   it("removes the card of a reply stopped while it waits, and marks the reply stopped", async () => {
     const waiting = awaiting();
-    context.answer(MethodName.MessageCancel, () => SampleData.withStatus(waiting, MessageStatus.Cancelled).toJson());
+    context.answer(MethodName.MessageCancel, () => SampleData.withStatus(waiting, MessageStatus.Cancelled).toJson())
+      .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, waiting], false, false).toJson());
     await openConversation();
     render(waiting);
     await Wait.until(() => expect(cards()).toHaveLength(1));
@@ -2409,7 +2410,7 @@ describe("HistoryMessageComponent", () => {
     const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1));
     const held = new DeferredResponse();
     context.answer(MethodName.MessageListOpen, () => [running.toJson()]);
-    context.answer(MethodName.MessageCancel, () => held.promise);
+    context.answer(MethodName.RunningRepliesStop, () => held.promise);
     render(running);
     await Wait.until(() => expect(store().loaded()).toBe(true));
     fixture.detectChanges();
@@ -2427,7 +2428,7 @@ describe("HistoryMessageComponent", () => {
     const stoppingBox = box(".activity-label");
     AppearanceFixture.expectPixels(stoppingBox.left, compactingBox.left);
     AppearanceFixture.expectPixels(stoppingBox.top, compactingBox.top);
-    held.resolve(null);
+    held.resolve([]);
   });
 
   it("shows a working reply's newest thought as its latest line, and its step title once a step or text follows it", async () => {

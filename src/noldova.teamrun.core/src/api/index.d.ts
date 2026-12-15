@@ -93,6 +93,7 @@ import type {
   MessageAttachment,
   MessageDetail,
   MessageIdParams,
+  MessageIdsParams,
   MessageListParams,
   MessagePage,
   MessagePageParams,
@@ -2904,6 +2905,22 @@ export interface IChatEngine {
    * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
    */
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+
+  /**
+   * Stops the named replies that run when the call is made: each is checked again here, so one that ended, waits for its turn or waits for an
+   * answer is left as it is, and the next waiting reply starts as usual.
+   * @param params The replies, such as those that ran when a person chose Stop.
+   * @returns The replies it stopped, and those already stopping, which it only waits for, once each has ended; empty when none ran.
+   */
+  stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
+
+  /**
+   * Takes a reply that still waits for its turn out of the queue, and leaves one that has started or ended as it is.
+   * @param params The reply.
+   * @returns The reply as it is afterwards.
+   * @throws ServiceException named `ErrorCode.NotFound` when the reply doesn't exist.
+   */
+  removePendingAsync(params: MessageIdParams): Promise<Message>;
 
   /**
    * Adds a person's message to the chat's waiting messages and publishes `WaitingMessagesChanged`. Stop and send stops the chat's
@@ -13539,6 +13556,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get isRefused(): boolean;
 
   /**
+   * Whether the reply's turn still runs: neither the run nor its message has ended.
+   */
+  public get isTurnOpen(): boolean;
+
+  /**
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;
@@ -14164,6 +14186,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public removePendingAsync(params: MessageIdParams): Promise<Message>;
 
   /**
    * @inheritdoc

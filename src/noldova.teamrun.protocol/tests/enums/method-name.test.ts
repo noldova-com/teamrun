@@ -85,6 +85,8 @@ export class MethodNameTests {
     Assert.areEqual("MessageCommandMove", MethodName.MessageCommandMove);
     Assert.areEqual("ReportCommandMove", MethodName.ReportCommandMove);
     Assert.areEqual("ChatCancel", MethodName.ChatCancel);
+    Assert.areEqual("RunningRepliesStop", MethodName.RunningRepliesStop);
+    Assert.areEqual("PendingReplyRemove", MethodName.PendingReplyRemove);
     Assert.areEqual("ApprovalList", MethodName.ApprovalList);
     Assert.areEqual("ApprovalDecide", MethodName.ApprovalDecide);
     Assert.areEqual("BackgroundTaskList", MethodName.BackgroundTaskList);

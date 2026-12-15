@@ -8,7 +8,7 @@
 
 import { ServiceException } from "@noldova/teamrun.services";
 import { type ChatIdParams, DetailKind, ErrorCode, Event, EventName, type Message, MessageDetail, type MessageIdParams,
-  MessageStatus } from "@noldova/teamrun.protocol";
+  type MessageIdsParams, MessageStatus } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -23,15 +23,18 @@ export class ReplyStops {
   private readonly events: IEventSink;
   private readonly state: TurnState;
   private readonly completions: Map<string, Promise<void>>;
+  private readonly followed: ReadonlyMap<ReplyWork, Promise<void>>;
   private readonly stopping: Map<ReplyWork, Promise<void>> = new Map();
   private readonly listedByStop: WeakSet<ReplyWork> = new WeakSet();
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, completions: Map<string, Promise<void>>) {
+  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, completions: Map<string, Promise<void>>,
+    followed: ReadonlyMap<ReplyWork, Promise<void>>) {
     this.messages = services.messages;
     this.events = services.events;
     this.state = state;
     this.completions = completions;
+    this.followed = followed;
     this.requireMessageAsync = callbacks.requireMessageAsync;
   }
 
@@ -65,6 +68,22 @@ export class ReplyStops {
     return (await Promise.all(listed.map(t => this.requireMessageAsync(t.message.id)))).filter(t => t.status === MessageStatus.Cancelled);
   }
 
+  public async stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]> {
+    const ids = new Set(params.messageIds);
+    const running = [...this.state.groups.values()].flat()
+      .filter(t => ids.has(t.message.id) && t.isStarted && !t.isEnded && (t.run.isCancelled || this.isWorking(t)));
+    await Promise.all(running.filter(t => !t.run.isCancelled).map(t => this.stopAsync(t)));
+    await Promise.all(running.map(t => this.waitForEndAsync(t)));
+    return Promise.all(running.map(t => this.requireMessageAsync(t.message.id)));
+  }
+
+  public async removePendingAsync(params: MessageIdParams): Promise<Message> {
+    const item = [...this.state.groups.values()].flat().find(t => t.message.id === params.messageId);
+    if (!Object.isUndefined(item) && !item.isStarted)
+      await this.stopAsync(item);
+    return this.requireMessageAsync(params.messageId);
+  }
+
   public async stopAsync(item: ReplyWork): Promise<void> {
     item.run.cancel();
     item.wake?.cancel();
@@ -93,6 +112,16 @@ export class ReplyStops {
     finally {
       this.stopping.delete(item);
     }
+  }
+
+  private isWorking(item: ReplyWork): boolean {
+    const run = this.state.replyRuns.get(item);
+    return !item.run.signal.aborted && !item.run.isAwaitingDecision && (Object.isUndefined(run) || run.isTurnOpen);
+  }
+
+  private async waitForEndAsync(item: ReplyWork): Promise<void> {
+    const followed = this.followed.get(item);
+    await (Object.isUndefined(followed) ? item.ended : Promise.race([item.ended, Promise.allSettled([followed])]));
   }
 
   private async cancelAfterTurnAsync(message: Message): Promise<Message> {

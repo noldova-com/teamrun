@@ -1325,7 +1325,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
   }
 
-  private get isTurnOpen(): boolean {
+  public get isTurnOpen(): boolean {
     return !this.finished && Object.isNull(this.message.endedAt);
   }
 

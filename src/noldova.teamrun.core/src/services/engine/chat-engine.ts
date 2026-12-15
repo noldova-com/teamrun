@@ -44,6 +44,7 @@ import {
   MessageAuthor,
   MessageDetail,
   MessageIdParams,
+  type MessageIdsParams,
   MessageSendAbandonedPayload,
   MessageSendingPayload,
   MessageSendParams,
@@ -378,7 +379,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)
     };
     this.teammateReplies = new TeammateReplies(services, callbacks);
-    this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions);
+    this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed);
     this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
@@ -902,6 +903,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]> {
     return this.replyStops.cancelChatAsync(params);
+  }
+
+  public stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]> {
+    return this.replyStops.stopRunningAsync(params);
+  }
+
+  public removePendingAsync(params: MessageIdParams): Promise<Message> {
+    return this.replyStops.removePendingAsync(params);
   }
 
   public async setResponderAsync(params: ChatResponderParams): Promise<Chat> {

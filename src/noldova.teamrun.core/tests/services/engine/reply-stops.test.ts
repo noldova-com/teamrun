@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, TurnOutcome } from "@noldova/teamrun.core";
-import { ChatIdParams, ChatMemberParams, Harness, Message, MessageIdParams, MessageSendParams, MessageStatus, type Teammate,
-  TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+import { ApprovalAsk, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, ChatIdParams, ChatMemberParams, Harness, Message, MessageIdParams,
+  MessageIdsParams, MessageSendParams, MessageStatus, ObservedSettings, type Teammate, TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -208,6 +208,129 @@ export class ReplyStopsTests {
     Assert.isNotNull(Listed.at(stopped, 0).startedAt);
     Assert.isTrue(stopped.slice(1).every(t => Object.isNull(t.startedAt)));
     Assert.areEqual(0, host.engine.activeRunCount);
+  }
+
+  @TestMethod
+  public async stopsOnlyTheRunningReplyOfThoseNamedAndLetsTheWaitingOnesTakeTheirTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice", "Bob", "Charlie");
+    host.adapter.afterDetails = () => { host.adapter.holdUntilAbort = host.adapter.requests.length === 1; };
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob @Charlie go", null, null, [], team.map(t => t.id)));
+    await host.adapter.requested(1);
+    await host.until("the held first turn", () => host.adapter.holdUntilAbort, host.runs());
+
+    const stopped = await host.engine.stopRunningAsync(new MessageIdsParams(sent.replies.map(t => t.id)));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${Listed.at(sent.replies, 0).id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Completed, MessageStatus.Completed].join(","), await ReplyStopsTests.statusesAsync(host, sent.replies));
+  }
+
+  @TestMethod
+  public async stopsNeitherTheReplyThatEndedBeforeTheStopArrivedNorTheNextOneThatStarted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice", "Bob", "Charlie");
+    host.adapter.afterDetails = () => { host.adapter.holdUntilAbort = host.adapter.requests.length === 2; };
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob @Charlie go", null, null, [], team.map(t => t.id)));
+    const pressed = new MessageIdsParams([Listed.at(sent.replies, 0).id]);
+    await host.adapter.requested(2);
+    await host.until("the held second turn", () => host.adapter.holdUntilAbort, host.runs());
+
+    const stopped = await host.engine.stopRunningAsync(pressed);
+    const after = await ReplyStopsTests.statusesAsync(host, sent.replies);
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual(0, stopped.length);
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Running, MessageStatus.Pending].join(","), after);
+  }
+
+  @TestMethod
+  public async leavesAReplyThatWaitsForAnAnswerAndItsApprovalWhenToldToStopTheRunningOnes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.approvalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "Bash", "npm test", null,
+      [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice");
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], team.map(t => t.id)));
+    const asking = Listed.at(sent.replies, 0).id;
+    await host.until("the approval", async () => (await host.approvals.listPendingAsync(asking)).length === 1, host.runs());
+
+    const stopped = await host.engine.stopRunningAsync(new MessageIdsParams([asking]));
+    const status = (await ReplyStopsTests.messageAsync(host, asking)).status;
+    const approvals = await host.approvals.listPendingAsync(asking);
+    await host.engine.cancelAsync(new MessageIdParams(asking));
+
+    Assert.areEqual(0, stopped.length);
+    Assert.areEqual(MessageStatus.AwaitingApproval, status);
+    Assert.areEqual(ApprovalStatus.Pending, approvals.map(t => t.status).join(","));
+  }
+
+  @TestMethod
+  public async answersASecondStopOfTheSameRunningReplyOnceTheFirstHasEndedIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice", "Bob");
+    host.adapter.afterDetails = () => { host.adapter.holdUntilAbort = host.adapter.requests.length === 1; };
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
+    const pressed = new MessageIdsParams([Listed.at(sent.replies, 0).id]);
+    await host.until("the held first turn", () => host.adapter.holdUntilAbort, host.runs());
+
+    const answers = await Promise.all([host.engine.stopRunningAsync(pressed), host.engine.stopRunningAsync(pressed)]);
+    await host.engine.waitForIdle();
+    const late = await host.engine.stopRunningAsync(pressed);
+
+    Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Cancelled].join(","), answers.flat().map(t => t.status).join(","));
+    Assert.areEqual(0, late.length);
+    Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Completed].join(","), await ReplyStopsTests.statusesAsync(host, sent.replies));
+  }
+
+  @TestMethod
+  public async answersOnceAStoppedWakeUpThatRanAheadHasEndedThoughAReplyBeforeItStillWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice", "Bob");
+    host.adapter.holdUntilAbort = true;
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
+    await host.adapter.requested(1);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const wake = await listener.onWakeAsync(new TurnWake("item-1", "npm test"));
+    Assert.isNotNull(wake);
+    wake.onInterrupt(() => wake.end(new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings("fake", null, null, null), null)));
+    const woken = Listed.at(await host.messages.listOutlinesAsync(chat.id, Listed.at(sent.replies, 1).sequence), 0).id;
+    await host.until("the running wake", async () => (await ReplyStopsTests.messageAsync(host, woken)).status === MessageStatus.Running, host.runs());
+
+    const stopped = await host.engine.stopRunningAsync(new MessageIdsParams([woken]));
+    const after = await ReplyStopsTests.statusesAsync(host, sent.replies);
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual(`${woken}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.areEqual([MessageStatus.Running, MessageStatus.Pending].join(","), after);
+  }
+
+  @TestMethod
+  public async takesOnlyAReplyThatStillWaitsOutOfTheQueue(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice", "Bob");
+    host.adapter.holdUntilAbort = true;
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
+    const working = Listed.at(sent.replies, 0).id;
+    await host.adapter.requested(1);
+    await host.until("the running reply", async () => (await ReplyStopsTests.messageAsync(host, working)).status === MessageStatus.Running, host.runs());
+
+    const left = await host.engine.removePendingAsync(new MessageIdParams(working));
+    const removed = await host.engine.removePendingAsync(new MessageIdParams(Listed.at(sent.replies, 1).id));
+    const after = await ReplyStopsTests.statusesAsync(host, sent.replies);
+    await host.engine.cancelAsync(new MessageIdParams(working));
+    const ended = await host.engine.removePendingAsync(new MessageIdParams(working));
+
+    Assert.areEqual([MessageStatus.Running, MessageStatus.Cancelled].join(","), [left.status, removed.status].join(","));
+    Assert.areEqual([MessageStatus.Running, MessageStatus.Cancelled].join(","), after);
+    Assert.areEqual(MessageStatus.Cancelled, ended.status);
+    await Assert.throwsAsync(() => host.engine.removePendingAsync(new MessageIdParams("missing")), ServiceException);
   }
 
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {

@@ -98,6 +98,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   CommandMoveParams,
   MessageListParams,
   MessagePageParams,
@@ -694,6 +695,10 @@ export class RequestDispatcher {
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
         return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.RunningRepliesStop:
+        return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.PendingReplyRemove:
+        return (await this.engine.removePendingAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageAdd:
         return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageList: {
