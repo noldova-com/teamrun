@@ -87,15 +87,18 @@ import { TeammateStatus } from "../../enums/teammate-status";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import { FooterFocus } from "../../models/footer-focus";
+import type { GroupChoice } from "../../models/group-choice";
 import { HeaderGroup } from "../../models/header-group";
 import type { HeaderGroups } from "../../models/header-groups";
 import { MessageHeaders } from "../../models/message-headers";
+import { LinePlace } from "../../models/line-place";
 import { LinkCard } from "../../models/link-card";
 import { FileMenuTarget } from "../../models/file-menu-target";
 import { FolderShowLabel } from "../../models/folder-show-label";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
+import { PendingMoves } from "../../models/pending-moves";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { ChatIds } from "../../models/chat-ids";
 import { ChatLinks } from "../../models/chat-links";
@@ -322,10 +325,13 @@ export class HistoryMessageComponent implements OnInit {
     (Object.isNull(t.detail) ? t.entries.map(u => u.detail) : [t.detail]).slice(0, 1).map(u => new TimedSegment(t.key, Date.parse(u.createdAt)))));
   protected readonly revealedStep: Signal<number | null> = computed(() => this.revealsStep() ?? this.formatter.textStepOf(this.message(), this.revealsText()));
   protected readonly hasActivity: Signal<boolean> = computed(() => this.activitySegments().length > 0);
-  protected readonly isActivityOpen: Signal<boolean> = computed(() => {
-    const head = this.head();
-    return Object.isNull(head) || Object.isNull(this.groupActivity) ? this.state().activityChoice() ?? false : this.groupActivity.of(head.id)();
+  private readonly groupChoice: Signal<GroupChoice | null> = computed(() => {
+    const { chatId, id } = this.head() ?? this.message();
+    const shared = this.continued() || this.followers().length > 0 ? this.groupActivity : null;
+    return shared?.of(id, untracked(() => this.store.messageControlsOf(chatId, id)?.activityChoice() ?? null)) ?? null;
   });
+  private readonly activityChoice: Signal<WritableSignal<boolean | null>> = computed(() => this.groupChoice()?.open ?? this.state().activityChoice);
+  protected readonly isActivityOpen: Signal<boolean> = computed(() => this.activityChoice()() ?? false);
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
@@ -472,7 +478,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly awaitsPlanApproval: Signal<boolean> = computed(() => this.store.awaitsPlanApproval(this.message()));
   protected readonly approvingPlan: WritableSignal<boolean> = signal(false);
   protected readonly movesCommands: Signal<boolean> = computed(() => this.isActive() && this.movesCommandsOf(this.message()));
-  protected readonly movingSteps: WritableSignal<ReadonlySet<number>> = signal(new Set());
+  protected readonly pendingMoves: WritableSignal<PendingMoves> = signal(new PendingMoves());
+  protected readonly movingSteps: Signal<ReadonlySet<number>> = computed(() => this.pendingMoves().sequencesOf(this.message().id));
   protected readonly folderLinks: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly generatedImageEntries: Signal<readonly KeyedImage[]> = computed(() => {
     const entries: KeyedImage[] = [];
@@ -593,16 +600,17 @@ export class HistoryMessageComponent implements OnInit {
     return this.runningEntries().filter(t => t.detail.sequence === sequence);
   });
   private readonly liveStatus: Signal<ToolCallStatus | undefined> = computed(() => {
-    const running = this.liveCardMessage();
-    const own = running === this.message();
-    return this.formatter.callsOf(running, this.liveCardEntries(), this.rootPath(), false, own && this.isAsking(), own ? this.askers() : null, this.catalog(),
-      own ? this.asked() : []).at(0)?.status;
+    return this.formatter.callsOf(this.liveCardMessage(), this.liveCardEntries(), this.rootPath(), false, this.isLiveAsking(), this.liveAskers(),
+      this.catalog(), this.liveAsked()).at(0)?.status;
   });
   protected readonly liveWaiting: Signal<string | null> = computed(() => {
     const status = this.liveStatus();
     return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
   });
-  private readonly openedLiveStep: WritableSignal<number | null> = signal(null);
+  private readonly openedLiveStep: WritableSignal<number | null> = linkedSignal<string, number | null>({
+    source: () => this.liveCardMessage().id,
+    computation: (id, previous) => previous?.source === id ? previous.value : null
+  });
   protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveCardEntries().length > 0 && this.openedLiveStep() === this.latestStep()?.sequence);
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
     this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
@@ -610,31 +618,35 @@ export class HistoryMessageComponent implements OnInit {
     this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
   protected readonly liveMovable: Signal<number | null> = computed(() => {
     const step = this.latestStep();
-    if (Object.isNull(step) || !this.movesCommands() || this.liveStatus() !== ToolCallStatus.Running)
+    const running = this.liveCardMessage();
+    if (Object.isNull(step) || !this.movesCommandsOf(running) || this.liveStatus() !== ToolCallStatus.Running)
       return null;
-    const detail = this.message().details.find(t => t.sequence === step.sequence);
+    const detail = running.details.find(t => t.sequence === step.sequence);
     const movable = detail?.kind === DetailKind.Command && HistoryMessageComponent.isJsonObject(detail.payload) && detail.payload[Resources.movableField] === true;
     return movable ? step.sequence : null;
   });
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
   private readonly lineHead: Signal<Message> = computed(() => this.fold().isLastTextOnly ? this.head() ?? this.message() : this.firstSharer());
-  private readonly activeRows: Signal<readonly Message[]> = computed(() => {
-    if (!this.fold().isLastTextOnly)
-      return this.sharers().filter(t => this.formatter.isActive(t));
-    const head = this.lineHead();
-
-    return [head, ...this.groups()?.followersOf(head) ?? []].filter(t => this.formatter.isActive(t));
-  });
+  private readonly groupRows: Signal<readonly Message[]> = computed(() =>
+    this.fold().isLastTextOnly ? [this.lineHead(), ...this.groups()?.followersOf(this.lineHead()) ?? []] : this.sharers());
+  private readonly activeRows: Signal<readonly Message[]> = computed(() => this.groupRows().filter(t => this.formatter.isActive(t)));
   private readonly lineRow: Signal<Message> = computed(() => {
-    const head = this.lineHead();
-    const followers = this.formatter.isActive(head) ? this.groups()?.followersOf(head) ?? [] : [];
+    const rows = this.groupRows();
+    const next = rows.findLastIndex(t => !this.formatter.isActive(t)) + 1;
 
-    return followers.findLast(t => !this.formatter.isActive(t)) ?? head;
+    return rows.slice(0, next + 1).reduce((_, row) => row);
   });
   protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.fold().isLastTextOnly
     ? this.continued() && this.blocks().length === 0
     : this.isActive() && this.followsText() && !this.hasOwnContent()));
-  private readonly worksBelow: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.activeRows().length > 0);
+  private readonly worksBelow: Signal<boolean> = linkedSignal<LinePlace, boolean>({
+    source: () => {
+      const isCarried = this.fold().isLastTextOnly && this.carriesLine();
+      return new LinePlace(this.message().id, isCarried, this.isActive(),
+        this.activeRows().length > 0 && (isCarried || this.fold().isLastTextOnly && this.isActive()));
+    },
+    computation: (place, previous) => place.isWorking || !Object.isUndefined(previous) && previous.value && place.continues(previous.source)
+  });
   private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
     const head = this.lineHead();
     if (!this.fold().isLastTextOnly)
@@ -643,8 +655,13 @@ export class HistoryMessageComponent implements OnInit {
 
     return Object.isNull(groups) ? this.followers() : groups.workersAfter(head);
   });
-  protected readonly liveCardMessage: Signal<Message> = computed(() => this.isActive() ? this.message()
-    : this.activeRows().at(-1) ?? this.lineFollowers().findLast(t => this.formatter.isActive(t)) ?? this.message());
+  protected readonly liveCardMessage: Signal<Message> = computed(() =>
+    this.isActive() && (!this.fold().isLastTextOnly || this.isActivityOpen()) ? this.message()
+      : this.formatter.liveOf(this.lineHead(), this.groupRows()) ?? this.lineFollowers().findLast(t => this.formatter.isActive(t)) ?? this.message());
+  private readonly isLiveOwn: Signal<boolean> = computed(() => this.liveCardMessage() === this.message());
+  protected readonly isLiveAsking: Signal<boolean> = computed(() => this.isLiveOwn() && this.isAsking());
+  protected readonly liveAskers: Signal<ReadonlySet<string | null> | null> = computed(() => this.isLiveOwn() ? this.askers() : null);
+  protected readonly liveAsked: Signal<readonly PermissionPayload[]> = computed(() => this.isLiveOwn() ? this.asked() : []);
   private readonly runningMember: Signal<Message | null> = computed(() => {
     const running = this.liveCardMessage();
     return running === this.message() && !this.isActive() ? null : running;
@@ -652,7 +669,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityStatus: Signal<TeammateStatus> = computed(() => {
     const member = this.runningMember();
-    return !Object.isNull(member) && member.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
+    return [this.message(), member].some(t => t?.status === MessageStatus.AwaitingApproval) ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
   });
   protected readonly activityLabel: Signal<string> = computed(() => {
     const message = this.lineHead();
@@ -842,10 +859,16 @@ export class HistoryMessageComponent implements OnInit {
       untracked(() => this.groupActivity?.markBlank(id, isBlank));
     });
     effect(() => {
-      const open = this.isActivityOpen();
-      const groupActivity = this.groupActivity;
-      if (!this.continued() && this.followers().length > 0 && !Object.isNull(groupActivity))
-        untracked(() => groupActivity.of(this.message().id).set(open));
+      const choice = this.activityChoice()();
+      if (!this.continued())
+        this.state().activityChoice.set(choice);
+      if (Object.isNull(this.groupChoice()))
+        this.groupActivity?.dissolve(this.message().id);
+    });
+    effect(onCleanup => {
+      const release = this.groupChoice()?.hold();
+      if (!Object.isUndefined(release))
+        onCleanup(release);
     });
     effect(() => {
       const id = this.message().id;
@@ -900,7 +923,7 @@ export class HistoryMessageComponent implements OnInit {
       const isFolded = runs.length > 0 || this.fold().foldedKeys.has(step);
       untracked(() => {
         if (isFolded)
-          state.activityChoice.set(true);
+          this.chooseActivity(true);
         state.openRuns.update(t => runs.every(u => t.has(u)) ? t : new Set([...t, ...runs]));
         state.expansion.activity.update(t => t.has(step) ? t : new Set([...t, step]));
       });
@@ -1078,15 +1101,15 @@ export class HistoryMessageComponent implements OnInit {
     }
   }
 
-  protected async moveCommand(sequence: number): Promise<void> {
-    if (this.movingSteps().has(sequence))
+  protected async moveCommand(sequence: number, message: Message = this.message()): Promise<void> {
+    if (this.pendingMoves().has(message.id, sequence))
       return;
-    this.movingSteps.update(t => new Set([...t, sequence]));
+    this.pendingMoves.update(t => t.with(message.id, sequence));
     try {
-      await this.store.moveCommand(this.message(), sequence);
+      await this.store.moveCommand(message, sequence);
     }
     finally {
-      this.movingSteps.update(t => new Set([...t].filter(u => u !== sequence)));
+      this.pendingMoves.update(t => t.without(message.id, sequence));
     }
   }
 
@@ -1103,7 +1126,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected toggleActivity(): void {
-    this.state().activityChoice.set(!this.isActivityOpen());
+    this.chooseActivity(!this.isActivityOpen());
   }
 
   protected isRunOpen(key: number): boolean {
@@ -1262,6 +1285,16 @@ export class HistoryMessageComponent implements OnInit {
     dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
+  private chooseActivity(isOpen: boolean): void {
+    this.activityChoice().set(isOpen);
+    const head = this.head();
+    if (Object.isNull(head))
+      return;
+    const controls = this.store.messageControlsOf(head.chatId, head.id) ?? new MessageControlState();
+    controls.activityChoice.set(isOpen);
+    this.store.rememberMessageControls(head.id, controls, head.chatId);
+  }
+
   private backgroundWorkOf(messages: readonly Message[]): string | null {
     const spans: TimeSpan[] = [];
     for (const message of messages) {
@@ -1334,10 +1367,11 @@ export class HistoryMessageComponent implements OnInit {
     const working = [...live, ...activity];
     const opensSteps = this.listsLiveStep() || this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen();
     const steps = opensSteps ? [new MessageSlot(Resources.stepsSlot)] : [];
-    const before = this.fold().isLastTextOnly && !this.worksBelow() ? [...working, ...steps] : [];
+    const line = this.fold().isLastTextOnly && !this.worksBelow() ? working : [];
+    const before = this.isActive() ? [] : steps;
     const after = this.fold().isLastTextOnly ? [] : working;
-    const below = this.worksBelow() ? [...this.noteBlocks(), ...activity, ...steps, ...live] : [];
-    return [...this.startBlocks(), ...before, ...this.contentParts(), ...after, ...this.endBlocks(), ...below];
+    const below = this.worksBelow() ? [...this.noteBlocks(), ...activity, ...this.isActive() ? steps : [], ...live] : [];
+    return [...this.startBlocks(), ...line, ...before, ...this.contentParts(), ...after, ...this.endBlocks(), ...below];
   }
 
   private startBlocks(): readonly MessageBlock[] {
