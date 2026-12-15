@@ -730,6 +730,56 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async countsNoLateUpdateForTheCancelledPromptThatLandsWhileAHeldSteersImageIsReadAsTakingTheSteer(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1", TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    const image = host.directory.resolve("late.png");
+    writeFileSync(image, "image");
+    let taken: Promise<string> = Promise.resolve("not offered");
+
+    const turn = await GrokAdapterTests.holdingWhileReading(image, async () => {
+      writeFileSync(host.directory.resolve("late-update.txt"), "");
+      await Wait.until(() => listener.texts.some(t => t.includes("Late tool")), "Grok's late update was not handled while the image was read.");
+    }, async () => {
+      const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+      taken = (offers.at(-1)?.(new TurnSteer("Answer never", [new MessageAttachment("late.png", "image/png", 5, image)])) ?? Promise.resolve(null))
+        .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+      writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+      return running;
+    });
+
+    Assert.areEqual(`${TurnOutcome.Failed} unknown`, [turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
+  public async leavesAHeldSteerUnknownWhenGrokOnlyRetitlesTheChatBeforeExitingOnTheRestartedPrompt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Retitle then exit", [])) ?? Promise.resolve(null))
+      .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    await Wait.until(() => listener.titles.includes("Late title"), "Grok's title update was not handled.");
+    writeFileSync(host.directory.resolve("exit-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`${TurnOutcome.Failed} unknown`, [turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
   public async refusesOnlyAHeldSteerWhoseImageCantBeReadAndRestartsAnApprovedPlanFirstTurnWithTheOthers(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
@@ -1835,6 +1885,20 @@ export class GrokAdapterTests {
         controller.abort();
       return original(...args);
     });
+    syncBuiltinESMExports();
+    try {
+      return await action();
+    }
+    finally {
+      read.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  private static async holdingWhileReading<T>(path: string, hold: () => Promise<void>, action: () => Promise<T>): Promise<T> {
+    const original = fsPromises.readFile;
+    const read = mock.method(fsPromises, "readFile", (...args: Parameters<typeof original>): ReturnType<typeof original> =>
+      args[0] === path ? hold().then(() => original(...args)) : original(...args));
     syncBuiltinESMExports();
     try {
       return await action();

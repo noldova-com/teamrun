@@ -207,6 +207,8 @@ export class FakeAcpAgent {
             if (!existsSync(join(process.cwd(), "plan-left-released.txt"))) return;
             clearInterval(released);
             this.endPlanLeft(prompt, "cancelled");
+            if (process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE"] === "1")
+              this.whenReleased("late-update.txt", () => this.update({ sessionUpdate: "tool_call", toolCallId: "late-1", title: "Late tool", kind: "read", status: "pending" }));
           }, 10);
         }
         else if (this.planLeftCancelled)
@@ -572,6 +574,11 @@ export class FakeAcpAgent {
         this.planLeftCancelled = false;
         if (parts.some(t => t.toJson()["text"] === "Answer never"))
           process.exit(0);
+        if (parts.some(t => t.toJson()["text"] === "Retitle then exit")) {
+          this.update({ sessionUpdate: "session_info_update", title: "Late title" });
+          this.whenReleased("exit-released.txt", () => process.exit(0));
+          return;
+        }
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ restarted: parts.map(t => t.toJson()["text"] ?? null), sets: this.sets }) } });
         if (parts.some(t => t.toJson()["text"] === "Answer later")) {
           const released = setInterval(() => {
@@ -1262,6 +1269,14 @@ export class FakeAcpAgent {
       cancelled: this.planLeftCancelled }) } });
     this.respond(prompt, { stopReason });
     this.planLeftPrompt = null;
+  }
+
+  private whenReleased(file: string, then: () => void): void {
+    const released = setInterval(() => {
+      if (!existsSync(join(process.cwd(), file))) return;
+      clearInterval(released);
+      then();
+    }, 10);
   }
 
   private respond(id: number, result: JsonValue): void {

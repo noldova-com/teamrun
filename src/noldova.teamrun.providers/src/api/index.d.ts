@@ -3447,6 +3447,7 @@ export declare class Resources {
    * The ACP session update that sends the agent's plan: `plan`.
    */
   public static readonly acpPlanUpdate: string;
+  public static readonly acpPromptWorkUpdates: readonly string[];
   public static readonly acpCurrentModeUpdate: string;
   public static readonly acpEntriesField: string;
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>>;
@@ -19435,8 +19436,10 @@ export declare class AcpTurn implements IAcpClientListener {
   public restartAfterCancel(): void;
 
   /**
-   * Resolves at the next `session/update` for the turn's own session after this call, so the adapter can count steers held for a restarted
-   * prompt as taken once the agent has begun answering it; each call starts a new wait.
+   * Resolves at the next `session/update` for the turn's own session after this call that carries the prompt's own work (an echoed user message, text,
+   * thinking, a tool call or a plan), so the adapter can count steers held for a restarted prompt as taken once the agent has begun answering it; a usage,
+   * title, mode or compaction update doesn't count, and each call starts a new wait. The adapter arms it only after the prompt's blocks are ready and every
+   * update received so far is handled, so a late update for the cancelled prompt never counts.
    */
   public whenUpdated(): Promise<void>;
 

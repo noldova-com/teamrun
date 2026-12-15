@@ -312,9 +312,10 @@ export class AcpTurn implements IAcpClientListener {
         await this.onChildUpdateAsync(child, params.readObject(Resources.acpUpdateField));
       return;
     }
-    this.updated.resolve(undefined);
     const update = params.readObject(Resources.acpUpdateField);
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
+    if (Resources.acpPromptWorkUpdates.includes(kind))
+      this.updated.resolve(undefined);
     const status = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) : undefined;
     if (kind === Resources.acpCompactionUpdate ? status === Resources.acpCompactionInProgress : extension && kind === Resources.xaiAutoCompactStarted) {
       await this.flushContentAsync();
