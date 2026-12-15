@@ -18,6 +18,7 @@ export class ClaudePendingRun {
   public readonly interrupted: () => void;
   public held: SDKUserMessage | null = null;
   public readonly written: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public isReleasing: boolean = false;
   public isWritten: boolean = false;
   public isTaken: boolean = false;
   public isDropped: boolean = false;
@@ -36,6 +37,10 @@ export class ClaudePendingRun {
     this.done = done;
     this.environment = environment;
     this.interrupted = interrupted;
+  }
+
+  public get isGoing(): boolean {
+    return this.isReleasing || this.isSent;
   }
 
   public markWritten(): void {

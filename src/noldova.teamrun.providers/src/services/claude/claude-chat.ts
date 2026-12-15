@@ -377,7 +377,7 @@ export class ClaudeChat {
       return;
     if (!Object.isNull(pending.held))
       this.settleHeld(pending);
-    else if (pending.isSent)
+    else if (pending.isGoing)
       this.stopPending(pending);
   }
 
@@ -945,14 +945,27 @@ export class ClaudeChat {
   }
 
   private async release(query: IClaudeQuery, pending: ClaudePendingRun, message: SDKUserMessage): Promise<void> {
+    pending.isReleasing = true;
     this.listener = pending.turn.turnListener;
     this.applied = pending.turn;
-    await this.applySender(query, pending.environment, pending.turn.turnListener);
+    await this.unlessAborted(this.applySender(query, pending.environment, pending.turn.turnListener));
     this.rateLimit = null;
     if (pending.turn.isInterrupted)
       await this.settleAsync(null);
     else if (!this.closed)
       this.sendPending(pending, message);
+  }
+
+  private async unlessAborted(step: Promise<void>): Promise<void> {
+    const aborted = Promise.withResolvers<void>();
+    const end = (): void => aborted.resolve();
+    this.abort.signal.addEventListener(Resources.abortEvent, end, { once: true });
+    try {
+      await Promise.race([step, aborted.promise]);
+    }
+    finally {
+      this.abort.signal.removeEventListener(Resources.abortEvent, end);
+    }
   }
 
   private async resume(query: IClaudeQuery, pending: ClaudePendingRun): Promise<void> {
@@ -979,6 +992,8 @@ export class ClaudeChat {
       await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
     }
     catch (error) {
+      if (this.abort.signal.aborted)
+        return;
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeSenderRefused(this.diagnostics.describe(error)), null, null));
     }
   }
@@ -993,7 +1008,7 @@ export class ClaudeChat {
 
   private restartStop(): void {
     const pending = this.pending;
-    if (!Object.isNull(pending) && pending.isSent && pending.turn.isInterrupted)
+    if (!Object.isNull(pending) && pending.isGoing && pending.turn.isInterrupted)
       pending.interrupted();
   }
 

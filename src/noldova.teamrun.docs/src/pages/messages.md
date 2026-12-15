@@ -257,6 +257,11 @@ A teammate has at most five open flags, and can take one back once it no longer 
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
+When that reply joins after you chose Stop, the line still says **Stopping…**, and choosing Stop again stops the new reply too.
+
+If a Claude Code reply hasn't ended within 8 seconds of your Stop, TeamRun closes that Claude Code, which also ends the background tasks it was running.
+It doesn't do that while the same Claude Code works on another reply that you haven't stopped.
+Your next message starts Claude Code again and goes on with the same conversation.
 With **Show only a reply's last text** on, that line stands under every text they wrote before.
 When the newest reply ends last, the line stays with it, above its text, as in the second picture below.
 When an earlier reply ends after the newest one, the line doesn't move: it stays below the newest reply's text.

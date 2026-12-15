@@ -1667,6 +1667,20 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async failsAMessageWhoseTurnShowedSomethingAndGoesIdleWithoutAResultWhenClaudeCodeDoesNotSayWhatItTook(taskEnded: boolean): Promise<void> {
+    const query = ClaudeChatTests.restarted([
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("Half")], "claude-opus-5"),
+      SdkMessages.sessionState("s-1496", "idle")
+    ], "2.1.205", true, taskEnded);
+
+    const { result, listener } = await ClaudeChatTests.answerAfterRestart(query);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.claudeNoResult, ["Half"]]), JSON.stringify([result.outcome, result.error, listener.texts]));
+  }
+
+  @TestMethod
   public async endsAStoppedMessageWhenClaudeCodeNeverSaysWhetherItReadIt(): Promise<void> {
     const query = ClaudeChatTests.restarted([SdkMessages.success("s-1496", String.empty), SdkMessages.sessionState("s-1496", "idle")]);
     query.settingsGate = new GateStep();
@@ -1711,7 +1725,10 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async sendsNothingForAHeldMessageStoppedWhileItsTurnIsBeingPrepared(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async sendsNothingForAHeldMessageStoppedWhileItsTurnIsBeingPrepared(answers: boolean): Promise<void> {
+    const answer = Promise.withResolvers<void>();
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const began = new GateStep();
@@ -1737,13 +1754,30 @@ export class ClaudeChatTests {
       const apply = query.applyFlagSettings.bind(query);
       query.applyFlagSettings = settings => {
         stop.abort();
-        return apply(settings);
+        return answers ? apply(settings) : answer.promise;
       };
       began.open();
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1]), JSON.stringify([(await next).outcome, query.inputs.length]));
+      const stopped = await next;
+      const isEnded = query.options?.abortController?.signal.aborted;
+      if (!answers)
+        answer.reject(new Error("The process ended."));
+      const third = new FakeClaudeQuery([
+        new WaitForInputStep(),
+        SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
+        new StampedStep(SdkMessages.success("s-1496", "Third answer")),
+        new WaitForCloseStep()
+      ]);
+      host.factory.next = third;
+      const after = answers ? null : await adapter.runTurn(host.createRequest("Third", null, "s-1496"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, !answers, answers ? null : TurnOutcome.Completed, 0]),
+        JSON.stringify([stopped.outcome, query.inputs.length, isEnded, after?.outcome ?? null, second.details.length]));
     }
-    finally { await adapter.shutdown(); }
+    finally {
+      answer.resolve();
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
