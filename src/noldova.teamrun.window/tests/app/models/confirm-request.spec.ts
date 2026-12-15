@@ -7,7 +7,6 @@
  */
 
 import { ConfirmRequest } from "../../../src/app/models/confirm-request";
-import { Resources } from "../../../src/resources";
 
 describe("ConfirmRequest", () => {
   it("keeps the question's title, text and the label of its confirm button", () => {
@@ -21,12 +20,5 @@ describe("ConfirmRequest", () => {
     const destructive = new ConfirmRequest("Delete chat", "\"First\" is removed.", "Delete", null, true);
 
     expect([plain.danger, destructive.danger, destructive.otherLabel]).toEqual([false, true, null]);
-  });
-
-  it("calls its cancel button Close unless it is given another label", () => {
-    const plain = new ConfirmRequest("Move chat", "Its 2 files are copied.", "Move");
-    const named = new ConfirmRequest("Discard message", "It isn't saved.", "Discard", null, true, "Keep");
-
-    expect([plain.cancelLabel, named.cancelLabel]).toEqual([Resources.closeLabel, "Keep"]);
   });
 });

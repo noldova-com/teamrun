@@ -23,7 +23,7 @@ describe("WindowException", () => {
   it("is the base of every window exception, Pages' among them, with no cause", () => {
     const exceptions = [
       new AttachmentLimitException(),
-      new DraftNotSavedException(["First"], [], []),
+      new DraftNotSavedException(["First"], ["The disk is full."]),
       new FileGrantException("notes.txt"),
       new HistoryReadException(0, 2),
       new ImageCopyException(),

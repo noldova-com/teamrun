@@ -342,7 +342,6 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window drops a chat's unsaved draft before its tab closes, so the draft isn't saved to a chat that is gone.
   A draft save that Core refuses because the chat is gone drops the chat, with no error and no second save.
   Each draft save names the revision it replaces, the one the window read or saved last, or 0 when it read no draft; Core refuses a save whose revision is no longer the draft's with `Conflict`, before it writes a file, so another window's newer draft and its files stay, and the window reads the draft again and merges what changed here since its own last save into it, with no error.
-  When that changes what the box shows, the window says so with a notice at info severity, `teamrun.chatActionFailed` keyed `SaveDraft/<chat>`, with Open chat.
   The merge compares whole lines: lines changed here replace the same lines in the newer draft, and go below it when it no longer has them, so a line both sides changed stays in both versions.
   A save that Core stored but whose answer was lost is recognized by its text at the next read, so nothing is added twice.
   The message box takes text as soon as its tab shows, before the chat and its draft have loaded.
@@ -351,8 +350,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
   A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
   That step fails at once, so the window stays open, while typed text waits for its chat's draft to be read, and while a waiting message's edit holds changed words.
-  It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too; its error names the chats and says what each waits for.
-  When it fails a second time for the same chat's unsent text, the window asks whether to discard what was typed since its last save, so a save that keeps failing or a draft that never loads keeps nobody from closing.
+  It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too.
+  Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
+  The next close tries each save once more, for at most that second, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
+  When more was typed since the error, in any chat, that close counts as a first one again; text merged in from another window's draft doesn't count as typed.
   A window that is blocked for the 5 seconds Noldova Desktop's main process waits for its answer closes all the same.
   Two tabs of one chat, such as its own and the Organization view's, show the same text, also while the draft is read.
   Only what is being sent, or waits for a command's confirmation, is held apart from that text, in its own tab; text that isn't sent goes back below the draft, also when its tab has closed.
@@ -360,7 +361,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A waiting message's edit is never part of the draft: the composer holds it, the draft below it stays as it is in every tab, and a saved edit clears only itself.
   An edit whose message is gone, one whose save failed after its tab closed, and a changed one whose tab closes or moves to another chat are added to the draft; Escape and Cancel drop it.
   Files and Send wait for the draft.
-  Once the wait has taken a second and something is typed, a line on the box's top border says that the draft still loads, over the empty space there, so nothing moves when it comes or goes.
+  Until then Enter does nothing, the text stays, and nothing on the screen says so.
   A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it puts what is typed below it, as for text typed during a read, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.
   The window keeps one unsaved draft per chat, so a chat's draft that couldn't be saved stays pending while another chat's is typed and saved.
   While a message is sent its text is kept apart from the chat's draft, and a send that succeeds removes only that text, so a draft that reached the window meanwhile stays and shows in the box.
@@ -524,7 +525,6 @@ Product names and trademarks, such as the providers' names above, belong to thei
     A chat whose load failed is selected again only while it is still the chat asked for; otherwise only its messages load again.
     It goes once that load works, from Try again or from any later load; a chat's goes too once Try again fails while no tab or selection holds the chat any more, or after the chat was deleted.
   - `teamrun.chatActionFailed`, keyed `<action>/<target>`, such as `RenameChat/c1`: any other action that failed, titled by the action, such as "Couldn't rename the chat", and an action on a provider by its name too: the provider's label as the Providers list shows it when the failure comes, so two providers of one kind differ, such as "Couldn't sign in to Work", the label given it for an added provider, the kind's name as the window lists it for an install, which acts on a kind, such as "Couldn't install Claude Code's tool", or "the provider" for one the window doesn't list, with the reason as its text and Open chat when it acted on a chat; it stays until the person dismisses it, the same action on the same target fails again, or the chat it acted on is deleted.
-    Its `SaveDraft` notice "Another window changed your unsent message" is at info severity, since the save found a newer draft and merged it rather than failing.
     Its `OpenAttachment` notice, "Couldn't open the attached file", for an attached file Core no longer has, is at info severity, since the file is gone rather than the action failing.
     Its `Rewind` notice keyed `Rewind/<message>`, "Rewound the chat, but not its files", comes after a rewind whose restore was refused, at error severity, with the refusal as its text and Open chat: the chat did rewind, so only its files are named.
 - Open chat is `teamrun.openChat` with the chat's `chatId`, or its `conversationId` from a notice an earlier version posted, and Enable provider is `teamrun.enableProvider` with its `providerId`; a deleted chat opens nothing.

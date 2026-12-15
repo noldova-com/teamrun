@@ -13,7 +13,7 @@ If you'd rather send with Ctrl+Enter (Cmd+Enter on macOS), change **Send a messa
 
 What you type stays in the box as a draft, per chat, also across a restart.
 You can type as soon as a chat opens: if its draft is still loading, the draft goes above what you typed, after an empty line.
-You can send once it's there; when you've typed something and that takes longer than a second, a line at the top of the box says so.
+You can send once it's there.
 
 ## Who answers
 

@@ -12,7 +12,6 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { AttachmentInput, type Draft, type MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
-import { ChatAction } from "../enums/chat-action";
 import { DraftStaleException } from "../exceptions/draft-stale.exception";
 import { DraftUnreadableException } from "../exceptions/draft-unreadable.exception";
 import type { IDraftView } from "../interfaces/i-draft-view";
@@ -30,10 +29,13 @@ export class ChatDraft {
   private content: ComposerDraft;
   private stored: ComposerDraft;
   private unanswered: ComposerDraft | null = null;
+  private told: ComposerDraft | null = null;
+  private failure: string | null = null;
   private revision: number | null = null;
   private isRead: boolean = false;
   private reads: number = 0;
   private steps: number = 0;
+  private closings: number = 0;
   private work: Promise<void> = Promise.resolve();
   private queuedWrite: Promise<void> | null = null;
   private cancelSave: (() => void) | null = null;
@@ -61,12 +63,30 @@ export class ChatDraft {
     return full;
   }
 
+  private get edits(): readonly string[] {
+    return [...this.tabs].filter(t => !t.isReleased).map(t => t.view.editedText()).filter(t => !Object.isNull(t));
+  }
+
+  private get held(): ComposerDraft {
+    return this.edits.reduce((held, t) => new ComposerDraft(this.conversationId, t, []).below(held), this.full);
+  }
+
   public get holdsEdit(): boolean {
-    return [...this.tabs].some(t => !t.isReleased && t.view.holdsEdit());
+    return this.edits.length > 0;
   }
 
   public get holdsUnsaved(): boolean {
     return this.isUnsaved && !this.full.isEmpty;
+  }
+
+  public get isTold(): boolean {
+    return !Object.isNull(this.told) && this.held.isSame(this.told);
+  }
+
+  public get reason(): string {
+    if (!this.holdsUnsaved)
+      return Resources.draftEditOpen;
+    return this.failure ?? (this.isReading ? Resources.draftStillLoading : Resources.draftStillSaving);
   }
 
   private get isUnsaved(): boolean {
@@ -148,13 +168,17 @@ export class ChatDraft {
     this.settle();
   }
 
-  public discard(): void {
-    for (const tab of this.tabs)
-      tab.own = null;
-    this.content = this.stored;
-    this.cancel();
-    this.show(null);
-    this.settle();
+  public startClosing(): void {
+    this.closings++;
+  }
+
+  public endClosing(): void {
+    this.closings--;
+  }
+
+  public tell(): void {
+    this.told = this.held;
+    this.store.dismissDraftNotSaved(this.conversationId);
   }
 
   public async flush(): Promise<boolean> {
@@ -173,7 +197,13 @@ export class ChatDraft {
     while (this.isUnsaved && (Object.isNull(tried) || !this.full.isSame(tried) || this.revision !== revision)) {
       tried = this.full;
       revision = this.revision;
-      await this.flush();
+      try {
+        await this.flush();
+      }
+      catch (error) {
+        this.failure = String(error);
+        throw error;
+      }
     }
     return !this.isUnsaved;
   }
@@ -194,7 +224,7 @@ export class ChatDraft {
     });
   }
 
-  private async readAsync(): Promise<boolean> {
+  private async readAsync(): Promise<void> {
     let draft: Draft | null;
     try {
       draft = await this.store.readDraft(this.conversationId);
@@ -212,22 +242,24 @@ export class ChatDraft {
       tab.missing = draft?.missing ?? [];
     if (!Object.isNull(unanswered) && draft?.text === unanswered.text) {
       this.keep(unanswered, draft);
-      return false;
+      return;
     }
     const found = Object.isNull(draft) ? this.empty() : ComposerDraft.from(draft);
     const merged = found.merged(this.stored, this.content);
     for (const attachment of this.content.attachments)
       if (!merged.attachments.includes(attachment))
         attachment.dispose();
-    const isChanged = !merged.isSame(this.content);
+    const isTold = this.isTold;
     this.stored = found;
     this.content = merged;
-    return isChanged;
+    if (isTold)
+      this.told = this.held;
   }
 
   private async writeAsync(): Promise<void> {
     if (!this.isUnsaved)
       return;
+    this.failure = null;
     if (!this.isRead)
       await this.findAsync();
     if (!this.isRead || !this.isUnsaved)
@@ -236,26 +268,25 @@ export class ChatDraft {
     const draft = this.full;
     const isSaved = draft.isEmpty ? await this.discardAsync() : await this.storeAsync(draft);
     const isRefused = !this.isRead;
-    if (isRefused && await this.findAsync())
-      this.store.reportNotice(ChatAction.SaveDraft, this.conversationId, Resources.draftMerged, this.conversationId, Resources.draftMergedTitle);
+    if (isRefused)
+      await this.findAsync();
     if ((isSaved || isRefused) && this.isRead && this.isUnsaved)
       this.schedule();
   }
 
-  private async findAsync(): Promise<boolean> {
-    let isChanged: boolean;
+  private async findAsync(): Promise<void> {
     try {
-      isChanged = await this.readAsync();
+      await this.readAsync();
     }
     catch (error) {
       if (!(error instanceof DraftUnreadableException))
         throw error;
+      this.failure = error.reason;
       if (this.store.isDeleted(this.conversationId))
         this.forget();
-      return false;
+      return;
     }
     this.show(null);
-    return isChanged;
   }
 
   private async discardAsync(): Promise<boolean> {
@@ -271,13 +302,13 @@ export class ChatDraft {
     const grant = (file: File): Promise<string> => this.store.grantFile(file);
     let saved: Draft | null;
     try {
-      saved = await this.store.saveDraft(this.conversationId, () => draft.toParams(async attachment => {
+      saved = await this.store.saveDraft(() => draft.toParams(async attachment => {
         if (attachment.isSaved)
           return attachment.toInput(grant);
         const file = await this.store.prepareAttachment(await attachment.toInput(grant));
         prepared.push(file);
         return new AttachmentInput(file.name, file.mediaType, null, file.path);
-      }, this.revision ?? 0));
+      }, this.revision ?? 0), t => this.fail(t));
     }
     catch (error) {
       if (!(error instanceof DraftStaleException))
@@ -303,8 +334,15 @@ export class ChatDraft {
     return true;
   }
 
+  private fail(reason: string): void {
+    this.failure = reason;
+    if (this.closings === 0 && !this.isTold)
+      this.store.reportDraftNotSaved(this.conversationId, reason);
+  }
+
   private keep(draft: ComposerDraft, saved: Draft): void {
     this.stored = draft;
+    this.told = null;
     for (const [index, attachment] of draft.attachments.entries()) {
       const file = saved.attachments.at(index);
       if (!Object.isUndefined(file))
@@ -366,6 +404,8 @@ export class ChatDraft {
     this.content = this.empty();
     this.stored = this.content;
     this.unanswered = null;
+    this.told = null;
+    this.failure = null;
     this.revision = null;
   }
 

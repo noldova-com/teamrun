@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
+import { FailureCode } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException, type StatusBarItem, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AbilityCell,
@@ -111,7 +111,6 @@ import { DraftBox } from "../../../fixtures/draft-box.fixture";
 import { DraftCase } from "../../../fixtures/draft-case.fixture";
 import { DraftMixer } from "../../../fixtures/draft-mixer.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
-import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FoldCase } from "../../../fixtures/fold-case.fixture";
@@ -208,7 +207,7 @@ describe("ComposerComponent", () => {
   const imageFile = (name: string, width: number = 3): File => new File([Uint8Array.from(atob(pixels(width)), t => t.charCodeAt(0))], name, { type: "image/png" });
   const alert = (): string | undefined => root().querySelector('[role="alert"]')?.textContent?.trim();
   const menuLabels = (): string[] => [...Required.of([...document.querySelectorAll("nol-menu")].at(-1)).querySelectorAll(".nol-menu-item-label")].map(t => Required.of(t.textContent).trim());
-  const note = (): string | undefined => root().querySelector('.nol-teamrun-composer-note[role="status"], .nol-teamrun-composer-draft')?.textContent?.trim();
+  const note = (): string | undefined => root().querySelector('.nol-teamrun-composer-note[role="status"]')?.textContent?.trim();
   const items = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")];
   const labels = (): string[] => items().map(t => Required.of(Required.of(t.querySelector(".nol-menu-item-label")).textContent).trim());
   const item = (label: string): HTMLButtonElement => Required.of(items().find(t => Required.of(Required.of(t.querySelector(".nol-menu-item-label")).textContent).trim() === label));
@@ -3729,7 +3728,7 @@ describe("ComposerComponent", () => {
       const edit = editingNote();
 
       held.resolve(null);
-      await expect(saving).rejects.toThrow(Resources.formatEditsOpen([SampleData.conversation.title]));
+      await expect(saving).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], [Resources.draftEditOpen]));
       await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
       await fixture.whenStable();
       const during = box().value;
@@ -4886,7 +4885,7 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe("");
     });
 
-    it("reads its chat's unsent message again when another window saved a newer one, says so, and saves what was typed here below that one", async () => {
+    it("reads its chat's unsent message again when another window saved a newer one, says nothing, and saves what was typed here below that one", async () => {
       const more = new MessageAttachment("more.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/more.txt");
       context.answer(MethodName.DraftRead, () => drafted("c1", "where were we", [notes]));
       await prepare();
@@ -4903,8 +4902,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(box().value).toBe("where we are now\n\nwhere were we?"));
 
       expect([...rows()].map(t => t.textContent)).toEqual([expect.stringContaining("notes.txt"), expect.stringContaining("more.txt")]);
-      expect(context.shownNotices().map(t => [t.title, t.text, t.severity]))
-        .toEqual([[Resources.draftMergedTitle, Resources.draftMerged, NotificationSeverity.Info]]);
+      expect(context.shownNotices()).toEqual([]);
       expect(saves().map(t => [t.text, t.revision])).toEqual([["where were we?", 2], ["where we are now\n\nwhere were we?", 4]]);
     });
 
@@ -5352,7 +5350,7 @@ describe("ComposerComponent", () => {
       expect(alert()).toBe(Resources.formatDraftUnreadable("unreadable"));
       expect(box().readOnly).toBe(false);
       await type("hello");
-      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsFailed([SampleData.conversation.title]));
+      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], ["unreadable"]));
       expect(context.count(MethodName.DraftSave)).toBe(0);
       readable = true;
       await saveStep()();
@@ -6026,41 +6024,24 @@ describe("ComposerComponent", () => {
       });
     });
 
-    it("says that the unsent message still loads once that takes a second and something is typed, in the chat it shows, until the message is there", async () => {
-      const clock = new FakeClock(0);
-      TestBed.overrideProvider(ClockService, { useValue: clock });
+    it("sends nothing on Enter and says nothing while the unsent message of the chat it shows still loads, and keeps what is typed below it", async () => {
       const stored = new StoredDrafts(context);
       stored.store("c1", "one");
       stored.store("c2", "two");
       const reads = [stored.holdRead(), stored.holdRead()];
       await opening();
-      const notes: (string | undefined)[] = [];
-      const look = (): void => {
-        fixture.detectChanges();
-        notes.push(note());
-      };
-
       write("A");
-      clock.advance(Resources.slowDraftDelay - 1);
-      look();
       fixture.componentRef.setInput("conversationId", "c2");
       fixture.detectChanges();
       write("B");
-      clock.advance(1);
-      look();
-      clock.advance(Resources.slowDraftDelay);
-      look();
-      write("");
-      look();
-      write("B");
-      look();
+
       pressEnter();
+      const during = [box().value, note(), alert(), context.noticeText()];
       for (const read of reads)
         read.resolve(null);
       await fixture.whenStable();
-      look();
 
-      expect(notes).toEqual([undefined, undefined, Resources.draftLoading, undefined, Resources.draftLoading, undefined]);
+      expect(during).toEqual(["B", undefined, undefined, null]);
       expect([box().value, sent()]).toEqual(["two\n\nB", []]);
     });
 
@@ -6069,40 +6050,18 @@ describe("ComposerComponent", () => {
 
       afterEach(() => AppearanceFixture.reset());
 
-      it("moves and resizes nothing when the line about the loading message comes and goes, and covers neither the typed text nor a waiting message", async () => {
-        const clock = new FakeClock(0);
-        TestBed.overrideProvider(ClockService, { useValue: clock });
+      it("moves and resizes nothing when the read of the unsent message ends and finds none", async () => {
         const read = new StoredDrafts(context).holdRead();
         await opening();
-        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1",
-          [new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "first", SampleData.provenance.requested, "a1"), SampleData.timestamp)]).toJson());
-        await Wait.until(() => {
-          fixture.detectChanges();
-          expect(root().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(1);
-        });
         write("A");
-        const all = [".nol-teamrun-waiting-row", ".nol-teamrun-composer-card", ".nol-teamrun-composer-text", ".nol-teamrun-composer-bar", ".nol-teamrun-composer-send"];
+        const all = [".nol-teamrun-composer-card", ".nol-teamrun-composer-text", ".nol-teamrun-composer-bar", ".nol-teamrun-composer-send"];
         const rects = (): DOMRect[] => [root(), ...all.map(t => Required.of(root().querySelector(t)))].map(t => t.getBoundingClientRect());
-        const expectUnmoved = (before: readonly DOMRect[]): void => rects().forEach((t, i) => expectSameRect(t, Required.of(before[i])));
         const before = rects();
 
-        clock.advance(Resources.slowDraftDelay);
-        fixture.detectChanges();
-        const line = Required.of(root().querySelector(".nol-teamrun-composer-draft")).getBoundingClientRect();
-        expectUnmoved(before);
-        const text = box().getBoundingClientRect().top + parseFloat(getComputedStyle(box()).paddingBlockStart);
-        const row = Required.of(root().querySelector(".nol-teamrun-waiting-row")).getBoundingClientRect();
-        write("");
-        const gone = note();
-        write("A");
-        fixture.detectChanges();
-
-        expect([line.height > 0, line.top >= row.bottom - 0.5, line.bottom <= text + 0.5, gone], `row to ${row.bottom}, line ${line.top} to ${line.bottom}, text from ${text}`).toEqual([true, true, true, undefined]);
-        expectUnmoved(before);
         read.resolve(null);
         await fixture.whenStable();
-        expect(note()).toBeUndefined();
-        expectUnmoved(before);
+
+        rects().forEach((t, i) => expectSameRect(t, Required.of(before[i])));
       });
     });
 
@@ -6221,8 +6180,8 @@ describe("ComposerComponent", () => {
 
       await type("hello");
 
-      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsFailed([SampleData.conversation.title]));
-      expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("disk full"));
+      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], ["disk full"]));
+      expect(context.noticeText()).toBeNull();
     });
 
     it("saves the conversation it leaves, with its files, and shows the next one's unsent message alone", async () => {

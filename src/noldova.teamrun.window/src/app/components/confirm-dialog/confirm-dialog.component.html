@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <nol-dialog [title]="request().title" (dismissed)="answered.emit(false)">
   <p nolDialogDescription>{{ request().text }}</p>
-  <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" (click)="answered.emit(false)">{{ request().cancelLabel }}</button>
+  <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" (click)="answered.emit(false)">{{ resources.closeLabel }}</button>
   @if (request().otherLabel; as label) {
     <button type="button" nol-button nolDialogAction class="nol-teamrun-other" [variant]="secondary" (click)="other.emit()">{{ label }}</button>
   }

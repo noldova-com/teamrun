@@ -36,6 +36,7 @@ export class DraftMixer {
   private readonly held: DeferredResponse[] = [];
   private readonly sent: string[] = [];
   private readonly typed: Set<string> = new Set();
+  private readonly told: Set<string> = new Set();
   private readonly lostAtClose: string[] = [];
   private state: number;
   private words: number = 0;
@@ -79,8 +80,7 @@ export class DraftMixer {
   private act(index: number): void {
     const view = this.views[index];
     const label = document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.textContent?.trim() ?? String.empty;
-    const canConfirm = label !== String.empty && label !== Resources.discardDraftLabel;
-    const answer = document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${this.chance(2) && canConfirm ? ".nol-teamrun-confirm" : ".nol-teamrun-cancel"}`);
+    const answer = document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${this.chance(2) && label !== String.empty ? ".nol-teamrun-confirm" : ".nol-teamrun-cancel"}`);
     const choice = this.below(21);
     if (choice < 3)
       this.answerHeld();
@@ -138,8 +138,12 @@ export class DraftMixer {
     this.steps.push("the window is asked to close");
     void Promise.all([...this.context.saves].map(t => t())).then(() => {
       this.steps.push("the window may close");
-      this.lostAtClose.push(...this.unkept);
-    }, () => this.steps.push("the window stays open"));
+      this.lostAtClose.push(...this.unkept.filter(t => !this.told.has(t)));
+    }, () => {
+      this.steps.push("the window stays open");
+      for (const word of this.unkept)
+        this.told.add(word);
+    });
     if (this.chance(2))
       this.clock.advance(Resources.draftCloseTimeout);
   }

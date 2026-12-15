@@ -23,7 +23,7 @@ export class DraftBox implements IDraftView {
   public attachments: readonly ComposerAttachment[] = [];
   public missing: readonly string[] | null = null;
   public isHeld: boolean = false;
-  public isEditing: boolean = false;
+  public edited: string | null = null;
 
   public constructor(drafts: IComposerDrafts, conversationId: string = "c1") {
     this.conversationId = conversationId;
@@ -37,8 +37,8 @@ export class DraftBox implements IDraftView {
     this.draft.edit(new ComposerDraft(this.conversationId, text, attachments));
   }
 
-  public holdsEdit(): boolean {
-    return this.isEditing;
+  public editedText(): string | null {
+    return this.edited;
   }
 
   public show(): void {

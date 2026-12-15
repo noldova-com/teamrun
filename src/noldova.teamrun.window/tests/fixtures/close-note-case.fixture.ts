@@ -7,15 +7,13 @@
  */
 
 export class CloseNoteCase {
-  public readonly waiting: readonly string[];
-  public readonly failed: readonly string[];
-  public readonly edited: readonly string[];
+  public readonly titles: readonly string[];
+  public readonly reasons: readonly string[];
   public readonly note: string;
 
-  public constructor(waiting: readonly string[], failed: readonly string[], edited: readonly string[], note: string) {
-    this.waiting = waiting;
-    this.failed = failed;
-    this.edited = edited;
+  public constructor(titles: readonly string[], reasons: readonly string[], note: string) {
+    this.titles = titles;
+    this.reasons = reasons;
     this.note = note;
   }
 }

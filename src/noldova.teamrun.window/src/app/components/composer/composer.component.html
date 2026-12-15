@@ -143,9 +143,6 @@ LICENSE file in the root directory of this source tree.
           [nolTooltip]="resources.sendTooltip" [disabled]="!canSend()"></button>
       }
     </div>
-    @if (waitsForDraft()) {
-      <p class="nol-teamrun-composer-draft" role="status">{{ resources.draftLoading }}</p>
-    }
     <span class="nol-teamrun-composer-loading" role="status">{{ modelsLoading() ? resources.loadingModelsLabel : "" }}</span>
   </div>
 </form>

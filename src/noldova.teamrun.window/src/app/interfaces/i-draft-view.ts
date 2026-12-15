@@ -7,6 +7,6 @@
  */
 
 export interface IDraftView {
-  holdsEdit(): boolean;
+  editedText(): string | null;
   show(): void;
 }

@@ -22,7 +22,6 @@ import { Resources } from "../../../src/resources";
 import { DraftBox } from "../../fixtures/draft-box.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
-import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { StoredDrafts } from "../../fixtures/stored-drafts.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
@@ -39,15 +38,7 @@ describe("ComposerDraftService", () => {
     return TestBed.inject(ComposerDraftService);
   };
 
-  const question = (): string | undefined => {
-    TestBed.tick();
-    return document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim();
-  };
-  const answer = (button: string): void => {
-    TestBed.tick();
-    Required.of(document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${button}`)).click();
-    TestBed.tick();
-  };
+  const refusal = (...reasons: readonly string[]): string => Resources.formatDraftsNotSaved([Resources.untitledConversation], reasons);
 
   beforeEach(() => {
     context = SampleData.createContext();
@@ -111,7 +102,7 @@ describe("ComposerDraftService", () => {
       throw new RuntimeRequestException(FailureCode.Internal, "disk full");
     });
 
-    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([SampleData.conversation.title, Resources.untitledConversation]));
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title, Resources.untitledConversation], ["disk full"]));
   });
 
   it("refuses the close at once while a typed chat's draft is still read, keeps what was typed, and saves it at the next close", async () => {
@@ -121,7 +112,7 @@ describe("ComposerDraftService", () => {
     const box = new DraftBox(drafts);
     box.type("typed");
 
-    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsWaiting([Resources.untitledConversation]));
+    await expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillLoading));
     expect([box.text, stored.textOf("c1")]).toEqual(["typed", "old"]);
 
     read.resolve(null);
@@ -147,7 +138,7 @@ describe("ComposerDraftService", () => {
     await box.opened;
     box.type("typed");
     const save = stored.holdSave();
-    const refused = expect(drafts.save()).rejects.toThrow(Resources.formatDraftsWaiting([Resources.untitledConversation]));
+    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
 
     clock.advance(Resources.draftCloseTimeout);
     await refused;
@@ -165,12 +156,11 @@ describe("ComposerDraftService", () => {
     const save = stored.holdSave();
     box.draft.release();
     await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
-    const closings = [drafts.save(), drafts.save()].map(t => expect(t).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation])));
+    const closings = [drafts.save(), drafts.save()].map(t => expect(t).rejects.toThrow(refusal("disk full")));
 
     stored.refusesSaves = true;
     save.resolve(null);
     await Promise.all(closings);
-    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
     const unsaved = [drafts.count, stored.textOf("c1")];
     stored.refusesSaves = false;
     await drafts.save();
@@ -187,7 +177,7 @@ describe("ComposerDraftService", () => {
     box.type("mine", [new PickedAttachment(new File(["a"], "mine.txt", { type: "text/plain" }))]);
     box.draft.release();
 
-    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
+    await expect(drafts.save()).rejects.toThrow(refusal(Resources.attachmentLimitExceeded));
     const said = context.noticeText();
     const reopened = new DraftBox(drafts);
     await reopened.opened;
@@ -196,66 +186,148 @@ describe("ComposerDraftService", () => {
     reopened.type(reopened.text, reopened.attachments.slice(1));
     await drafts.save();
 
-    expect([said, held, before]).toEqual([Resources.formatDraftNotSaved(Resources.attachmentLimitExceeded), ["theirs\n\nmine", [...theirs, "mine.txt"]], theirs]);
+    expect([said, held, before]).toEqual([null, ["theirs\n\nmine", [...theirs, "mine.txt"]], theirs]);
     expect([stored.textOf("c1"), stored.filesOf("c1")]).toEqual(["theirs\n\nmine", [...theirs.slice(1), "mine.txt"]]);
   });
 
-  it("refuses the close at once while a waiting message's edit holds changed words, until the edit or its tab ends", async () => {
+  it("refuses the close at once while a waiting message's edit holds changed words, and lets it close the second time, or once the edit or its tab ends", async () => {
     const drafts = provide();
     const box = new DraftBox(drafts);
     await box.opened;
-    box.isEditing = true;
+    const refused = async (): Promise<void> => expect(drafts.save()).rejects.toThrow(refusal(Resources.draftEditOpen));
+    box.edited = "first";
 
-    await expect(drafts.save()).rejects.toThrow(Resources.formatEditsOpen([Resources.untitledConversation]));
-
+    await refused();
+    await drafts.save();
+    box.edited = "first, changed";
+    await refused();
+    box.edited = null;
+    await drafts.save();
+    box.edited = "second";
+    await refused();
     box.draft.release();
+
     await expect(drafts.save()).resolves.toBeUndefined();
   });
 
-  it("asks to discard a message whose save keeps failing once the close is refused again, keeps it on Close, and lets the window close once it is discarded", async () => {
+  it("refuses the close once when a save fails, with the reason in that one error, then tries again and lets the window close, and starts over once more is typed", async () => {
     stored.store("c1", "old");
     const drafts = provide();
     const box = new DraftBox(drafts);
     await box.opened;
     box.type("old and new");
     stored.refusesSaves = true;
-    const failed = Resources.formatDraftsFailed([Resources.untitledConversation]);
 
-    await expect(drafts.save()).rejects.toThrow(failed);
-    const first = question();
-    await expect(drafts.save()).rejects.toThrow(failed);
-    await expect(drafts.save()).rejects.toThrow(failed);
-    const asked = document.querySelectorAll("nol-teamrun-confirm-dialog").length;
-    const second = question();
-    const focused = document.activeElement?.textContent?.trim();
-    answer(".nol-teamrun-cancel");
-    const kept = box.text;
-    await expect(drafts.save()).rejects.toThrow(failed);
-    answer(".nol-teamrun-confirm");
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    const tries = context.count(MethodName.DraftSave);
+    await drafts.save();
+    const again = context.count(MethodName.DraftSave) - tries;
+    box.type("old and newer");
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
     await drafts.save();
 
-    expect([first, asked, second, focused, kept])
-      .toEqual([undefined, 1, Resources.formatDiscardText([Resources.untitledConversation]), Resources.keepDraftLabel, "old and new"]);
-    expect([box.text, stored.textOf("c1"), question()]).toEqual(["old", "old", undefined]);
+    expect([tries, again, context.noticeText(), box.text, stored.textOf("c1")]).toEqual([1, 1, null, "old and newer", "old"]);
   });
 
-  it("asks to discard what was typed in a chat whose draft never loads, and keeps the stored draft", async () => {
+  it("takes the notice of a save that failed while typing away when the close says the same", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.refusesSaves = true;
+    box.type("typed");
+    clock.advance(Resources.draftSaveInterval);
+    await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("disk full")));
+
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+
+    await Wait.until(() => expect(context.shownNotices()).toEqual([]));
+  });
+
+  it("says nothing more when a save fails after the close was refused for waiting on it", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("typed");
+    const save = stored.holdSave();
+    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+    clock.advance(Resources.draftCloseTimeout);
+    await refused;
+
+    stored.refusesSaves = true;
+    save.resolve(null);
+    await box.draft.flush();
+
+    expect([context.noticeText(), box.text]).toEqual([null, "typed"]);
+  });
+
+  it("refuses the second close too when more is typed while it waits for a save", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("typed");
+    stored.refusesSaves = true;
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    const save = stored.holdSave();
+    const closing = expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+
+    box.type("typed more");
+    save.resolve(null);
+    await closing;
+    await drafts.save();
+
+    expect(box.text).toBe("typed more");
+  });
+
+  it("lets the window close the second time though another window's draft was merged into the unsaved text meanwhile", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("mine");
+    const save = stored.holdSave();
+    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+    clock.advance(Resources.draftCloseTimeout);
+    await refused;
+    stored.store("c1", "theirs");
+    save.resolve(null);
+    await Wait.until(() => expect(box.text).toBe("theirs\n\nmine"));
+    stored.refusesSaves = true;
+
+    await drafts.save();
+
+    expect([box.text, stored.textOf("c1"), context.noticeText()]).toEqual(["theirs\n\nmine", "theirs", null]);
+  });
+
+  it("lets the window close the second time though a save fails in an unexpected way, and logs that failure", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    box.type("typed");
+    vi.spyOn(store, "saveDraft").mockRejectedValue(new Error("lost"));
+    const log = vi.spyOn(context, "log").mockImplementation(() => undefined);
+
+    await expect(drafts.save()).rejects.toThrow(refusal("Error: lost"));
+    const before = log.mock.calls.length;
+    await drafts.save();
+
+    expect([before, log.mock.calls]).toEqual([0, [[Resources.formatClosedUnsaved("Error: lost")]]]);
+  });
+
+  it("lets the window close the second time though a chat's draft never loads, and keeps the stored draft", async () => {
     stored.store("c1", "old");
     const read = stored.holdRead();
     const drafts = provide();
     const box = new DraftBox(drafts);
     box.type("typed");
 
-    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
-    await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
-    answer(".nol-teamrun-confirm");
+    await expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillLoading));
     const closing = drafts.save();
     clock.advance(Resources.draftCloseTimeout);
     await closing;
+    const kept = [box.text, stored.textOf("c1"), context.count(MethodName.DraftSave)];
     read.resolve(null);
     await box.opened;
 
-    expect([box.text, stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["old", "old", 0]);
+    expect([kept, box.text]).toEqual([["typed", "old", 0], "old\n\ntyped"]);
   });
 
   it("keeps nothing of a chat no tab shows once its draft is saved", async () => {

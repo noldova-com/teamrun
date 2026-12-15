@@ -670,7 +670,7 @@ export class ChatStoreService {
     return Object.isNull(payload) ? null : Draft.fromJson(payload);
   }
 
-  public async saveDraft(conversationId: string, params: () => Promise<DraftSaveParams>): Promise<Draft | null> {
+  public async saveDraft(params: () => Promise<DraftSaveParams>, report: (reason: string) => void): Promise<Draft | null> {
     let draft: Draft | null = null;
     let stale = false;
     await this.attempt(async () => {
@@ -686,11 +686,18 @@ export class ChatStoreService {
           throw error;
         this.applyDeleted(saving.chatId);
       }
-    }, (t, error) => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(
-      Resources.formatDraftNotSaved(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t)));
+    }, (t, error) => report(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t));
     if (stale)
       throw new DraftStaleException();
     return draft;
+  }
+
+  public reportDraftNotSaved(conversationId: string, reason: string): void {
+    this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(Resources.formatDraftNotSaved(reason));
+  }
+
+  public dismissDraftNotSaved(conversationId: string): void {
+    this.notices.dismiss(Resources.chatActionFailedNotice, t => t === Resources.formatNoticeKey(ChatAction.SaveDraft, conversationId));
   }
 
   public discardDraft(conversationId: string, revision: number): Promise<boolean> {
@@ -998,8 +1005,8 @@ export class ChatStoreService {
     this.actionFailed(action, target, conversationId)(text);
   }
 
-  public reportNotice(action: ChatAction, target: string, text: string, conversationId: string | null, title: string = Resources.chatActionTitles[action]): void {
-    this.actionFailed(action, target, conversationId, NotificationSeverity.Info, () => title)(text);
+  public reportNotice(action: ChatAction, target: string, text: string, conversationId: string | null): void {
+    this.actionFailed(action, target, conversationId, NotificationSeverity.Info)(text);
   }
 
   public hasFailedLoads(): boolean {

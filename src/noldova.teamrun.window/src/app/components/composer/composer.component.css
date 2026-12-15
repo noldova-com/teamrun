@@ -81,25 +81,6 @@
   border: 0;
 }
 
-.nol-teamrun-composer-draft {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: var(--nol-space-3);
-  box-sizing: border-box;
-  max-width: calc(100% - 2 * var(--nol-space-3));
-  margin: 0;
-  padding-inline: var(--nol-space-1);
-  overflow: hidden;
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-small);
-  line-height: var(--nol-line-label);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background-image: linear-gradient(transparent calc(50% - 1.5 * var(--nol-border-width)), var(--nol-window) 0);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
 .nol-teamrun-composer-note {
   min-width: 0;
   margin: var(--nol-space-1) 0 0;

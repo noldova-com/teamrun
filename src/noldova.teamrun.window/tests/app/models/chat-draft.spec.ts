@@ -6,14 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { TestBed } from "@angular/core/testing";
-
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { AttachmentInput, ChatIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { DialogService } from "@noldova/ui.components.angular";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
@@ -55,7 +52,7 @@ describe("ChatDraft", () => {
     context = SampleData.createContext();
     store = new ChatStoreService(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
-    drafts = ComposerDraftService.of(context, store, clock, TestBed.inject(DialogService), Resources.draftSaveInterval);
+    drafts = ComposerDraftService.of(context, store, clock, Resources.draftSaveInterval);
     answerSaves();
   });
 
@@ -157,14 +154,15 @@ describe("ChatDraft", () => {
     box.type("", files);
 
     const saving = drafts.save();
-    await expect(saving).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
+    await expect(saving).rejects.toThrow(Resources.formatDraftsNotSaved([Resources.untitledConversation], ["prepare failed"]));
     await expect(saving).rejects.toBeInstanceOf(DraftNotSavedException);
-    expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("prepare failed"));
+    expect(context.noticeText()).toBeNull();
     expect(context.count(MethodName.AttachmentDiscard)).toBe(1);
     expect(saved()).toEqual([]);
 
     context.fail(MethodName.DraftSave, "disk full");
-    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
+    box.type("more");
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsNotSaved([Resources.untitledConversation], ["disk full"]));
     expect(context.count(MethodName.AttachmentDiscard)).toBe(3);
     expect(files.map(t => t.isSaved)).toEqual([false, false]);
   });
@@ -193,9 +191,9 @@ describe("ChatDraft", () => {
     const box = await open();
     box.type("", [file()]);
 
-    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsFailed([Resources.untitledConversation]));
+    await expect(drafts.save()).rejects.toThrow(Resources.formatDraftsNotSaved([Resources.untitledConversation], [Resources.attachmentReadFailed]));
 
-    expect(context.noticeText()).toBe(Resources.formatDraftNotSaved(Resources.attachmentReadFailed));
+    expect(context.noticeText()).toBeNull();
     expect(context.count(MethodName.AttachmentPrepare)).toBe(0);
     expect(saved()).toEqual([]);
   });
@@ -315,7 +313,7 @@ describe("ChatDraft", () => {
     expect([box.text, saved()]).toEqual(["hello", []]);
   });
 
-  it("keeps the text and the new file of a save refused as stale below the newer draft, says that another window changed it, and discards the file it prepared", async () => {
+  it("keeps the text and the new file of a save refused as stale below the newer draft, says nothing, and discards the file it prepared", async () => {
     const drafted = new StoredDrafts(context);
     const box = await open();
     const attachment = file();
@@ -328,7 +326,7 @@ describe("ChatDraft", () => {
     box.type(`${box.text}, next`);
     await drafts.save();
 
-    expect(refused).toEqual(["theirs\n\nmine", [attachment], 0, 1, Resources.draftMerged]);
+    expect(refused).toEqual(["theirs\n\nmine", [attachment], 0, 1, null]);
     expect([box.text, drafted.textOf("c1")]).toEqual(["theirs\n\nmine, next", "theirs\n\nmine, next"]);
   });
 
