@@ -179,7 +179,6 @@ export class Resources {
   public static readonly filesField: string = "files";
   public static readonly repliesField: string = "replies";
   public static readonly emptyTextsField: string = "emptyTexts";
-  public static readonly askingReplyIdsField: string = "askingReplyIds";
   public static readonly additionsField: string = "additions";
   public static readonly deletionsField: string = "deletions";
   public static readonly hasDiffField: string = "hasDiff";

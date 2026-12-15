@@ -87,14 +87,14 @@ export class MessagesService implements IMessagesService {
     const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(new MessageQuery(Resources.selectEarlierMessageExists, [params.chatId, first.sequence], MessageReach.none), transaction);
     const hasLater = !Object.isUndefined(last) && await this.existsAsync(new MessageQuery(Resources.selectLaterMessageExists, [params.chatId, last.sequence], MessageReach.none), transaction);
     return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction),
-      await this.listAskedAsync(messages, transaction));
+      await this.listAskedAsync(messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id), transaction));
   }
 
-  private async listAskedAsync(messages: readonly Message[], transaction: SqlTransaction): Promise<readonly string[]> {
-    const replies = messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id);
-    if (replies.length === 0)
+  public async listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]> {
+    if (replyIds.length === 0)
       return [];
-    const records = await transaction.queryAsync(new SqlQuery(Resources.selectAskedReplies, [JSON.stringify(replies)]));
+    const query = new SqlQuery(Resources.selectAskedReplies, [JSON.stringify(replyIds)]);
+    const records = await (transaction ?? this.context.database.connection).queryAsync(query);
     return records.map(t => t.readString(ProtocolResources.messageIdField));
   }
 

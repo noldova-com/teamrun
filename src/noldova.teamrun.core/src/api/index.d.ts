@@ -1954,6 +1954,14 @@ export interface IMessagesService {
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists which of the replies asked a question or for a permission, answered or not.
+   * @param replyIds The replies' ids.
+   * @param transaction The transaction to read in, or none.
+   * @returns The ids of those that asked.
+   */
+  listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
    * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its
    * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
@@ -11482,6 +11490,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
 
   /**
    * @inheritdoc

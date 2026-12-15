@@ -277,7 +277,7 @@ export class KeptSessions {
     if (Object.isNull(params.emptyTexts))
       return replies.length;
     const emptyTexts = new Set(params.emptyTexts);
-    const shown = new Set(params.askingReplyIds);
+    const shown = new Set(await this.messages.listAskedAsync(replies.map(t => t.id)));
     const asked = new Set(going.filter(t => t.author === MessageAuthor.User).map(t => t.id));
     const reader = new PlainReplyReader();
     const quiet: string[] = [];

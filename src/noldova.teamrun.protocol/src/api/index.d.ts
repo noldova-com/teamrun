@@ -10961,14 +10961,9 @@ export declare class ChatRewindParams {
   public readonly restoreFiles: boolean;
   /**
    * For `ChatRewindScope`, the texts that say nothing worth reading, so a wake's reply with one of them or no text isn't shown and isn't
-   * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
+   * counted, unless it asked a question or for a permission; `null` when every reply is shown. `ChatRewind` doesn't read it.
    */
   public readonly emptyTexts: readonly string[] | null;
-  /**
-   * For `ChatRewindScope`, the ids of the replies that show a question or a permission in the chat, answered or not, so they are shown and
-   * counted also when they say nothing; empty when there are none. `ChatRewind` doesn't read it.
-   */
-  public readonly askingReplyIds: readonly string[];
 
   /**
    * Initializes the parameters.
@@ -10976,16 +10971,13 @@ export declare class ChatRewindParams {
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
    * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
-   * @param askingReplyIds The ids of the replies that show a question or a permission; none by default.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null,
-    askingReplyIds?: readonly string[]);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts` and
-   * `askingReplyIds`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
