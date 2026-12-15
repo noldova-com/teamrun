@@ -2527,7 +2527,6 @@ export class Resources {
   public static readonly typedPageDenied: string = "The text wasn't typed: the call was denied.";
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
-  public static readonly typedPageRefused: string = "The page refused the text.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;
   public static readonly typedDispatchers: readonly TypedDispatcher[] = [
     new TypedDispatcher(Resources.grokRoutedMcpTool, null, Resources.useToolNameField, Resources.useToolInputField),

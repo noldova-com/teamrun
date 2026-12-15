@@ -1183,7 +1183,7 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([["hunter2", input, null], ["hunter2", input, "The call failed."]]),
       JSON.stringify(typed.map(t => [t.typed, UsageValues.fieldOf(t.payload, "servedInput"), UsageValues.fieldOf(t.payload, "output") ?? null])));
     const refused = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "browser_type" && !typed.includes(t));
-    Assert.areEqual(JSON.stringify([[null, null], [null, "The page refused the text."]]),
+    Assert.areEqual(JSON.stringify([[null, null], [null, "The call failed."]]),
       JSON.stringify(refused.map(t => ["servedTool", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
     const written = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "terminal_write");
     Assert.areEqual(JSON.stringify(["t1", "t1", "t2", "t2", null, null]), JSON.stringify(written.map(t => UsageValues.fieldOf(t.payload, "terminalId"))));

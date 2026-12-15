@@ -41,7 +41,7 @@ export class TypedCallReader {
     if (TerminalToolReader.isWrite(call.name))
       return isError ? TerminalToolReader.writeFailureOf(text, isDenied) : String.isNullOrWhitespace(text) ? text : Resources.terminalKeysSent;
     if (Object.isNull(call.text) && isError)
-      return isDenied ? Resources.typedPageDenied : Resources.typedPageRefused;
+      return isDenied ? Resources.typedPageDenied : Resources.typedCallFailed;
     if (Object.isNull(call.text))
       return String.isNullOrWhitespace(text) ? text : Resources.typedCallDone;
     return isError ? Resources.typedCallFailed : text;

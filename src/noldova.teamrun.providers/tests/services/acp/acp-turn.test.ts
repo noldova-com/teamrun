@@ -1344,7 +1344,7 @@ export class AcpTurnTests {
     Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input], [null, null], [null, input], [null, null]]),
       JSON.stringify(listener.details.map(t => [t.typed, JsonReader.fromValue(t.payload).toJson()["servedInput"] ?? null])));
     const refused = JsonReader.fromValue(listener.details.at(-1)?.payload).toJson();
-    Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The page refused the text."]),
+    Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The call failed."]),
       JSON.stringify([refused["tool"], refused["servedTool"] ?? null, refused["rawOutput"]]));
   }
 

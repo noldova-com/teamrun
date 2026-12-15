@@ -450,7 +450,7 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type" }),
       JSON.stringify(misnamed?.payload));
     Assert.isTrue(misnamed?.text.endsWith("Done.") === true);
-    Assert.isTrue(failed?.text.endsWith("The page refused the text.") === true);
+    Assert.isTrue(failed?.text.endsWith("The call failed.") === true);
     Assert.isNull(failed?.typed);
     Assert.isFalse(JSON.stringify([misnamed, failed]).includes("hunter2"));
     Assert.areEqual("{\"reference\":\"e9\",\"text\":\"Ada\"}", JSON.stringify(UsageValues.fieldOf(other?.payload, "arguments")));

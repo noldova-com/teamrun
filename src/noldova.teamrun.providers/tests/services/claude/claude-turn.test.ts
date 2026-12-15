@@ -801,7 +801,7 @@ export class ClaudeTurnTests {
     const input = { reference: "e1", text: CoreResources.maskedSecret };
     Assert.areEqual(JSON.stringify([["hunter2", input, "browser_type", input], [null, null, null, null]]), JSON.stringify(typed.map(t =>
       [t.typed, ...["input", "servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
-    Assert.areEqual(JSON.stringify(["Typed.", "The page refused the text."]),
+    Assert.areEqual(JSON.stringify(["Typed.", "The call failed."]),
       JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
   }

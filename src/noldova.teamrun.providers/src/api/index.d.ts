@@ -6470,8 +6470,6 @@ export declare class Resources {
   public static readonly typedCallFailed: string;
   /** What a denied `browser_type` whose input wasn't the tool's says. */
   public static readonly typedPageDenied: string;
-  /** What a `browser_type` step says when the call failed and its input wasn't the tool's. */
-  public static readonly typedPageRefused: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
@@ -12910,11 +12908,9 @@ export declare class AcpTypedCall {
    * @param tool The call's merged updates, or a request's tool call.
    * @param mcp The MCP tool the agent says the call is for, or `null`.
    * @param known The call as kept before, whose title names the tool when a later title doesn't.
-   * @param routed The agent's own tool that calls MCP tools, when its calls' titles don't name it, or `null`.
    * @param isDenied Whether the call was denied, which its step then says.
    */
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, routed?: string | null,
-    isDenied?: boolean): AcpTypedCall;
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
 }
 
 /**

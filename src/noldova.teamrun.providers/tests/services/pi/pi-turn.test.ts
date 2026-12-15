@@ -297,7 +297,7 @@ export class PiTurnTests {
   }
 
   @TestMethod
-  public async namesNoServedToolForTextAPageRefusedSoThatNoRecordPairsWithIt(): Promise<void> {
+  public async namesNoServedToolForAPageCallItCantReadSoThatNoRecordPairsWithIt(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
     const toolName = "mcp__teamrun__browser_type";
@@ -306,7 +306,7 @@ export class PiTurnTests {
       { type: "tool_execution_end", toolCallId: "c1", toolName, isError: true, result: { content: [{ type: "text", text: "Bad input: hunter2" }] } });
     await turn.drainAsync();
 
-    Assert.areEqual(JSON.stringify([[null, null, null], [null, null, "The page refused the text."]]),
+    Assert.areEqual(JSON.stringify([[null, null, null], [null, null, "The call failed."]]),
       JSON.stringify(listener.details.map(t => ["servedTool", "servedInput", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
     Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.typed, t.payload])).includes("hunter2"));
   }
@@ -726,6 +726,35 @@ export class PiTurnTests {
     JSON.stringify(listener.details.map(t => [t.text, UsageValues.fieldOf(t.payload, "input"), UsageValues.fieldOf(t.payload, "output") ?? null])));
     Assert.areEqual("hunter2", listener.details.at(-1)?.typed);
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
+  }
+
+  @TestMethod
+  @TestData("The person refused this tool in TeamRun.", "The keys weren't sent: the call was denied.")
+  @TestData("TeamRun runs this Pi chat read-only.", "The keys weren't sent: the call was denied.")
+  @TestData("The person refused this tool in TeamRun. hunter2", "The call failed, so the keys may not have been sent.")
+  public async saysThatADeniedCallSentNoKeysOnlyForTeamRunsOwnReasonAsAWhole(reason: string, expected: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "terminal_write", args: { terminal_id: "t1", keys: "hunter2" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "terminal_write", isError: true, result: { content: [{ type: "text", text: reason }] } });
+    await turn.drainAsync();
+
+    Assert.areEqual(expected, UsageValues.fieldOf(listener.details.at(-1)?.payload, "output"));
+  }
+
+  @TestMethod
+  public async saysThatADeniedCallOfTeamRunsTerminalSentNoKeys(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const toolName = "mcp__teamrun__terminal_write";
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: { terminal_id: "t1", keys: "hunter2" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError: true,
+        result: { content: [{ type: "text", text: "The person refused this tool in TeamRun." }] } });
+    await turn.drainAsync();
+
+    const denied = listener.details.at(-1);
+    Assert.areEqual("$ ••••••••\nThe keys weren't sent: the call was denied.", denied?.text);
+    Assert.isTrue(UsageValues.fieldOf(denied?.payload, "denied") === true);
   }
 
   private static turn(listener: RecordingTurnListener, replies: JsonObject[]): PiTurn {

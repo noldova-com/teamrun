@@ -527,7 +527,7 @@ export class AcpTurn implements IAcpClientListener {
   private hiddenTitleOf(tool: JsonReader, scope: string | null): string {
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
     const known = Object.isUndefined(toolCallId) ? undefined : this.tools.get(AcpTurn.keyOf(toolCallId, scope));
-    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known, this.routedMcpTool).tool));
+    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known).tool));
   }
 
   private static locationsOf(tool: JsonReader): readonly string[] {
@@ -753,7 +753,7 @@ export class AcpTurn implements IAcpClientListener {
       this.images.set(id, sent);
     const known = this.tools.get(id);
     const reported = { [Resources.statusField]: Resources.acpPendingStatus, ...known, ...update.toJson() };
-    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.routedMcpTool, this.denied.has(id));
+    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.denied.has(id));
     const typed = call.text === CoreResources.maskedSecret ? this.typedTexts.get(id) ?? null : call.text;
     if (!Object.isNull(typed))
       this.typedTexts.set(id, typed);

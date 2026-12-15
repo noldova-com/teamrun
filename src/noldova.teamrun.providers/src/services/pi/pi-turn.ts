@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, Resources as CoreResources, TurnDetail,
+  TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, JsonDepth, type QuestionAnswer, QuestionOption,
   ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -351,13 +352,15 @@ export class PiTurn {
       this.toolCalls.set(toolCallId, call);
     const isError = event.hasField(Resources.piIsErrorField) && event.readValue(Resources.piIsErrorField) === true;
     const text = PiTurn.resultTextOf(result);
+    const isDenied = [CoreResources.piToolRefused, CoreResources.piReadOnlyDenied].includes(text);
     const served = PiTurn.servedToolOf(tool);
     if (!Object.isNull(served) && TerminalToolReader.isStepTool(served))
-      return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, text, isError) : null, { toolUseId: toolCallId }, toolCallId);
+      return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, text, isError) : null,
+        { toolUseId: toolCallId, ...isDenied ? { [Resources.deniedField]: true } : {} }, toolCallId);
     const kind = PiTurn.classify(tool);
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const ended = Object.isNull(result) ? {}
-      : { output: TypedCallReader.outputOf(call, text.slice(0, Resources.maximumToolOutputLength), isError, false), isError };
+      : { output: TypedCallReader.outputOf(call, text.slice(0, Resources.maximumToolOutputLength), isError, isDenied), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,

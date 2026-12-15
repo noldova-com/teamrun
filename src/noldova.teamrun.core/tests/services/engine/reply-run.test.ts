@@ -2570,7 +2570,7 @@ export class ReplyRunTests {
       const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
         new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
       host.adapter.steps = [
-        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The page refused the text." }, "t0"),
+        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The call failed." }, "t0"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
         new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
@@ -2583,7 +2583,7 @@ export class ReplyRunTests {
 
       const mask = Resources.maskedSecret;
       Assert.areEqual(JSON.stringify([
-        { tool: "browser_type", output: "The page refused the text." },
+        { tool: "browser_type", output: "The call failed." },
         { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
         { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
           element: { name: "Field", isSecret: false } },
