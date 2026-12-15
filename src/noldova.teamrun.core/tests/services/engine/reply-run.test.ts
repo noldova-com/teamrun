@@ -35,6 +35,7 @@ import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
 import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
@@ -2563,6 +2564,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public pairsAStepByTheTextItTypedAndShowsThatTextOnlyOnceItsRecordSaysItsFieldIsntSecret(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const typedInto = (reference: string): JsonObject => ({ input: { reference, text: Resources.maskedSecret }, servedTool: "browser_type",
+        servedInput: { reference, text: Resources.maskedSecret } });
+      const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
+        new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The call failed." }, "t0"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
+        () => tools.records[0]?.(recordOf("e2", "Ada", false)),
+        () => tools.records[0]?.(recordOf("e1", "pw", true)),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd again" }, "t1", null, "pw")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const mask = Resources.maskedSecret;
+      Assert.areEqual(JSON.stringify([
+        { tool: "browser_type", output: "The call failed." },
+        { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
+        { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
+          element: { name: "Field", isSecret: false } },
+        { ...typedInto("e3"), output: `Typed ${mask}` }
+      ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
   public keepsARecordWhoseStepHasntComeForItAndPairsAStepThatKeptNoInputByItsTool(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       host.adapter.steps = [
@@ -2581,6 +2612,26 @@ export class ReplyRunTests {
         { servedTool: "browser_screenshot", page: ReplyRunTests.cart },
         { servedTool: "browser_console", servedInput: {}, page: ReplyRunTests.paid }
       ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData("Pi")
+  @TestData("Model server")
+  public addsTheRecordToTheOneStepThatProviderStoresOfItsCall(provider: string): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const element = { role: "button", name: "Pay", isSecret: false };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.started(provider), "c1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", RecordedClicks.input, { page: ReplyRunTests.cart, element }, null,
+          new ToolCallPermission("request-1", "Low", "AllowedOnce", false))),
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.ended(provider), "c1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...RecordedClicks.ended(provider), page: ReplyRunTests.cart, element,
+        permission: { risk: "Low", decision: "AllowedOnce", isRemembered: false, isAsked: false } }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
     });
   }
 
@@ -2652,10 +2703,31 @@ export class ReplyRunTests {
 
       const reply = await ReplyRunTests.replyAsync(host, alice);
 
-      const masked = type("tu-1", Resources.maskedSecret);
+      const masked = type("tu-1", "••••••••");
       const ran = { ...type("tu-2", "Ada"), ...fields };
       Assert.areEqual(JSON.stringify(isOnItsOwnStep ? [{ ...masked, denied: true }, ran] : [masked, ran, denial]),
         JSON.stringify(ReplyRunTests.notesOf(reply)));
+      const denied = reply.details.find(t => JSON.stringify(t.payload).includes("tu-1"));
+      Assert.areEqual(isOnItsOwnStep ? "Denied" : "Type ••••••••", denied?.text);
+    });
+  }
+
+  @TestMethod
+  public passesThePagesRecordOnAlsoWhenTheProviderHidTheTypedTextInBothSteps(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const type = (toolUseId: string, text: string): JsonObject => ({ toolUseId, servedTool: "browser_type", servedInput: { reference: "e5", text } });
+      const fields = { page: ReplyRunTests.cart, element: { name: "Name", isSecret: false } };
+      const denied = { ...type("tu-1", "••••••••"), denied: true };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "browser_type", type("tu-1", "••••••••"), "c1", null, "Ada"),
+        new TurnDetail(DetailKind.Note, "browser_type", type("tu-2", "••••••••"), "c2", null, "Ada"),
+        () => ReplyRunTests.recordAsync(host, tools, new ToolCallRecord("browser_type", { reference: "e5", text: "Ada" }, fields)),
+        new TurnDetail(DetailKind.Note, "browser_type", denied, "c1", null, "Ada")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([denied, { ...type("tu-2", "Ada"), ...fields }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
     });
   }
 
@@ -2723,8 +2795,8 @@ export class ReplyRunTests {
 
       await ReplyRunTests.replyAsync(host, alice);
 
-      const masked = { ...type("tu-1"), servedInput: { ref: "e5", text: Resources.maskedSecret } };
-      const second = { ...type("tu-2"), servedInput: { ref: "e5", text: Resources.maskedSecret } };
+      const masked = { ...type("tu-1"), servedInput: { ref: "e5", text: "••••••••" } };
+      const second = { ...type("tu-2"), servedInput: { ref: "e5", text: "••••••••" } };
       const ran = { ...type("tu-2"), ...fields };
       const denial = { toolUseId: "tu-1", isError: true, denied: true };
       const first = isOnItsOwnStep ? { ...masked, denied: true } : masked;

@@ -750,7 +750,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return detail;
 
     return new TurnDetail(detail.kind, detail.text, { ...detail.payload, [ProtocolResources.scratchRootField]: this.scratchDirectory }, detail.providerItemId,
-      detail.parentItemId);
+      detail.parentItemId, detail.typed);
   }
 
   private storeImage(detail: TurnDetail): TurnDetail {
@@ -765,7 +765,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (Object.isNull(path))
       return detail;
 
-    return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, [Resources.storedPathField]: path }, detail.providerItemId);
+    return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, [Resources.storedPathField]: path },
+      detail.providerItemId, null, detail.typed);
   }
 
   private writeImage(data: string, mediaType: string, sequence: number): string | null {
@@ -784,15 +785,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return detail;
     const reported = detail.payload;
     const waiting = Object.isNull(id) || this.recordsByItem.has(id) || this.isDenied(id, reported) ? undefined
-      : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, reported));
+      : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, detail));
     if (!Object.isNull(id) && !Object.isUndefined(waiting)) {
       this.unpairedRecords.splice(this.unpairedRecords.indexOf(waiting), 1);
       this.pair(id, waiting, sequence);
     }
     const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id)?.fields;
     const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
-    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : secret;
-    const payload = Object.isUndefined(fields) ? reported : { ...reported, ...fields };
+    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(detail, reported) : secret;
+    const payload = Object.isUndefined(fields) ? reported : { ...Object.isUndefined(secret) ? ReplyRun.restoredOf(detail, reported) : reported, ...fields };
     if (Object.isUndefined(mask))
       return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId);
     return new TurnDetail(detail.kind, mask.text(detail.text), { ...mask.object(payload), ...ReplyRun.toolNamesOf(payload) }, id, detail.parentItemId);
@@ -808,10 +809,23 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return names;
   }
 
-  private static typedTextOf(payload: JsonObject): SecretMask | undefined {
+  private static typedTextOf(detail: TurnDetail, payload: JsonObject): SecretMask | undefined {
+    if (!Object.isNull(detail.typed))
+      return new SecretMask([detail.typed]);
     const input = payload[ProtocolResources.servedInputField];
     const text = ReplyRun.isJsonObject(input) ? input[Resources.browserTextField] : undefined;
     return payload[ProtocolResources.servedToolField] === Resources.browserTypeTool && Object.isString(text) ? new SecretMask([text]) : undefined;
+  }
+
+  private static restoredOf(detail: TurnDetail, payload: JsonObject): JsonObject {
+    const typed = detail.typed;
+    return Object.isNull(typed) ? payload : ReplyRun.withTyped(payload, typed);
+  }
+
+  private static withTyped(value: JsonObject, typed: string): JsonObject {
+    return value[Resources.browserTextField] === Resources.maskedSecret && Object.hasOwn(value, Resources.browserReferenceField)
+      ? { ...value, [Resources.browserTextField]: typed }
+      : Object.fromEntries(Object.entries(value).map(([field, entry]) => [field, ReplyRun.isJsonObject(entry) ? ReplyRun.withTyped(entry, typed) : entry]));
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
@@ -848,8 +862,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       && Object.isString(text) ? text : null;
   }
 
-  private static isCallOf(record: ToolCallRecord, payload: JsonValue): boolean {
-    return ReplyRun.isJsonObject(payload) && record.isCallOf(payload[ProtocolResources.servedToolField], payload[ProtocolResources.servedInputField]);
+  private static isCallOf(record: ToolCallRecord, detail: TurnDetail): boolean {
+    if (!ReplyRun.isJsonObject(detail.payload))
+      return false;
+    const payload = ReplyRun.restoredOf(detail, detail.payload);
+    return record.isCallOf(payload[ProtocolResources.servedToolField], payload[ProtocolResources.servedInputField]);
   }
 
   private async startAsync(): Promise<void> {
@@ -1418,7 +1435,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {
     const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && !this.isDenied(id, t.payload)
-      && ReplyRun.isCallOf(record, t.payload));
+      && ReplyRun.isCallOf(record, t));
     const stored = Object.isUndefined(step) ? undefined : this.detailsByItem.get(step[0]);
     if (Object.isUndefined(step) || Object.isUndefined(stored)) {
       this.unpairedRecords.push(record);
@@ -1426,7 +1443,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     const [id, reported] = step;
     this.pair(id, record, stored.sequence);
-    const detail = this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id), stored.sequence);
+    const detail = this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id, null, reported.typed), stored.sequence);
     await this.replaceDetailAsync(stored, this.withMarkOf(detail));
   }
 
@@ -1456,7 +1473,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.secretsByItem.delete(id);
       moved.push(reported);
       for (const [next, step] of steps.slice(index + 1)) {
-        if (Object.isUndefined(carried) || this.isDenied(next, step.payload) || !ReplyRun.isCallOf(carried, step.payload))
+        if (Object.isUndefined(carried) || this.isDenied(next, step.payload) || !ReplyRun.isCallOf(carried, step))
           continue;
         const held = this.recordsByItem.get(next);
         this.hold(next, carried);

@@ -28,6 +28,19 @@ export class MessagePageParamsTests {
   }
 
   @TestMethod
+  public asksForShortenedStepsOnlyWhenSetAndSaysSoOnlyThen(): void {
+    const asked = new MessagePageParams("conv-1", 40, null, 50, true);
+
+    Assert.areEqual(JSON.stringify({ ...MessagePageParamsTests.json, shortensSteps: true }), JSON.stringify(asked.toJson()));
+    Assert.isTrue(MessagePageParams.fromJson(asked.toJson()).shortensSteps);
+    Assert.isFalse(MessagePageParams.fromJson(MessagePageParamsTests.json).shortensSteps);
+    Assert.isFalse(MessagePageParams.fromJson({ ...MessagePageParamsTests.json, shortensSteps: false }).shortensSteps);
+    const exception = Assert.throws(() => MessagePageParams.fromJson({ ...MessagePageParamsTests.json, shortensSteps: "yes" }), JsonException);
+
+    Assert.areEqual("$.shortensSteps", exception.path);
+  }
+
+  @TestMethod
   public rejectsInvalidArguments(): void {
     Assert.throws(() => new MessagePageParams(String.empty, null, null, 50), ArgumentException);
     Assert.throws(() => new MessagePageParams("conv-1", -1, null, 50), ArgumentOutOfRangeException);

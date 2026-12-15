@@ -1,0 +1,39 @@
+{
+  "input": {
+    "chat_id": "c1",
+    "text": "@Bob and @Carol check this {long}"
+  },
+  "result": "{\"sent\":{\"id\":\"m1\",\"chatId\":\"c1\",\"sequence\":7,\"author\":\"User\",\"inReplyTo\":null,\"status\":\"Completed\",\"details\":[{\"sequence\":0,\"kind\":\"Text\",\"text\":\"@Bob and @Carol check this {long}\",\"payload\":null,\"createdAt\":\"2026-12-15T11:37:40.738Z\"}],\"provenance\":null,\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":\"2026-12-15T11:37:40.738Z\",\"mentions\":[{\"teammateId\":\"bob\",\"name\":\"Bob\"},{\"teammateId\":\"carol\",\"name\":\"Carol\"}],\"sender\":{\"chatId\":\"c2\",\"teammateId\":\"own\",\"name\":\"Own\"}},\"replies\":[{\"id\":\"r1\",\"chatId\":\"c1\",\"sequence\":8,\"author\":\"Provider\",\"inReplyTo\":\"m1\",\"status\":\"Pending\",\"details\":[],\"provenance\":{\"providerId\":\"p1\",\"requested\":{\"kind\":\"claude\",\"model\":\"opus\",\"effort\":\"high\",\"speed\":null,\"mode\":\"default\",\"contextWindow\":null},\"observed\":{\"kind\":null,\"model\":null,\"effort\":null,\"harnessVersion\":null,\"unavailableModel\":false,\"speed\":null,\"speedUnavailable\":null},\"nativeSessionId\":null,\"resumedNativeSession\":false,\"nativeTurnId\":null},\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":null,\"teammateId\":\"bob\",\"teammateName\":\"Bob\"},{\"id\":\"r2\",\"chatId\":\"c1\",\"sequence\":9,\"author\":\"Provider\",\"inReplyTo\":\"m1\",\"status\":\"Pending\",\"details\":[],\"provenance\":{\"providerId\":\"p1\",\"requested\":{\"kind\":\"claude\",\"model\":\"opus\",\"effort\":\"high\",\"speed\":null,\"mode\":\"default\",\"contextWindow\":null},\"observed\":{\"kind\":null,\"model\":null,\"effort\":null,\"harnessVersion\":null,\"unavailableModel\":false,\"speed\":null,\"speedUnavailable\":null},\"nativeSessionId\":null,\"resumedNativeSession\":false,\"nativeTurnId\":null},\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":null,\"teammateId\":\"carol\",\"teammateName\":\"Carol\"}]}",
+  "Pi": {
+    "tool": "mcp__teamrun__teamrun_send_message",
+    "input": {
+      "chat_id": "c1",
+      "text": "@Bob and @Carol check this {long}"
+    },
+    "toolUseId": "c1",
+    "output": "{\"sent\":{\"id\":\"m1\",\"chatId\":\"c1\",\"sequence\":7,\"author\":\"User\",\"inReplyTo\":null,\"status\":\"Completed\",\"details\":[],\"provenance\":null,\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":\"2026-12-15T11:37:40.738Z\",\"mentions\":[{\"teammateId\":\"bob\",\"name\":\"Bob\"},{\"teammateId\":\"carol\",\"name\":\"Carol\"}],\"sender\":{\"chatId\":\"c2\",\"teammateId\":\"own\",\"name\":\"Own\"}},\"replies\":[{\"id\":\"r1\",\"chatId\":\"c1\",\"sequence\":8,\"author\":\"Provider\",\"inReplyTo\":\"m1\",\"status\":\"Pending\",\"details\":[],\"provenance\":{\"providerId\":\"p1\",\"requested\":{\"kind\":\"claude\",\"model\":\"opus\",\"effort\":\"high\",\"speed\":null,\"mode\":\"default\",\"contextWindow\":null},\"observed\":{\"kind\":null,\"model\":null,\"effort\":null,\"harnessVersion\":null,\"unavailableModel\":false,\"speed\":null,\"speedUnavailable\":null},\"nativeSessionId\":null,\"resumedNativeSession\":false,\"nativeTurnId\":null},\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":null,\"teammateId\":\"bob\",\"teammateName\":\"Bob\"},{\"id\":\"r2\",\"chatId\":\"c1\",\"sequence\":9,\"author\":\"Provider\",\"inReplyTo\":\"m1\",\"status\":\"Pending\",\"details\":[],\"provenance\":{\"providerId\":\"p1\",\"requested\":{\"kind\":\"claude\",\"model\":\"opus\",\"effort\":\"high\",\"speed\":null,\"mode\":\"default\",\"contextWindow\":null},\"observed\":{\"kind\":null,\"model\":null,\"effort\":null,\"harnessVersion\":null,\"unavailableModel\":false,\"speed\":null,\"speedUnavailable\":null},\"nativeSessionId\":null,\"resumedNativeSession\":false,\"nativeTurnId\":null},\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":null,\"teammateId\":\"carol\",\"teammateName\":\"Carol\"}]}",
+    "isError": false,
+    "title": "Used mcp__teamrun__teamrun_send_message",
+    "servedTool": "teamrun_send_message",
+    "servedInput": {
+      "chat_id": "c1",
+      "text": "@Bob and @Carol check this {long}"
+    }
+  },
+  "Model server": {
+    "tool": "teamrun_send_message",
+    "input": {
+      "chat_id": "c1",
+      "text": "@Bob and @Carol check this {long}"
+    },
+    "toolUseId": "call-1-0",
+    "title": "Used teamrun_send_message",
+    "servedTool": "teamrun_send_message",
+    "servedInput": {
+      "chat_id": "c1",
+      "text": "@Bob and @Carol check this {long}"
+    },
+    "output": "{\"sent\":{\"id\":\"m1\",\"chatId\":\"c1\",\"sequence\":7,\"author\":\"User\",\"inReplyTo\":null,\"status\":\"Completed\",\"details\":[{\"sequence\":0,\"kind\":\"Text\",\"text\":\"@Bob and @Carol check this {long}\",\"payload\":null,\"createdAt\":\"2026-12-15T11:37:40.738Z\"}],\"provenance\":null,\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":\"2026-12-15T11:37:40.738Z\",\"mentions\":[{\"teammateId\":\"bob\",\"name\":\"Bob\"},{\"teammateId\":\"carol\",\"name\":\"Carol\"}],\"sender\":{\"chatId\":\"c2\",\"teammateId\":\"own\",\"name\":\"Own\"}},\"replies\":[{\"id\":\"r1\",\"chatId\":\"c1\",\"sequence\":8,\"author\":\"Provider\",\"inReplyTo\":\"m1\",\"status\":\"Pending\",\"details\":[],\"provenance\":{\"providerId\":\"p1\",\"requested\":{\"kind\":\"claude\",\"model\":\"opus\",\"effort\":\"high\",\"speed\":null,\"mode\":\"default\",\"contextWindow\":null},\"observed\":{\"kind\":null,\"model\":null,\"effort\":null,\"harnessVersion\":null,\"unavailableModel\":false,\"speed\":null,\"speedUnavailable\":null},\"nativeSessionId\":null,\"resumedNativeSession\":false,\"nativeTurnId\":null},\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":null,\"teammateId\":\"bob\",\"teammateName\":\"Bob\"},{\"id\":\"r2\",\"chatId\":\"c1\",\"sequence\":9,\"author\":\"Provider\",\"inReplyTo\":\"m1\",\"status\":\"Pending\",\"details\":[],\"provenance\":{\"providerId\":\"p1\",\"requested\":{\"kind\":\"claude\",\"model\":\"opus\",\"effort\":\"high\",\"speed\":null,\"mode\":\"default\",\"contextWindow\":null},\"observed\":{\"kind\":null,\"model\":null,\"effort\":null,\"harnessVersion\":null,\"unavailableModel\":false,\"speed\":null,\"speedUnavailable\":null},\"nativeSessionId\":null,\"resumedNativeSession\":false,\"nativeTurnId\":null},\"createdAt\":\"2026-12-15T11:37:40.738Z\",\"startedAt\":null,\"endedAt\":null,\"teammateId\":\"carol\",\"teammateName\":\"Carol\"}]}",
+    "isError": false
+  }
+}
