@@ -2186,7 +2186,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const source = Required.of(store.history());
-    for (let sequence = 1200; sequence < 2250; sequence++)
+    for (let sequence = 1300; sequence < 2300; sequence++)
       source.upsert(CutContent.finished(`m${String(sequence)}`, sequence, details, false));
 
     await source.readAsync(2300, 2302);
@@ -2198,13 +2198,14 @@ describe("ChatStoreService", () => {
     left.abort();
     far.resolve(pageBefore(2, 2));
     await late;
-    const order = ["m2301", "m2300", "m1", "m0"];
+    const order = ["m2301", "m2300"];
     for (const [index, id] of order.entries()) {
       await Wait.until(() => expect(reads).toHaveLength(index + 1));
       Listed.at(rests, index).resolve(CutContent.finished(id, Number(id.slice(1)), details, false).withDetails(details.slice(0, 1)).toJson());
     }
     await Wait.until(() => expect([2300, 2301].map(t => CutContent.sequencesOf(source.heldAt(t)))).toEqual(["false [0,1]", "false [0,1]"]));
 
+    expect([0, 1].map(t => source.heldAt(t))).toEqual([null, null]);
     expect(reads).toEqual(order);
   });
 
