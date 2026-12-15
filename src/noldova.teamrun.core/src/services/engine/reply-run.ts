@@ -75,7 +75,7 @@ import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import type { ToolCallPermission } from "../../models/tool-call-permission.js";
-import type { ToolCallRecord } from "../../models/tool-call-record.js";
+import { ToolCallRecord } from "../../models/tool-call-record.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
 import { SecretMask } from "../../models/secret-mask.js";
@@ -104,8 +104,7 @@ import { ToolWindows } from "./tool-windows.js";
 export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly detailsByItem: Map<string, MessageDetail> = new Map();
   private readonly reportedByItem: Map<string, TurnDetail> = new Map();
-  private readonly recordsByItem: Map<string, JsonObject> = new Map();
-  private readonly pairedRecords: Map<string, ToolCallRecord> = new Map();
+  private readonly recordsByItem: Map<string, ToolCallRecord> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
   private readonly deniedCalls: Set<string> = new Set();
   private readonly secretsByItem: Map<string, SecretMask> = new Map();
@@ -790,7 +789,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.unpairedRecords.splice(this.unpairedRecords.indexOf(waiting), 1);
       this.pair(id, waiting, sequence);
     }
-    const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id);
+    const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id)?.fields;
     const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
     const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : secret;
     const payload = Object.isUndefined(fields) ? reported : { ...reported, ...fields };
@@ -816,16 +815,21 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
-    const secret = ReplyRun.secretOf(record);
-    if (!Object.isNull(secret))
-      this.secretsByItem.set(id, new SecretMask([secret]));
     const path = Object.isNull(record.image) ? null : this.writeImage(record.image.data, record.image.mediaType, sequence);
-    this.pairedRecords.set(id, record);
-    this.recordsByItem.set(id, {
+    this.hold(id, new ToolCallRecord(record.tool, record.input, {
       ...record.fields,
       ...Object.isNull(path) ? {} : { [Resources.storedPathField]: path },
       ...Object.isNull(record.permission) ? {} : { [ProtocolResources.permissionField]: this.permissionOf(record.permission) }
-    });
+    }));
+  }
+
+  private hold(id: string, record: ToolCallRecord): void {
+    this.recordsByItem.set(id, record);
+    const secret = ReplyRun.secretOf(record);
+    if (Object.isNull(secret))
+      this.secretsByItem.delete(id);
+    else
+      this.secretsByItem.set(id, new SecretMask([secret]));
   }
 
   private permissionOf(permission: ToolCallPermission): JsonObject {
@@ -1392,20 +1396,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const prepared = this.stampScratch(this.storeImage(reported));
     if (!Object.isNull(id))
       this.reportedByItem.set(id, prepared);
-    const isDenial = this.noteDenial(prepared);
+    const moved = this.noteDenial(prepared) ? this.passOnDeniedRecords() : [];
+    if (moved.length > 0)
+      await this.storeMovedAsync(moved);
     const detail = this.withMarkOf(this.withRecordOf(prepared, known?.sequence ?? this.message.details.length));
     if (detail.kind !== DetailKind.Reasoning)
       this.thinkingReported = false;
-    if (!Object.isUndefined(known))
-      await this.replaceDetailAsync(known, detail);
+    if (!Object.isUndefined(known)) {
+      if (!moved.includes(prepared))
+        await this.replaceDetailAsync(known, detail);
+    }
     else {
       const parent = Object.isNull(detail.parentItemId) ? undefined : this.detailsByItem.get(detail.parentItemId);
       await this.appendDetailAsync(detail.kind, detail.text, detail.payload, parent?.sequence ?? null, id);
     }
     if (detail.kind === DetailKind.Command)
       this.writes?.note(detail.payload);
-    if (isDenial)
-      await this.passOnDeniedRecordsAsync();
     await this.noteSubAgentAsync(detail);
     await this.notePlanApprovedAsync(detail);
   }
@@ -1439,17 +1445,35 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.deniedCalls.has(id) || Object.isString(toolUseId) && this.deniedCalls.has(toolUseId);
   }
 
-  private async passOnDeniedRecordsAsync(): Promise<void> {
-    for (const [id, reported] of [...this.reportedByItem]) {
-      const record = this.pairedRecords.get(id);
-      const stored = this.detailsByItem.get(id);
-      if (Object.isUndefined(record) || Object.isUndefined(stored) || !this.isDenied(id, reported.payload))
+  private passOnDeniedRecords(): readonly TurnDetail[] {
+    const moved: TurnDetail[] = [];
+    const steps = [...this.reportedByItem];
+    for (const [index, [id, reported]] of steps.entries()) {
+      let carried = this.recordsByItem.get(id);
+      if (Object.isUndefined(carried) || !this.isDenied(id, reported.payload))
         continue;
-      this.pairedRecords.delete(id);
       this.recordsByItem.delete(id);
       this.secretsByItem.delete(id);
-      await this.replaceDetailAsync(stored, this.withMarkOf(this.withRecordOf(reported, stored.sequence)));
-      await this.onToolCalledAsync(record);
+      moved.push(reported);
+      for (const [next, step] of steps.slice(index + 1)) {
+        if (Object.isUndefined(carried) || this.isDenied(next, step.payload) || !ReplyRun.isCallOf(carried, step.payload))
+          continue;
+        const held = this.recordsByItem.get(next);
+        this.hold(next, carried);
+        moved.push(step);
+        carried = held;
+      }
+      if (!Object.isUndefined(carried))
+        this.unpairedRecords.unshift(carried);
+    }
+    return moved;
+  }
+
+  private async storeMovedAsync(moved: readonly TurnDetail[]): Promise<void> {
+    for (const [id, stored] of [...this.detailsByItem]) {
+      const reported = this.reportedByItem.get(id);
+      if (!Object.isUndefined(reported) && moved.includes(reported))
+        await this.replaceDetailAsync(stored, this.withMarkOf(this.withRecordOf(reported, stored.sequence)));
     }
   }
 

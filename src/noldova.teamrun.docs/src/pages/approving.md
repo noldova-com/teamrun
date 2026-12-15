@@ -342,6 +342,12 @@ A Browser step says how it was decided, such as `you allowed it`, `allowed earli
 Opening a page on a site the project already allows is low risk and goes ahead without asking.
 Before the first card, one line lists the Browser steps that went ahead without asking.
 
+When you deny a Browser step and the teammate makes the same call again, the two steps stay apart.
+The step you denied says `you denied it` and shows no page, button name or screenshot, since nothing ran.
+The page, the button's name and the screenshot show on the step that ran.
+
+![Two Browser steps of one reply: the click that was denied, and the same click tried again, allowed, with its button's name and its page](/screenshots/approving-browser-denied.png)
+
 ## Questions
 
 A teammate can stop to ask you questions.
