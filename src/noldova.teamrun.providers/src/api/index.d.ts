@@ -6428,6 +6428,7 @@ export declare class Resources {
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;
   public static readonly claudeCommandTools: readonly string[];
+  public static readonly claudeBashTool: string;
   public static readonly claudePowerShellTool: string;
   public static readonly claudeReadTool: string;
   public static readonly claudeReadPathField: string;

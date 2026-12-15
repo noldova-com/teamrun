@@ -84,7 +84,6 @@ export class AnswerLineRow {
   }
 
   public static of(approvals: readonly Approval[]): readonly AnswerLineRow[] {
-    return [...approvals].sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-      .map(t => new AnswerLineRow(t));
+    return approvals.map(t => new AnswerLineRow(t));
   }
 }

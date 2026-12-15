@@ -259,6 +259,7 @@ export class CodexTurnTests {
       "Allow the teamrun MCP server to run tool \"lookup\"? (element, text)", "Allow the teamrun MCP server to run tool \"lookup\"? (url: https://example.com)"]),
       JSON.stringify(listener.asks.map(t => t.summary)));
     Assert.isFalse(listener.asks.some(t => t.summary.includes("ppp")));
+    Assert.isFalse(listener.asks.some(t => t.isSummaryWhole));
   }
 
   @TestMethod
@@ -545,6 +546,12 @@ export class CodexTurnTests {
     const changeOf = (fields: JsonObject): Promise<boolean> =>
       lastOf("item/fileChange/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "f1", ...fields }));
     const toolOf = (meta: JsonObject): Promise<boolean> => lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("docs", meta));
+    const callOf = (id: string, server: string, tool: string, status: string = "inProgress"): Promise<void> =>
+      turn.handleNotificationAsync(status === "inProgress" ? "item/started" : "item/completed",
+        JsonReader.fromValue({ threadId: "t-1", item: { id, type: "mcpToolCall", server, tool, status } }));
+    const unnamed = await toolOf({ tool_params: {} });
+    await callOf("call-1", "docs", "lookup");
+    await callOf("call-2", "notes", "look");
 
     const whole = [await commandOf({ command: "npm test" }), await commandOf({ command: "npm test", cwd: null, reason: null, commandActions: [] }),
       await toolOf({ tool_params: { query: "trail" } }), await toolOf({ tool_params: {}, tool_title: "lookup" })];
@@ -552,7 +559,10 @@ export class CodexTurnTests {
       await commandOf({ command: "npm test", additionalPermissions: { network: true } }), await commandOf({ command: "x".repeat(600) }),
       await changeOf({}), await changeOf({ reason: "apply", grantRoot: "/w" }), await toolOf({}), await toolOf({ tool_params: { query: "q".repeat(300) } }),
       await toolOf({ tool_params: { query: "trail" }, tool_title: "Search the docs" }), await toolOf({ tool_params: { query: "trail" }, tool_title: 7 }),
-      await lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("teamrun", { tool_params: { text: "ls" } }))];
+      await lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("teamrun", { tool_params: { text: "ls" } })), unnamed,
+      await lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("notes", { tool_params: {} })),
+      await lastOf("mcpServer/elicitation/request", JsonReader.fromValue({ ...CodexTurnTests.toolApproval("docs", { tool_params: {} }).toJson(),
+        message: "Allow the docs MCP server to run a tool?" }))];
 
     Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
     Assert.isFalse(short.some(t => t), JSON.stringify(short));

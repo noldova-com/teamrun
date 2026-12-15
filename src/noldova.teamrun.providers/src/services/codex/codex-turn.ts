@@ -387,7 +387,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const title = approval[Resources.codexToolTitleField] ?? null;
     const summary = Object.isNull(toolParams) ? new RequestSummary(message, false)
       : RequestSummary.ofInputs(message, JsonReader.fromValue(toolParams), isSecret);
-    const namesTool = message.includes(server) && (Object.isNull(title) || (Object.isString(title) && message.includes(title)));
+    const namesTool = !Object.isUndefined(tool) && message.includes(server) && message.includes(JSON.stringify(tool))
+      && (Object.isNull(title) || (Object.isString(title) && message.includes(title)));
     const decision = await this.listener.onApprovalRequested(new ApprovalAsk(
       this.nextRequestId(call ?? server),
       ApprovalKind.Tool,

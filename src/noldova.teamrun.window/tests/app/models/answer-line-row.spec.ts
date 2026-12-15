@@ -101,10 +101,10 @@ describe("AnswerLineRow", () => {
     expect(rows.map(t => [t.heading, t.isQuestion, t.outcome])).toEqual([["Answer a question", true, "Skipped"], ["Answer a question", true, "Withdrawn"]]);
   });
 
-  it("orders a reply's requests by when they were asked, then by their ids", () => {
+  it("keeps a reply's requests in the order it gets them", () => {
     const rows = AnswerLineRow.of([ask("b", ApprovalKind.Command, "b", null, options, later), ask("c", ApprovalKind.Command, "c"),
       ask("a", ApprovalKind.Command, "a")]);
 
-    expect(rows.map(t => t.approval.id)).toEqual(["a", "c", "b"]);
+    expect(rows.map(t => t.approval.id)).toEqual(["b", "c", "a"]);
   });
 });

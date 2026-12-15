@@ -3643,6 +3643,35 @@ describe("ChatStoreService", () => {
     expect(store.approvalsOf("m2").map(t => [t.id, t.status])).toEqual([["ap1", ApprovalStatus.Approved], ["ap2", ApprovalStatus.Pending]]);
   });
 
+  it("keeps a reply's requests of one moment in the order they were asked, whatever their ids, live and after a reload", async () => {
+    const asked = (id: string, status: ApprovalStatus = ApprovalStatus.Pending): Approval => new Approval(id, "m2", ApprovalKind.Tool, "tool", id, null,
+      SampleData.approval.options, status, null, SampleData.timestamp, null);
+    const ids = (): readonly string[] => store.approvalsOf("m2").map(t => t.id);
+    context.answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    for (const id of ["z", "m", "b"])
+      context.emit(EventName.ApprovalCreated, asked(id).toJson());
+    const live = ids();
+    context.emit(EventName.ApprovalUpdated, asked("z").withCancellation(SampleData.timestamp).toJson());
+    const decided = ids();
+
+    context.answer(MethodName.ApprovalListPending, () => [asked("m").toJson(), asked("b").toJson()]);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(context.count(MethodName.ApprovalListPending)).toBe(2));
+    await Wait.until(() => expect(store.pendingApprovalsOf("m2").map(t => t.id)).toEqual(["m", "b"]));
+    const refreshed = ids();
+
+    store.dispose();
+    store = new ChatStoreService(context);
+    context.answer(MethodName.ApprovalListPending, () => [asked("b").toJson()]);
+    context.answer(MethodName.ApprovalList, () => [asked("z", ApprovalStatus.Cancelled).toJson(), asked("m").toJson(), asked("b").toJson()]);
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    const order = ["z", "m", "b"];
+    expect([live, decided, refreshed, ids()]).toEqual([order, order, order, order]);
+  });
+
   it("counts a person's decision that another window's beat as settled, with no error", async () => {
     context.refuse(MethodName.ApprovalDecide, ErrorCode.Conflict, "Approval ap1 is not pending.", "ap1");
     await store.initialize();

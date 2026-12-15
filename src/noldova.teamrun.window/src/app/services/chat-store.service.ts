@@ -2901,9 +2901,9 @@ export class ChatStoreService {
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.retryingSignal.update(t => resyncing ? new Map() : new Map([...t].filter(([u]) => this.workingSignal().has(u))));
-      this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
-      for (const approval of approvals)
-        this.upsertApproval(approval);
+      const asked = new Set(approvals.map(t => t.id));
+      this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending || asked.has(u.id)));
+      this.upsertListedApprovals(approvals);
       this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
@@ -3319,8 +3319,7 @@ export class ChatStoreService {
       this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, conversationId));
       this.learnChats(ChatStoreService.mapped(listed, t => t.messageId, () => conversationId));
       this.learnTeammates(page.messages.filter(t => listed.some(u => u.messageId === t.id)));
-      for (const approval of listed)
-        this.upsertApproval(approval);
+      this.upsertListedApprovals(listed);
       for (const message of page.messages)
         this.trackWorking(message);
       this.replaySnapshot(events);
@@ -3627,6 +3626,12 @@ export class ChatStoreService {
     }
   }
 
+  private upsertListedApprovals(listed: readonly Approval[]): void {
+    for (const approval of listed)
+      this.upsertApproval(approval);
+    this.updateApprovals(t => ChatStoreService.inListedOrder(t, listed));
+  }
+
   private applySendKey(value: JsonValue | undefined): void {
     this.sendKeySignal.set(Object.values(SendKey).find(t => t === value) ?? SendKey.Enter);
   }
@@ -3668,8 +3673,7 @@ export class ChatStoreService {
     try {
       const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t, messageId).toJson(), []);
       this.learnChats(new Map([[messageId, conversationId]]));
-      for (const approval of listed)
-        this.upsertApproval(approval);
+      this.upsertListedApprovals(listed);
       this.replaySnapshot(events);
     }
     finally {
@@ -4041,6 +4045,12 @@ export class ChatStoreService {
       : new TeammateModelSettings(model, null, null);
   }
 
+  private static inListedOrder(approvals: readonly Approval[], listed: readonly Approval[]): readonly Approval[] {
+    const places = new Map(listed.map((t, index) => [t.id, index]));
+    const ordered = approvals.filter(t => places.has(t.id)).toSorted((a, b) => places.get(a.id)! - places.get(b.id)!).values();
+    return approvals.map(t => places.has(t.id) ? ordered.next().value! : t);
+  }
+
   private static byMessage(approvals: readonly Approval[]): ReadonlyMap<string, readonly Approval[]> {
     const grouped = new Map<string, Approval[]>();
     for (const approval of approvals) {
@@ -4051,7 +4061,7 @@ export class ChatStoreService {
         group.push(approval);
     }
     for (const group of grouped.values())
-      group.sort((a, b) => a.id < b.id ? -1 : 1);
+      group.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return grouped;
   }
 
