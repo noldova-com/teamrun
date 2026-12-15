@@ -215,8 +215,17 @@ export class Resources {
   public static readonly upsertDraft: string =
     "INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES (?, ?, ?, ?) "
     + "ON CONFLICT (chatId) DO UPDATE SET json = excluded.json, revision = excluded.revision, updatedAt = excluded.updatedAt";
-  public static readonly discardDraft: string = "UPDATE drafts SET json = NULL, updatedAt = ? WHERE chatId = ?";
+  public static readonly raiseDraftRevision: string =
+    "INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES (?, NULL, 1, ?) "
+    + "ON CONFLICT (chatId) DO UPDATE SET json = json_set(drafts.json, '$.revision', drafts.revision + 1), revision = drafts.revision + 1";
   public static readonly deleteDraft: string = "DELETE FROM drafts WHERE chatId = ?";
+  public static readonly draftWritesMigrationId: string = "20261215090000_DraftWrites";
+  public static readonly draftWritesTable: string = "draftWrites";
+  public static readonly selectDraftWrite: string = "SELECT json FROM draftWrites WHERE chatId = ? AND windowKey = ?";
+  public static readonly upsertDraftWrite: string =
+    "INSERT INTO draftWrites (chatId, windowKey, json) VALUES (?, ?, ?) ON CONFLICT (chatId, windowKey) DO UPDATE SET json = excluded.json";
+  public static readonly deleteDraftWrites: string = "DELETE FROM draftWrites WHERE chatId = ?";
+  public static readonly deleteDraftWritesOfOtherWindows: string = "DELETE FROM draftWrites WHERE windowKey NOT IN (SELECT value FROM json_each(?))";
   public static readonly approvalScopesMigrationId: string = "20261018120000_ApprovalScopes";
   public static readonly forgottenSessionsMigrationId: string = "20261018180000_ForgottenSessions";
   public static readonly addForgottenSessions: string = "ALTER TABLE providerAccounts ADD COLUMN forgottenSessions TEXT";
@@ -2167,7 +2176,7 @@ export class Resources {
   }
 
   public static formatDraftStale(chatId: string): string {
-    return `The draft of the chat "${chatId}" changed since this save read it.`;
+    return `The draft of the chat "${chatId}" changed since this write read it.`;
   }
 
   public static formatDraftFilesNotRemoved(chatId: string, reason: string): string {

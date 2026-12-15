@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AttachmentInput, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AttachmentInput, DraftWriteId, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { AttachmentLimitException } from "../../../src/app/exceptions/attachment-limit.exception";
 import type { ComposerAttachment } from "../../../src/app/models/composer-attachment";
@@ -15,6 +15,7 @@ import { SavedAttachment } from "../../../src/app/models/saved-attachment";
 import { DraftTexts } from "../../fixtures/draft-texts.fixture";
 
 describe("ComposerDraft", () => {
+  const write = new DraftWriteId("main", "write-1");
   const saved = new SavedAttachment(new MessageAttachment("notes.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/notes.txt"));
 
   it("is empty while it holds only blank text and no files", () => {
@@ -68,6 +69,16 @@ describe("ComposerDraft", () => {
     expect([merged.text, merged.attachments.map(t => t.name)]).toEqual(["text, more", ["b.txt"]]);
   });
 
+  it("keeps the box's own file where the newer draft holds it too, and is the same as a draft with that file read again", () => {
+    const shown = new ComposerDraft("c1", "text", [DraftTexts.file("a.txt")]);
+    const read = new ComposerDraft("c1", "text", [DraftTexts.file("a.txt")]);
+
+    const merged = read.merged(shown, shown);
+
+    expect([merged.attachments[0] === shown.attachments[0], merged.isSame(read)]).toEqual([true, true]);
+    expect([merged.isSame(new ComposerDraft("c1", "text", [DraftTexts.file("b.txt")])), merged.isSame(new ComposerDraft("c1", "text", [DraftTexts.picked("a.txt")]))]).toEqual([false, false]);
+  });
+
   it("lets its files go, and empties for the same chat", () => {
     const attachment = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/other.txt"));
     const dispose = vi.spyOn(attachment, "dispose");
@@ -93,9 +104,9 @@ describe("ComposerDraft", () => {
       new SavedAttachment(new MessageAttachment(`${i}.txt`, "text/plain", 1, `D:/data/${i}.txt`)));
     const input = vi.fn((attachment: ComposerAttachment) => Promise.resolve(new AttachmentInput(attachment.name, attachment.mediaType, null, "D:/data/a.txt")));
 
-    await expect(new ComposerDraft("c1", "hello", files).toParams(input, 0)).rejects.toBeInstanceOf(AttachmentLimitException);
+    await expect(new ComposerDraft("c1", "hello", files).toParams(input, 0, write)).rejects.toBeInstanceOf(AttachmentLimitException);
     const prepared = input.mock.calls.length;
-    const params = await new ComposerDraft("c1", "hello", files.slice(1)).toParams(input, 0);
+    const params = await new ComposerDraft("c1", "hello", files.slice(1)).toParams(input, 0, write);
 
     expect([prepared, params.attachments.length]).toEqual([0, ProtocolResources.maximumAttachments]);
   });
@@ -112,12 +123,13 @@ describe("ComposerDraft", () => {
       await Promise.resolve();
       open--;
       return new AttachmentInput(attachment.name, attachment.mediaType, null, `D:/prepared/${attachment.name}`);
-    }, 4);
+    }, 4, write);
 
     expect(asked).toEqual(["notes.txt", "other.txt"]);
     expect(params.chatId).toBe("c1");
     expect(params.text).toBe("hello");
     expect(params.revision).toBe(4);
+    expect(params.write).toBe(write);
     expect(params.attachments.map(t => t.path)).toEqual(["D:/prepared/notes.txt", "D:/prepared/other.txt"]);
   });
 });

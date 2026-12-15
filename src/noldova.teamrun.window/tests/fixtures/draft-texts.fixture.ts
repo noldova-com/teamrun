@@ -9,6 +9,7 @@
 import { Draft, MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { ComposerDraft } from "../../src/app/models/composer-draft";
+import { PickedAttachment } from "../../src/app/models/picked-attachment";
 import { SavedAttachment } from "../../src/app/models/saved-attachment";
 import { SampleData } from "./sample-data.fixture";
 
@@ -23,6 +24,14 @@ export class DraftTexts {
 
   public static merged(content: string, shown: string, typed: string): string {
     return new ComposerDraft("c1", content, []).merged(new ComposerDraft("c1", shown, []), new ComposerDraft("c1", typed, [])).text;
+  }
+
+  public static hello(revision: number): Draft {
+    return new Draft("c1", "hello", [], [], revision, SampleData.timestamp);
+  }
+
+  public static picked(name: string = "notes.txt", text: string = "a"): PickedAttachment {
+    return new PickedAttachment(new File([text], name, { type: "text/plain" }));
   }
 
   public static file(name: string): SavedAttachment {

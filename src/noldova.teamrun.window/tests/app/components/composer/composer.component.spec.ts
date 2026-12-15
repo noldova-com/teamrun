@@ -35,6 +35,7 @@ import {
   DetailKind,
   Draft,
   DraftSaveParams,
+  DraftState,
   ErrorCode,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -3576,7 +3577,7 @@ describe("ComposerComponent", () => {
       const other = new MessageAttachment("other.txt", "text/plain", 1, "D:/data/attachments/drafts/c2/other.txt");
       context.answer(MethodName.WaitingMessageEdit, () => saving.promise)
         .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2"
-          ? new Draft("c2", "for the other chat", [other], [], 2, SampleData.timestamp).toJson() : null);
+          ? SampleData.draftState(new Draft("c2", "for the other chat", [other], [], 2, SampleData.timestamp)) : SampleData.draftState(null));
       await key("ArrowUp");
       await write("first, changed");
 
@@ -3614,7 +3615,7 @@ describe("ComposerComponent", () => {
       const saving = new DeferredResponse();
       const reading = new DeferredResponse();
       context.answer(MethodName.WaitingMessageEdit, () => saving.promise)
-        .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? reading.promise : null);
+        .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? reading.promise : SampleData.draftState(null));
       const reads = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftRead)
         && ChatIdParams.fromJson(t.parameters).chatId === "c2").length;
       const saves = (): string[][] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
@@ -3626,7 +3627,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(reads()).toBe(1));
       saving.reject(new Error("Disconnected"));
       await Wait.until(() => expect(saves()).toEqual([["c1", "first, changed"]]));
-      reading.resolve(null);
+      reading.resolve(SampleData.draftState(null));
       await Wait.until(() => expect(box().value).toBe(""));
 
       expect([edited(), editingNote()]).toEqual([["w1:first, changed:0"], undefined]);
@@ -3718,7 +3719,7 @@ describe("ComposerComponent", () => {
       await listed(waiting("w1", "first"));
       context.answer(MethodName.DraftSave, () => held.promise.then(() => {
         throw new RefusedError("The draft changed.", ErrorCode.Conflict, "c1");
-      })).answer(MethodName.DraftRead, () => new Draft("c1", "from the other window", [], [], 4, SampleData.timestamp).toJson());
+      })).answer(MethodName.DraftRead, () => SampleData.draftState(new Draft("c1", "from the other window", [], [], 4, SampleData.timestamp)));
       await type("an aside");
       const saving = [...context.saves].at(-1)?.();
       await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
@@ -4877,7 +4878,7 @@ describe("ComposerComponent", () => {
 
   describe("the unsent message", () => {
     const drafted = (conversationId: string, text: string, attachments: readonly MessageAttachment[] = [], missing: readonly string[] = [],
-      revision: number = 2): JsonValue => new Draft(conversationId, text, attachments, missing, revision, SampleData.timestamp).toJson();
+      revision: number = 2): JsonValue => SampleData.draftState(new Draft(conversationId, text, attachments, missing, revision, SampleData.timestamp));
     const saves = (): DraftSaveParams[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
       .map(t => DraftSaveParams.fromJson(t.parameters));
     const notes = new MessageAttachment("notes.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/notes.txt");
@@ -4954,7 +4955,7 @@ describe("ComposerComponent", () => {
 
       expect(AttachmentInput.fromJson(Required.of(context.parametersOf(MethodName.AttachmentPrepare))).path).toBe(notes.path);
       expect(sent()[0]?.text).toBe("where were we");
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 2 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 2 }));
       expect(box().value).toBe("");
     });
 
@@ -6152,6 +6153,7 @@ describe("ComposerComponent", () => {
 
         await mixer.runAsync(80);
 
+        mixer.dispose();
         expect(mixer.lost, mixer.steps.join("\n")).toEqual([]);
       });
     });
@@ -6208,7 +6210,7 @@ describe("ComposerComponent", () => {
       box().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
       fixture.detectChanges();
       expect(box().value).toBe("");
-      response.resolve(null);
+      response.resolve(SampleData.draftState(null));
       await fixture.whenStable();
       await key("ArrowUp");
 
@@ -6227,7 +6229,7 @@ describe("ComposerComponent", () => {
       write("typed early");
 
       expect([targets.canFocusComposer("c1"), fresh, focused, targets.isFresh("c1")]).toEqual([true, true, true, false]);
-      response.resolve(null);
+      response.resolve(SampleData.draftState(null));
       await fixture.whenStable();
     });
 
@@ -6238,7 +6240,7 @@ describe("ComposerComponent", () => {
 
       await type("  ");
 
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 5 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 5 }));
       expect(context.count(MethodName.DraftSave)).toBe(0);
     });
 
@@ -6249,7 +6251,7 @@ describe("ComposerComponent", () => {
 
       await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove")));
 
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 3 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 3 }));
     });
 
     it("saves nothing of a message sent before its save was due", async () => {
@@ -6317,7 +6319,7 @@ describe("ComposerComponent", () => {
     });
 
     it("saves the conversation it leaves, with its files, and shows the next one's unsent message alone", async () => {
-      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : SampleData.draftState(null));
       await prepare();
       await render();
 
@@ -6332,7 +6334,7 @@ describe("ComposerComponent", () => {
     });
 
     it("keeps the chat it moved to when the save of the chat it left is refused as stale, and reads the one it left once more", async () => {
-      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null)
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : SampleData.draftState(null))
         .refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
       await prepare();
       await render();
@@ -6402,14 +6404,14 @@ describe("ComposerComponent", () => {
       fixture.destroy();
       read.resolve(drafted("c1", "look", [picture]));
 
-      await expect(Required.of(restore.mock.results[0]).value).resolves.toBeInstanceOf(Draft);
+      await expect(Required.of(restore.mock.results[0]).value).resolves.toBeInstanceOf(DraftState);
       expect(preview).not.toHaveBeenCalled();
       expect(reads()).toEqual([]);
     });
 
     it("shows no file of the conversation it leaves while it switches, so none can be removed into the next one's draft", async () => {
       const held = new DeferredResponse();
-      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : SampleData.draftState(null));
       await prepare();
       await render();
       await pick([new File(["a"], "notes.txt", { type: "text/plain" }), new File(["b"], "more.txt", { type: "text/plain" })]);
@@ -6445,7 +6447,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(sent().map(t => t.text)).toEqual(["hello"]));
       held.resolve(SampleData.savedDraft(Required.of(saves()[0]), 1).toJson());
       await saving;
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 1 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 1 }));
     });
   });
 
@@ -8068,7 +8070,7 @@ describe("ComposerComponent", () => {
 
     it("shows a restored image as the same 7rem card, in the same place, as a newly attached image", async () => {
       const restored = new MessageAttachment("picture.png", "image/png", 5, "D:/data/attachments/drafts/c1/picture.png");
-      context.answer(MethodName.DraftRead, () => new Draft("c1", "", [restored], [], 2, SampleData.timestamp).toJson())
+      context.answer(MethodName.DraftRead, () => SampleData.draftState(new Draft("c1", "", [restored], [], 2, SampleData.timestamp)))
         .answer(MethodName.AttachmentShare, () => context.share(Resources.formatDataUrl(restored.mediaType, pixels())));
       await show();
       await Wait.until(() => expect(previews()).toHaveLength(1));

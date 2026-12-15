@@ -31,6 +31,12 @@ export class DraftBox implements IDraftView {
     this.opened = this.draft.ready.then(() => this.show());
   }
 
+  public static async openAsync(drafts: IComposerDrafts, conversationId: string = "c1"): Promise<DraftBox> {
+    const box = new DraftBox(drafts, conversationId);
+    await box.opened;
+    return box;
+  }
+
   public type(text: string, attachments: readonly ComposerAttachment[] = this.attachments): void {
     this.text = text;
     this.attachments = attachments;

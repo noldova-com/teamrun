@@ -73,7 +73,10 @@ import {
   type DiscoveredProfile,
   Draft,
   DraftDiscardParams,
+  DraftReadParams,
   type DraftSaveParams,
+  DraftState,
+  DraftWriteId,
   Event,
   ErrorCode,
   EventName,
@@ -665,31 +668,18 @@ export class ChatStoreService {
     return Object.isNull(scratch) ? extras : [...extras, scratch];
   }
 
-  public async readDraft(conversationId: string): Promise<Draft | null> {
-    const payload = await this.request(MethodName.DraftRead, new ChatIdParams(conversationId).toJson());
-    return Object.isNull(payload) ? null : Draft.fromJson(payload);
+  public createDraftWriteId(): DraftWriteId {
+    return new DraftWriteId(this.context.windowKey, crypto.randomUUID());
+  }
+
+  public async readDraft(conversationId: string, unansweredId: string | null): Promise<DraftState> {
+    return DraftState.fromJson(await this.request(MethodName.DraftRead, new DraftReadParams(conversationId, this.context.windowKey, unansweredId).toJson()));
   }
 
   public async saveDraft(params: () => Promise<DraftSaveParams>, report: (reason: string) => void): Promise<Draft | null> {
-    let draft: Draft | null = null;
-    let stale = false;
-    await this.attempt(async () => {
-      const saving = await params();
-      try {
-        draft = Draft.fromJson(await this.request(MethodName.DraftSave, saving.toJson()));
-      }
-      catch (error) {
-        stale = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, saving.chatId);
-        if (stale)
-          return;
-        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, saving.chatId))
-          throw error;
-        this.applyDeleted(saving.chatId);
-      }
-    }, (t, error) => report(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t));
-    if (stale)
-      throw new DraftStaleException();
-    return draft;
+    const answer = await this.writeDraft(MethodName.DraftSave, params,
+      (t, error) => report(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t));
+    return Object.isNull(answer) ? null : Draft.fromJson(answer);
   }
 
   public reportDraftNotSaved(conversationId: string, reason: string): void {
@@ -700,10 +690,10 @@ export class ChatStoreService {
     this.notices.dismiss(Resources.chatActionFailedNotice, t => t === Resources.formatNoticeKey(ChatAction.SaveDraft, conversationId));
   }
 
-  public discardDraft(conversationId: string, revision: number): Promise<boolean> {
-    return this.attempt(async () => {
-      await this.request(MethodName.DraftDiscard, new DraftDiscardParams(conversationId, revision).toJson());
-    }, this.actionFailed(ChatAction.DiscardDraft, conversationId, conversationId));
+  public async discardDraft(params: DraftDiscardParams): Promise<DraftState | null> {
+    const answer = await this.writeDraft(MethodName.DraftDiscard, () => Promise.resolve(params),
+      this.actionFailed(ChatAction.DiscardDraft, params.chatId, params.chatId));
+    return Object.isNull(answer) ? null : DraftState.fromJson(answer);
   }
 
   public isDeleted(conversationId: string): boolean {
@@ -3831,6 +3821,29 @@ export class ChatStoreService {
     finally {
       count.update(t => t - 1);
     }
+  }
+
+  private async writeDraft(method: MethodName, params: () => Promise<DraftSaveParams | DraftDiscardParams>,
+    failed: (reason: string, error: unknown) => void): Promise<JsonValue> {
+    let answer: JsonValue = null;
+    let stale = false;
+    await this.attempt(async () => {
+      const writing = await params();
+      try {
+        answer = await this.request(method, writing.toJson());
+      }
+      catch (error) {
+        stale = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, writing.chatId);
+        if (stale)
+          return;
+        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, writing.chatId))
+          throw error;
+        this.applyDeleted(writing.chatId);
+      }
+    }, failed);
+    if (stale)
+      throw new DraftStaleException();
+    return answer;
   }
 
   private async attempt(action: () => Promise<void>, report: (message: string, error: unknown) => void): Promise<boolean> {

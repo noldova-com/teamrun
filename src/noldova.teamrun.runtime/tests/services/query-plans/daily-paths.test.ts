@@ -22,6 +22,7 @@ import {
   ChatDeleteParams,
   ChatFindParams,
   ChatIdParams,
+  DraftReadParams,
   ChatListParams,
   ChatSearchParams,
   ChatWrittenFoldersParams,
@@ -102,6 +103,7 @@ export class DailyPathsTests {
     try {
       recorder.startPath("Starting TeamRun");
       await part.activateAsync(daily);
+      await daily.giveWindowKeysAsync(new Set(["main"]));
       await DailyPathsTests.readCatalogAsync(daily, project);
       recorder.startPath("Opening a chat");
       const reply = await DailyPathsTests.openChatAsync(daily, chat);
@@ -150,8 +152,9 @@ export class DailyPathsTests {
     const page = MessagePage.fromJson(await DailyPathsTests.callAsync(context, MethodName.MessagePage, params));
     for (const method of [MethodName.MessageActivityPage, MethodName.MessageChangesPage, MethodName.MessagePlanPage, MethodName.MessageSubAgentsPage])
       await DailyPathsTests.callAsync(context, method, params);
-    for (const method of [MethodName.ChatListMembers, MethodName.RunOutputList, MethodName.DraftRead, PageMethodName.PageList])
+    for (const method of [MethodName.ChatListMembers, MethodName.RunOutputList, PageMethodName.PageList])
       await DailyPathsTests.callAsync(context, method, new ChatIdParams(chat).toJson());
+    await DailyPathsTests.callAsync(context, MethodName.DraftRead, new DraftReadParams(chat, "main").toJson());
     await DailyPathsTests.callAsync(context, MethodName.ApprovalList, new ApprovalListParams(chat).toJson());
     await DailyPathsTests.callAsync(context, MethodName.BackgroundTaskList, new BackgroundTaskListParams(chat, null, DailyPathsTests.PAGE).toJson());
     await DailyPathsTests.callAsync(context, MethodName.WaitingMessageList, new WaitingListParams(chat).toJson());

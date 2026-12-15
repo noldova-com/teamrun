@@ -333,6 +333,7 @@ export class RuntimePart implements IRuntimePart {
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));
+    context.onWindowKeys(t => drafts.sweepWritesAsync(t));
     const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
       () => this.endpoints(context.log), context.log, context.appWindows);
     this.outside = outside;

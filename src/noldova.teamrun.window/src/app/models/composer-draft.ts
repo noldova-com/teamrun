@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type AttachmentInput, type Draft, DraftSaveParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type AttachmentInput, type Draft, DraftSaveParams, type DraftWriteId, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { AttachmentLimitException } from "../exceptions/attachment-limit.exception";
@@ -53,7 +53,8 @@ export class ComposerDraft {
     let end = 0;
     while (end < shared - start && old.at(-1 - end) === now.at(-1 - end))
       end++;
-    const attachments = [...this.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) || ComposerDraft.holds(after.attachments, t)),
+    const attachments = [...this.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) || ComposerDraft.holds(after.attachments, t))
+      .map(t => after.attachments.find(u => ComposerDraft.isOne(t, u)) ?? t),
       ...after.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) && !ComposerDraft.holds(this.attachments, t))];
     const text = this.text === before.text ? after.text : this.replaced(old, start, end, now.slice(start, now.length - end));
     return new ComposerDraft(this.conversationId, text, attachments);
@@ -61,16 +62,7 @@ export class ComposerDraft {
 
   public isSame(other: ComposerDraft): boolean {
     return (this.isEmpty && other.isEmpty)
-      || (this.text === other.text && this.attachments.length === other.attachments.length && this.attachments.every((t, i) => t === other.attachments[i]));
-  }
-
-  public isSavedAs(found: ComposerDraft): boolean {
-    return this.text === found.text && JSON.stringify(this.attachments.map(t => t.savedPath)) === JSON.stringify(found.attachments.map(t => t.savedPath));
-  }
-
-  public holdsLinesOf(other: ComposerDraft): boolean {
-    const lines = new Set(this.text.split(Resources.lineSeparator).map(t => t.trimEnd()));
-    return other.text.split(Resources.lineSeparator).every(t => String.isNullOrWhitespace(t) || lines.has(t.trimEnd()));
+      || (this.text === other.text && this.attachments.length === other.attachments.length && this.attachments.every((t, i) => other.attachments.slice(i, i + 1).some(u => ComposerDraft.isOne(t, u))));
   }
 
   private replaced(old: readonly string[], start: number, end: number, added: readonly string[]): string {
@@ -99,13 +91,13 @@ export class ComposerDraft {
       attachment.dispose();
   }
 
-  public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number): Promise<DraftSaveParams> {
+  public async toParams(input: (attachment: ComposerAttachment) => Promise<AttachmentInput>, revision: number, write: DraftWriteId): Promise<DraftSaveParams> {
     if (this.attachments.length > ProtocolResources.maximumAttachments)
       throw new AttachmentLimitException();
     const inputs: AttachmentInput[] = [];
     for (const attachment of this.attachments)
       inputs.push(await input(attachment));
-    return new DraftSaveParams(this.conversationId, this.text, inputs, revision);
+    return new DraftSaveParams(this.conversationId, this.text, inputs, revision, write);
   }
 
   private static placeOf(lines: readonly string[], pattern: readonly string[]): number {
@@ -123,6 +115,10 @@ export class ComposerDraft {
   }
 
   private static holds(attachments: readonly ComposerAttachment[], attachment: ComposerAttachment): boolean {
-    return attachments.some(t => t === attachment || !Object.isNull(t.savedPath) && t.savedPath === attachment.savedPath);
+    return attachments.some(t => ComposerDraft.isOne(t, attachment));
+  }
+
+  private static isOne(one: ComposerAttachment, other: ComposerAttachment): boolean {
+    return one === other || !Object.isNull(one.savedPath) && one.savedPath === other.savedPath;
   }
 }

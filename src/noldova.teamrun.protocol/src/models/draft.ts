@@ -39,7 +39,10 @@ export class Draft {
   }
 
   public static fromJson(value: unknown, path?: string): Draft {
-    const reader = JsonReader.fromValue(value, path);
+    return Draft.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Draft {
     return new Draft(
       reader.readNonBlankString(Resources.chatIdField),
       reader.readString(Resources.textField),

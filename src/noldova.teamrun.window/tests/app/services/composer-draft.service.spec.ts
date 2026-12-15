@@ -10,22 +10,25 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { AttachmentInput, DraftSaveParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
+import { AttachmentInput, DraftSaveParams, ErrorCode, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
-import { ClockService } from "../../../src/app/services/clock.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
 import { Resources } from "../../../src/resources";
 import { DraftBox } from "../../fixtures/draft-box.fixture";
 import { DraftCase } from "../../fixtures/draft-case.fixture";
+import { DraftRequests } from "../../fixtures/draft-requests.fixture";
+import { DraftServices } from "../../fixtures/draft-services.fixture";
+import { DraftTexts } from "../../fixtures/draft-texts.fixture";
 import { EditWatch } from "../../fixtures/edit-watch.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
-import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { LinesCase } from "../../fixtures/lines-case.fixture";
 import { StoredDrafts } from "../../fixtures/stored-drafts.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -34,20 +37,14 @@ describe("ComposerDraftService", () => {
   let store: ChatStoreService;
   let stored: StoredDrafts;
   let clock: FakeClock;
-
-  const provide = (interval: number = Resources.draftSaveInterval): ComposerDraftService => {
-    TestBed.configureTestingModule({ providers: [ComposerDraftService.provider, { provide: WindowPartTokens.context, useValue: context },
-      { provide: ChatStoreService, useValue: store }, { provide: ClockService, useValue: clock }, { provide: ComposerDraftService.interval, useValue: interval }] });
-    return TestBed.inject(ComposerDraftService);
-  };
-
-  const refusal = (...reasons: readonly string[]): string => Resources.formatDraftsNotSaved([Resources.untitledConversation], reasons);
+  let services: DraftServices;
 
   beforeEach(() => {
     context = SampleData.createContext();
     store = new ChatStoreService(context);
     stored = new StoredDrafts(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
+    services = new DraftServices(context, store, clock);
   });
 
   afterEach(() => {
@@ -56,16 +53,16 @@ describe("ComposerDraftService", () => {
 
   it("gives every composer of a window one service, which gives the window one save step", () => {
     const steps = context.saves.size;
-    const first = provide();
+    const first = services.provide();
     TestBed.resetTestingModule();
 
-    expect([provide() === first, context.saves.size - steps]).toEqual([true, 1]);
+    expect([services.provide() === first, context.saves.size - steps]).toEqual([true, 1]);
   });
 
   it("waits half a second before a save by default, or the interval it is given", async () => {
     expect(TestBed.inject(ComposerDraftService.interval)).toBe(Resources.draftSaveInterval);
     TestBed.resetTestingModule();
-    const box = new DraftBox(provide(2000));
+    const box = new DraftBox(services.provide(2000));
     await box.opened;
 
     box.type("hello");
@@ -77,7 +74,7 @@ describe("ComposerDraftService", () => {
   });
 
   it("saves every chat's draft on the window's save step, and refuses the close while one of them can't be saved", async () => {
-    const drafts = provide();
+    const drafts = services.provide();
     const boxes = ["c1", "c2"].map(t => new DraftBox(drafts, t));
     await Promise.all(boxes.map(t => t.opened));
     for (const box of boxes)
@@ -93,7 +90,7 @@ describe("ComposerDraftService", () => {
 
   it("names the chats whose drafts aren't saved as the window closes, Untitled where it knows no title, and no chat that is saved", async () => {
     await store.initialize();
-    const drafts = provide();
+    const drafts = services.provide();
     const boxes = ["c1", "c2", "c3"].map(t => new DraftBox(drafts, t));
     await Promise.all(boxes.map(t => t.opened));
     for (const box of boxes)
@@ -111,11 +108,11 @@ describe("ComposerDraftService", () => {
   it("refuses the close at once while a typed chat's draft is still read, keeps what was typed, and saves it at the next close", async () => {
     stored.store("c1", "old");
     const read = stored.holdRead();
-    const drafts = provide();
+    const drafts = services.provide();
     const box = new DraftBox(drafts);
     box.type("typed");
 
-    await expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillLoading));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillLoading));
     expect([box.text, stored.textOf("c1")]).toEqual(["typed", "old"]);
 
     read.resolve(null);
@@ -127,11 +124,11 @@ describe("ComposerDraftService", () => {
   it("refuses the close at once while a chat's draft is still read and a waiting message's edit is open in it, and keeps the edit's words", async () => {
     stored.store("c1", "old");
     const read = stored.holdRead();
-    const drafts = provide();
+    const drafts = services.provide();
     const box = new DraftBox(drafts);
     box.edited = "changed";
 
-    await expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillLoading));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillLoading));
     read.resolve(null);
     await Wait.until(() => expect(box.text).toBe("old\n\nchanged"));
     await drafts.save();
@@ -142,14 +139,14 @@ describe("ComposerDraftService", () => {
   it("keeps what was typed after a failed read when the save after the next read fails too, and joins it to the stored draft once", async () => {
     stored.store("c1", "old");
     stored.refusesReads = true;
-    const drafts = provide();
+    const drafts = services.provide();
     const box = new DraftBox(drafts);
     await expect(box.opened).rejects.toThrow(DraftUnreadableException);
     box.type("typed");
     stored.refusesReads = false;
     stored.refusesSaves = true;
 
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
     stored.refusesSaves = false;
     await drafts.save();
 
@@ -158,9 +155,8 @@ describe("ComposerDraftService", () => {
 
   it("waits at closing for a discard under way when the text came back meanwhile, and saves that text once the discard is done", async () => {
     stored.store("c1", "A");
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     const discard = stored.holdDiscard();
     box.type("");
     clock.advance(Resources.draftSaveInterval);
@@ -176,9 +172,8 @@ describe("ComposerDraftService", () => {
 
   it("saves the text that came back when the discard under way was done and only its answer got lost", async () => {
     stored.store("c1", "A");
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesDiscards = true;
     const discard = stored.holdDiscard();
     box.type("");
@@ -194,15 +189,14 @@ describe("ComposerDraftService", () => {
 
   it("saves the text that came back after a discard whose answer got lost though the next save fails first", async () => {
     stored.store("c1", "A");
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesDiscards = true;
     box.type("");
     await box.draft.flush();
     stored.refusesSaves = true;
     box.type("A");
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
     stored.refusesSaves = false;
 
     await drafts.save();
@@ -212,9 +206,8 @@ describe("ComposerDraftService", () => {
 
   it("keeps the text that came back below another window's newer text after a discard whose answer got lost", async () => {
     stored.store("c1", "A");
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesDiscards = true;
     box.type("");
     await box.draft.flush();
@@ -226,12 +219,110 @@ describe("ComposerDraftService", () => {
     expect([stored.textOf("c1"), box.text]).toEqual(["theirs\n\nA", "theirs\n\nA"]);
   });
 
+  it.each([
+    new LinesCase("repeat", "A\nB\nA", "A\nB"),
+    new LinesCase("come in another order", "A\nB\nC", "C\nB\nA"),
+    new LinesCase("are the same", "A\nB", "A\nB")
+  ])("keeps every line of the text that came back below another window's draft whose lines $when after a discard whose answer got lost", async ({ mine, theirs }) => {
+    stored.store("c1", mine);
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    stored.losesDiscards = true;
+    box.type("");
+    await box.draft.flush();
+    stored.store("c1", theirs);
+    box.type(mine);
+
+    await drafts.save();
+
+    expect([stored.textOf("c1"), box.text]).toEqual(Array.from({ length: 2 }, () => `${theirs}\n\n${mine}`));
+  });
+
+  it("asks only about its last write however many failed, and saves the latest text and file once a save works again", async () => {
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    stored.refusesSaves = true;
+    for (let count = 0; count < 40; count++) {
+      box.type(`text ${count}`, [DraftTexts.picked(`${count}.txt`, String(count))]);
+      await box.draft.flush();
+    }
+    stored.refusesSaves = false;
+
+    await drafts.save();
+
+    const writes = DraftRequests.saved(context).map(t => t.write?.id);
+    expect(new Set(writes).size).toBe(41);
+    expect(DraftRequests.read(context).map(t => t.unansweredId)).toEqual([null, ...writes.slice(0, -1)]);
+    expect([stored.textOf("c1"), stored.filesOf("c1"), stored.contentsOf("c1")]).toEqual(["text 39", ["39.txt"], ["39"]]);
+  });
+
+  it("refuses a save that failed here and arrives while the next one is under way, and keeps the newer text", async () => {
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    stored.delaysWrites = true;
+    box.type("mine");
+    await box.draft.flush();
+    stored.delaysWrites = false;
+    box.type("next");
+    const save = stored.holdSave();
+    const closing = drafts.save();
+    await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(2));
+
+    expect(() => stored.arriveLate()).toThrow("The draft changed.");
+    save.resolve(null);
+    await closing;
+
+    expect([stored.textOf("c1"), box.text]).toEqual(["next", "next"]);
+  });
+
+  it("refuses a discard that failed here and arrives once the text came back, so the stored text stays", async () => {
+    stored.store("c1", "A");
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    stored.delaysWrites = true;
+    box.type("");
+    await box.draft.flush();
+    stored.delaysWrites = false;
+    box.type("A");
+    await drafts.save();
+
+    expect(() => stored.arriveLate()).toThrow("The draft changed.");
+
+    expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["A", 0]);
+  });
+
+  it("shows another window's newer text when the discard of a cleared box is refused for it, and says nothing", async () => {
+    stored.store("c1", "mine");
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    stored.store("c1", "mine\ntheirs");
+
+    box.type("");
+    await drafts.save();
+
+    expect([box.text, stored.textOf("c1"), context.noticeText()]).toEqual(["theirs", "theirs", null]);
+  });
+
+  it("drops a chat Core answers is gone to a discard, and says nothing", async () => {
+    await store.initialize();
+    stored.store("c1", "mine");
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    context.refuse(MethodName.DraftDiscard, ErrorCode.NotFound, "The chat was not found.", "c1");
+
+    box.type("");
+    await drafts.save();
+    box.draft.release();
+
+    await Wait.until(() => expect(drafts.count).toBe(0));
+    expect([context.noticeText(), context.count(MethodName.DraftDiscard)]).toEqual([null, 1]);
+  });
+
   it.each([new DraftCase("the text saved before it", "A"), new DraftCase("nothing", null)])("stores $when when the box went back to that after a save that was stored and only its answer got lost", async ({ kept }) => {
     if (!Object.isNull(kept))
       stored.store("c1", kept);
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesSaves = true;
     box.type("B");
     await box.draft.flush();
@@ -244,9 +335,8 @@ describe("ComposerDraftService", () => {
   });
 
   it("keeps its own file and sends none of another window's when a save whose answer was lost matches that window's draft only in its empty text", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesSaves = true;
     box.type("", [new PickedAttachment(new File(["mine"], "mine.txt", { type: "text/plain" }))]);
     clock.advance(Resources.draftSaveInterval);
@@ -260,9 +350,8 @@ describe("ComposerDraftService", () => {
   });
 
   it("sends its own file and not another window's of the same name, type and size when a save whose answer was lost meets that window's draft", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesSaves = true;
     box.type("", [new PickedAttachment(new File(["mine"], "image.png", { type: "image/png" }))]);
     await box.draft.flush();
@@ -275,26 +364,23 @@ describe("ComposerDraftService", () => {
     expect([sent.map(t => stored.contentAt(t.path)), stored.contentsOf("c1")]).toEqual([["ours", "mine"], ["ours", "mine"]]);
   });
 
-  it("keeps the text once and both files when the stored file of a save whose answer was lost can't be read to compare", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+  it("keeps the text and its new file once when a save with both was stored and only its answer got lost", async () => {
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesSaves = true;
     box.type("mine", [new PickedAttachment(new File(["a"], "notes.txt", { type: "text/plain" }))]);
     await box.draft.flush();
     stored.losesSaves = false;
-    context.fail(MethodName.AttachmentRead, "too large");
     box.type("mine, next");
 
     await drafts.save();
 
-    expect([box.text, stored.textOf("c1"), stored.contentsOf("c1")]).toEqual(["mine, next", "mine, next", ["a", "a"]]);
+    expect([box.text, stored.textOf("c1"), stored.contentsOf("c1")]).toEqual(["mine, next", "mine, next", ["a"]]);
   });
 
   it("keeps a file removed that was removed after a save with it was stored and only its answer got lost", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.losesSaves = true;
     box.type("mine", [new PickedAttachment(new File(["a"], "a.txt", { type: "text/plain" }))]);
     await box.draft.flush();
@@ -310,9 +396,8 @@ describe("ComposerDraftService", () => {
   it("keeps a saved file removed in the box removed when a save is refused because another window saved only new text", async () => {
     const files = ["a.txt", "b.txt"].map(t => new AttachmentInput(t, "text/plain", null, `D:/data/${t}`));
     stored.store("c1", "text", files);
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.store("c1", "text, more", files);
     box.type(box.text, box.attachments.slice(1));
 
@@ -323,7 +408,7 @@ describe("ComposerDraftService", () => {
 
   it("lets the window close while a chat's draft is read when nothing is typed in it", async () => {
     stored.holdRead();
-    const drafts = provide();
+    const drafts = services.provide();
     new DraftBox(drafts);
     const closing = drafts.save();
 
@@ -333,12 +418,11 @@ describe("ComposerDraftService", () => {
   });
 
   it("refuses the close before Noldova Desktop stops waiting for a save that is slow, and lets it close once that save is done", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("typed");
     const save = stored.holdSave();
-    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+    const refused = expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillSaving));
 
     clock.advance(Resources.draftCloseTimeout);
     await refused;
@@ -349,14 +433,13 @@ describe("ComposerDraftService", () => {
   });
 
   it("refuses the close while a closed tab's text isn't saved, also when the close begins during the save that then fails, until a save stores it", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("typed");
     const save = stored.holdSave();
     box.draft.release();
     await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
-    const closings = [drafts.save(), drafts.save()].map(t => expect(t).rejects.toThrow(refusal("disk full")));
+    const closings = [drafts.save(), drafts.save()].map(t => expect(t).rejects.toThrow(DraftServices.refusal("disk full")));
 
     stored.refusesSaves = true;
     save.resolve(null);
@@ -369,14 +452,13 @@ describe("ComposerDraftService", () => {
   });
 
   it("keeps every file of a draft two windows' files take over the limit in a tab still open, and saves it once a file is removed", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     const theirs = Array.from({ length: ProtocolResources.maximumAttachments }, (_, i) => `theirs-${i}.txt`);
     stored.store("c1", "theirs", theirs.map(t => new AttachmentInput(t, "text/plain", null, `D:/data/${t}`)));
     box.type("mine", [new PickedAttachment(new File(["a"], "mine.txt", { type: "text/plain" }))]);
 
-    await expect(drafts.save()).rejects.toThrow(refusal(Resources.attachmentLimitExceeded));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.attachmentLimitExceeded));
     await Wait.until(() => expect(box.attachments.map(t => t.name)).toEqual([...theirs, "mine.txt"]));
     box.type(box.text, box.attachments.slice(1));
     await drafts.save();
@@ -385,15 +467,14 @@ describe("ComposerDraftService", () => {
   });
 
   it("keeps every file of a draft two windows' files take over the limit, says why it isn't saved, and refuses the close until files are removed", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     const theirs = Array.from({ length: ProtocolResources.maximumAttachments }, (_, i) => `theirs-${i}.txt`);
     stored.store("c1", "theirs", theirs.map(t => new AttachmentInput(t, "text/plain", null, `D:/data/${t}`)));
     box.type("mine", [new PickedAttachment(new File(["a"], "mine.txt", { type: "text/plain" }))]);
     box.draft.release();
 
-    await expect(drafts.save()).rejects.toThrow(refusal(Resources.attachmentLimitExceeded));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.attachmentLimitExceeded));
     const said = context.noticeText();
     const reopened = new DraftBox(drafts);
     await reopened.opened;
@@ -407,9 +488,8 @@ describe("ComposerDraftService", () => {
   });
 
   it("saves a waiting message's changed words below the unsent message at closing and lets the window close, and names them in the one error when that save fails", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("draft");
     box.edited = "first, changed";
 
@@ -417,7 +497,7 @@ describe("ComposerDraftService", () => {
     const saved = [box.edited, box.text, stored.textOf("c1")];
     box.edited = "second, changed";
     stored.refusesSaves = true;
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
     const kept = box.text;
     await drafts.save();
 
@@ -426,25 +506,24 @@ describe("ComposerDraftService", () => {
 
   it("refuses the close once when a save fails, with the reason in that one error, then tries again and lets the window close, and starts over once more is typed", async () => {
     stored.store("c1", "old");
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("old and new");
     stored.refusesSaves = true;
 
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
     const tries = context.count(MethodName.DraftSave);
     await drafts.save();
     const again = context.count(MethodName.DraftSave) - tries;
     box.type("old and newer");
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
     await drafts.save();
 
     expect([tries, again, context.noticeText(), box.text, stored.textOf("c1")]).toEqual([1, 1, null, "old and newer", "old"]);
   });
 
   it("adds a waiting message's edit to its chat's draft once when its save fails after its tab left, also during a close, and nothing when it is saved or its tab stays", async () => {
-    const drafts = provide();
+    const drafts = services.provide();
     const edits = new EditWatch(drafts);
     edits.start("c1", true);
     edits.start("c2", true);
@@ -460,11 +539,10 @@ describe("ComposerDraftService", () => {
   });
 
   it("waits a second for a waiting message's edit that is being saved, then refuses the close once and lets the next one close", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     new EditWatch(drafts).start("c1", true);
-    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+    const refused = expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillSaving));
 
     clock.advance(Resources.draftCloseTimeout);
     await refused;
@@ -475,26 +553,24 @@ describe("ComposerDraftService", () => {
   });
 
   it("takes the notice of a save that failed while typing away when the close says the same", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     stored.refusesSaves = true;
     box.type("typed");
     clock.advance(Resources.draftSaveInterval);
     await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("disk full")));
 
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
 
     await Wait.until(() => expect(context.shownNotices()).toEqual([]));
   });
 
   it("says nothing more when a save fails after the close was refused for waiting on it", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("typed");
     const save = stored.holdSave();
-    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+    const refused = expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillSaving));
     clock.advance(Resources.draftCloseTimeout);
     await refused;
 
@@ -506,14 +582,13 @@ describe("ComposerDraftService", () => {
   });
 
   it("refuses the second close too when more is typed while it waits for a save", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("typed");
     stored.refusesSaves = true;
-    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
     const save = stored.holdSave();
-    const closing = expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    const closing = expect(drafts.save()).rejects.toThrow(DraftServices.refusal("disk full"));
 
     box.type("typed more");
     save.resolve(null);
@@ -524,12 +599,11 @@ describe("ComposerDraftService", () => {
   });
 
   it("lets the window close the second time though another window's draft was merged into the unsaved text meanwhile", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("mine");
     const save = stored.holdSave();
-    const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
+    const refused = expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillSaving));
     clock.advance(Resources.draftCloseTimeout);
     await refused;
     stored.store("c1", "theirs");
@@ -545,14 +619,13 @@ describe("ComposerDraftService", () => {
   });
 
   it("lets the window close the second time though a save fails in an unexpected way, and logs that failure", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("typed");
     vi.spyOn(store, "saveDraft").mockRejectedValue(new Error("lost"));
     const log = vi.spyOn(context, "log").mockImplementation(() => undefined);
 
-    await expect(drafts.save()).rejects.toThrow(refusal("Error: lost"));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal("Error: lost"));
     const before = log.mock.calls.length;
     await drafts.save();
 
@@ -562,11 +635,11 @@ describe("ComposerDraftService", () => {
   it("lets the window close the second time though a chat's draft never loads, and keeps the stored draft", async () => {
     stored.store("c1", "old");
     const read = stored.holdRead();
-    const drafts = provide();
+    const drafts = services.provide();
     const box = new DraftBox(drafts);
     box.type("typed");
 
-    await expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillLoading));
+    await expect(drafts.save()).rejects.toThrow(DraftServices.refusal(Resources.draftStillLoading));
     const closing = drafts.save();
     clock.advance(Resources.draftCloseTimeout);
     await closing;
@@ -578,9 +651,8 @@ describe("ComposerDraftService", () => {
   });
 
   it("keeps nothing of a chat no tab shows once its draft is saved", async () => {
-    const drafts = provide();
-    const box = new DraftBox(drafts);
-    await box.opened;
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
     box.type("hello");
     expect(drafts.count).toBe(1);
 

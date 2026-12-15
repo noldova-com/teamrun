@@ -12,14 +12,18 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { ChatIdParams, type Draft, DraftDiscardParams, DraftSaveParams, ErrorCode, EventName, MessageDelivery, MessageSendParams, MessageSendResult, MethodName, ProviderKind, WaitingMessage,
+import { ChatIdParams, DraftDiscardParams, DraftReadParams, DraftSaveParams, ErrorCode, EventName, MessageDelivery, MessageSendParams, MessageSendResult, MethodName, ProviderKind, WaitingMessage,
   WaitingMessageEditParams, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 
+import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { ComposerDraftService } from "../../src/app/services/composer-draft.service";
 import { ComposerComponent } from "../../src/app/components/composer/composer.component";
 import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
+import { DraftBox } from "./draft-box.fixture";
+import { DraftRows } from "./draft-rows.fixture";
 import { FakeClock } from "./fake-clock.fixture";
-import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { RefusedError } from "./refused-error.fixture";
 import { Required } from "./required.fixture";
@@ -31,11 +35,16 @@ export class DraftMixer {
   private readonly context: FakeWindowPartContext;
   private readonly views: (ComponentFixture<ComposerComponent> | null)[] = [null, null];
   private readonly edited: string[][] = [[], []];
-  private readonly drafts: Map<string, Draft> = new Map();
+  private readonly rows: DraftRows = new DraftRows();
+  private readonly other: FakeWindowPartContext = new FakeWindowPartContext();
+  private readonly otherStore: ChatStoreService;
+  private readonly boxes: Map<string, DraftBox> = new Map();
+  private readonly late: (() => JsonValue)[] = [];
   private readonly waiting: Map<string, WaitingMessage> = new Map();
   private readonly held: DeferredResponse[] = [];
   private readonly sent: string[] = [];
   private readonly typed: Set<string> = new Set();
+  private readonly elsewhere: Set<string> = new Set();
   private readonly told: Set<string> = new Set();
   private readonly lostAtClose: string[] = [];
   private state: number;
@@ -49,10 +58,13 @@ export class DraftMixer {
   public constructor(context: FakeWindowPartContext, seed: number) {
     this.context = context;
     this.state = seed;
-    context.answer(MethodName.DraftRead, t => this.answerAsync("read", () => this.drafts.get(ChatIdParams.fromJson(t).chatId)?.toJson() ?? null))
-      .answer(MethodName.DraftSave, t => this.answerAsync("save", () => this.save(DraftSaveParams.fromJson(t))))
-      .answer(MethodName.DraftDiscard, t => this.answerAsync("discard", () => this.discard(DraftDiscardParams.fromJson(t))))
-      .answer(MethodName.MessageSend, t => this.answerAsync("send", () => this.send(MessageSendParams.fromJson(t))))
+    this.other.windowKey = "window-2";
+    for (const window of [context, this.other])
+      window.answer(MethodName.DraftRead, t => this.answerAsync(`${window.windowKey}'s read`, () => this.rows.read(DraftReadParams.fromJson(t)).toJson()))
+        .answer(MethodName.DraftSave, t => this.answerAsync(`${window.windowKey}'s save`, () => this.save(DraftSaveParams.fromJson(t)), true))
+        .answer(MethodName.DraftDiscard, t => this.answerAsync(`${window.windowKey}'s discard`, () => this.discard(DraftDiscardParams.fromJson(t)), true));
+    this.otherStore = new ChatStoreService(this.other);
+    context.answer(MethodName.MessageSend, t => this.answerAsync("send", () => this.send(MessageSendParams.fromJson(t))))
       .answer(MethodName.WaitingMessageEdit, t => this.answerAsync("edit", () => this.edit(WaitingMessageEditParams.fromJson(t))))
       .answer(MethodName.WaitingMessageList, t => this.waitingIn(ChatIdParams.fromJson(t).chatId).toJson())
       .answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, null, SampleData.codex.profile, true).toJson()])
@@ -65,8 +77,12 @@ export class DraftMixer {
   }
 
   private get unkept(): readonly string[] {
-    const kept = [...this.sent, ...[...this.waiting.values()].map(t => t.message.text), ...[...this.drafts.values()].map(t => t.text)].join(" ");
+    const kept = [...this.sent, ...[...this.waiting.values()].map(t => t.message.text), ...this.rows.drafts.map(t => t.text)].join(" ");
     return [...this.typed].filter(t => !kept.includes(t));
+  }
+
+  public dispose(): void {
+    this.otherStore.dispose();
   }
 
   public async runAsync(steps: number): Promise<void> {
@@ -84,7 +100,9 @@ export class DraftMixer {
     const choice = this.below(21);
     if (choice < 3)
       this.answerHeld();
-    else if (choice < 5)
+    else if (choice === 3)
+      this.arriveLate();
+    else if (choice === 4)
       this.wait();
     else if (choice === 5)
       this.typeElsewhere();
@@ -138,7 +156,7 @@ export class DraftMixer {
     this.steps.push("the window is asked to close");
     void Promise.all([...this.context.saves].map(t => t())).then(() => {
       this.steps.push("the window may close");
-      this.lostAtClose.push(...this.unkept.filter(t => !this.told.has(t)));
+      this.lostAtClose.push(...this.unkept.filter(t => !this.told.has(t) && !this.elsewhere.has(t)));
     }, () => {
       this.steps.push("the window stays open");
       for (const word of this.unkept)
@@ -227,9 +245,19 @@ export class DraftMixer {
 
   private typeElsewhere(): void {
     const chatId = this.chat();
-    const text = `${this.drafts.get(chatId)?.text ?? String.empty} ${this.word()}`;
-    this.steps.push(`another window saves ${JSON.stringify(text)} in ${chatId}`);
-    this.drafts.set(chatId, SampleData.savedDraft(new DraftSaveParams(chatId, text, [], 0), ++this.revision));
+    const found = this.boxes.get(chatId);
+    if (Object.isUndefined(found)) {
+      this.steps.push(`another window opens ${chatId}`);
+      const box = new DraftBox(ComposerDraftService.of(this.other, this.otherStore, this.clock, Resources.draftSaveInterval), chatId);
+      box.opened.catch(() => undefined);
+      this.boxes.set(chatId, box);
+      return;
+    }
+    const word = this.word();
+    this.elsewhere.add(word);
+    const text = `${found.text}${this.chance(3) ? Resources.paragraphSeparator : " "}${word}`;
+    this.steps.push(`another window types ${JSON.stringify(text)} over ${JSON.stringify(found.text)} in ${chatId}`);
+    found.type(text);
   }
 
   private queue(): void {
@@ -254,7 +282,7 @@ export class DraftMixer {
     return new WaitingMessagesPayload(chatId, [...this.waiting.values()].filter(t => t.chatId === chatId));
   }
 
-  private async answerAsync(name: string, act: () => JsonValue): Promise<JsonValue> {
+  private async answerAsync(name: string, act: () => JsonValue, isDelayed: boolean = false): Promise<JsonValue> {
     const fate = this.isHealed ? 9 : this.below(10);
     if (!this.isHealed && this.chance(2)) {
       const held = new DeferredResponse();
@@ -263,6 +291,11 @@ export class DraftMixer {
     }
     if (fate === 0) {
       this.steps.push(`${name} fails`);
+      throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+    }
+    if (fate === 2 && isDelayed) {
+      this.steps.push(`${name} fails but is still under way`);
+      this.late.push(act);
       throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
     }
     const answer = act();
@@ -276,21 +309,29 @@ export class DraftMixer {
     this.held.splice(this.below(Math.max(1, this.held.length)), 1)[0]?.resolve(null);
   }
 
-  private save(params: DraftSaveParams): JsonValue {
-    if (params.revision !== (this.drafts.get(params.chatId)?.revision ?? 0)) {
-      this.steps.push("a save is refused as stale");
-      throw new RefusedError("The draft changed.", ErrorCode.Conflict, params.chatId);
+  private arriveLate(): void {
+    const write = this.late.shift();
+    if (Object.isUndefined(write))
+      return;
+    this.steps.push("a write that failed before arrives late");
+    try {
+      write();
     }
-    const draft = SampleData.savedDraft(params, ++this.revision);
-    this.drafts.set(params.chatId, draft);
+    catch (error) {
+      this.steps.push(`it is refused: ${String(error)}`);
+    }
+  }
+
+  private save(params: DraftSaveParams): JsonValue {
+    const draft = this.rows.save(params, () => SampleData.savedDraft(params, 1).attachments);
     this.steps.push(`${params.chatId} stores ${JSON.stringify(params.text)}`);
     return draft.toJson();
   }
 
   private discard(params: DraftDiscardParams): JsonValue {
-    if (params.revision === this.drafts.get(params.chatId)?.revision)
-      this.drafts.delete(params.chatId);
-    return null;
+    const state = this.rows.discard(params);
+    this.steps.push(`${params.chatId} stores nothing`);
+    return state.toJson();
   }
 
   private send(params: MessageSendParams): JsonValue {
@@ -315,6 +356,7 @@ export class DraftMixer {
       document.querySelector<HTMLButtonElement>("nol-teamrun-confirm-dialog .nol-teamrun-cancel")?.click();
       while (this.held.length > 0)
         this.answerHeld();
+      this.arriveLate();
       await this.drainAsync();
     }
     for (const [index, view] of this.views.entries())
@@ -322,7 +364,8 @@ export class DraftMixer {
         this.close(index, view);
     await this.drainAsync();
     for (let round = 0; round < 3; round++)
-      await Promise.allSettled([...this.context.saves].map(t => t()));
+      for (const window of [this.context, this.other])
+        await Promise.allSettled([...window.saves].map(t => t()));
   }
 
   private async drainAsync(): Promise<void> {

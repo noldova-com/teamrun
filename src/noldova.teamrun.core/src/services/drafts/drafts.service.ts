@@ -14,7 +14,8 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  type ChatIdParams, Draft, type DraftDiscardParams, type DraftSaveParams, ErrorCode, type MessageAttachment
+  type ChatIdParams, Draft, type DraftDiscardParams, type DraftReadParams, type DraftSaveParams, DraftState, DraftWrite, ErrorCode,
+  type MessageAttachment
 } from "@noldova/teamrun.protocol";
 
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
@@ -43,14 +44,13 @@ export class DraftsService implements IDraftsService {
       draft = await this.context.database.connection.runInTransactionAsync(async transaction => {
         await this.requireChatAsync(params.chatId, transaction);
         const current = await this.findAsync(params.chatId, transaction);
-        if (!Object.isNull(params.revision) && params.revision !== (current?.revision ?? 0))
-          throw new ServiceException(ErrorCode.Conflict, Resources.formatDraftStale(params.chatId), [params.chatId]);
-        const revision = await this.revisionOfAsync(params.chatId, transaction) + 1;
+        const revision = await this.nextRevisionAsync(params, transaction);
         const files = this.attachments.saveDraft(params.chatId, params.attachments);
         restore = current?.attachments ?? [];
         const saved = new Draft(params.chatId, params.text, files, [], revision, new Date().toISOString());
         await transaction.executeAsync(new SqlQuery(Resources.upsertDraft,
           [saved.chatId, JSON.stringify(saved.toJson()), saved.revision, saved.updatedAt]));
+        await this.recordAsync(params, revision, files, transaction);
         return saved;
       });
     }
@@ -74,21 +74,39 @@ export class DraftsService implements IDraftsService {
     return new Draft(draft.chatId, draft.text, present, missing, draft.revision, draft.updatedAt);
   }
 
-  public async discardAsync(params: DraftDiscardParams): Promise<void> {
-    const discarded = await this.context.database.connection.runInTransactionAsync(async transaction => {
+  public readStateAsync(params: DraftReadParams): Promise<DraftState> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireChatAsync(params.chatId, transaction);
-      const draft = await this.findAsync(params.chatId, transaction);
-      if (Object.isNull(draft) || (!Object.isNull(params.revision) && params.revision !== draft.revision))
-        return false;
-      await transaction.executeAsync(new SqlQuery(Resources.discardDraft, [new Date().toISOString(), params.chatId]));
-      return true;
+      const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectDraftWrite, [params.chatId, params.windowKey]));
+      const lastWrite = Object.isUndefined(record) ? null : DraftWrite.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+      if (!Object.isNull(params.unansweredId) && params.unansweredId !== lastWrite?.id)
+        await transaction.executeAsync(new SqlQuery(Resources.raiseDraftRevision, [params.chatId, new Date().toISOString()]));
+      const draft = await this.readAsync(params, transaction);
+      return new DraftState(await this.revisionOfAsync(params.chatId, transaction), draft, lastWrite);
     });
-    if (discarded)
-      this.removeFiles(params.chatId);
+  }
+
+  public async discardAsync(params: DraftDiscardParams): Promise<DraftState> {
+    const state = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireChatAsync(params.chatId, transaction);
+      const revision = await this.nextRevisionAsync(params, transaction);
+      await transaction.executeAsync(new SqlQuery(Resources.upsertDraft, [params.chatId, null, revision, new Date().toISOString()]));
+      return new DraftState(revision, null, await this.recordAsync(params, revision, [], transaction));
+    });
+    this.removeFiles(params.chatId);
+    return state;
   }
 
   public async forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
-    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.deleteDraft, [chatId]));
+    const connection = transaction ?? this.context.database.connection;
+    await connection.executeAsync(new SqlQuery(Resources.deleteDraftWrites, [chatId]));
+    await connection.executeAsync(new SqlQuery(Resources.deleteDraft, [chatId]));
+  }
+
+  public async sweepWritesAsync(windowKeys: ReadonlySet<string>): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await transaction.executeAsync(new SqlQuery(Resources.deleteDraftWritesOfOtherWindows, [JSON.stringify([...windowKeys])]));
+    });
   }
 
   public removeFiles(chatId: string): void {
@@ -148,6 +166,23 @@ export class DraftsService implements IDraftsService {
   private async findAsync(chatId: string, transaction?: SqlTransaction): Promise<Draft | null> {
     const json = (await this.selectAsync(chatId, transaction))?.readNullableString(Resources.jsonColumn) ?? null;
     return Object.isNull(json) ? null : Draft.fromJson(JsonReader.parse(json).toJson());
+  }
+
+  private async nextRevisionAsync(params: DraftSaveParams | DraftDiscardParams, transaction: SqlTransaction): Promise<number> {
+    const revision = await this.revisionOfAsync(params.chatId, transaction);
+    if (!Object.isNull(params.revision) && params.revision !== revision)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatDraftStale(params.chatId), [params.chatId]);
+    return revision + 1;
+  }
+
+  private async recordAsync(
+    params: DraftSaveParams | DraftDiscardParams, revision: number, files: readonly MessageAttachment[], transaction: SqlTransaction): Promise<DraftWrite | null> {
+    if (Object.isNull(params.write))
+      return null;
+
+    const write = new DraftWrite(params.write.id, revision, files);
+    await transaction.executeAsync(new SqlQuery(Resources.upsertDraftWrite, [params.chatId, params.write.windowKey, JSON.stringify(write.toJson())]));
+    return write;
   }
 
   private async revisionOfAsync(chatId: string, transaction: SqlTransaction): Promise<number> {

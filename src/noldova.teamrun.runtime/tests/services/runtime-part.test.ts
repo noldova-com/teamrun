@@ -104,6 +104,10 @@ import {
   DefaultTeammateSetParams,
   DetailEventPayload,
   DetailKind,
+  DraftReadParams,
+  DraftSaveParams,
+  DraftState,
+  DraftWriteId,
   EventName,
   type ForkedSession,
   Harness,
@@ -1962,6 +1966,37 @@ export class RuntimePartTests {
     Assert.isTrue(unknown instanceof MethodFailureException && unknown.failure.code === FailureCode.NotFound);
     Assert.isNull(reloaded);
     Assert.areEqual(JSON.stringify([{ windowId: "w1" }]), JSON.stringify(after.published.get("teamrun.windowReloadRequested")));
+  }
+
+  @TestMethod
+  public async tellsAWindowItsLastDraftWriteAfterARestartWhoseSweepDropsOnlyTheWindowsDesktopForgot(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await part.activateAsync(before);
+    await before.giveWindowKeysAsync(new Set(["main", "window-closed"]));
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    for (const [index, key] of ["main", "window-closed"].entries())
+      await RuntimePartTests.callAsync(before, "teamrun.draftSave", new DraftSaveParams(chat.id, key, [], index, new DraftWriteId(key, `write-${index}`)).toJson());
+    await part.deactivateAsync();
+    const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const write = async (key: string): Promise<string> => DraftState.fromJson(await RuntimePartTests.callAsync(after, "teamrun.draftRead",
+      new DraftReadParams(chat.id, key).toJson())).lastWrite?.id ?? "none";
+
+    await part.activateAsync(after);
+    const unswept = [await write("main"), await write("window-closed")];
+    await after.giveWindowKeysAsync(new Set(["main"]));
+    const swept = [await write("main"), await write("window-closed")];
+    const state = DraftState.fromJson(await RuntimePartTests.callAsync(after, "teamrun.draftRead", new DraftReadParams(chat.id, "main").toJson()));
+    await part.deactivateAsync();
+
+    Assert.areEqual("write-0,write-1", unswept.join());
+    Assert.areEqual("write-0,none", swept.join());
+    Assert.areEqual("window-closed", state.draft?.text);
+    Assert.areEqual(2, state.revision);
   }
 
   @TestMethod

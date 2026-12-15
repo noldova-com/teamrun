@@ -151,9 +151,13 @@ export class Resources {
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
+  public static readonly draftField: string = "draft";
+  public static readonly writeField: string = "write";
+  public static readonly unansweredIdField: string = "unansweredId";
+  public static readonly lastWriteField: string = "lastWrite";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
-  public static readonly draftBaseRevisionInvalid: string = "A draft save's revision is a whole number, 0 when it is based on no draft.";
+  public static readonly draftBaseRevisionInvalid: string = "The revision a draft's write is based on is a whole number, 0 when the draft was never written.";
   public static readonly readingPositionRepeated: string = "A save names each chat's reading position at most once.";
   public static readonly maximumAttachments: number = 10;
   public static readonly effortLevelOrder: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -415,6 +419,7 @@ export class Resources {
   public static readonly sendIdField: string = "sendId";
   public static readonly shownChatIdField: string = "shownChatId";
   public static readonly windowIdField: string = "windowId";
+  public static readonly windowKeyField: string = "windowKey";
   public static readonly requestIdField: string = "requestId";
   public static readonly panelField: string = "panel";
   public static readonly openField: string = "open";

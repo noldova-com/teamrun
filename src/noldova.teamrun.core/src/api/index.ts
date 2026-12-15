@@ -100,6 +100,7 @@ export { ListedApprovalsIndexMigration } from "../models/migrations/listed-appro
 export { OwedReclaimsMigration } from "../models/migrations/owed-reclaims-migration.js";
 export { CoalescedChangesMigration } from "../models/migrations/coalesced-changes-migration.js";
 export { HistoryIndexesMigration } from "../models/migrations/history-indexes-migration.js";
+export { DraftWritesMigration } from "../models/migrations/draft-writes-migration.js";
 export { OpenReplyStepsMigration } from "../models/migrations/open-reply-steps-migration.js";
 export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migration.js";
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
