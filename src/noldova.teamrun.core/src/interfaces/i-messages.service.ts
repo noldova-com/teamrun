@@ -36,6 +36,7 @@ export interface IMessagesService {
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;

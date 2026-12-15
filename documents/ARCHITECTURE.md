@@ -1229,6 +1229,20 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Such a read writes, so on a full disk a read of a chat whose reply has rows fails, and the rows stay until a later one succeeds.
   The Message reads check refuses a statement on `messages` outside a `MessageQuery`, other than the few in its own list, such as those of the migrations and the search index.
   An earlier TeamRun refuses a database with this table, as any with a migration it doesn't know, and changes nothing in it.
+- No step a provider sends makes its chat unreadable.
+  TeamRun reads JSON up to 64 levels deep, `JsonReader.maximumDepth`, and a message adds levels around its steps, so a `MessageDetail` and an `Approval` keep their payload to 48 levels, `Resources.payloadMaximumDepth`; `JsonDepth` replaces what nests deeper with a short text that says so, and the rest of the step stays.
+  The window then says that a part was left out, under the step's Input or Output, wherever that part was, and an approval's card says above the request's text, where no fold hides it, that the tool gets all of it once the person approves.
+  The Claude, Codex, Pi and ACP adapters read what their provider sends through `JsonDepth` too, so a line or a tool's input nested deeper than 64 levels loses only what is beyond them, not the step, the turn or the connection; Claude still runs a tool the person allowed with its whole input.
+- A saved message that can't be read never takes its chat, the search, a rewind, a delete or the start with it.
+  `MessageTable` hands its rows to `StoredMessageReader`, as `ApprovalsService` does.
+  A step that can't be read becomes a note that says so and keeps the step's JSON as text, and a message whose other fields can't be read becomes one such note of TeamRun's, so saving either again loses nothing.
+  The window shows both as a line with the info icon, and a step without a state, since TeamRun doesn't know how it ended.
+  A message whose JSON isn't valid, or lacks an id, a chat or a place, takes them from its row's columns, so it keeps its place, and a page that holds only such a message still leads to the ones around it.
+  An approval that can't be read is left out; the log names each message and approval once, by its row's id.
+  A statement that reads into the JSON of messages goes through `Resources.formatStoredJson`, `formatStoredSteps`, `formatStoredAttachments`, `formatStoredPath` or `formatWithSteps`, which read broken JSON as an empty message and a step that isn't an object as an empty step, so one such row never fails a statement for the others; only a statement that an index answers repeats that index's own guard instead, and what removes something by what messages say stops instead: the sweep of sent files stays unguarded and removes nothing while a message it can't read may name a file, and an open reply that can't be read counts as any member's and any provider's, so neither is removed or reset under it; that refusal names the chat and says to wait for the reply or restart TeamRun, whose start ends it.
+  A rewind that restores files puts back the whole folder when a message it removes can't be read, since the files that reply changed aren't known.
+  The start ends the open replies it can read, then ends the ones it can't by their status alone and leaves their JSON as it is.
+  Deletes and rewinds take the ids from the rows, not from the JSON.
 - `ChatFind` reads `chats` with a `LIKE` over each title, case-insensitively for ASCII, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
 - A new chat is named after its first message, whoever sent it: while the chat still has the default title and no one chose one, `ChatEngine` gives it the message's first characters, or its first file's name, in the send's own transaction.
   `ChatTitles` then asks a model for a better title in a background session and returns at once, so asking never holds or fails the chat's turn.

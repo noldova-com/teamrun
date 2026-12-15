@@ -2130,6 +2130,12 @@ export interface IMessagesService {
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param transaction The transaction the start ends the replies in.
+   */
+  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
    */
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -4269,7 +4275,8 @@ export declare class Resources {
   public static readonly upsertOpenReplyStep: string;
   /**
    * Writes the rows of `openReplySteps` into their message, by its id: the row at `headerPosition` replaces all but the steps, and each other
-   * row the step at its position. The same rows give the same message however often they are joined, and a message without rows stays as it is.
+   * row the step at its position. The same rows give the same message however often they are joined, and a message without rows stays as it is,
+   * as does one whose JSON, or a row of it, isn't valid.
    */
   public static readonly joinOpenReplySteps: string;
   /** Deletes a message's rows of `openReplySteps`, by its id. */
@@ -4381,6 +4388,8 @@ export declare class Resources {
   public static readonly waitingMessagesTable: string;
   /** What a waiting message whose send failed for a reason the person can't read says instead. */
   public static readonly waitingMessageNotSent: string;
+  /** Says, in the log, that a saved message or approval couldn't be read whole. */
+  public static formatStoredMessageUnreadable(id: string, reason: string): string;
   /**
    * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
    */
@@ -5372,6 +5381,10 @@ export declare class Resources {
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
+  /** The columns that hold a message's place, which a read takes when its JSON can't give them. */
+  public static readonly storedColumns: string;
+  /** The column of a row's creation time. */
+  public static readonly createdAtColumn: string;
   /**
    * SQLite's type name for a text column, which also holds JSON documents and ISO 8601 timestamps.
    */
@@ -5511,6 +5524,12 @@ export declare class Resources {
    * Selects the last sequence of a conversation, when it has messages: `chatId`.
    */
   public static readonly selectLastSequenceByChat: string;
+  /** What the log calls a saved message or approval whose id can't be read. */
+  public static readonly storedWithoutId: string;
+  /** What a saved step TeamRun can't read says instead. */
+  public static readonly storedStepUnreadable: string;
+  /** What a saved message TeamRun can't read says instead. */
+  public static readonly storedMessageUnreadable: string;
   /**
    * Selects a message's JSON: `id`.
    */
@@ -5556,6 +5575,8 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
+  /** Why the sweep of sent files removes nothing while a message names a file by a blank path. */
+  public static readonly sentPathBlank: string;
   /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
   public static readonly selectAttachmentPaths: string;
   /** Selects the approved questions whose answer hasn't reached its provider, by id. */
@@ -5607,11 +5628,19 @@ export declare class Resources {
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
+  /** Ends the replies still open by their status alone, with their JSON left as it is. */
+  public static readonly endUnreadReplies: string;
   public static readonly selectOpenReplyByChat: string;
   /**
    * Selects a teammate's last reply in a chat before a sequence; the teammate id binds with `IS`, so `null` finds the default teammate's.
    */
   public static readonly selectLastReply: string;
+  /** Whether an open reply's JSON can be read: `1` or `0`. */
+  public static readonly readableColumn: string;
+  /** Whether a message row's JSON is an object whose `teammateId` and `teammateName` are both absent or `null`, or both non-blank text, so its member can be told: `1` or `0`. */
+  public static readonly readableMember: string;
+  /** Whether a message row's JSON is an object whose `provenance` and its `providerId` are absent, `null` or of their own kind, so its provider can be told: `1` or `0`. */
+  public static readonly readableProvider: string;
   public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
@@ -7980,6 +8009,11 @@ export declare class Resources {
    * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
    */
   public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string;
+
+  /**
+   * Composes the conflict message for an open reply that can't be read, which may be any member's or provider's: the chat it is in and what to do.
+   */
+  public static formatUnreadReplyInProgress(chatTitle: string): string;
 
   /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.
@@ -11294,6 +11328,12 @@ export declare class MessagesService implements IMessagesService {
    * @returns The open replies.
    */
   public listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param transaction The transaction the start ends the replies in.
+   */
+  public endUnreadAsync(transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, oldest first.
@@ -16029,12 +16069,38 @@ export declare class MessageQuery {
 }
 
 /**
+ * Reads saved messages and approvals so that one that can't be read never takes the others with it. A value nested too deep loses only what
+ * is beyond the depth. A step that can't be read becomes a note that keeps its JSON as text, and so does a message whose other fields can't
+ * be read, so saving it again loses nothing. A row without even a usable id, chat or place, or an approval that can't be read, is left out.
+ * Each is named in the log once.
+ */
+export declare class StoredMessageReader {
+  public constructor(log?: ILog | null);
+  /** Reads the rows' messages, in order, without the ones left out. */
+  public readAll(records: readonly DataRecord[]): readonly Message[];
+  /** Reads a row's message, or null when it is left out. */
+  public read(record: DataRecord): Message | null;
+  /** Reads only the steps of a row's message. */
+  public readDetails(record: DataRecord): readonly MessageDetail[];
+  /** Reads the rows' approvals, in order, without the ones left out. */
+  public readApprovals(records: readonly DataRecord[]): readonly Approval[];
+  /** Reads a row's approval, or null when it can't be read. */
+  public readApproval(record: DataRecord): Approval | null;
+}
+
+/**
  * The messages table, the one place that reads and writes it. While a reply runs, a save writes only the step that changed, to
  * `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
  * written whole and their rows deleted, in the transaction that reads. A crash leaves the rows, and the first read that can meet a running reply joins them all.
  */
 export declare class MessageTable {
-  public constructor(context: DatabaseContext);
+  /** Reads the rows of messages and approvals. */
+  public readonly reader: StoredMessageReader;
+  /**
+   * @param context The context of the data directory.
+   * @param log Where a message that can't be read is named; by default nowhere.
+   */
+  public constructor(context: DatabaseContext, log?: ILog | null);
   /**
    * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
    * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened

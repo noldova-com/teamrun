@@ -46,7 +46,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
     ToolCallOutputDirective],
   host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
-  styleUrl: "./activity-block.component.css"
+  styleUrls: ["../note-line.css", "./activity-block.component.css"]
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
@@ -112,7 +112,7 @@ export class ActivityBlockComponent implements OnInit {
     return this.entries().map(t => this.shown(t));
   });
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
-    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text);
+    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text && !t.detail.isUnreadable);
     const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
     return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped);
   });
@@ -141,7 +141,7 @@ export class ActivityBlockComponent implements OnInit {
   });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
     const calls = new Map(this.calls().map(t => [t.id, t]));
-    return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text));
+    return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text, t.detail.isUnreadable));
   });
   protected readonly steps: Signal<readonly ActivityStep[]> = computed(() => this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath())));
 

@@ -558,6 +558,8 @@ export class Resources {
   public static readonly contentShortPreviewLength: number = 256;
   public static readonly contentRangeLength: number = 1_048_576;
   public static readonly messagePageLength: number = 1_048_576;
+  public static readonly payloadMaximumDepth: number = 48;
+  public static readonly storedJsonField: string = "storedJson";
   public static readonly frameLength: number = 16_777_216;
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
@@ -929,6 +931,10 @@ export class Resources {
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
+
+  public static formatNestedTooDeep(levels: number): string {
+    return `Nested more than ${levels} levels deep, so TeamRun left the rest out.`;
+  }
 
   public static formatContentPathKey(key: string): string {
     return `."${key.replace(Resources.contentPathSpecialPattern, `${Resources.contentPathEscape}$&`)}"`;
