@@ -129,6 +129,7 @@ Choose **Retry** beside that count to load the rest of that part.
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
 A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
+Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
 For an organization chat, you might see **Reply to Bob · Operations ›**.
@@ -152,6 +153,10 @@ Each line then shows as **Messages from other chats** says: folded until you cli
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
+A finished reply that only sent messages to other chats joins the group, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
+Open the group to see that reply, with its steps and **To** lines, in its place.
+A reply that runs, waits for you or failed, that changed a file, or whose message wasn't sent, never goes into a group.
+The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
 When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.
@@ -160,16 +165,17 @@ The line of a finished sub-agent or background command gets the same check when 
 Point at the check to see who answered, when and how long it took, and select it to show the reply.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
-A reply to another chat's message or to a background task that ran steps, changed files or sent messages always shows, but without a last text that counts as empty.
+A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a group holds it, but without a last text that counts as empty.
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Two messages from Bob and Alice folded into one line above the reply to Alice, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
+![Two messages from Bob and Carol and one sent message folded into one line, the reply to Alice with its two messages to Bob and Carol in one line, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
 
 When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
 They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
 
 **Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
+**Group messages sent to other chats in a row** does the same for the messages one reply sends.
 
 ## Write while a reply runs
 
@@ -209,7 +215,49 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 
 Waiting messages stay through a restart.
 
+### A message with a red label
+
+A red label means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then.
+Point at the label to read which.
+TeamRun never sends such a message again by itself, so the reply can't get it twice without you knowing.
+
+If TeamRun couldn't tell, check the reply first:
+
+- The reply has read it: choose **Remove**.
+- The reply hasn't read it: choose **Send now**, or **Edit** to change it first.
+  An edited message waits its turn again.
+
+While the disk is too full to save what happened to a message, TeamRun refuses all three; free some space and try again.
+
+![Two waiting messages above the message box: the first one's Steer label is red, since TeamRun couldn't tell whether the reply got it, and the second one waits as Queue](/screenshots/messages-waiting-uncertain.png)
+
 ![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
+
+## Flags for you
+
+A teammate can put one line in front of you, for something to decide or look at that can wait while it works on.
+A question it can't go on without still comes as a [question card](approving.md), and shows **Waiting for you**.
+
+A blue dot, **For you, no rush**, marks the teammate and the chat's row.
+It's still once the teammate has finished, and fades in and out while it works on.
+If the teammate also can't work or is at its usage limit, the blue dot stays until the running reply ends, and then the red ring takes its place.
+Click the dot in the Projects view, or choose **Show what's for you** in the row's menu, to open that chat at the message the line came with.
+
+![The Projects view: Ada with a still blue dot, Leo with a blue dot halfway through its fade, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
+
+The line shows above the message box:
+
+![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
+
+- Click the line to go to the message it came with.
+- **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
+  That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
+  While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
+- **Done** ends the flag without a message.
+- With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
+
+You can also answer in your own words: with each message, the teammate gets its open flags in that chat, and removes those you answered.
+A teammate has at most five open flags, and can take one back once it no longer matters.
 
 ## Stop
 
@@ -217,6 +265,13 @@ Waiting messages stay through a restart.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
+With **Show only a reply's last text** on, that line stands under every text they wrote before.
+When the newest reply ends last, the line stays with it, above its text, as in the second picture below.
+When an earlier reply ends after the newest one, the line doesn't move: it stays below the newest reply's text.
+
+![Five replies from Lead under one name, each with its last text, and the working line under the fourth text while the fifth reply runs](/screenshots/messages-working-line.png)
+
+![The same five replies once all ended, the fifth one last, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
 
 ## A reply's footer
 
@@ -226,9 +281,20 @@ Its **Show stats** takes Copy's place, as it does on a reply still being written
 
 ![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
 
-When the teammate's next reply joins the same message, such as the note that its reply went to the message that was waiting, it starts below the footer's line with the same gap as between a reply's parts, so the footer's buttons never touch it.
+Replies of one teammate that stand under one name read as one answer.
+Their lines are as far apart as two paragraphs of one reply, and one footer comes under the last of them.
+It shows when you point at or focus any of them.
+Its **Copy** copies all their texts in order, with an empty line between them.
+Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
+A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
+**Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
+When the replies are from more than one day, each line shows its date too.
+With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
+While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
+A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
+A reply with its own name line, such as one after a note, has its own footer.
 
-![A question, then Builder's reply with its footer, and Builder's next reply joined below it: the note that its reply went to the message that was waiting, a gap below the footer's Copy and Show stats](/screenshots/messages-footer-joined.png)
+![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
 
 ## Attach files
 

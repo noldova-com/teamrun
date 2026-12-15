@@ -36,7 +36,8 @@ A chat row shows a mark while something happens in it:
 
 - a pulsing green dot: **Working**;
 - a hand: **Waiting for permission**;
-- a question mark: **Waiting for your answer**.
+- a question mark: **Waiting for your answer**;
+- a blue dot: **For you, no rush**, something a teammate [flagged for you](messages.md#flags-for-you).
 
 A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, and a still amber one while a reply waits for your approval.
 The same dot shows on a reply's **Working for** line, a running sub-agent in the **Sub-agents** panel and an Organization card's running line, amber on the reply's line and the card while it waits for you.

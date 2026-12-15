@@ -158,6 +158,12 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatWrittenFoldersParams);
     Assert.isDefined(api.CreatedPullRequest);
     Assert.isDefined(api.CreatedPullRequestList);
+    Assert.isDefined(api.PersonFlag);
+    Assert.isDefined(api.PersonFlagsPayload);
+    Assert.isDefined(api.PersonFlagList);
+    Assert.isDefined(api.PersonFlagAddParams);
+    Assert.isDefined(api.PersonFlagRemoveParams);
+    Assert.isDefined(api.PersonFlagIdParams);
     Assert.isDefined(api.ChatFindHit);
     Assert.isDefined(api.ChatFindParams);
     Assert.isDefined(api.ChatFolderAttachParams);

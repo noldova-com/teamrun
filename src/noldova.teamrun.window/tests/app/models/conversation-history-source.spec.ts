@@ -73,6 +73,50 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m0")).toBeNull();
   });
 
+  it("reads one earlier page at a time, so that a read asked for meanwhile never takes the same rows again", async () => {
+    const reads: string[] = [];
+    const answers: (() => void)[] = [];
+    const source = new ConversationHistorySource(page(range(90, 100), 100), (start, end, isWhole) => {
+      if (isWhole)
+        return Promise.resolve(range(start, end));
+      reads.push(`${start}-${end}`);
+      return new Promise(resolve => answers.push(() => resolve(range(start, end))));
+    });
+
+    const first = source.readEarlierAsync(60, 90);
+    await source.readAsync(55, 90);
+    const second = source.readEarlierAsync(25, 55);
+    const inside = source.readEarlierAsync(40, 70);
+    expect(reads).toEqual(["60-90"]);
+    answers[0]?.();
+    await Promise.all([first, inside]);
+    await source.readAsync(50, 55);
+    const third = source.readEarlierAsync(20, 50);
+    expect(reads).toEqual(["60-90", "25-55"]);
+    answers[1]?.();
+    await Promise.all([second, third]);
+
+    expect(reads).toEqual(["60-90", "25-55"]);
+    expect(source.held.at(0)?.sequence).toBe(25);
+  });
+
+  it("holds an earlier page cut short, and reads again after a page that failed or came back empty", async () => {
+    const answers: (readonly Message[] | null)[] = [range(5, 8), null, [], range(0, 5)];
+    const source = new ConversationHistorySource(page(range(8, 10), 10), () => {
+      const answer = answers.shift() ?? null;
+      return Object.isNull(answer) ? Promise.reject(new Error("The chat can't be read.")) : Promise.resolve(answer);
+    });
+
+    await source.readEarlierAsync(0, 8);
+    expect(source.held.at(0)?.sequence).toBe(5);
+    const failed = expect(source.readEarlierAsync(0, 5)).rejects.toThrow("The chat can't be read.");
+    const next = expect(source.readEarlierAsync(0, 5)).rejects.toBeInstanceOf(HistoryReadException);
+    await Promise.all([failed, next]);
+    await source.readEarlierAsync(0, 5);
+
+    expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
   it("keeps a row a change reached during a read, and holds no row a removal took meanwhile", async () => {
     let answer: (messages: readonly Message[]) => void = () => undefined;
     const source = new ConversationHistorySource(page([], 3), () => new Promise(resolve => answer = resolve));

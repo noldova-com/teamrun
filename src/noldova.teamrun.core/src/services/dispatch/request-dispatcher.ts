@@ -105,6 +105,10 @@ import {
   MessageSendParams,
   MethodName,
   PanelAnsweredParams,
+  PersonFlagAddParams,
+  PersonFlagIdParams,
+  PersonFlagList,
+  PersonFlagRemoveParams,
   type Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -142,6 +146,7 @@ import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IProviderKindsService } from "../../interfaces/i-provider-kinds.service.js";
+import type { IPersonFlagsService } from "../../interfaces/i-person-flags.service.js";
 import type { IReadingPositionsService } from "../../interfaces/i-reading-positions.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -197,6 +202,7 @@ export class RequestDispatcher {
   private readonly log: ILog | null;
   private readonly apiKeys: IApiKeysService | null;
   private readonly instructions: IInstructionsService | null;
+  private readonly personFlags: IPersonFlagsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -220,10 +226,12 @@ export class RequestDispatcher {
     organization: IOrganizationService | null = null,
     log: ILog | null = null,
     apiKeys: IApiKeysService | null = null,
-    instructions: IInstructionsService | null = null) {
+    instructions: IInstructionsService | null = null,
+    personFlags: IPersonFlagsService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
+    this.personFlags = personFlags;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -732,6 +740,20 @@ export class RequestDispatcher {
         return (await this.engine.waitSubAgents(SubAgentWaitParams.fromJson(payload))).toJson();
       case MethodName.SubAgentStop:
         return (await this.engine.stopSubAgent(SubAgentStopParams.fromJson(payload))).toJson();
+      case MethodName.PersonFlagList:
+        return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
+      case MethodName.PersonFlagAdd: {
+        const params = PersonFlagAddParams.fromJson(payload);
+        return (await RequestDispatcher.require(this.personFlags, method).addAsync(this.engine.runningReplyOf(params.senderToken), params.line)).toJson();
+      }
+      case MethodName.PersonFlagRemove: {
+        const params = PersonFlagRemoveParams.fromJson(payload);
+        await RequestDispatcher.require(this.personFlags, method).removeAsync(this.engine.runningReplyOf(params.senderToken), params.flagId);
+        return null;
+      }
+      case MethodName.PersonFlagDone:
+        await RequestDispatcher.require(this.personFlags, method).endAsync(PersonFlagIdParams.fromJson(payload));
+        return null;
       case MethodName.CommandStart:
         return (await this.engine.startCommandAsync(CommandStartParams.fromJson(payload), signal)).toJson();
       case MethodName.WindowFocused:

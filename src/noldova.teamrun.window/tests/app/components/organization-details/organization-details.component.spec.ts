@@ -202,9 +202,9 @@ describe("OrganizationDetailsComponent", () => {
     expect([bob, facts(), texts(".act", popover())]).toEqual([
       [new DetailFact("Status", "Idle"), new DetailFact("Reports to", "Code Reviewer"), new DetailFact("Model", "Default model"), new DetailFact("Usage", "Not reported"),
         new DetailFact("Works in", "Its own folder"), new DetailFact("Last said", "Nothing yet")],
-      [new DetailFact("Status", "Stopped"), new DetailFact("Reports to", "You"), new DetailFact("Model", "Default model"), new DetailFact("Usage", "Not reported"),
+      [new DetailFact("Status", "Can't work"), new DetailFact("Reports to", "You"), new DetailFact("Model", "Default model"), new DetailFact("Usage", "Not reported"),
         new DetailFact("Works in", "Its own folder"), new DetailFact("Last said", "Nothing yet")],
-      ["Stopped"]]);
+      ["Its provider was deleted"]]);
   });
 
   it("says where each teammate's Organization chat works: an attached folder, its project, or its own folder", async () => {

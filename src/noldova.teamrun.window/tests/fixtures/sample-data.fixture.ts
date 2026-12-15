@@ -43,6 +43,7 @@ import {
   NodeType,
   Organization,
   OrganizationLayoutSaveParams,
+  PersonFlagList,
   Project,
   ProjectListing,
   ProjectsLayoutSaveParams,
@@ -176,6 +177,7 @@ export class SampleData {
       .answer(MethodName.ReadingPositionList, () => [])
       .answer(MethodName.ReadingPositionSave, () => null)
       .answer(MethodName.RunOutputList, () => [])
+      .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
       .answer(MethodName.RunOutputSave, () => null)
       .answerModule("teamrun.pageList", () => [])
       .answer(MethodName.AttachmentPrepare, t => {

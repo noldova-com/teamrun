@@ -47,6 +47,7 @@ import { InlineTerminals } from "./services/inline-terminals";
 import { PageEditors } from "./services/page-editors";
 import { PageDocuments } from "./services/pages/page-documents";
 import { PanelRequests } from "./services/panel-requests";
+import { PersonFlagStoreService } from "./services/person-flag-store.service";
 import { PlanUsageStatus } from "./services/plan-usage-status";
 import { ProjectsLayoutService } from "./services/projects-layout.service";
 import { SubAgentsBadge } from "./services/sub-agents-badge";
@@ -203,6 +204,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatDetails.release(this.activeContext);
       ImageViewerService.release(this.activeContext);
       PlanUsageStatus.release(this.activeContext);
+      PersonFlagStoreService.release(this.activeContext);
       ChatPageAction.release(this.activeContext);
       PageDocuments.release(this.activeContext);
       BackgroundTaskStoreService.release(this.activeContext);

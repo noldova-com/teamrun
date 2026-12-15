@@ -40,6 +40,7 @@ import {
   MentionResolver,
   type MentionSpan,
   NameOrder,
+  type PersonFlag,
   ProviderAbility,
   type ProviderKind,
   type ProviderMode,
@@ -113,6 +114,7 @@ import { ComposerDefaultService } from "../../services/composer-default.service"
 import { ComposerDraftService } from "../../services/composer-draft.service";
 import { EngineResync } from "../../services/engine-resync";
 import { ImageViewerService } from "../../services/image-viewer.service";
+import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
 import { PlanUsageStatus } from "../../services/plan-usage-status";
 import { ProviderSignOut } from "../../services/provider-sign-out";
@@ -124,6 +126,7 @@ import { ContextGaugeComponent } from "../context-gauge/context-gauge.component"
 import { ImageDialogComponent } from "../image-dialog/image-dialog.component";
 import { ProviderDialogComponent } from "../provider-dialog/provider-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { PersonFlagsComponent } from "../person-flags/person-flags.component";
 import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.component";
 
 @Component({
@@ -145,6 +148,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
     MenuTriggerDirective,
     SplitButtonComponent,
     TooltipDirective,
+    PersonFlagsComponent,
     WaitingMessagesComponent
   ],
   providers: [ChatStoreService.provider, ComposerDefaultService.provider, ComposerDraftService.provider, KeptComposerDraftService, ImageViewerService.provider],
@@ -194,6 +198,7 @@ export class ComposerComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
+  private readonly flags: PersonFlagStoreService = PersonFlagStoreService.of(inject(WindowPartTokens.context));
   private readonly focusOnShow: WritableSignal<boolean> = signal(false);
   private readonly chatDrafts: ComposerDraftService = inject(ComposerDraftService);
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
@@ -795,13 +800,43 @@ export class ComposerComponent {
   protected editWaiting(waiting: WaitingMessage): void {
     this.filesRefused.set(false);
     this.editingSignal.set(waiting);
-    this.value.set(waiting.message.text);
+    this.flags.answerAgain(waiting.chatId, waiting.message.answeredFlagIds);
+    this.fill(waiting.message.text);
     this.box().nativeElement.focus();
+  }
+
+  protected answerFlag(flag: PersonFlag): void {
+    this.box().nativeElement.focus();
+    if (this.preparing())
+      return;
+    const text = this.text();
+    const tracked = this.flags.answeredIn(flag.chatId, text).map(t => Resources.formatFlagQuote(t));
+    if (this.flags.answer(flag, text))
+      this.edit(this.flagAnswerOf(flag, tracked, text));
+  }
+
+  private flagAnswerOf(flag: PersonFlag, tracked: readonly string[], text: string): string {
+    const isNamed = flag.teammateId === this.activeResponderId()
+      || MentionResolver.resolve(text, this.teammateMentions()).some(t => t.teammateId === flag.teammateId);
+    const name = isNamed ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
+    const lines = text.split(Resources.lineSeparator);
+    let end = 0;
+    for (const [index, line] of lines.entries()) {
+      if (tracked.includes(line))
+        end = index + 1;
+      else if (line.trim().length > 0)
+        break;
+    }
+    const kept = lines.slice(end);
+    const first = kept.findIndex(t => t.trim().length > 0);
+    const body = end === 0 ? text : first < 0 ? String.empty : kept.slice(first).join(Resources.lineSeparator);
+    const quotes = end === 0 ? [Resources.formatFlagQuote(flag)] : [lines.slice(0, end).join(Resources.lineSeparator), Resources.formatFlagQuote(flag)];
+    return Resources.formatFlagAnswer(quotes, name, body);
   }
 
   protected cancelEditing(): void {
     this.editingSignal.set(null);
-    this.value.set(String.empty);
+    this.fill(String.empty);
     this.showArrived();
     this.box().nativeElement.focus();
   }
@@ -938,7 +973,7 @@ export class ComposerComponent {
   }
 
   protected edit(value: string): void {
-    this.value.set(value);
+    this.fill(value);
     this.changed();
   }
 
@@ -1227,7 +1262,7 @@ export class ComposerComponent {
     this.shownConversationId = conversationId;
     this.draft = this.drafts.open(conversationId, this.draftView);
     const { text, attachments } = this.draft.take();
-    this.value.set(text);
+    this.fill(text);
     this.attachments.set(attachments);
     this.attachmentError.set(null);
     this.showPreviews(attachments);
@@ -1255,6 +1290,12 @@ export class ComposerComponent {
     this.attachmentError.update(t => failure ?? t);
   }
 
+  private fill(value: string): void {
+    this.value.set(value);
+    if (!this.draft.isReading)
+      this.flags.keepAnswered(this.shownConversationId, this.text());
+  }
+
   private isBusy(): boolean {
     return this.isComposing || this.sending === this.draft || !Object.isNull(this.editingSignal());
   }
@@ -1274,7 +1315,7 @@ export class ComposerComponent {
     this.showPreviews(attachments.filter(t => !shown.includes(t) && Object.isNull(t.previewUrl())));
     if (!Object.isNull(missing))
       this.attachmentError.set(missing.length === 0 ? null : Resources.formatDraftFilesMissing(missing));
-    this.value.set(text);
+    this.fill(text);
     this.changes.detectChanges();
     const added = box.value.length - length;
     if (added === 0)
@@ -1406,6 +1447,7 @@ export class ComposerComponent {
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
+    const answered = this.flags.answeredIn(conversationId, text).map(t => t.id);
     let isSent = false;
     this.startSending(draft);
     try {
@@ -1417,8 +1459,9 @@ export class ComposerComponent {
         prepared.push(saved);
         attachments.push(new AttachmentInput(saved.name, saved.mediaType, null, saved.path));
       }
-      if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery, editing)) {
+      if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery, editing, answered)) {
         if (!this.isFanOut()) {
+          this.flags.forgetAnswered(conversationId);
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
           this.choices.remember(conversationId, settings);
           this.defaults.remember(settings);
@@ -1438,6 +1481,8 @@ export class ComposerComponent {
       this.attachmentError.set(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : Resources.attachmentReadFailed);
     }
     finally {
+      if (!isSent)
+        this.flags.answerAgain(conversationId, answered);
       this.endSending(draft, isSent);
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
@@ -1445,21 +1490,23 @@ export class ComposerComponent {
   }
 
   private deliver(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[], sources: readonly string[],
-    mentioned: readonly string[], delivery: MessageDelivery | null, editing: WaitingMessage | null): Promise<boolean> {
+    mentioned: readonly string[], delivery: MessageDelivery | null, editing: WaitingMessage | null, answered: readonly string[]): Promise<boolean> {
     const fanOut = this.fanOut();
     if (!Object.isNull(fanOut))
       return fanOut.send(text, settings, attachments, sources);
     if (!Object.isNull(editing))
-      return this.saveEdit(editing, text, conversationId, mentioned);
+      return this.saveEdit(editing, text, conversationId, mentioned, answered);
     if (Object.isNull(this.runningReply()))
-      return this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId());
-    return this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId());
+      return this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId(), answered);
+    return this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId(),
+      answered);
   }
 
-  private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[]): Promise<boolean> {
+  private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[],
+    answered: readonly string[]): Promise<boolean> {
     const draft = this.draft;
     const edited = new ComposerDraft(conversationId, this.value(), []);
-    const saving = this.store.editWaiting(editing, text, editing.message.attachments, mentioned);
+    const saving = this.store.editWaiting(editing, text, editing.message.attachments, mentioned, answered);
     this.chatDrafts.watchEdit(edited, saving, () => draft !== this.draft);
     const saved = await saving;
     if (saved && this.editingSignal() === editing)

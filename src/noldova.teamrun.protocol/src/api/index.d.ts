@@ -1277,6 +1277,27 @@ export declare enum MethodName {
    */
   CommandStart = "CommandStart",
   /**
+   * Lists every chat's open flags for the person, the oldest first. Parameters: `null`. Result: `PersonFlagList`.
+   */
+  PersonFlagList = "PersonFlagList",
+  /**
+   * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
+   * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
+   * ended turn is `Unauthorized`, and a sixth open flag of one teammate is `Conflict`.
+   */
+  PersonFlagAdd = "PersonFlagAdd",
+  /**
+   * Takes back a flag the running turn's teammate raised, in any chat, or one the default teammate raised in the turn's chat, and
+   * publishes `PersonFlagsChanged`. Parameters: `PersonFlagRemoveParams`. Result: `null`; an ended turn is `Unauthorized`, and a flag
+   * that isn't open or is another teammate's is `NotFound`.
+   */
+  PersonFlagRemove = "PersonFlagRemove",
+  /**
+   * Ends a flag the person is done with, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagIdParams`. Result: `null`,
+   * also when the flag isn't open any more.
+   */
+  PersonFlagDone = "PersonFlagDone",
+  /**
    * A TeamRun window was focused, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
    * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
@@ -1592,6 +1613,11 @@ export declare enum EventName {
    */
   WaitingMessagesChanged = "WaitingMessagesChanged",
   /**
+   * A chat's open flags for the person changed: one was raised, taken back or done. Payload: `PersonFlagsPayload`, with all of the
+   * chat's open flags, the oldest first.
+   */
+  PersonFlagsChanged = "PersonFlagsChanged",
+  /**
    * An organization changed: it was created, renamed or given another folder, a department was created, renamed, moved or deleted,
    * a leader was set or cleared, a teammate changed department, or a deleted teammate left its department. Payload: `Organization`,
    * the whole organization after the change.
@@ -1656,6 +1682,14 @@ export declare class McpRequestException extends ProtocolException {
  * texts. Code reads names only; enum values stay in their enums.
  */
 export declare class Resources {
+  /** The most characters a flag's line has. */
+  public static readonly maximumPersonFlagLength: number;
+  /** The most flags one teammate has open at a time. */
+  public static readonly maximumPersonFlags: number;
+  /** The wire name of a flag's line. */
+  public static readonly lineField: string;
+  /** The wire name of a flag's id in the parameters that name one. */
+  public static readonly flagIdField: string;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;
@@ -1817,6 +1851,9 @@ export declare class Resources {
   /** The refusal of a send that names its sender other than by its turn's token. */
   public static readonly senderFromTokenOnly: string;
   public static readonly wakeWhenDoneField: string;
+  public static readonly answeredFlagIdsField: string;
+  /** The refusal of a send by a teammate's turn that answers flags. */
+  public static readonly answersFromPersonOnly: string;
   public static readonly wakeFromTokenOnly: string;
   public static readonly deliveryField: string;
   /** The refusal of a waiting message with a teammate's sender token. */
@@ -7395,6 +7432,8 @@ export declare enum InstructionKey {
   Organization = "Organization",
   /** Background commands. */
   Background = "Background",
+  /** Flags for the person. */
+  Flags = "Flags",
   /** Showing a page. */
   Pages = "Pages",
   /** What showing a page must not do, sent right after that text; locked. */
@@ -7417,6 +7456,8 @@ export declare enum InstructionKey {
   CommandSend = "CommandSend",
   /** How to hand a message to the command line, so that no shell reads it; locked. */
   CommandSendInput = "CommandSendInput",
+  /** Flags for the person, from the command line. */
+  CommandFlags = "CommandFlags",
   /** Who sent a message from another chat's teammate, for the command line; locked. */
   CommandFromOther = "CommandFromOther",
   /** Who sent a message from another chat's default teammate, for the command line; locked. */
@@ -7580,7 +7621,9 @@ export declare enum InstructionKey {
   /** The refusal of a background command where none can start; locked. */
   CommandsUnavailable = "CommandsUnavailable",
   /** The refusal of a background command past the limit; locked. */
-  CommandLimit = "CommandLimit"
+  CommandLimit = "CommandLimit",
+  /** The teammate's open flags, after the person's message. */
+  OpenFlags = "OpenFlags"
 }
 
 /**
@@ -12194,6 +12237,11 @@ export declare class MessageSendParams {
    */
   public readonly wakeWhenDone: boolean;
   /**
+   * The ids of the chat's open flags the person's text answers. Core ends them once the message goes to the teammate, so one that
+   * still waits leaves them open; an id that names no open flag of the chat does nothing. Omitted from JSON when empty.
+   */
+  public readonly answeredFlagIds: readonly string[];
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -12210,17 +12258,19 @@ export declare class MessageSendParams {
    * @param responderTeammateId The named default responder, or `null` for the unnamed one; defaults to `null`.
    * @param senderToken The token of the sending teammate's turn, or `null` for the person; defaults to `null`.
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
+   * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
-   * settings, or when `wakeWhenDone` is `true` without `senderToken`; a send with `senderToken` may name none, and its chat's
-   * chosen responder answers it.
+   * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
+   * comes with `senderToken`; a send with `senderToken` may name none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
     mentionedTeammateIds?: readonly string[],
     responderTeammateId?: string | null,
     senderToken?: string | null,
-    wakeWhenDone?: boolean);
+    wakeWhenDone?: boolean,
+    answeredFlagIds?: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -16719,6 +16769,292 @@ export declare class TeammateWork {
    * @throws JsonException when a field is missing or invalid.
    */
   public static fromJson(value: unknown, path?: string): TeammateWork;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A flag a teammate raised for the person: something to decide or look at that can wait.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlag {
+  /**
+   * The flag's id.
+   */
+  public readonly id: string;
+
+  /**
+   * The id of the chat it was raised in.
+   */
+  public readonly chatId: string;
+
+  /**
+   * The id of the teammate that raised it, or `null` for the chat's default teammate.
+   */
+  public readonly teammateId: string | null;
+
+  /**
+   * The id of the reply that raised it.
+   */
+  public readonly messageId: string;
+
+  /**
+   * The sequence of that reply in its chat.
+   */
+  public readonly messageSequence: number;
+
+  /**
+   * The flag's one line, at most 200 characters.
+   */
+  public readonly line: string;
+
+  /**
+   * ISO 8601 timestamp of when it was raised.
+   */
+  public readonly createdAt: string;
+
+  /**
+   * Initializes the value.
+   * @param id The flag's id.
+   * @param chatId The id of the chat it was raised in.
+   * @param teammateId The id of the teammate that raised it, or `null` for the chat's default teammate.
+   * @param messageId The id of the reply that raised it.
+   * @param messageSequence The sequence of that reply in its chat.
+   * @param line The flag's one line, at most 200 characters.
+   * @param createdAt ISO 8601 timestamp of when it was raised.
+   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @throws ArgumentOutOfRangeException when the sequence isn't a whole number from 0.
+   */
+  public constructor(id: string, chatId: string, teammateId: string | null, messageId: string, messageSequence: number, line: string,
+    createdAt: string);
+
+  /**
+   * Checks a flag's line.
+   * @param line The line.
+   * @throws ArgumentException when it is blank, longer than 200 characters or holds a line break.
+   */
+  public static requireLine(line: string): void;
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlag;
+
+  /**
+   * Reads the value from a reader already at it.
+   * @param reader The reader.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): PersonFlag;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The payload of `PersonFlagsChanged`: all of a chat's open flags, the oldest first.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagsPayload {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+
+  /**
+   * The chat's open flags, possibly none.
+   */
+  public readonly flags: readonly PersonFlag[];
+
+  /**
+   * Initializes the value.
+   * @param chatId The chat's id.
+   * @param flags The chat's open flags, possibly none.
+   * @throws ArgumentException when `chatId` is blank or a flag is another chat's.
+   */
+  public constructor(chatId: string, flags: readonly PersonFlag[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagsPayload;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `PersonFlagList`: every chat's open flags, the oldest first.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagList {
+  /**
+   * The flags, possibly none.
+   */
+  public readonly flags: readonly PersonFlag[];
+
+  /**
+   * Initializes the value.
+   * @param flags The flags, possibly none.
+   */
+  public constructor(flags: readonly PersonFlag[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonFlagAdd`: a flag a running turn raises.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagAddParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The flag's one line, at most 200 characters.
+   */
+  public readonly line: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param line The flag's one line, at most 200 characters.
+   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   */
+  public constructor(senderToken: string, line: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagAddParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonFlagRemove`: a flag a running turn takes back.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagRemoveParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The flag's id.
+   */
+  public readonly flagId: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param flagId The flag's id.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(senderToken: string, flagId: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagRemoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonFlagDone`: the flag the person is done with.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonFlagIdParams {
+  /**
+   * The flag's id.
+   */
+  public readonly flagId: string;
+
+  /**
+   * Initializes the value.
+   * @param flagId The flag's id.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(flagId: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonFlagIdParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
