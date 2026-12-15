@@ -32,8 +32,6 @@ export class PushLogReader {
 
   public async placesUnderAsync(folder: string): Promise<readonly GitPlace[]> {
     const own = await this.placeOfAsync(folder);
-    if (own?.folder === folder)
-      return [own];
     const places = Object.isNull(own) ? [] : [own];
     for (const name of await PushLogReader.foldersInAsync(folder)) {
       const place = await PushLogReader.placeAtAsync(join(folder, name));
