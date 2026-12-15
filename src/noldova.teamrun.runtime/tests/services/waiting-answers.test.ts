@@ -132,6 +132,7 @@ export class WaitingAnswersTests {
     scene.answers.onEvent(new Event(EventName.ChatRewound, new ChatRewoundPayload(notes.id, 0).toJson()));
     scene.answers.onEvent(new Event(EventName.StateInvalidated, null));
     await ended;
+    await scene.answers.refresh();
 
     Assert.areEqual("Ada waits for you in Release notes|Bo waits for you in Maps", listed);
     Assert.areEqual("Bo waits for you in Maps", scene.titles);
