@@ -27,6 +27,7 @@ export class PersonFlagStoreService {
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
   private version: number = 0;
   private reading: boolean = false;
+  private released: boolean = false;
 
   public readonly flags: Signal<readonly PersonFlag[]> = this.flagsSignal.asReadonly();
 
@@ -54,6 +55,7 @@ export class PersonFlagStoreService {
     PersonFlagStoreService.stores.delete(context);
     if (Object.isUndefined(store))
       return;
+    store.released = true;
     for (const release of [...store.releases, ...store.notedTabs.values()])
       release();
     store.notedTabs.clear();
@@ -114,6 +116,8 @@ export class PersonFlagStoreService {
   }
 
   private take(flags: readonly PersonFlag[]): void {
+    if (this.released)
+      return;
     this.flagsSignal.set(flags);
     const chats = new Set(flags.map(t => t.chatId));
     for (const [chatId, clear] of [...this.notedTabs])

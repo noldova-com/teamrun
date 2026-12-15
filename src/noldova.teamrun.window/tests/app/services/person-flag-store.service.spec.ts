@@ -132,6 +132,19 @@ describe("PersonFlagStoreService", () => {
     expect([oneLeft.length, oneLeft[0] === read[0], settled, again, removed, noted()]).toEqual([2, true, ["c2"], ["c2", "c1"], ["c1"], []]);
   });
 
+  it("notes no tab once released, also when the person's done with a flag only answers afterwards", async () => {
+    const answer = new DeferredResponse();
+    const store = await listen(branch, other);
+    context.answer(MethodName.PersonFlagDone, () => answer.promise);
+
+    const ended = store.endAsync(other);
+    PersonFlagStoreService.release(context);
+    answer.resolve(null);
+    await ended;
+
+    expect([ids(store.flags()), context.notedTabs]).toEqual([["f1", "f3"], []]);
+  });
+
   it("ends a flag at once when the person is done with it, and keeps it when that fails", async () => {
     const store = await listen(branch, price);
 

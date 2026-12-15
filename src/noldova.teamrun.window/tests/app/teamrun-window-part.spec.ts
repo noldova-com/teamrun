@@ -703,19 +703,19 @@ describe("TeamRun's window part", () => {
       .toThrowError("TeamRun's module.json does not declare the command teamrun.undeclared.");
   });
 
-  it("reads only the open replies again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
+  it("reads only the open replies and the open flags again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
     const part = createPart();
     const context = SampleData.createContext();
     await part.activateAsync(context);
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
-    expect(context.count(MethodName.MessageListOpen)).toBe(2);
+    expect([MethodName.MessageListOpen, MethodName.PersonFlagList].map(t => context.count(t))).toEqual([2, 2]);
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([6, 0]);
+      .toEqual([8, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -733,7 +733,7 @@ describe("TeamRun's window part", () => {
     expect(context.workingMarks).toEqual([]);
     expect(context.count(MethodName.WindowFocused)).toBe(1);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([3, 0]);
+      .toEqual([4, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

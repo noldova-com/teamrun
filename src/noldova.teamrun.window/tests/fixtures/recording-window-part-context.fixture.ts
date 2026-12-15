@@ -10,7 +10,7 @@ import type { Signal, Type } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
+import { FailureCode, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope } from "@noldova/desktop.protocol";
 import {
   type AccentEdgeReach,
   type AccentEdgeSide,
@@ -533,7 +533,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   }
 
   public requestAsync(_method: string, _parameters: JsonValue): Promise<JsonValue> {
-    return Promise.reject(new Error("The fixture sends no requests."));
+    return Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "The fixture sends no requests."));
   }
 
   public onEvent(_event: string, _listener: (payload: JsonValue) => void): () => void {
