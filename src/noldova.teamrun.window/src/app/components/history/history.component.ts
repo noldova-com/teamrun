@@ -269,7 +269,8 @@ export class HistoryComponent implements IRowReveal {
 
   private holdReader(rows: SourceRows): void {
     const view = this.host.querySelector(Resources.listViewportSelector);
-    if (Object.isNull(view) || this.isAtReveal)
+    const list = this.list();
+    if (Object.isNull(view) || Object.isUndefined(list) || !list.isSettled() || this.isAtReveal)
       return;
     const shown = view.getBoundingClientRect();
     for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
@@ -278,7 +279,7 @@ export class HistoryComponent implements IRowReveal {
       const part = Object.isNull(message) || this.isHidden(message) ? undefined
         : HistoryComponent.partsInView(row, shown).find(t => HistoryComponent.staysShown(rows, message, t));
       if (!Object.isUndefined(part)) {
-        this.holdPart(index, part);
+        list.hold(index, part);
         return;
       }
     }

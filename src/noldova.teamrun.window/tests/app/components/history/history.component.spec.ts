@@ -1762,6 +1762,20 @@ describe("HistoryComponent", () => {
     expect(question.draft()).toBeNull();
   });
 
+  it("keeps a far jump on its row when a message arrives before the list has drawn the jump", { timeout: 2 * HistoryView.revealLimit }, async () => {
+    const reply = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Message 5000")],
+      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp);
+    await feed.openAsync("c1");
+    await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
+
+    feed.list().reveal(4_000, VirtualListAlign.Start);
+    arrived.push(reply);
+    context.emit(EventName.MessageCreated, reply.toJson());
+    fixture.detectChanges();
+
+    await Wait.until(() => feed.expectAtTop(4_000), { timeout: HistoryView.revealLimit });
+  });
+
   it("keeps the pick and typed text of a question that arrives after a far jump and back, through the next far jump and back", { timeout: 4 * HistoryView.revealLimit }, async () => {
     const asking = new Approval("q1", "m5000", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options, ApprovalStatus.Pending, null,
       SampleData.timestamp, null, [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false),
