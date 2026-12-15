@@ -1371,11 +1371,12 @@ export class Resources {
   public static readonly selectLastReply: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? "
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
-  public static readonly readableMember: string =
-    "iif(json_valid(json), iif(json_type(json) = 'object', coalesce(json_type(json, '$.teammateId'), 'null') IN ('null', 'text'), 0), 0)";
+  public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+  public static readonly readableMember: string = "iif(json_valid(json), iif(json_type(json) = 'object', iif(coalesce(json_type(json, '$.teammateId'), 'null') = 'null', "
+    + "coalesce(json_type(json, '$.teammateName'), 'null') = 'null', json_type(json, '$.teammateId') = 'text' AND json_type(json, '$.teammateName') = 'text' "
+    + `AND trim(json_extract(json, '$.teammateId'), '${Resources.textBlanks}') <> '' AND trim(json_extract(json, '$.teammateName'), '${Resources.textBlanks}') <> ''), 0), 0)`;
   public static readonly selectOpenReplyByMember: string = `SELECT id, ${Resources.readableMember} AS readable FROM messages WHERE chatId = ? AND iif(${Resources.readableMember}, json_extract(json, '$.teammateId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
-  public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
     "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, "
     + `(SELECT r.rowid FROM messages r CROSS JOIN messageText x ON x.rowid = r.rowid WHERE ${Resources.formatFinishedReply("r")} `

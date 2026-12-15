@@ -148,6 +148,32 @@ export class UnreadableRowsTests {
   }
 
   @TestMethod
+  @TestData("json_set(json, '$.teammateId', ' ' || char(9))")
+  @TestData("json_remove(json, '$.teammateId')")
+  @TestData("json_set(json, '$.teammateId', json('null'))")
+  @TestData("json_set(json, '$.teammateName', '')")
+  public async keepsAMemberWhileAnOpenReplyNamesItsTeammateWithoutAUsableIdAndStillResetsProviders(damage: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const member = new ChatMemberParams(reply.chatId, reply.teammateId ?? "");
+    await host.chats.setMemberSessionAsync(member, "session-1", false);
+    await UnreadableRowsTests.changeAsync(host, damage, reply.id);
+
+    const chat = await host.chats.findAsync(reply.chatId);
+    const left = await Assert.throwsAsync(() => host.chats.removeMemberAsync(member), ServiceException);
+    await host.chats.resetProviderSessionsAsync("none");
+    const kept = await host.chats.findMemberAsync(member);
+    await host.engine.reconcileAsync();
+    await host.chats.removeMemberAsync(member);
+
+    const refusal = `${ErrorCode.Conflict} TeamRun can't read a reply that is still open in the chat "${chat?.title ?? ""}", so it can't tell whose reply it is. `
+      + "Wait until that reply ends, or restart TeamRun, which ends it. Then try again.";
+    Assert.areEqual(refusal, `${left.info.name} ${left.message}`);
+    Assert.areEqual("session-1", kept?.nativeSessionId);
+    Assert.isNull(await host.chats.findMemberAsync(member));
+  }
+
+  @TestMethod
   public async readsNoStepsFromAMessageWhoseJsonIsBroken(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);

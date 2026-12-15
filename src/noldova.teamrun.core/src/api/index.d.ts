@@ -5610,7 +5610,7 @@ export declare class Resources {
   public static readonly selectLastReply: string;
   /** Whether an open reply's JSON can be read: `1` or `0`. */
   public static readonly readableColumn: string;
-  /** Whether a message row's JSON is an object whose `teammateId` is absent, `null` or text, so its member can be told: `1` or `0`. */
+  /** Whether a message row's JSON is an object whose `teammateId` and `teammateName` are both absent or `null`, or both non-blank text, so its member can be told: `1` or `0`. */
   public static readonly readableMember: string;
   /** Whether a message row's JSON is an object whose `provenance` and its `providerId` are absent, `null` or of their own kind, so its provider can be told: `1` or `0`. */
   public static readonly readableProvider: string;
