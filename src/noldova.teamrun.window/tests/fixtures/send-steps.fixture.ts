@@ -12,7 +12,6 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "./sample-data.fixture";
-import { SentRecipient } from "../../src/app/models/sent-recipient";
 
 export class SendSteps {
   public static result(chatId: string, mentions: readonly string[], replied: readonly (string | null)[],
@@ -22,10 +21,6 @@ export class SendSteps {
     const replies = replied.map((t, index) => new Message(`reply-${index}`, chatId, index + 1, MessageAuthor.Provider, sent.id, MessageStatus.Pending, [],
       SampleData.provenance, SampleData.timestamp, null, null, [], Object.isNull(t) ? null : t.toLowerCase(), t));
     return new MessageSendResult(sent, replies, null, addressed?.map(t => t.toLowerCase()) ?? null);
-  }
-
-  public static recipients(...names: readonly string[]): readonly SentRecipient[] {
-    return names.map(t => new SentRecipient(t.toLowerCase(), t));
   }
 
   public static call(sequence: number, tool: string, input: Readonly<Record<string, string>> | null): MessageDetail {

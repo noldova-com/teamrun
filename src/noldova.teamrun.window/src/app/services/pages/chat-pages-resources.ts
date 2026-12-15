@@ -29,8 +29,8 @@ export class ChatPagesResources {
   public static readonly addArtboardTool: string = "teamrun_canvas_add_artboard";
   public static readonly reviseArtboardTool: string = "teamrun_canvas_revise_artboard";
   public static readonly arrangeCanvasTool: string = "teamrun_canvas_arrange";
-  public static readonly toolNameEnd: RegExp =
-    /(?:^|[_.:/])(teamrun_(?:show_page|edit_page|read_page|list_pages|canvas_create|canvas_read|canvas_add_artboard|canvas_revise_artboard|canvas_arrange))$/;
+  public static readonly toolName: RegExp =
+    /^(?:(?:mcp__)?teamrun(?:__|[.:/]))?(teamrun_(?:(?:show|edit|read)_page|list_pages|canvas_(?:create|read|add_artboard|revise_artboard|arrange)))$/;
   public static readonly showStepLabels: { readonly running: string; readonly done: string; readonly failed: string } =
     { running: "Showing a page", done: "Showed a page", failed: "Couldn't show a page" };
   public static readonly stepLabels: ReadonlyMap<string, { readonly running: string; readonly done: string; readonly failed: string }> = new Map([

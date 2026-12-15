@@ -8,11 +8,10 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { DetailKind, Harness, MessageDetail, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
+import { DetailKind, Harness, Message, MessageAuthor, MessageDetail, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "./sample-data.fixture";
 import { SendSteps } from "./send-steps.fixture";
-import { StepRoster } from "../../src/app/models/step-roster";
 import { FormatterService } from "../../src/app/services/formatter.service";
 
 export class ToolStepTitles {
@@ -32,16 +31,12 @@ export class ToolStepTitles {
     return new MessageDetail(sequence, DetailKind.Note, text, payload, SampleData.timestamp);
   }
 
-  public static terminal(tool: string, title: string, payload: JsonObject): MessageDetail {
-    return new MessageDetail(0, DetailKind.Command, "npm test", { ...payload, tool, command: "npm test", terminalId: "t1", terminalTitle: "Tools",
-      exitCode: 0, status: "completed", title }, SampleData.timestamp);
-  }
-
   public shown(details: readonly MessageDetail[], status: MessageStatus,
     teammates: readonly Teammate[] = ToolStepTitles.team): readonly (string | undefined)[] {
-    const reply = SampleData.withStatus(SampleData.reply, status, details);
+    const reply = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details, SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
+      status === MessageStatus.Running ? null : SampleData.timestamp, [], "own", "Own");
     const entries = this.formatter.activity(reply);
-    const roster = new StepRoster(teammates, "own");
+    const roster = this.formatter.rosterOf(reply, teammates);
     const listed = this.formatter.callsOf(reply, entries, null, false, false, null, undefined, [], null, roster).at(0)?.title;
     const step = this.formatter.latestStepOf(reply, entries, null, false, roster);
     return Object.isNull(step) ? [listed] : [listed, step.title, step.fullTitle];

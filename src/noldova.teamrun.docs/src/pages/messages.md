@@ -123,7 +123,7 @@ Choose **Retry** beside that count to load the rest of that part.
 
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows where it was sent, as **To** *the teammates* **in** *the chat* **›**, and not as a step too.
-A send that hasn't finished shows only its step, such as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message to Bob**, with the reason inside.
+A send that hasn't finished shows only its step, such as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 The step names up to three teammates and counts the others.
 Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 

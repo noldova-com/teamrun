@@ -11,11 +11,8 @@ import { DetailKind, MessageDetail, MessageSender, MessageSendResult, MessageSta
 
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { SentMessage } from "../../../src/app/models/sent-message";
-import { SentRecipient } from "../../../src/app/models/sent-recipient";
-import { StepRoster } from "../../../src/app/models/step-roster";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
-import { ToolStepTitles } from "../../fixtures/tool-step-titles.fixture";
 
 describe("SentMessage", () => {
   afterEach(() => {
@@ -28,7 +25,7 @@ describe("SentMessage", () => {
   it("reads a send's chat, its addressed and answering teammates once each, and its text from the call and its result", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", sendInput), SendSteps.answer(4, 3, sendResult)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, SendSteps.recipients("Bob", "Carol", "Dana"), "@Bob and @Carol check this"));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
   });
 
   it("leaves out a teammate the text only names inside a sentence", () => {
@@ -37,7 +34,7 @@ describe("SentMessage", () => {
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, SendSteps.recipients("Carol"), text));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Carol"], ["carol"], text));
   });
 
   it("names only who answers when the first word of an address fits two teammates and one of them is named later", () => {
@@ -46,7 +43,7 @@ describe("SentMessage", () => {
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, SendSteps.recipients("Dan"), text));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Dan"], ["dan"], text));
   });
 
   it("names every mention of a result from before it said whom the message addresses, when each of them was started", () => {
@@ -55,14 +52,7 @@ describe("SentMessage", () => {
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, SendSteps.recipients("Bob"), text));
-  });
-
-  it("keeps two teammates of one name apart for its step, and names them once on its line", () => {
-    const sent = new SentMessage(3, "c1", null, [new SentRecipient("bob", "Bob"), new SentRecipient("bob-2", "Bob")], "Hi");
-    const roster = new StepRoster([ToolStepTitles.teammate("bob", "Robert")], null);
-
-    expect([sent.stepNamesIn(roster), sent.names, sent.teammateIds]).toEqual([["Robert", "Bob"], ["Bob"], ["bob", "bob-2"]]);
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text));
   });
 
   it("reads a hand-off to a report from the result's inner send, and keeps the report's teammate", () => {
@@ -71,12 +61,12 @@ describe("SentMessage", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Take the release" }),
       SendSteps.answer(1, 0, result)));
 
-    expect(sent).toEqual(new SentMessage(0, "c-org", "bob", SendSteps.recipients("Bob"), "Take the release"));
+    expect(sent).toEqual(new SentMessage(0, "c-org", "bob", ["Bob"], ["bob"], "Take the release"));
   });
 
   it("reads a Codex send from its one step, whose text carries the result under the call's line", () => {
-    expect(SentMessage.of(new ActivityEntry(SendSteps.codex(2, sendInput, sendResult), null)))
-      .toEqual(new SentMessage(2, "c1", null, SendSteps.recipients("Bob", "Carol", "Dana"), "@Bob and @Carol check this"));
+    expect(SentMessage.of(new ActivityEntry(SendSteps.codex(2, sendInput, sendResult), null))).toEqual(new SentMessage(2, "c1", null, ["Bob", "Carol", "Dana"],
+      ["bob", "carol", "dana"], "@Bob and @Carol check this"));
   });
 
   it("falls back to the call's chat with no names while the result is missing or cut, and to no chat for a report", () => {
@@ -85,8 +75,8 @@ describe("SentMessage", () => {
     expect([SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), SendSteps.answer(1, 0, cut))),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), null)),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Go" }), null))])
-      .toEqual([new SentMessage(0, "c1", null, null, sendInput.text), new SentMessage(0, "c1", null, null, sendInput.text),
-        new SentMessage(0, null, "bob", null, "Go")]);
+      .toEqual([new SentMessage(0, "c1", null, [], [], sendInput.text), new SentMessage(0, "c1", null, [], [], sendInput.text),
+        new SentMessage(0, null, "bob", [], [], "Go")]);
   });
 
   it("reads nothing from another tool, a send whose input wasn't kept, or a step with no payload", () => {
@@ -108,7 +98,7 @@ describe("SentMessage", () => {
     const sender = new MessageSender("c2", "bob", "Bob");
     const answer = new MessageDetail(0, DetailKind.Text, "Done.", { replyTo: sender.toJson() }, SampleData.timestamp);
     const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
-    expect(SentMessage.returnedBy(reply)).toEqual(new SentMessage(0, "c2", "bob", [new SentRecipient(null, "Bob")], "Done.", true));
+    expect(SentMessage.returnedBy(reply)).toEqual(new SentMessage(0, "c2", "bob", ["Bob"], [], "Done.", true));
     for (const status of [MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])
       expect(SentMessage.returnedBy(SampleData.withStatus(reply, status))).toBeNull();
     expect(SentMessage.returnedBy(reply.withDetail(SampleData.detail(1, DetailKind.Text, "More.")))).toBeNull();

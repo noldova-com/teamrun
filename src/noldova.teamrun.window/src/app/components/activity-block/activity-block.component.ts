@@ -30,7 +30,7 @@ import type { ActivityStep } from "../../models/activity-step";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
-import { StepRoster } from "../../models/step-roster";
+import type { StepRoster } from "../../models/step-roster";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatDetails } from "../../services/chat-details";
@@ -64,7 +64,7 @@ export class ActivityBlockComponent implements OnInit {
     this.entries().filter(t => t.detail.kind !== DetailKind.Text && t.detail.kind !== DetailKind.Reasoning), this.rootPath(),
     false, false, null, undefined, [], null, this.roster())
     .flatMap(t => ActivityBlockComponent.treeOf(t)).map(t => [t.id, t.title] as const)));
-  private readonly roster: Signal<StepRoster> = computed(() => new StepRoster(this.teammates(), this.message().teammateId));
+  private readonly roster: Signal<StepRoster> = computed(() => this.formatter.rosterOf(this.message(), this.teammates()));
   private initial: ReadonlySet<number> = new Set();
   private initialTitles: ReadonlySet<string> = new Set();
   private sizing: ResizeObserver | null = null;
