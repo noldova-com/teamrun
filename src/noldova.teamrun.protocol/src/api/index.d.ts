@@ -5208,8 +5208,8 @@ export declare class PermissionPayload {
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
   /**
-   * Returns the request without the text a typing call sends: its served input masked, of Terminal's and Computer use's details only those
-   * that never hold the text, and no subject, since Terminal's is a hash of the keys.
+   * Returns the request without the text a typing call sends: its served input masked, only the details known never
+   * to hold the text, which are none of a module it doesn't know, and no subject, since Terminal's is a hash of the keys.
    * @returns The copy, or this payload when its call types no text.
    */
   public withoutTypedText(): PermissionPayload;

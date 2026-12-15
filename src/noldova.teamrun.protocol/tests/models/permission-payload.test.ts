@@ -149,6 +149,15 @@ export class PermissionPayloadTests {
   }
 
   @TestMethod
+  public hidesEveryDetailOfATypingCallWhoseModuleItDoesNotKnow(): void {
+    const hidden = new PermissionPayload("notes", "n1", PermissionRisk.High, [new PermissionDetail("Terminal", PermissionDetailKind.Text, "hunter2"),
+      new PermissionDetail("Why", PermissionDetailKind.AgentText, "Signs in")], new ServedCall("terminal_write", { keys: "hunter2" })).withoutTypedText();
+
+    Assert.areEqual("Terminal=Secret:null,Why=AgentText:Signs in", hidden.details.map(t => `${t.label}=${t.kind}:${t.value}`).join(","));
+    Assert.isFalse(JSON.stringify(hidden.toJson()).includes("hunter2"));
+  }
+
+  @TestMethod
   public hidesTheKeysOfARequestWithoutItsCallAndLeavesEveryOtherRequestAsItIs(): void {
     const keys = [new PermissionDetail("Keys", PermissionDetailKind.Code, "hunter2"), new PermissionDetail("Why", PermissionDetailKind.AgentText, "Signs in")];
     const unserved = new PermissionPayload("terminal", "t1", PermissionRisk.High, keys).withoutTypedText();
