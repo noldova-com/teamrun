@@ -880,6 +880,16 @@ describe("FormatterService", () => {
       .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
   });
 
+  it("keeps a thought's first title once a send after it has its own line, while the reply still grows", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const thought = detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
+    const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
+    const titles = [[thought], [thought, call], [thought, call, SendSteps.answer(2, 1, sendResult)]]
+      .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).growingTitles());
+
+    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea."]]);
+  });
+
   it("names no latest step while a send's line is the newest thing, but a step that still runs or came after it", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Sent" });

@@ -6,19 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, type WritableSignal, signal } from "@angular/core";
+import { Injectable, type Signal, type WritableSignal, signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
 import type { FooterFocus } from "../models/footer-focus";
 import { GroupChoice } from "../models/group-choice";
 import type { OpenStats } from "../models/open-stats";
+import type { ReplyFold } from "../models/reply-fold";
 
 @Injectable()
 export class GroupActivityService {
   private readonly choices: Map<string, GroupChoice> = new Map();
 
   private readonly blanks: WritableSignal<ReadonlySet<string>> = signal(new Set());
+
+  private readonly folds: WritableSignal<ReadonlyMap<string, Signal<ReplyFold>>> = signal(new Map());
 
   public readonly pointedId: WritableSignal<string | null> = signal(null);
   public readonly focusedId: WritableSignal<string | null> = signal(null);
@@ -45,6 +48,18 @@ export class GroupActivityService {
   public markBlank(id: string, isBlank: boolean): void {
     if (this.blanks().has(id) !== isBlank)
       this.blanks.update(t => new Set(isBlank ? [...t, id] : [...t].filter(u => u !== id)));
+  }
+
+  public foldOf(id: string): ReplyFold | null {
+    return this.folds().get(id)?.() ?? null;
+  }
+
+  public holdFold(id: string, fold: Signal<ReplyFold>): () => void {
+    this.folds.update(t => new Map([...t, [id, fold]]));
+    return () => untracked(() => {
+      if (this.folds().get(id) === fold)
+        this.folds.update(t => new Map([...t].filter(([key]) => key !== id)));
+    });
   }
 
   public of(headId: string, choice: boolean | null): GroupChoice {

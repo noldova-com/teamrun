@@ -477,13 +477,13 @@ export class FormatterService {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const isActive = this.isActive(message);
     const isAwaiting = this.waitsOn(message, askers) && (askers?.has(null) ?? true);
-    return entries.map((t, index) => {
+    return entries.map(t => {
       const agent = this.subAgentOf(t.detail);
       if (!Object.isNull(agent))
         return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked, clipped);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
-      const isLive = isGrowing && index === entries.length - 1 && t.detail.kind === DetailKind.Reasoning;
+      const isLive = isGrowing && t.detail.sequence === last && t.detail.kind === DetailKind.Reasoning;
       return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped);
     });
   }

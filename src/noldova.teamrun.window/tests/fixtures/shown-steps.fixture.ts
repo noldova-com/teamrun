@@ -9,6 +9,7 @@
 import type { Message, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "./sample-data.fixture";
+import type { ActivityEntry } from "../../src/app/models/activity-entry";
 import type { FormatterService } from "../../src/app/services/formatter.service";
 
 export class ShownSteps {
@@ -24,8 +25,15 @@ export class ShownSteps {
     return this.formatter.callsOf(this.message, this.formatter.activity(this.message), null).map(t => t.title);
   }
 
+  public growingTitles(): readonly string[] {
+    return this.formatter.callsOf(this.message, this.steps(), null, true).map(t => t.title);
+  }
+
   public latest(): number | null {
-    const steps = this.formatter.segments(this.message).flatMap(t => this.formatter.stepsIn(this.message, t));
-    return this.formatter.latestStepOf(this.message, steps, null, false)?.sequence ?? null;
+    return this.formatter.latestStepOf(this.message, this.steps(), null, false)?.sequence ?? null;
+  }
+
+  private steps(): readonly ActivityEntry[] {
+    return this.formatter.segments(this.message).flatMap(t => this.formatter.stepsIn(this.message, t));
   }
 }

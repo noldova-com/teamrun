@@ -341,6 +341,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
     t.kind === SegmentKind.Activity ? this.formatter.stepsIn(this.message(), t) : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
       ? [new ActivityEntry(t.requiredDetail, null)] : []));
+  private readonly messageId: Signal<string> = computed(() => this.message().id);
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -850,6 +851,12 @@ export class HistoryMessageComponent implements OnInit {
       const isBlank = this.isBlank();
       untracked(() => this.groupActivity?.markBlank(id, isBlank));
     });
+    effect(onCleanup => {
+      const id = this.messageId();
+      const release = untracked(() => this.groupActivity?.holdFold(id, this.fold));
+      if (!Object.isUndefined(release))
+        onCleanup(release);
+    });
     effect(() => {
       const choice = this.activityChoice()();
       if (!this.continued())
@@ -1162,7 +1169,10 @@ export class HistoryMessageComponent implements OnInit {
     const emptyText = this.emptyTextIn(message);
     const segments = this.formatter.segments(message).filter(t => t.key !== emptyText);
     const activities = segments.filter(t => t.kind === SegmentKind.Activity);
-    return activities.some(t => this.formatter.stepsIn(message, t).length > 0) || activities.length > 0 && this.foldedTextsIn(message, segments).size > 0;
+    const folded = this.groupActivity?.foldOf(message.id)?.foldedKeys ?? this.foldedTextsIn(message, segments);
+    const returned = SentMessage.returnedBy(message)?.sequence;
+    return activities.some(t => this.formatter.stepsIn(message, t).length > 0)
+      || activities.length > 0 && segments.some(t => folded.has(t.key) && t.key !== returned);
   }
 
   private foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {

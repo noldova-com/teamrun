@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -18,6 +18,7 @@ import { SentStepsCase } from "../../../fixtures/sent-steps-case.fixture";
 import { TextShownCase } from "../../../fixtures/text-shown-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
+import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's steps that sent a message", () => {
@@ -97,6 +98,19 @@ describe("HistoryComponent's steps that sent a message", () => {
     });
   });
 
+  it("keeps the title of a thought in an opened run once the send after it has its To line", async () => {
+    const thought = SampleData.detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
+    feed.set(Resources.showLastTextOnlySetting, false).put(1, "m0", [thought, call], running, 0);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1));
+    await feed.clickAsync(".run-toggle");
+    await Wait.until(() => expect(feed.shownTexts(".nol-tool-call-title")).toEqual(["First idea.", Resources.sendingStepTitle]));
+    await feed.putAsync(1, "m0", [thought, ...sent], running, 0);
+    await Wait.until(() => expect(feed.all(lines)).toHaveLength(1));
+
+    expect(feed.shownTexts(".nol-tool-call-title")).toEqual(["First idea."]);
+  });
+
   describe("with only the last text shown", () => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, true));
 
@@ -125,11 +139,38 @@ describe("HistoryComponent's steps that sent a message", () => {
       new SentStepsCase("only a send", sent, 0)
     ])("opens a group's line when an earlier reply in it has $name, if there is anything to open", async ({ details, lines: count }) => {
       feed.put(1, "m0", [...details, SampleData.detail(5, DetailKind.Text, "First.")], ended, 0)
-        .put(2, "m1", [...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
+        .put(2, "m1", [WorkingGroup.woke, ...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
       await feed.openAsync();
       await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
 
       expect(feed.all(".activity-toggle")).toHaveLength(count);
+      expect(feed.all(".activity-toggle, .activity-label")).toHaveLength(1);
+    });
+
+    it.each([
+      new SentStepsCase("a text that stays folded", [SampleData.detail(4, DetailKind.Text, "Sending it on.")]),
+      new SentStepsCase("an answer sent back to its chat", [new MessageDetail(4, DetailKind.Text, "Sending it on.",
+        { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], 0)
+    ])("says whether a group's line opens when its first reply ended with $name while the reader was scrolled up", async ({ details, lines: count }) => {
+      for (let minute = 0; minute < 8; minute++)
+        feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
+      feed.put(17, "m16", sent, running, 0).put(18, "m17", [WorkingGroup.woke, ...sent], running, 0);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(lines)).toHaveLength(2));
+      await feed.scrollToEndAsync();
+      await feed.scrollByAsync(-250);
+      await feed.putAsync(17, "m16", [...sent, SampleData.detail(4, DetailKind.Text, "Sending")], running, 0);
+      await feed.putAsync(17, "m16", [...sent, ...details], ended, 0);
+      await feed.putAsync(18, "m17", [WorkingGroup.woke, ...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
+      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
+      const openers = feed.all(".activity-toggle");
+      openers.forEach(t => t.click());
+      await feed.view.settleAsync();
+
+      expect(openers).toHaveLength(count);
+      expect(feed.all(".activity-toggle, .activity-label")).toHaveLength(1);
+      await Wait.until(() => expect(feed.shownTexts("nol-teamrun-activity-block .nol-markdown-view")).toEqual(count === 0 ? [] : ["Sending it on."]),
+        MarkdownWait.coldImport);
     });
   });
 });
