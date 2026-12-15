@@ -71,7 +71,7 @@ describe("SentMessage", () => {
 
   it("reads a Pi send from its one step, whose output carries the result", () => {
     const payload = { tool: "mcp__teamrun__teamrun_send_message", servedTool: "teamrun_send_message", servedInput: sendInput, output: sendResult };
-    const step = new MessageDetail(3, DetailKind.Note, "mcp__teamrun__teamrun_send_message", payload);
+    const step = new MessageDetail(3, DetailKind.Note, "mcp__teamrun__teamrun_send_message", payload, SampleData.timestamp);
 
     expect(SentMessage.of(new ActivityEntry(step, null)))
       .toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
