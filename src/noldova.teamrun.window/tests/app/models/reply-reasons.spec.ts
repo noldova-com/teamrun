@@ -81,7 +81,8 @@ describe("ReplyReasons", () => {
       [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]))),
     new ChangedReplyCase("has an attachment", t => SendSteps.reply(t.details, [new MessageAttachment("map.png", "image/png", 5, "D:/data/map.png")])),
     new ChangedReplyCase("has a written note", t => t.withDetail(SampleData.detail(2, DetailKind.Note, "The session was reset."))),
-    new ChangedReplyCase("moved to another provider", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at))),
+    new ChangedReplyCase("moved to another provider",
+      t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at))),
     new ChangedReplyCase("changed a file", t => t.withDetail(new MessageDetail(2, DetailKind.FileChange, "Edit: a.ts",
       { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, at))),
     new ChangedReplyCase("changed a file before the steps held", t => t.withDetails(t.details, true)

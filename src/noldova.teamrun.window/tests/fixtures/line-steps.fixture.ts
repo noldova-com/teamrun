@@ -14,7 +14,8 @@ import { SendSteps } from "./send-steps.fixture";
 
 export class LineSteps {
   public static readonly thought: MessageDetail = SampleData.detail(0, DetailKind.Reasoning, "I'll compare each link with the release files.");
-  public static readonly command: MessageDetail = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+  public static readonly command: MessageDetail = new MessageDetail(1, DetailKind.Command, "> npm test",
+    { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
   public static readonly output: MessageDetail = new MessageDetail(2, DetailKind.Note, "3 passed", { toolUseId: "b1", isError: false }, SampleData.timestamp);
   public static readonly ran: readonly MessageDetail[] = [LineSteps.thought, LineSteps.command, LineSteps.output];
   public static readonly all: readonly MessageDetail[] = [...LineSteps.ran, ...SendSteps.sent(3, "Dan")];

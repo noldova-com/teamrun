@@ -21,6 +21,8 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
@@ -268,29 +270,34 @@ describe("HistoryComponent with the work of replies to other chats on their line
       .toEqual(["1 message from Bob · 1 sent · 12:01 PM", "From Alice | 12:02 PM", "2 messages from Bob, Alice · 12:03 PM–12:04 PM"]);
   });
 
-  it.each(["60rem", "40rem", "35rem", "31rem", "30rem", "29.5rem", "22rem"])("keeps the words whole and the line as high in a chat %s wide, cuts the names first and leaves out the time last", async width => {
-    feed.view.element().style.width = width;
-    feed.from("Bartholomew Featherstonehaugh", "First.", 1).from("Alexandria of the second team", "Second.", 2)
-      .replyWith(LineSteps.ran.slice(0, 2), 2, MessageStatus.Running);
-    await feed.openAsync();
-    const line = Required.of(feed.all("nol-teamrun-source-group-line")[0]);
-    const shown = Required.of(feed.all(words)[0]);
-    const chevron = Required.of(feed.all(".group-live > .sent-chevron")[0]).getBoundingClientRect();
-    const working = line.getBoundingClientRect().height;
-    expect([shown.scrollWidth > shown.clientWidth, line.scrollWidth > line.clientWidth]).toEqual([false, false]);
-    expect(shown.getBoundingClientRect().left).toBeGreaterThan(chevron.right);
-    const label = Required.of(feed.all(".group-line .sent-toggle")[0]);
-    expect(label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === "ellipsis").toBe(true);
-    const sent = Required.of(feed.all(".group-line .group-fixed")[1]).getBoundingClientRect();
-    expect(sent.right <= chevron.left || width === "22rem").toBe(true);
-    const times = Required.of(feed.all(".group-time")[0]).getBoundingClientRect();
-    const showsTime = times.height > 0 && times.bottom > line.getBoundingClientRect().top;
-    expect(showsTime || width !== "60rem").toBe(true);
-    expect(chevron.left - (showsTime ? times : label.getBoundingClientRect()).right).toBeLessThan(6);
-    AppearanceFixture.expectPixels(Required.of(feed.all(stop)[0]).getBoundingClientRect().right, line.getBoundingClientRect().right);
-    await feed.putAsync(2, "m1", LineSteps.ran, MessageStatus.Completed, 2);
+  describe.each([12, 13, 18])("with Message text size %d", size => {
+    it.each([60, 40, 38, 37, 33, 31, 30, 29.5, 22])("keeps the words whole and the line as high in a chat %s rem wide, cuts the names first and leaves out the time last", async width => {
+      SizedChat.paint(TextSizeCase.default.withMessage(size));
+      feed.view.element().style.width = `${width * Math.max(1, size / 13)}rem`;
+      feed.from("Bartholomew Featherstonehaugh", "First.", 1).replyWith(LineSteps.all, 1)
+        .from("Alexandria of the second team", "Second.", 2).replyWith(LineSteps.ran.slice(0, 2), 2, MessageStatus.Running);
+      await feed.openAsync();
+      const line = Required.of(feed.all("nol-teamrun-source-group-line")[0]);
+      const shown = Required.of(feed.all(words)[0]);
+      const chevron = Required.of(feed.all(".group-live > .sent-chevron")[0]).getBoundingClientRect();
+      const working = line.getBoundingClientRect().height;
+      expect([shown.scrollWidth > shown.clientWidth, line.scrollWidth > line.clientWidth]).toEqual([false, false]);
+      expect(shown.getBoundingClientRect().left).toBeGreaterThan(chevron.right);
+      const label = Required.of(feed.all(".group-line .sent-toggle")[0]);
+      expect(label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === "ellipsis").toBe(true);
+      const sent = Required.of(feed.all(".group-line .group-fixed")[1]).getBoundingClientRect();
+      expect(sent.right <= label.getBoundingClientRect().right + 1 || width === 22).toBe(true);
+      const names = Required.of(feed.all(".group-names")[0]).getBoundingClientRect();
+      expect(names.width > 12 || width === 22).toBe(true);
+      const times = Required.of(feed.all(".group-time")[0]).getBoundingClientRect();
+      const showsTime = times.height > 0 && times.bottom > line.getBoundingClientRect().top;
+      expect(showsTime).toBe(width >= 38);
+      expect(chevron.left - (showsTime ? times : label.getBoundingClientRect()).right).toBeLessThan(6);
+      AppearanceFixture.expectPixels(Required.of(feed.all(stop)[0]).getBoundingClientRect().right, line.getBoundingClientRect().right);
+      await feed.putAsync(3, "m2", LineSteps.ran, MessageStatus.Completed, 2);
 
-    AppearanceFixture.expectPixels(Required.of(feed.all("nol-teamrun-source-group-line")[0]).getBoundingClientRect().height, working);
+      AppearanceFixture.expectPixels(Required.of(feed.all("nol-teamrun-source-group-line")[0]).getBoundingClientRect().height, working);
+    });
   });
 
   it("draws every reply as before with grouping off", async () => {

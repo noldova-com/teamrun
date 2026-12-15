@@ -86,7 +86,7 @@
   height: var(--nol-line-label);
 }
 
-@container (inline-size < 30rem) {
+@container (inline-size < max(38rem, 46.75em)) {
   .working > .group-line {
     min-width: 0;
   }
@@ -96,7 +96,7 @@
   }
 }
 
-@container (inline-size < 28rem) {
+@container (inline-size < max(28rem, 34.5em)) {
   .working > .group-line > .sent-toggle {
     display: block;
     overflow: hidden;
@@ -105,7 +105,7 @@
   }
 }
 
-@container (inline-size < 20rem) {
+@container (inline-size < max(20rem, 24.5em)) {
   .group-line {
     min-width: 0;
   }

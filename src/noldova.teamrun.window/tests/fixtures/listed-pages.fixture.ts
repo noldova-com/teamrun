@@ -32,8 +32,9 @@ export class ListedPages {
 
     const byId = new Map(listed.map(t => [t.id, t]));
     const replies = slice.filter(t => t.author === MessageAuthor.Provider);
-    return new MessagePage(slice, !Object.isUndefined(first) && first.sequence > 0, !Object.isUndefined(last) && last.sequence < listed.length - 1, listed.length,
-      replies.filter(t => this.asked.has(t.id)).map(t => t.id), replies.filter(t => ListedPages.isChatStarted(t, byId)).map(t => t.id)).toJson();
+    return new MessagePage(slice, !Object.isUndefined(first) && first.sequence > 0, !Object.isUndefined(last) && last.sequence < listed.length - 1,
+      listed.length, replies.filter(t => this.asked.has(t.id)).map(t => t.id),
+      replies.filter(t => ListedPages.isChatStarted(t, byId)).map(t => t.id)).toJson();
   }
 
   private static isChatStarted(reply: Message, byId: ReadonlyMap<string, Message>): boolean {

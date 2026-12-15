@@ -48,7 +48,7 @@
   white-space: nowrap;
 }
 
-@container (inline-size < 30rem) {
+@container (inline-size < max(30rem, 37em)) {
   .reply-line.working > :is(.reply-time, .time-size) {
     display: none;
   }

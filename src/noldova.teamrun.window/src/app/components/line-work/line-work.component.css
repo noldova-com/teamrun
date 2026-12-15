@@ -29,7 +29,7 @@
 
 .work-words {
   overflow: hidden;
-  max-width: min(50cqw, 100cqw - 21rem);
+  max-width: min(50cqw, 100cqw - 20rem * max(1, var(--nol-type-scale)));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -38,13 +38,7 @@
   margin-inline-start: calc(var(--nol-spinner) + var(--nol-space-2));
 }
 
-@container (inline-size < 30rem) {
-  .work-words {
-    max-width: min(50cqw, 100cqw - 20rem);
-  }
-}
-
-@container (inline-size < 28rem) {
+@container (inline-size < max(28rem, 34.5em)) {
   .work-words {
     max-width: 50cqw;
   }
