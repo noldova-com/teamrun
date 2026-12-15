@@ -119,7 +119,8 @@ Rewinding takes a chat back to before one of your messages, and can put your fil
 
 ![The Rewind the chat dialog, with the box that also puts the files back ticked](/screenshots/projects-rewind.png)
 
-The dialog says how many replies go.
+The dialog says how many of the replies you see go.
+A reply to a background task that shows nothing isn't counted, but Rewind goes back over it too.
 The message and everything after it are removed, and the message comes back into the message box, ready to edit and send again.
 If the box already held a draft, TeamRun asks whether to replace it.
 

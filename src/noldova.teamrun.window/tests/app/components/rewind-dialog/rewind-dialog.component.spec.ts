@@ -18,6 +18,7 @@ import type { MockInstance } from "vitest";
 
 import { RewindDialogComponent } from "../../../../src/app/components/rewind-dialog/rewind-dialog.component";
 import type { RewoundDraft } from "../../../../src/app/models/rewound-draft";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -170,6 +171,18 @@ describe("RewindDialogComponent", () => {
     await create(showing(messages), true, target);
 
     expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
+  });
+
+  it("asks for the count without the wakes' replies the chat doesn't show, and for every reply while it shows why one started", async () => {
+    await create();
+    context.changeSetting(Resources.emptyRepliesSetting, ["."]);
+    ChatDetails.register(context);
+    await store.readRewindScope(SampleData.userMessage);
+    context.changeSetting(Resources.showWakeReasonSetting, true);
+    await store.readRewindScope(SampleData.userMessage);
+    ChatDetails.release(context);
+
+    expect(context.allParametersOf(MethodName.ChatRewindScope).map(t => ChatRewindParams.fromJson(t).emptyTexts)).toEqual([[], ["."], null]);
   });
 
   it("says before a rewind with Restore files that it puts back the whole folder, and why, and nothing once the box is cleared", async () => {

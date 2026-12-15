@@ -8,7 +8,7 @@
 
 import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
-import { DetailKind, FileChangeReader, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, MessageStatus, PlainReplyReader } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ChatDetails } from "../services/chat-details";
@@ -333,17 +333,9 @@ export class SourceRows {
     const known = this.texts.get(message);
     if (!Object.isUndefined(known))
       return known;
-    const isPlain = message.author === MessageAuthor.Provider && message.status === MessageStatus.Completed && !message.hasEarlierDetails
-      && message.attachments.length === 0 && message.details.every(t => this.isPlain(t)) && new FileChangeReader().editedFilesOf(message).length === 0
-      && this.formatter.changesNotesOf(message).length === 0 && !this.formatter.showsTooLargeNote(message);
-    const text = isPlain ? this.formatter.answers(message).map(t => t.text).join(Resources.paragraphSeparator).trim() : null;
+    const text = new PlainReplyReader().textOf(message);
     this.texts.set(message, text);
     return text;
-  }
-
-  private isPlain(detail: MessageDetail): boolean {
-    return (detail.kind === DetailKind.Text && !detail.isPartial || detail.kind === DetailKind.Reasoning) && !detail.isNested
-      || this.formatter.isUnseenNote(detail);
   }
 
   private static keysOf(member: SourceMember): readonly string[] {

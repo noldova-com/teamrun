@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatIdParams, ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
-  ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, type Project } from "@noldova/teamrun.protocol";
+  ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project } from "@noldova/teamrun.protocol";
 
 import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -110,7 +110,7 @@ export class KeptSessions {
     const target = await this.requireTargetAsync(chat, params.messageId);
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
     const firstReply = await this.firstReplyAsync(going);
-    const replies = going.filter(t => t.author === MessageAuthor.Provider).length;
+    const replies = await this.countShownAsync(going, params.emptyTexts);
     if (!params.restoreFiles || Object.isUndefined(firstReply) || Object.isNull(this.checkpoints))
       return new ChatRewindScope(null, replies);
     const plan = await this.planRestoreAsync(folder, firstReply, going);
@@ -269,6 +269,19 @@ export class KeptSessions {
     if (Object.isNull(await this.messages.findCheckpointAsync(reply.id)))
       return Resources.wholeFolderNoCheckpointReason;
     return KeptSessions.isUnreadable(reply) || ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
+  }
+
+  private async countShownAsync(going: readonly Message[], emptyTexts: readonly string[] | null): Promise<number> {
+    const replies = going.filter(t => t.author === MessageAuthor.Provider);
+    if (Object.isNull(emptyTexts))
+      return replies.length;
+    const asked = new Set(going.filter(t => t.author === MessageAuthor.User).map(t => t.id));
+    const reader = new PlainReplyReader();
+    let shown = replies.length;
+    for (const reply of replies.filter(t => t.status === MessageStatus.Completed && !asked.has(String(t.inReplyTo))))
+      if (reader.isQuietWake(await this.requireMessageAsync(reply.id), emptyTexts))
+        shown--;
+    return shown;
   }
 
   private async firstReplyAsync(going: readonly Message[]): Promise<Message | undefined> {

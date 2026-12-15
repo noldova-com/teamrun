@@ -93,6 +93,19 @@ describe("EditedFilesComponent", () => {
     expect([await EditedFilesFixture.tooltipOfAsync(wrap), await EditedFilesFixture.tooltipOfAsync(expand)]).toEqual(["Disable word wrap", "Collapse diff"]);
   });
 
+  it.each([true, false])("points a file's arrow right while its diff is closed and down while it's open, in a card that folds: %s", async foldable => {
+    const expansion = new ReplyExpansion();
+    expansion.fileList.set(true);
+    const files = EditedFilesFixture.render([EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])], null, expansion, foldable);
+    const arrow = PartReads.one(EditedFilesFixture.expandButton(files.one("li")), ".material-symbols-rounded");
+    const closed = arrow.textContent?.trim();
+    await files.clickAsync(files.one("button.name"));
+    const open = arrow.textContent?.trim();
+    await files.clickAsync(EditedFilesFixture.expandButton(files.one("li")));
+
+    expect([closed, open, arrow.textContent?.trim()]).toEqual(["chevron_right", "keyboard_arrow_down", "chevron_right"]);
+  });
+
   it("says on the expand button whether its diff is open, as the file's name does, whichever of them opens or closes it", async () => {
     const files = EditedFilesFixture.render([EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])]);
     const row = files.one("li");

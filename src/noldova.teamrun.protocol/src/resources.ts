@@ -178,6 +178,7 @@ export class Resources {
   public static readonly previewField: string = "preview";
   public static readonly filesField: string = "files";
   public static readonly repliesField: string = "replies";
+  public static readonly emptyTextsField: string = "emptyTexts";
   public static readonly additionsField: string = "additions";
   public static readonly deletionsField: string = "deletions";
   public static readonly hasDiffField: string = "hasDiff";
@@ -189,6 +190,8 @@ export class Resources {
   public static readonly usageHandOffSource: string = "usageHandOff";
   public static readonly handedOffField: string = "handedOff";
   public static readonly chatWakeSource: string = "chatWake";
+  public static readonly wakeSource: string = "wake";
+  public static readonly paragraphSeparator: string = "\n\n";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
   public static readonly wentAheadSource: string = "wentAhead";

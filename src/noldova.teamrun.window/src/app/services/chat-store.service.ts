@@ -199,6 +199,7 @@ import { TeammateModelSettings } from "../models/teammate-model-settings";
 import { UnsentMessage } from "../models/unsent-message";
 import type { ProviderAction } from "../types/provider-action";
 import { BackgroundTaskStoreService } from "./background-task-store.service";
+import { ChatDetails } from "./chat-details";
 import { ClippedContentService } from "./clipped-content.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
@@ -1680,7 +1681,7 @@ export class ChatStoreService {
   }
 
   public async readRewindScope(target: Message): Promise<ChatRewindScope | null> {
-    const params = new ChatRewindParams(target.chatId, target.id, true);
+    const params = new ChatRewindParams(target.chatId, target.id, true, ChatDetails.wakeReason() ? null : [...ChatDetails.emptyReplies()]);
     try {
       return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson()));
     }

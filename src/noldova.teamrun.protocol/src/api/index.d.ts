@@ -2044,6 +2044,10 @@ export declare class Resources {
    */
   public static readonly filesField: string;
   /**
+   * The emptyTextsField protocol value.
+   */
+  public static readonly emptyTextsField: string;
+  /**
    * The repliesField protocol value.
    */
   public static readonly repliesField: string;
@@ -2091,6 +2095,14 @@ export declare class Resources {
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
+  /**
+   * The wakeSource protocol value: the `source` of the note at the top of a reply that the end of a background task started.
+   */
+  public static readonly wakeSource: string;
+  /**
+   * The paragraphSeparator protocol value: what stands between the texts of one reply joined into one.
+   */
+  public static readonly paragraphSeparator: string;
   /**
    * The wakeReceivedSource protocol value: the `source` of the note at the top of a reply that a chat's wake started, which names the chat and its replies for the person.
    */
@@ -10807,19 +10819,25 @@ export declare class ChatRewindParams {
    * Whether to restore the project's files to the snapshot taken before the removed reply started.
    */
   public readonly restoreFiles: boolean;
+  /**
+   * For `ChatRewindScope`, the texts that say nothing worth reading, so a wake's reply with one of them or no text isn't shown and isn't
+   * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
+   */
+  public readonly emptyTexts: readonly string[] | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
+   * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10895,7 +10913,7 @@ export declare class ChatRewindResult {
 }
 
 /**
- * Result of `ChatRewindScope`: how many replies a rewind removes, and
+ * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows, and
  * why one with Restore files would put back the whole folder, as it was before the first removed
  * reply, rather than only the files the removed replies changed.
  *
@@ -10909,7 +10927,7 @@ export declare class ChatRewindScope {
    */
   public readonly wholeFolderReason: string | null;
   /**
-   * How many replies the rewind removes; `null` from a runtime part that doesn't count them.
+   * How many replies the rewind removes, without those of wakes the chat doesn't show; `null` from a runtime part that doesn't count them.
    */
   public readonly replies: number | null;
 
@@ -13305,6 +13323,25 @@ export declare class ReplyPage {
    * @returns A new plain JSON object.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * Reads a finished reply that holds nothing but text and thinking, to tell a background task's reply that says nothing.
+ */
+export declare class PlainReplyReader {
+  /**
+   * Reads the text of a reply that has nothing else to show: no steps, files, attachments or notes a person reads.
+   * @param message The recorded reply.
+   * @returns Its texts joined, without the space around them, empty when it has none; `null` when it isn't such a reply or didn't complete.
+   */
+  public textOf(message: Message): string | null;
+  /**
+   * Tells whether the end of a background task started the reply and it says nothing, so the chat doesn't show it.
+   * @param message The recorded reply.
+   * @param emptyTexts The texts that count as none.
+   * @returns Whether it is such a reply; `false` for one whose note names what the task sent, since that shows.
+   */
+  public isQuietWake(message: Message, emptyTexts: readonly string[]): boolean;
 }
 
 /**

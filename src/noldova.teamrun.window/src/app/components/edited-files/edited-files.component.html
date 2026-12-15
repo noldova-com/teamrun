@@ -38,7 +38,7 @@ LICENSE file in the root directory of this source tree.
             <button nol-icon-button type="button" data-nol-resizes-row [icon]="resources.wordWrapIcon" [pressed]="isWrapped(edit.path)"
               [label]="isWrapped(edit.path) ? resources.disableWordWrapLabel : resources.enableWordWrapLabel"
               [nolTooltip]="isWrapped(edit.path) ? resources.disableWordWrapLabel : resources.enableWordWrapLabel" (click)="toggleWrap(edit.path)"></button>
-            <button nol-icon-button type="button" data-nol-resizes-row [icon]="isOpen(edit.path) ? resources.collapseIcon : resources.expandIcon"
+            <button nol-icon-button type="button" data-nol-resizes-row [icon]="isOpen(edit.path) ? resources.expandedIcon : resources.collapsedIcon"
               [label]="isOpen(edit.path) ? resources.collapseDiffLabel : resources.expandDiffLabel" [attr.aria-expanded]="isOpen(edit.path)"
               [nolTooltip]="isOpen(edit.path) ? resources.collapseDiffLabel : resources.expandDiffLabel" (click)="toggle(edit.path)"></button>
           }

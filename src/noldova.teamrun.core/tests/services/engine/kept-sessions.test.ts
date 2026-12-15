@@ -22,11 +22,16 @@ import {
   ChatMoveParams,
   ChatRewindParams,
   type ChatRewindScope,
+  DetailKind,
   ErrorCode,
   EventName,
   Harness,
+  Message,
+  MessageAuthor,
+  MessageDetail,
   MessageListParams,
   MessageSendParams,
+  MessageStatus,
   MethodName,
   ProjectIdParams,
   Request,
@@ -226,6 +231,27 @@ export class KeptSessionsTests {
       + "removes, undoing every change since then, your own included. 2", "null 2", "null 2", "null 1", "null 0"].join("|"), answers.join("|"));
     Assert.areEqual(`${ErrorCode.NotFound} ${ErrorCode.NotFound}`, `${unknown.info.name} ${foreign.info.name}`);
     Assert.areEqual(`null ${Resources.noCheckpointRefusal}`, `${refused.restoredFiles} ${refused.restoreRefusal}`);
+  }
+
+  @TestMethod
+  public async countsOnlyTheRepliesTheChatShowsWhenAWakesReplySaysNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(first.replies, 0);
+    const wake = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, "t");
+    const texts = [null, ".", "The tests pass."];
+    for (const [index, text] of texts.entries())
+      await host.messages.insertAsync(new Message(`w${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
+        Object.isNull(text) ? [wake] : [wake, new MessageDetail(1, DetailKind.Text, text, null, "t")], reply.provenance, "t", "t", "t"));
+    const counts: (number | null)[] = [];
+    for (const emptyTexts of [null, [], ["."]])
+      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, emptyTexts))).replies);
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
+
+    Assert.areEqual("4,3,2", counts.join());
+    Assert.areEqual([first.sent.id, reply.id, "w0", "w1", "w2"].join(), rewound.removedMessageIds.join());
   }
 
   @TestMethod

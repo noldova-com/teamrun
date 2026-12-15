@@ -84,6 +84,15 @@ describe("the messages page's docs shot of the edited files of replies joined un
     element().style.height = "840px";
     element().style.zoom = "2";
     fixture.detectChanges();
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    shown.set(true);
+    await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      const cards = [...element().querySelectorAll("nol-teamrun-edited-files")];
+      expect(cards.map(t => t.closest("[data-message-id]")?.getAttribute("data-message-id"))).toEqual(["r3"]);
+    }, MarkdownWait.coldImport);
   });
 
   afterEach(async () => {
@@ -95,23 +104,18 @@ describe("the messages page's docs shot of the edited files of replies joined un
   });
 
   it("shows three replies under one name with one card under the last, a file open with the changes of two replies, in light and dark", async () => {
-    const store = ChatStoreService.of(context);
-    await Wait.until(() => expect(store.loaded()).toBe(true));
-    shown.set(true);
-    await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    const cards = (): readonly HTMLElement[] => [...element().querySelectorAll<HTMLElement>("nol-teamrun-edited-files")];
-    await Wait.until(() => {
-      fixture.detectChanges();
-      expect(cards().map(t => t.closest("[data-message-id]")?.getAttribute("data-message-id"))).toEqual(["r3"]);
-    }, MarkdownWait.coldImport);
     Required.of(element().querySelector<HTMLElement>("nol-teamrun-edited-files button.header")).click();
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-edited-files .name")).toHaveLength(2));
     Required.of(element().querySelector<HTMLElement>("nol-teamrun-edited-files .name")).click();
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-edited-files .reply-start")).toHaveLength(1));
-    const card = Required.of(cards()[0]);
+    const card = Required.of(element().querySelector<HTMLElement>("nol-teamrun-edited-files"));
 
-    if (document.activeElement instanceof HTMLElement)
-      document.activeElement.blur();
     await DocsShot.takeAsync("messages-joined-files", Required.of(DocsShot.rowOf(card).closest<HTMLElement>(".nol-virtual-list-rows")), true);
+  });
+
+  it("shows three replies under one name with one folded card under the last, in light and dark", async () => {
+    const card = Required.of(element().querySelector<HTMLElement>("nol-teamrun-edited-files"));
+
+    await DocsShot.takeAsync("messages-joined-files-folded", Required.of(DocsShot.rowOf(card).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 });
