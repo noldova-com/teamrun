@@ -49,7 +49,7 @@ describe("WaitingLineComponent", () => {
       new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null,
     [new ApprovalQuestion("unit", "Distance", text, [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)]);
   const naming = (id: string, createdAt: string): Approval => new Approval(id, "m2", ApprovalKind.Question, "AskUserQuestion", `Which name for ${id}?`, null,
-    asking("").options, ApprovalStatus.Pending, null, createdAt, null, [new ApprovalQuestion("name", "Name", `Which name for ${id}?`, [], false, true, false)]);
+    asking("Which unit?").options, ApprovalStatus.Pending, null, createdAt, null, [new ApprovalQuestion("name", "Name", `Which name for ${id}?`, [], false, true, false)]);
   let part: WaitingLinePart;
 
   const wordsIn = (root: Element | null | undefined): string | undefined => {

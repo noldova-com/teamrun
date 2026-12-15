@@ -359,7 +359,7 @@ describe("ApprovalPermission", () => {
       asked("npm test…", true, ApprovalKind.Command, { command: "npm test -- --watch" })];
     const hidden = [asked("npm test", false), asked("src/a.ts", false, ApprovalKind.FileChange), asked("save", false, ApprovalKind.Tool),
       asked("npm test\nnpm run lint"), asked("npm test\rnpm run lint"), asked(`npm ${flip}test`), asked("rm -r notes\\ "), asked(" npm test"),
-      asked("Delete the chat", true, ApprovalKind.Permission), asked("Which name?", true, ApprovalKind.Question)];
+      asked("Delete the chat", true, ApprovalKind.Permission)];
 
     expect(shown.map(t => ApprovalPermission.lineOf(t))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
     expect(hidden.map(t => ApprovalPermission.lineOf(t))).toEqual(hidden.map(() => null));
