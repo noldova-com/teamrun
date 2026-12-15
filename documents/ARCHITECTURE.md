@@ -2695,8 +2695,10 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   The note Claude Code puts on its own Bash command shows as **Description**, and a Codex file change names each file with its diff, which Codex gives in the item before the request rather than in the request.
   An input the summary already holds whole isn't repeated, and a summary that only lists inputs gives way to the tool's name or Codex's own question, with the inputs under it.
   `Resources.approvalInputLabels` gives the known text inputs plain labels, and only with a text value; Claude Code's own command tools' `timeout`, in milliseconds, shows as **Time limit** when it is whole seconds, and Codex's `additionalPermissions` as **Further permissions: network access** when it asks for nothing else.
+  Each variable of an ACP agent's terminal command has a line of its own, `Variable: NAME=value`, when every value is text.
   Every other name and value stays raw, since a wrong unit or a left-out permission would mislead.
   A tool's name of one lowercase word that heads the card, such as Pi's `edit`, starts with a capital letter, as every label does; a name of several parts stays as it is.
+  A command is never a tool's name, so one called `execute` keeps its spelling: the first line is a command when the request or its input holds that text as its command.
   In a file change's text and diffs (`ApprovalTextForm`) a tab stays a tab; everywhere else it shows as `\u{0009}`, above all in text typed into a terminal.
   `UnseenCharacters.escape` writes the heading, every detail and every name, so a request reads the same way wherever it shows.
   A code that a text holds itself, such as `\u{0009}`, has its backslash doubled, so it never reads as the hidden character; every other backslash, as in a command or a Windows path, stays as it is.
