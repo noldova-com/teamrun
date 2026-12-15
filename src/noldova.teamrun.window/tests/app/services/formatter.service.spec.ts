@@ -895,7 +895,7 @@ describe("FormatterService", () => {
     expect([[call], [report]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles())).toEqual(["Sending a message", "Sending a message"]);
     expect(new ShownSteps(formatter(), MessageStatus.Cancelled, [call]).titles()).toEqual(["Sending a message"]);
     expect([[call, SendSteps.answer(1, 0, sendResult)], [SendSteps.codex(0, { chat_id: "c1", text: "Check it" }, sendResult)]]
-      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message", "Sent a message"]);
+      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message to Bob", "Sent a message to Bob"]);
     expect([[call, failed], [call, denied], [report, failed]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles()))
       .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
   });

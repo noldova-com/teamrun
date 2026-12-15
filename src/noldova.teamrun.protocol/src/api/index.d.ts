@@ -3909,6 +3909,22 @@ export declare class Resources {
   public static readonly projectlessPageProfile: string;
   /** The name of TeamRun's MCP server, `teamrun`, under which each provider's configuration names it. */
   public static readonly mcpServerName: string;
+  /**
+   * Terminal's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly terminalTools: readonly string[];
+  /**
+   * Computer use's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly computerUseTools: readonly string[];
+  /**
+   * The Browser module's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly browserTools: readonly string[];
+  /**
+   * The Git and GitHub modules' agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly gitTools: readonly string[];
   public static readonly transportField: string;
   public static readonly variablesField: string;
   public static readonly headersField: string;
