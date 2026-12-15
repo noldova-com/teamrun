@@ -477,8 +477,12 @@ export class TeamRunApp {
   }
 
   public static async continueAsync(providers: Locator): Promise<void> {
-    await TeamRunApp.untilSearchedAsync(providers);
+    await TeamRunApp.untilSignedInAsync(providers);
     await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+  }
+
+  public static async untilSignedInAsync(providers: Locator): Promise<void> {
+    await expect(providers.getByRole("button", { name: "Continue", exact: true })).toBeEnabled({ timeout: 0 });
   }
 
   public static async untilSearchedAsync(providers: Locator): Promise<void> {

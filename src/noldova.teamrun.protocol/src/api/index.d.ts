@@ -8263,15 +8263,15 @@ export declare class ProviderProfileDiscoverParams {
   /**
    * Initializes the params.
    * @param kinds The kinds, or `null` for every kind; `null` by default.
-   * @param checksSignIns Whether to check each folder's sign-in; `true` by default. Without it the folders found come at once, each
+   * @param checksSignIns Whether to check each folder's sign-in; `true` by default. `false` lists the folders only, at once, each
    * with `AuthStatus.Unknown`.
    * @throws ArgumentException when a kind is blank.
    */
   public constructor(kinds?: readonly string[] | null, checksSignIns?: boolean);
 
   /**
-   * Reads the params from untrusted JSON; `null`, an object without `kinds` and `kinds: null` all mean every kind, and without
-   * `checksSignIns` the sign-ins are checked.
+   * Reads the params from untrusted JSON; `null`, an object without `kinds` and `kinds: null` all mean every kind, and an
+   * object without `checksSignIns` means `true`, which checks the sign-ins.
    * @param value The untrusted value.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The params.

@@ -9,8 +9,10 @@
 import { expect } from "playwright/test";
 
 import { ChatDocks } from "../fixtures/chat-docks.ts";
+import { CodexDouble } from "../fixtures/codex-double.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
+import { HeldAnswer } from "../fixtures/held-answer.ts";
 import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class GettingStarted {
@@ -34,16 +36,24 @@ class GettingStarted {
   ];
 }
 
-test("the getting started and providers pages' shots: the welcome, Add provider, a signed-in Codex, the first teammate, the first chat and its first approval",
+test("the getting started and providers pages' shots: a provider found before its sign-in is checked, the welcome, Add provider, a signed-in Codex, the first teammate, the first chat and its first approval",
   async ({ app }) => {
     const scene = new DocsScene().reply(GettingStarted.QUESTION, GettingStarted.ANSWER, GettingStarted.STEPS)
       .command(GettingStarted.TESTS, "npm test", "Two tests fail.");
-    const page = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const search = await HeldAnswer.startAsync();
+    const page = await app.startAsync({ ...scene.variablesIn(app.work), [CodexDouble.STATUS_HOLD_VARIABLE]: search.address }, [], DocsScene.SCALE_SWITCHES);
     const providers = page.locator("nol-teamrun-providers-view");
-    await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
     const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
-    await expect(found).toBeVisible({ timeout: 60_000 });
-    await TeamRunApp.untilSearchedAsync(providers);
+    try {
+      await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
+      await expect(found).toBeVisible({ timeout: 60_000 });
+      await DocsShot.takeAsync(page, "providers-found", providers.locator(".nol-teamrun-found-providers"));
+      search.release();
+      await TeamRunApp.untilSearchedAsync(providers);
+    }
+    finally {
+      await search.closeAsync();
+    }
     await DocsShot.takeAsync(page, "getting-started-welcome");
 
     await ChatDocks.collapseDockAsync(page, "Left");
@@ -61,6 +71,7 @@ test("the getting started and providers pages' shots: the welcome, Add provider,
 
     await found.click({ timeout: 60_000 });
     await expect(found).toBeHidden({ timeout: 60_000 });
+    await TeamRunApp.untilSignedInAsync(providers);
     const yours = providers.locator(".nol-teamrun-your-providers");
     await expect(yours.getByText(DocsScene.ACCOUNT)).toBeVisible({ timeout: 60_000 });
     await DocsShot.takeAsync(page, "getting-started-signed-in", yours);

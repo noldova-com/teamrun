@@ -22,6 +22,9 @@ What each provider can do once it runs is on [What each provider can do](provide
 
 A provider you already use outside TeamRun shows under **Found on this computer**: **Add** on it adds it as it is, with its sign-in.
 It shows at once, and its sign-in follows; you can add it before that.
+
+![A Codex found on this computer with its folder and Add, while its sign-in is still being checked](/screenshots/providers-found.png)
+
 The arrow after its title folds the section away, and TeamRun keeps it folded, as it does the sidebar's sections.
 
 In the Add provider dialog, which the composer and a provider's **Edit…** open, a kind with no provider yet and nothing found on this computer also offers **Get a subscription**; Pi and Antigravity don't.

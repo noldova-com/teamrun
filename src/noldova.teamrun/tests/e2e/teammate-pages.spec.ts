@@ -12,7 +12,7 @@ import path from "node:path";
 import { expect, type Locator, type Page } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
-import { HeldTurn } from "./fixtures/held-turn.ts";
+import { HeldAnswer } from "./fixtures/held-answer.ts";
 import { PageEditReply } from "./fixtures/page-edit-reply.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
@@ -84,7 +84,7 @@ test("a teammate shows a page from its chat's folder and is refused a file outsi
   });
 
 test("a teammate on an ACP provider lists, reads and edits a Codex teammate's page through TeamRun's tools, as its next version", async ({ app }) => {
-  const held = await HeldTurn.startAsync();
+  const held = await HeldAnswer.startAsync();
   try {
     const page = await app.startAsync();
     const providers = page.locator("nol-teamrun-providers-view");
