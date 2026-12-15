@@ -710,7 +710,7 @@ export class ClaudeChat {
   }
 
   private runsPending(pending: ClaudePendingRun): boolean {
-    return pending.isOwnTurn || (this.replying === pending.turn && (this.stamped || this.tellsStates)) || this.infersPending(pending);
+    return pending.isSent && (pending.isOwnTurn || (this.replying === pending.turn && (this.stamped || this.tellsStates)) || this.infersPending(pending));
   }
 
   private infersPending(pending: ClaudePendingRun): boolean {

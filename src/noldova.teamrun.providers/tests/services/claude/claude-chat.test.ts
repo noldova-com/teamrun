@@ -1725,17 +1725,20 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async sendsNothingForAHeldMessageStoppedWhileItsTurnIsBeingPrepared(answers: boolean): Promise<void> {
+  @TestData(true, Resources.claudeStampingVersion)
+  @TestData(false, Resources.claudeStampingVersion)
+  @TestData(true, "2.1.205")
+  @TestData(false, "2.1.205")
+  public async sendsNothingForAHeldMessageStoppedWhileItsTurnIsBeingPrepared(answers: boolean, version: string): Promise<void> {
     const answer = Promise.withResolvers<void>();
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const began = new GateStep();
+    const first = SdkMessages.success("s-1496", "First answer");
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
-      SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
-      new StampedStep(SdkMessages.success("s-1496", "First answer")),
+      SdkMessages.init("s-1496", "none", "high", [], version),
+      version === Resources.claudeStampingVersion ? new StampedStep(first) : first,
       SdkMessages.sessionState("s-1496", "running"),
       SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Its own")], "claude-opus-5"),
       began,
@@ -1752,13 +1755,16 @@ export class ClaudeChatTests {
       const next = adapter.runTurn(host.createRequest("Second", null, "s-1496"), second, stop.signal);
       await Wait.until(() => second.starts.length === 1, "The second message did not reach the chat.");
       const apply = query.applyFlagSettings.bind(query);
+      let earlier = 0;
       query.applyFlagSettings = settings => {
+        earlier = query.interruptCount;
         stop.abort();
         return answers ? apply(settings) : answer.promise;
       };
       began.open();
 
       const stopped = await next;
+      const interrupts = query.interruptCount - earlier;
       const isEnded = query.options?.abortController?.signal.aborted;
       if (!answers)
         answer.reject(new Error("The process ended."));
@@ -1771,8 +1777,8 @@ export class ClaudeChatTests {
       host.factory.next = third;
       const after = answers ? null : await adapter.runTurn(host.createRequest("Third", null, "s-1496"), new RecordingTurnListener(), new AbortController().signal);
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, !answers, answers ? null : TurnOutcome.Completed, 0]),
-        JSON.stringify([stopped.outcome, query.inputs.length, isEnded, after?.outcome ?? null, second.details.length]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, !answers, answers ? null : TurnOutcome.Completed, 0, 0]),
+        JSON.stringify([stopped.outcome, query.inputs.length, isEnded, after?.outcome ?? null, second.details.length, interrupts]));
     }
     finally {
       answer.resolve();
