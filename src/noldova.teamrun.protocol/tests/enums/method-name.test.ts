@@ -62,6 +62,8 @@ export class MethodNameTests {
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
     Assert.areEqual("CreatedPullRequestList", MethodName.CreatedPullRequestList);
+    Assert.areEqual("PushedRepositoryList", MethodName.PushedRepositoryList);
+    Assert.areEqual("PullRequestsMatch", MethodName.PullRequestsMatch);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonFlagAdd", MethodName.PersonFlagAdd);
     Assert.areEqual("PersonFlagRemove", MethodName.PersonFlagRemove);
@@ -76,6 +78,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
+    Assert.areEqual("ApprovalContentRead", MethodName.ApprovalContentRead);
     Assert.areEqual("MessageCutRead", MethodName.MessageCutRead);
     Assert.areEqual("MessageDetailsPage", MethodName.MessageDetailsPage);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);

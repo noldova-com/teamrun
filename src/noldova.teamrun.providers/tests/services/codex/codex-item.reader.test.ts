@@ -9,7 +9,7 @@
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, type TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
+import { DetailKind, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -361,16 +361,18 @@ export class CodexItemReaderTests {
     const failed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...call, status: "failed", result: null,
       error: { message: "user rejected MCP tool call" } }), true);
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null,
-      status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", servedTool: "terminal_run", servedInput: call.arguments, tool: "terminal_run", command: "npm test",
+      terminalId: "t1", terminalTitle: null, exitCode: null, status: "inProgress", title: "Run in a terminal",
+      shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
     Assert.areEqual(DetailKind.Command, completed?.kind);
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", completed?.text);
     Assert.areEqual("Run in Bash", CodexItemReaderTests.payloadOf(completed)["title"]);
     Assert.areEqual("completed", CodexItemReaderTests.payloadOf(completed)["status"]);
     Assert.areEqual("m1", completed?.providerItemId);
     Assert.areEqual("$ npm test\nuser rejected MCP tool call", failed?.text);
-    Assert.areEqual(JSON.stringify({ server: "teamrun", denied: true, tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null,
-      exitCode: null, status: "failed", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", servedTool: "terminal_run", servedInput: call.arguments, denied: true, tool: "terminal_run",
+      command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null, status: "failed", title: "Run in a terminal",
+      shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
   }
 
   @TestMethod
@@ -378,8 +380,8 @@ export class CodexItemReaderTests {
     const reader = new CodexItemReader();
     const read = { id: "m7", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", arguments: { terminal_id: "t7" }, status: "completed",
       error: null };
-    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", arguments: { terminal_id: "t7", keys: "hunter2\r" },
-      error: null };
+    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write",
+      arguments: { terminal_id: "t7", keys: "hunter2\r", explanation: "Sends hunter2" }, error: null };
     const sent = { content: [{ type: "text", text: "Sent the keys to terminal t7." }],
       structuredContent: { terminal_id: "t7", name: null, shell_name: "Bash" } };
 
@@ -393,6 +395,10 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`, "$ ls\\r\n"]),
       JSON.stringify([started?.text, completed?.text, later?.text]));
     Assert.isFalse(JSON.stringify([started?.payload, completed?.payload]).includes("hunter2"));
+    const hidden = { terminal_id: "t7", keys: CoreResources.maskedSecret };
+    const explained = { ...hidden, explanation: ProtocolResources.hiddenSummary };
+    Assert.areEqual(JSON.stringify([explained, explained, hidden]),
+      JSON.stringify([started, completed, later].map(t => CodexItemReaderTests.payloadOf(t ?? null)["servedInput"])));
   }
 
   @TestMethod
@@ -422,12 +428,57 @@ export class CodexItemReaderTests {
   public namesTheToolAndInputTeamRunsServerServedOnItsCallsStepWhenItKeepsTheInput(): void {
     const click = { id: "m4", type: "mcpToolCall", server: "teamrun", tool: "browser_click", arguments: { ref: "e5", element: "Pay" } };
     const done = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, status: "completed", result: { content: [{ type: "text", text: "Clicked." }] } }));
-    const large = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, tool: "browser_type", arguments: { ref: "e9", text: "x".repeat(5000) },
+    const large = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, arguments: { ref: "e9", element: "x".repeat(5000) },
       status: "completed", result: { content: [] } }));
 
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", title: "Used browser_click", arguments: { ref: "e5", element: "Pay" },
       servedTool: "browser_click", servedInput: { ref: "e5", element: "Pay" } }), JSON.stringify(done?.payload));
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }), JSON.stringify(large?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", title: "Used browser_click", servedTool: "browser_click" }),
+      JSON.stringify(large?.payload));
+  }
+
+  @TestMethod
+  public keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): void {
+    const text = "hunter&<2>\"'\\é";
+    const step = (tool: string, input: JsonObject, isFailed: boolean): TurnDetail | null => CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({
+      id: "m10", type: "mcpToolCall", server: "teamrun", tool, status: isFailed ? "failed" : "completed", arguments: input,
+      result: isFailed ? null : { content: [{ type: "text", text: `Typed ${text}` }] }, error: isFailed ? { message: `Bad input: ${text}` } : null }));
+    const type = step("computer_type", { text, summary: "Types the name" }, false);
+    const batch = step("computer_batch", { actions: [{ action: "type", text }, { action: "key", keys: "enter" }], summary: "Signs in" }, true);
+    const unread = step("computer_type", { text, note: "a" }, false);
+    const typed = { text: CoreResources.maskedSecret, summary: "Types the name" };
+    const ran = { actions: [{ action: "type", text: CoreResources.maskedSecret }, { action: "key", keys: "enter" }], summary: "Signs in" };
+
+    Assert.areEqual(JSON.stringify([[typed, typed], [ran, ran], [null, null]]), JSON.stringify([type, batch, unread].map(t =>
+      ["arguments", "servedInput"].map(field => UsageValues.fieldOf(t?.payload, field) ?? null))));
+    Assert.areEqual(JSON.stringify([true, true, true]), JSON.stringify([type?.text.endsWith("The text was typed."),
+      batch?.text.endsWith("The call failed, so some of the actions may not have run."), unread?.text.endsWith("The text was typed.")]));
+    Assert.isFalse(JSON.stringify([type, batch, unread]).includes("hunter"));
+  }
+
+  @TestMethod
+  public keepsTextTypedIntoAPageOnlyInMemoryAndNothingOfAnInputThatIsntTheTools(): void {
+    const type = { id: "m9", type: "mcpToolCall", server: "teamrun", tool: "browser_type", status: "completed",
+      result: { content: [{ type: "text", text: "Typed." }] } };
+    const whole = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", text: "hunter2" } }));
+    const misnamed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", value: "hunter2" },
+      result: { content: [{ type: "text", text: "Typed hunter2." }] } }));
+    const failed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, status: "failed", result: null,
+      arguments: { reference: "e9", text: "hunter2", also: 1 }, error: { message: "Bad input: hunter2" } }));
+    const other = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, server: "playwright",
+      arguments: { reference: "e9", text: "Ada" } }));
+    const input = { reference: "e9", text: CoreResources.maskedSecret };
+
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", arguments: input,
+      servedTool: "browser_type", servedInput: input }), JSON.stringify(whole?.payload));
+    Assert.areEqual("hunter2", whole?.typed);
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type" }),
+      JSON.stringify(misnamed?.payload));
+    Assert.isTrue(misnamed?.text.endsWith("Done.") === true);
+    Assert.isTrue(failed?.text.endsWith("The call failed.") === true);
+    Assert.isNull(failed?.typed);
+    Assert.isFalse(JSON.stringify([misnamed, failed]).includes("hunter2"));
+    Assert.areEqual("{\"reference\":\"e9\",\"text\":\"Ada\"}", JSON.stringify(UsageValues.fieldOf(other?.payload, "arguments")));
   }
 
   private static outputLanguageOf(command: string): JsonValue | null {

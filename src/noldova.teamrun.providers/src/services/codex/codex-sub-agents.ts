@@ -98,6 +98,8 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
         await this.noteCallAsync(params.readObject(Resources.itemField));
       return;
     }
+    if (this.follows(threadId) || this.mayFollow(threadId))
+      this.noteFileChange(method, params);
     const entry = this.ofChild(threadId);
     if (Object.isUndefined(entry)) {
       this.hold(threadId, method, params);
@@ -207,6 +209,13 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
       this.held.set(id, []);
     else
       await this.linkAsync(entry, id);
+  }
+
+  private noteFileChange(method: string, params: JsonReader): void {
+    if (method === Resources.itemStartedNotification)
+      this.turn.keepFileChange(params.readObject(Resources.itemField));
+    else if (method === Resources.itemCompletedNotification)
+      this.turn.dropFileChange(params.readObject(Resources.itemField));
   }
 
   private hold(threadId: JsonValue | null, method: string, params: JsonReader): void {
@@ -409,7 +418,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private async nestAsync(entry: ICodexSubAgent, detail: TurnDetail | null): Promise<void> {
     if (!Object.isNull(detail))
       await this.listener.onDetailAsync(new TurnDetail(detail.kind === DetailKind.Text ? DetailKind.Note : detail.kind, detail.text, detail.payload, detail.providerItemId,
-        entry.itemId));
+        entry.itemId, detail.typed));
   }
 
   private async endAsync(entry: ICodexSubAgent, status: SubAgentStatus, changes: Parameters<SubAgent["with"]>[0]): Promise<void> {

@@ -30,6 +30,7 @@ import {
   ProviderKindRegistry,
   ProviderKindsService,
   PersonFlagsService,
+  BranchPushesService,
   ReadingPositionsService,
   RequestDispatcher,
   Resources,
@@ -163,7 +164,8 @@ export class CoreHost implements AsyncDisposable {
       readMemoryFollowsTeammate);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
-      this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags);
+      this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,
+      new BranchPushesService(this.context, this.events));
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,

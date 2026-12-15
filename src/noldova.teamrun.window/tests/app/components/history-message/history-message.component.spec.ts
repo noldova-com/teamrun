@@ -578,6 +578,24 @@ describe("HistoryMessageComponent", () => {
     expect([outcome(), Object.isNull(element().querySelector(".activity-line"))]).toEqual([[], true]);
   });
 
+  it("shows no thought in the place of a textless reply's answer, only its Worked for line and the line of the message it sent, and the thought in the opened list, with only a reply's last text shown", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const thought = "Nothing to answer here.";
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson())),
+      detail(2, DetailKind.Reasoning, thought)
+    ]));
+    await Wait.until(() => expect(textOf(".sent-toggle")).toBe("To Bob"));
+    const labels = (): string[] => [...element().querySelectorAll<HTMLElement>("p.activity-label")].map(t => t.textContent?.trim() ?? "");
+
+    expect([labels(), element().querySelectorAll(".activity-toggle").length]).toEqual([[], 1]);
+    expect(element().textContent).not.toContain(thought);
+    await click(element().querySelector(".activity-toggle"));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")?.textContent ?? "").toContain(thought));
+  });
+
   it("shows every text of a finished reply in its place, folds each run of steps around them into its own closed line that opens to just that run, and lists the files it edited", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
 
@@ -3021,6 +3039,32 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector("nol-teamrun-sent-message"), element().querySelector(".sent-line")]).toEqual([null, null]);
   });
 
+  it("names the teammates a message goes to in the running step's line, and follows a renamed one, but not in a step that ended without saying whom", async () => {
+    const bob = (name: string): JsonValue => new Teammate("bob", name, null, "a1", Harness.Provider, null, null, "t", "t").toJson();
+    const call = SendSteps.call(1, "teamrun_message_report", { teammate_id: "bob", text: "Check the release" });
+    const failed = detail(2, DetailKind.Note, "No chat c1.", { toolUseId: "tu-1", isError: true });
+    const rename = async (name: string): Promise<void> => {
+      context.answer(MethodName.TeammateList, () => [bob(name)]);
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(store().teammates().map(t => t.name)).toEqual([name]));
+      fixture.detectChanges();
+    };
+    const titles = (selector: string): readonly (string | undefined)[] => [...element().querySelectorAll(selector)].map(t => t.textContent?.trim());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [call]));
+
+    await rename("Bob");
+    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Sending a message to Bob"]));
+    await rename("Robert");
+    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Sending a message to Robert"]));
+
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [call, failed]));
+    await Wait.until(() => expect(titles(".activity-label")).toEqual(["Couldn't send a message"]));
+    await click(one(".activity-toggle, .run-toggle"));
+    await Wait.until(() => expect(titles(".step-title, .nol-tool-call-title")).toEqual(["Couldn't send a message"]));
+  });
+
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
     const header = (): string[] => new ReplyHeader(element()).texts();
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -4914,7 +4958,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(marked()).toEqual(["late"]));
 
     release();
-    await store().linkedFoldersAsync(SampleData.reply, [early]);
+    await store().linkedFoldersAsync(SampleData.reply.chatId, [early]);
     await fixture.whenStable();
 
     expect(marked()).toEqual(["late"]);

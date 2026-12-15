@@ -9,16 +9,30 @@
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind } from "@noldova/teamrun.protocol";
+import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { ShellDialect } from "../enums/shell-dialect.js";
 import { ShellStep } from "../models/shell-step.js";
 import type { TerminalToolResult } from "../models/terminal-tool-result.js";
 import { Resources } from "../resources.js";
+import { TypedCallReader } from "./typed-call.reader.js";
 
 export class TerminalToolReader {
   public static isStepTool(tool: string): boolean {
     return Resources.terminalStepTools.includes(tool);
+  }
+
+  public static isWrite(tool: string): boolean {
+    return tool.endsWith(Resources.terminalWriteTool);
+  }
+
+  public static writeFailureOf(text: string, isDenied: boolean): string {
+    return Resources.terminalKeysWords.failureOf(text, isDenied);
+  }
+
+  public static servedFieldsOf(tool: string, input: JsonValue): JsonObject {
+    const shown = TypedCallReader.read(input, tool).input;
+    return { [ProtocolResources.servedToolField]: tool, ...Object.isNull(shown) ? {} : { [ProtocolResources.servedInputField]: shown } };
   }
 
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string,
@@ -31,7 +45,9 @@ export class TerminalToolReader {
     const terminalTitle = TerminalToolReader.nameOf(report);
     const exitCode = report?.[Resources.terminalExitCodeKey];
     const reported = TerminalToolReader.stringOf(report?.[Resources.terminalStatusKey]);
-    const output = Object.isNull(report) ? result?.text ?? String.empty : TerminalToolReader.stringOf(report[Resources.terminalOutputKey]) ?? String.empty;
+    const isDenied = payload[Resources.deniedField] === true || result?.isDenied === true;
+    const output = TerminalToolReader.isWrite(tool) ? result?.isError === true ? TerminalToolReader.writeFailureOf(result.text, isDenied) : String.empty
+      : Object.isNull(report) ? result?.text ?? String.empty : TerminalToolReader.stringOf(report[Resources.terminalOutputKey]) ?? String.empty;
     const shown = output.length > Resources.maximumCommandOutputLength ? `${Resources.ellipsis}${output.slice(-Resources.maximumCommandOutputLength)}` : output;
     const code = Number.isInteger(exitCode) ? exitCode as number : null;
     const status = Object.isNull(result) ? Resources.inProgressItemStatus

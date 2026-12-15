@@ -123,7 +123,8 @@ Choose **Retry** beside that count to load the rest of that part.
 
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows where it was sent, as **To** *the teammates* **in** *the chat* **›**, and not as a step too.
-A send that hasn't finished shows only its step, **Sending a message**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
+A send that hasn't finished shows only its step, such as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
+The step names up to three teammates and counts the others.
 Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
@@ -133,6 +134,10 @@ Choose **›** to read the answer here, or select **Operations** or **First** to
 If the answer never reaches that chat, the text stays in full where it was written.
 
 ![To Bob · Operations and Reply to Bob · Operations folded beneath Builder's text](/screenshots/messages-reply-to.png)
+
+A step that uses one of TeamRun's own tools, or the Terminal's, the Browser's, Git's or computer use's, says in words what it does, such as **Listing the chats** while it runs and **Listed the chats** after it.
+
+![A working reply's steps: Listed the teammates, Read a chat's messages, Checked the Git status, Read the changes, Started a sub-agent, Committed changes and Sending a message to Bob and Ana](/screenshots/messages-steps.png)
 
 **Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to**, **From** and **No reply from** lines, and messages from other chats, start folded or open.
 Click **›** or press Enter on it to open or fold a line.
@@ -296,6 +301,16 @@ With more than about 950 messages from the first of them to the last, **Copy** a
 While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
+
+The files these replies edited are in one card under the last of them.
+
+![Three replies from Builder under one name, and one folded card under the last that says two files were edited](/screenshots/messages-joined-files-folded.png)
+
+A file that several of them edited is listed once, with the lines they added and removed added up: a line added by one reply and removed by the next counts as both.
+Open the file to see each reply's change to it, in order, with a line between them.
+What you opened in the card stays open when another reply joins.
+
+![Three replies from Builder under one name, and one card under the last that lists two edited files, one open with the changes of two replies](/screenshots/messages-joined-files.png)
 
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
 

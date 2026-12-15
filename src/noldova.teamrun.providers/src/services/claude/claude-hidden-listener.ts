@@ -34,7 +34,7 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onDetailAsync(detail: TurnDetail): Promise<void> {
     return this.#listener.onDetailAsync(new TurnDetail(detail.kind, this.#diagnostics.hide(detail.text), this.#diagnostics.hideValue(detail.payload),
-      detail.providerItemId, detail.parentItemId));
+      detail.providerItemId, detail.parentItemId, detail.typed));
   }
 
   public onThinking(): void {
@@ -46,9 +46,10 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
+    const summary = this.#diagnostics.hide(ask.summary);
     return this.#listener.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, this.#diagnostics.hide(ask.nativeKind),
-      this.#diagnostics.hide(ask.summary), this.#diagnostics.hideValue(ask.payload),
-      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson())))), signal);
+      summary, this.#diagnostics.hideValue(ask.payload),
+      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson()))), ask.isSummaryWhole && summary === ask.summary), signal);
   }
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {

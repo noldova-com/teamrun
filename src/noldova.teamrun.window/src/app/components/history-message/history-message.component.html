@@ -117,7 +117,7 @@ LICENSE file in the root directory of this source tree.
   @for (note of noteLines(); track note.id) {
     <ng-template [nolMessageSlot]="resources.formatNoteSlot(note.id)" [nolMessageSlotLine]="true">
       @if (waitingOf(note); as waiting) {
-        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" />
+        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" [historyChatId]="message().chatId" />
       } @else if (noteOf(note); as detail) {
         <nol-teamrun-usage-hand-off-line class="reply-note-line" [note]="detail" />
       }
@@ -184,7 +184,8 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.stepsSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-activity-block [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+      <nol-teamrun-activity-block [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+        [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (linkMenu)="openFileMenu($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
@@ -201,7 +202,8 @@ LICENSE file in the root directory of this source tree.
           <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
         @if (isRunOpen(segment.key)) {
-          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+            [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
@@ -300,15 +302,15 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.filesSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="state().expansion" [foldable]="true" />
+      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">
     @if (areSlotsShown()) {
       <p class="clipped-note nol-teamrun-note-line" role="status">
-        <span class="nol-teamrun-note-line-text">{{ clippedStateOf(clippedChanges()) === failed ? resources.clippedDiffsNote : resources.loadingRestLabel }}</span>
-        @if (clippedStateOf(clippedChanges()) === failed) {
-          <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped(clippedChanges())">{{ resources.retryLabel }}</button>
+        <span class="nol-teamrun-note-line-text">{{ clippedChangesState() === failed ? resources.clippedDiffsNote : resources.loadingRestLabel }}</span>
+        @if (clippedChangesState() === failed) {
+          <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryChanges()">{{ resources.retryLabel }}</button>
         }
       </p>
     }
@@ -401,7 +403,8 @@ LICENSE file in the root directory of this source tree.
       </span>
     </p>
     @if (isLiveStepOpen()) {
-      <nol-teamrun-activity-block class="live-step-card" [message]="liveCardMessage()" [entries]="liveCardEntries()" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+      <nol-teamrun-activity-block class="live-step-card" [message]="liveCardMessage()" [entries]="liveCardEntries()" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+        [expansion]="state().expansion"
         [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isLiveAsking()" [askers]="liveAskers()" [catalog]="catalog()" [asked]="liveAsked()"
         [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
         (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"

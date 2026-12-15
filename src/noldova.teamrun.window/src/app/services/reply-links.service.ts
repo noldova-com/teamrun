@@ -54,21 +54,26 @@ export class ReplyLinksService {
   }
 
   public openFile(target: string, message: Message, rootPath: string | null, images: readonly ViewedImage[] = []): void {
+    const linked = Object.isNull(rootPath) ? []
+      : new WrittenImageReader().markdownLinkImagePathsOf(message, rootPath).map(t => ViewedImage.written(message.chatId, message.id, t));
+    this.openChatFile(target, message.chatId, rootPath, [...linked, ...images]);
+  }
+
+  public openChatFile(target: string, chatId: string, rootPath: string | null, images: readonly ViewedImage[] = []): void {
     const reader = new WrittenImageReader();
     const path = Object.isNull(rootPath) ? null : reader.linkedPathOf(target, rootPath);
     if (Object.isNull(rootPath) || Object.isNull(path)) {
       const local = reader.localPathOf(target);
       if (Object.isNull(local))
-        this.store.reportFailure(ChatAction.OpenFile, target, Resources.formatLinkedFileRefused(ReplyLinksService.nameOf(target)), message.chatId);
+        this.store.reportFailure(ChatAction.OpenFile, target, Resources.formatLinkedFileRefused(ReplyLinksService.nameOf(target)), chatId);
       else
-        void this.openLinkedFileAsync(local, message, Resources.imageExtensionPattern.test(local));
+        void this.openLinkedFileAsync(local, chatId, Resources.imageExtensionPattern.test(local));
       return;
     }
-    const linked = reader.markdownLinkImagePathsOf(message, rootPath).map(t => ViewedImage.written(message.chatId, message.id, t));
-    const viewed = [...linked, ...images].filter((t, i, all) => all.findIndex(u => u.key === t.key) === i);
+    const viewed = images.filter((t, i, all) => all.findIndex(u => u.key === t.key) === i);
     const image = viewed.find(t => t.path === path);
     if (Object.isUndefined(image))
-      void this.openLinkedFileAsync(path, message, false, true);
+      void this.openLinkedFileAsync(path, chatId, false, true);
     else if (this.viewer.openMode() === ImageOpenMode.Tab)
       this.viewer.openTab(image);
     else
@@ -89,14 +94,14 @@ export class ReplyLinksService {
     }
   }
 
-  private async openLinkedFileAsync(path: string, message: Message, isShownOnly: boolean = false, isInChat: boolean = false): Promise<void> {
+  private async openLinkedFileAsync(path: string, chatId: string, isShownOnly: boolean = false, isInChat: boolean = false): Promise<void> {
     let tried: readonly string[] = [];
     try {
-      if (isShownOnly || await this.store.isLinkedFolderAsync(message, path))
+      if (isShownOnly || await this.store.isLinkedFolderAsync(chatId, path))
         await this.context.showInFolderAsync(path);
       else {
-        const found = isInChat ? await this.store.locateLinkedFileAsync(message.chatId, path).catch((error: unknown) => {
-          tried = this.store.chatPathsOf(message.chatId, ChatStoreService.missingPathsOf(error));
+        const found = isInChat ? await this.store.locateLinkedFileAsync(chatId, path).catch((error: unknown) => {
+          tried = this.store.chatPathsOf(chatId, ChatStoreService.missingPathsOf(error));
           return null;
         }) : null;
         const target = found?.path ?? path;
@@ -107,9 +112,9 @@ export class ReplyLinksService {
     }
     catch {
       const name = ReplyLinksService.nameOf(path);
-      if (!this.store.isDeleted(message.chatId))
+      if (!this.store.isDeleted(chatId))
         this.store.reportFailure(ChatAction.OpenFile, path, tried.length > 0 ? Resources.formatLinkedFileFailedAt(name, tried)
-          : Resources.formatLinkedFileFailed(name), message.chatId);
+          : Resources.formatLinkedFileFailed(name), chatId);
     }
   }
 }

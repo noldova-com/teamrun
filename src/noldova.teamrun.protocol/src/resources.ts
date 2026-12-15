@@ -178,6 +178,8 @@ export class Resources {
   public static readonly previewField: string = "preview";
   public static readonly filesField: string = "files";
   public static readonly repliesField: string = "replies";
+  public static readonly emptyTextsField: string = "emptyTexts";
+  public static readonly askingReplyIdsField: string = "askingReplyIds";
   public static readonly additionsField: string = "additions";
   public static readonly deletionsField: string = "deletions";
   public static readonly hasDiffField: string = "hasDiff";
@@ -189,6 +191,8 @@ export class Resources {
   public static readonly usageHandOffSource: string = "usageHandOff";
   public static readonly handedOffField: string = "handedOff";
   public static readonly chatWakeSource: string = "chatWake";
+  public static readonly wakeSource: string = "wake";
+  public static readonly paragraphSeparator: string = "\n\n";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
   public static readonly wentAheadSource: string = "wentAhead";
@@ -458,6 +462,12 @@ export class Resources {
   public static readonly numberField: string = "number";
   public static readonly branchField: string = "branch";
   public static readonly pullRequestsField: string = "pullRequests";
+  public static readonly repositoriesField: string = "repositories";
+  public static readonly unmatchedBranchesField: string = "unmatchedBranches";
+  public static readonly undecidedField: string = "undecided";
+  public static readonly commitIdsField: string = "commitIds";
+  public static readonly isWholeField: string = "isWhole";
+  public static readonly afterBranchField: string = "afterBranch";
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";
@@ -470,6 +480,7 @@ export class Resources {
   public static readonly startedAtField: string = "startedAt";
   public static readonly endedAtField: string = "endedAt";
   public static readonly summaryField: string = "summary";
+  public static readonly summaryWholeField: string = "summaryWhole";
   public static readonly decidedAtField: string = "decidedAt";
   public static readonly nativeKindField: string = "nativeKind";
   public static readonly optionsField: string = "options";
@@ -527,6 +538,7 @@ export class Resources {
   public static readonly hasEarlierDetailsField: string = "hasEarlierDetails";
   public static readonly beforeSequenceField: string = "beforeSequence";
   public static readonly kindsField: string = "kinds";
+  public static readonly checksSignInsField: string = "checksSignIns";
   public static readonly profilesField: string = "profiles";
   public static readonly usualField: string = "usual";
   public static readonly messagesField: string = "messages";
@@ -814,6 +826,24 @@ export class Resources {
   public static readonly chatTerminalOwnerPrefix: string = "teamrun.chat/";
   public static readonly projectlessPageProfile: string = "teamrun-chats";
   public static readonly mcpServerName: string = "teamrun";
+  public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
+    "terminal_interrupt", "terminal_close"];
+  public static readonly computerTypeTool: string = "computer_type";
+  public static readonly computerBatchTool: string = "computer_batch";
+  public static readonly computerTypingTools: readonly string[] = [Resources.computerTypeTool, Resources.computerBatchTool];
+  public static readonly hiddenInputFields: ReadonlyMap<string, string> = new Map([["terminal_write", "keys"],
+    ["browser_type", Resources.textField], [Resources.computerTypeTool, Resources.textField], [Resources.computerBatchTool, Resources.textField]]);
+  public static readonly typedSummaryFields: ReadonlyMap<string, string> = new Map([["terminal_write", Resources.explanationField],
+    [Resources.computerTypeTool, Resources.summaryField], [Resources.computerBatchTool, Resources.summaryField]]);
+  public static readonly typedTextEnds: RegExp = /^[\s\p{Cc}]+|[\s\p{Cc}]+$/gu;
+  public static readonly hiddenSummary: string = "Hidden, because it repeats the typed text.";
+  public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
+    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", Resources.computerTypeTool,
+    "computer_key", Resources.computerBatchTool];
+  public static readonly browserTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
+    "browser_wait_for", "browser_screenshot", "browser_console"];
+  public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
+    "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
   public static readonly transportField: string = "transport";
   public static readonly variablesField: string = "variables";
   public static readonly headersField: string = "headers";

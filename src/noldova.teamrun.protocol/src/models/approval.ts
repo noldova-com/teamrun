@@ -17,6 +17,7 @@ import { Resources } from "../resources.js";
 import { JsonDepth } from "../services/json-depth.js";
 import { ApprovalOption } from "./approval-option.js";
 import { ApprovalQuestion } from "./approval-question.js";
+import { ContentClip } from "./content-clip.js";
 import { QuestionAnswer } from "./question-answer.js";
 
 export class Approval {
@@ -33,6 +34,9 @@ export class Approval {
   public readonly decidedAt: string | null;
   public readonly questions: readonly ApprovalQuestion[];
   public readonly answers: readonly QuestionAnswer[] | null;
+  public readonly isSummaryWhole: boolean;
+  public readonly clips: readonly ContentClip[];
+  public readonly cuts: readonly ContentClip[];
 
   public constructor(
     id: string,
@@ -47,7 +51,10 @@ export class Approval {
     createdAt: string,
     decidedAt: string | null,
     questions: readonly ApprovalQuestion[] = [],
-    answers: readonly QuestionAnswer[] | null = null) {
+    answers: readonly QuestionAnswer[] | null = null,
+    isSummaryWhole: boolean = false,
+    clips: readonly ContentClip[] = [],
+    cuts: readonly ContentClip[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
     ArgumentException.throwIfNullOrWhitespace(nativeKind, Resources.nativeKindField);
@@ -73,6 +80,13 @@ export class Approval {
     this.decidedAt = decidedAt;
     this.questions = [...questions];
     this.answers = Object.isNull(answers) ? null : [...answers];
+    this.clips = [...clips];
+    this.cuts = [...cuts];
+    this.isSummaryWhole = isSummaryWhole && !JsonDepth.isCut(this.payload) && !this.isPartial;
+  }
+
+  public get isPartial(): boolean {
+    return this.clips.length > 0 || this.cuts.length > 0;
   }
 
   public static fromJson(value: unknown, path?: string): Approval {
@@ -92,7 +106,10 @@ export class Approval {
       reader.hasField(Resources.questionsField)
         ? reader.readObjectArray(Resources.questionsField).map(t => ApprovalQuestion.fromReader(t)) : [],
       reader.hasField(Resources.answersField)
-        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null);
+        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null,
+      reader.hasField(Resources.summaryWholeField) && reader.readBoolean(Resources.summaryWholeField),
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
+      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {
@@ -102,6 +119,7 @@ export class Approval {
       [Resources.kindField]: this.kind,
       [Resources.nativeKindField]: this.nativeKind,
       [Resources.summaryField]: this.summary,
+      ...(this.isSummaryWhole ? { [Resources.summaryWholeField]: true } : {}),
       [Resources.payloadField]: this.payload,
       [Resources.optionsField]: this.options.map(t => t.toJson()),
       [Resources.statusField]: this.status,
@@ -109,7 +127,9 @@ export class Approval {
       [Resources.createdAtField]: this.createdAt,
       [Resources.decidedAtField]: this.decidedAt,
       ...(this.questions.length === 0 ? {} : { [Resources.questionsField]: this.questions.map(t => t.toJson()) }),
-      ...(Object.isNull(this.answers) ? {} : { [Resources.answersField]: this.answers.map(t => t.toJson()) })
+      ...(Object.isNull(this.answers) ? {} : { [Resources.answersField]: this.answers.map(t => t.toJson()) }),
+      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
+      ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) })
     };
   }
 
@@ -120,12 +140,12 @@ export class Approval {
 
     const status = chosen.outcome === ApprovalOutcome.Approved ? ApprovalStatus.Approved : ApprovalStatus.Denied;
     return new Approval(this.id, this.messageId, this.kind, this.nativeKind, this.summary, this.payload, this.options, status, optionId, this.createdAt, decidedAt,
-      this.questions, status === ApprovalStatus.Approved ? answers : null);
+      this.questions, status === ApprovalStatus.Approved ? answers : null, this.isSummaryWhole, this.clips, this.cuts);
   }
 
   public withCancellation(decidedAt: string): Approval {
     return new Approval(this.id, this.messageId, this.kind, this.nativeKind, this.summary, this.payload, this.options, ApprovalStatus.Cancelled, null, this.createdAt, decidedAt,
-      this.questions);
+      this.questions, null, this.isSummaryWhole, this.clips, this.cuts);
   }
 
   private static validateQuestions(kind: ApprovalKind, status: ApprovalStatus, questions: readonly ApprovalQuestion[], answers: readonly QuestionAnswer[] | null): void {

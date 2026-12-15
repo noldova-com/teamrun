@@ -44,6 +44,7 @@ export class DeepStepsTests {
       [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)])).catch(() => null);
     await asked;
     const [pending] = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    const [ofReply] = await host.approvals.listAsync(new ChatIdParams(chat.id), null, pending?.messageId ?? "");
     const running = DeepStepsTests.describe(await host.messages.listAsync(params), levels);
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
     const interrupted = await engine.reconcileAsync();
@@ -55,6 +56,8 @@ export class DeepStepsTests {
 
     Assert.areEqual("deep true,next false", running);
     Assert.areEqual(levels > 48, JsonDepth.isCut(pending?.payload ?? null));
+    Assert.areEqual(pending?.id, ofReply?.id);
+    Assert.areEqual(levels > 48, JsonDepth.isCut(ofReply?.payload ?? null));
     Assert.areEqual(1, interrupted.length);
     Assert.areEqual(MessageStatus.Interrupted, interrupted[0]?.status);
     Assert.areEqual(running, started);
