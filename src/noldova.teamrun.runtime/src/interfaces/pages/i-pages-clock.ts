@@ -7,5 +7,7 @@
  */
 
 export interface IPagesClock {
+  now(): number;
+
   delayAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }

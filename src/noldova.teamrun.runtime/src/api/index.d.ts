@@ -1034,6 +1034,28 @@ export declare class Resources {
   public static readonly moveCommandChatIdDescription: string;
   /** The refusal of `teamrun_move_command_to_background` when its turn has ended. */
   public static readonly moveCommandNoRunningTurn: string;
+  /** The name of the tool that raises a flag for the person. */
+  public static readonly flagTool: string;
+  /** The title of `teamrun_flag_for_person`. */
+  public static readonly flagTitle: string;
+  /** The description of `teamrun_flag_for_person`. */
+  public static readonly flagDescription: string;
+  /** The argument with a flag's line: `line`. */
+  public static readonly lineArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `line`. */
+  public static readonly flagLineDescription: string;
+  /** The name of the tool that takes a flag back. */
+  public static readonly removeFlagTool: string;
+  /** The title of `teamrun_remove_flag`. */
+  public static readonly removeFlagTitle: string;
+  /** The description of `teamrun_remove_flag`. */
+  public static readonly removeFlagDescription: string;
+  /** The argument with a flag's id: `flag_id`. */
+  public static readonly flagIdArgument: string;
+  /** The description of `teamrun_remove_flag`'s `flag_id`. */
+  public static readonly flagIdDescription: string;
+  /** The refusal of a flag tool from a call whose turn has ended. */
+  public static readonly flagNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -2309,6 +2331,10 @@ export declare class TeamRunChanges {
   public static readonly resetSession: IToolDescriptor;
   /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
   public static readonly moveCommand: IToolDescriptor;
+  /** `teamrun_flag_for_person`: puts one line in front of the person, for something that can wait, without asking. */
+  public static readonly flag: IToolDescriptor;
+  /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
+  public static readonly removeFlag: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2605,6 +2631,32 @@ export declare class CommandMoveTool implements IToolHandler {
    * @returns The reply's message, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank `teammate_id` or `chat_id` and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report or a reply with nothing to move.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_flag_for_person` and `teamrun_remove_flag`: raises or takes back a flag for the person, through `MethodName.PersonFlagAdd` or
+ * `MethodName.PersonFlagRemove` with the calling turn's token.
+ */
+export declare class PersonFlagTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param descriptor The tool's descriptor.
+   * @param handler The method's handler.
+   * @param senders The source of the calling turn's token.
+   * @param argument The tool's one argument.
+   * @param field The method's parameter that takes it.
+   */
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string);
+
+  /**
+   * Calls the method with the argument.
+   * @param call The call.
+   * @returns The method's answer as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -4315,9 +4367,15 @@ export interface IPagesHost {
 }
 
 /**
- * The waits Pages' ping takes between its rounds, so a test can run them on its own clock.
+ * The time and the waits of Pages' ping, so a test can run them on its own clock.
  */
 export interface IPagesClock {
+  /**
+   * Tells the time.
+   * @returns The time in milliseconds, which the ping compares only with other times of this clock.
+   */
+  now(): number;
+
   /**
    * Waits the given time.
    * @param milliseconds How long to wait.
@@ -4412,11 +4470,13 @@ export declare class Pages {
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
-   * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
+   * restore makes its next version, `pageStopped` when an open view of it misses its ping and `pageAnswered` when none of its views is
+   * missing its ping any more; registers the page methods, each taking a
    * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
    * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
    * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
-   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout, once its page has loaded or 10 seconds
+   * after it opened or began to load again. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

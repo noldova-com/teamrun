@@ -16,7 +16,6 @@ import {
   Harness,
   Message,
   MessageAuthor,
-  MessageDetail,
   MessageStatus,
   MethodName,
   Teammate
@@ -36,7 +35,7 @@ import { ClockService } from "../../src/app/services/clock.service";
 import { PagesClock } from "../../src/app/services/pages/pages-clock";
 import { Resources } from "../../src/resources";
 
-describe("the messages page's docs shot of a reply's next reply joined below its footer", () => {
+describe("the messages page's docs shot of two replies joined over one footer", () => {
   const start = Date.parse(SampleData.timestamp);
   const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
   const chats = [new Chat("c1", "p1", "Release notes", at(0), at(0))];
@@ -47,7 +46,7 @@ describe("the messages page's docs shot of a reply's next reply joined below its
     [SampleData.detail(0, DetailKind.Text, "47 pages pass. The changelog link on the install page fails: it points to a page that moved.")],
     SampleData.provenance, at(0), at(0), at(9), [], "builder", "Builder");
   const joined = new Message("r2", "c1", 2, MessageAuthor.Provider, "q0", MessageStatus.Completed,
-    [new MessageDetail(0, DetailKind.Note, "Claude Code didn't answer this: its reply went to the message that was waiting.", null, at(12))],
+    [SampleData.detail(0, DetailKind.Text, "I pointed the link to the new page. All 48 pages pass now.")],
     SampleData.provenance, at(12), at(12), at(13), [], "builder", "Builder");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -90,7 +89,7 @@ describe("the messages page's docs shot of a reply's next reply joined below its
     AppearanceFixture.reset();
   });
 
-  it("shows the reply's footer and, a block gap below its Copy and Show stats, the next reply joined in its message, in light and dark", async () => {
+  it("shows two replies under one name with one Copy and one Show stats under the second, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -98,7 +97,8 @@ describe("the messages page's docs shot of a reply's next reply joined below its
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(3), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shownReply("r1")?.querySelector(".nol-message-copy")).not.toBeNull();
+      expect(shownReply("r1")?.querySelector(".nol-message-copy")).toBeNull();
+      expect(shownReply("r2")?.querySelector(".nol-message-copy")).toBeInstanceOf(HTMLElement);
       expect(shownReply("r2")?.querySelector("nol-message.nol-message-continuation")).not.toBeNull();
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();

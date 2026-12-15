@@ -36,7 +36,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 
 - **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line at the reply's top.
   Off, a reply's live step and then its **Working for** line sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
-  On, the line sits at the reply's top, under its name.
+  On, the line sits at the reply's top, under its name; when several replies stand under one name, it sits at the top of the newest.
 - **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
 - **Why a reply started**, off by default, opens a reply you didn't ask for with what started it, such as "Started when the background task Run the probes ended.", or a session compacted while it sat idle.

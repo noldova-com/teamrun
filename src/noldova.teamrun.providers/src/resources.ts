@@ -600,6 +600,8 @@ export class Resources {
   public static readonly acpToolCall: string = "tool_call";
   public static readonly acpToolUpdate: string = "tool_call_update";
   public static readonly acpPlanUpdate: string = "plan";
+  public static readonly acpPromptWorkUpdates: readonly string[] = [Resources.acpUserChunk, Resources.acpMessageChunk, Resources.acpThoughtChunk, Resources.acpToolCall,
+    Resources.acpToolUpdate, Resources.acpPlanUpdate];
   public static readonly acpCurrentModeUpdate: string = "current_mode_update";
   public static readonly acpEntriesField: string = "entries";
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>> = {

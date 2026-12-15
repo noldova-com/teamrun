@@ -353,7 +353,20 @@ export class PiTurnTests {
   }
 
   @TestMethod
-  public async refusesAnUnreadableApprovalAndIgnoresWhatNeedsNoAnswer(): Promise<void> {
+  public async asksForAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const input = `${"{\"a\":".repeat(100)}{}${"}".repeat(100)}`;
+
+    PiTurnTests.feed(turn, { type: "extension_ui_request", id: "a1", method: "confirm", title: Resources.piApprovalTitle, message: `{"toolName":"plan","input":${input}}` });
+    await turn.drainAsync();
+
+    Assert.areEqual(1, listener.asks.length);
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("levels deep, so TeamRun left the rest out."));
+  }
+
+  @TestMethod
+  public async refusesAnUnreadableApprovalWithANoteThatSaysWhyAndIgnoresWhatNeedsNoAnswer(): Promise<void> {
     const replies: JsonObject[] = [];
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, replies);
@@ -364,6 +377,7 @@ export class PiTurnTests {
 
     Assert.areEqual(JSON.stringify([{ type: "extension_ui_response", id: "c2", confirmed: false }]), JSON.stringify(replies));
     Assert.areEqual(0, listener.asks.length);
+    Assert.areEqual(1, listener.texts.filter(u => u.startsWith(Resources.formatPiApprovalFailed(""))).length);
     Assert.areEqual(0, listener.questionAsks.length);
   }
 

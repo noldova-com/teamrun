@@ -27,6 +27,7 @@ import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { TeammateStatusStoreService } from "../../../src/app/services/teammate-status-store.service";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -117,7 +118,7 @@ describe("TeammateStatusStoreService", () => {
   });
 
   it("names every status the cards show", () => {
-    expect(Object.values(TeammateStatus)).toEqual(["Working", "WaitingForYou", "Idle", "UsageLimit", "Stopped"]);
+    expect(Object.values(TeammateStatus)).toEqual(["Working", "WaitingForYou", "ForYou", "Idle", "CannotWork", "UsageLimit"]);
     expect(Object.values(TeammateStopReason)).toEqual(["ProviderDeleted", "ProviderTurnedOff", "SignedOut", "KindMissing"]);
   });
 
@@ -188,6 +189,36 @@ describe("TeammateStatusStoreService", () => {
     expect(ChatStoreService.of(context).pendingApprovals().map(t => t.messageId)).toEqual(["m9"]);
   });
 
+  it("is blue while a flag of its own is open, though a wait comes first, and a limit or a provider that can't serve once no reply runs", async () => {
+    await create();
+
+    SampleFlags.emitIn(context, "c2", SampleFlags.of("f1", "Which branch?", "alice", "c2"), SampleFlags.of("f2", "Sign me in.", "offline", "c2"),
+      SampleFlags.of("f3", "Read this.", null, "c2"));
+    const flagged = [...statuses(), store.statusOf("offline")(), store.isWorking("alice")];
+    context.emit(EventName.MessageCreated, reply("r1", "c1", "alice", MessageStatus.Running).toJson());
+    const working = [...statuses(), store.isWorking("alice")];
+    context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
+    const usedUp = statuses();
+    context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut).toJson());
+    const signedOut = statuses();
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn).toJson());
+    const back = statuses();
+    context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.AwaitingApproval).toJson());
+    const waiting = statuses();
+    context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.Completed).toJson());
+    context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
+    const limited = statuses();
+    context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
+    SampleFlags.emitIn(context, "c2");
+
+    expect([usedUp, signedOut, back]).toEqual([[TeammateStatus.ForYou, TeammateStatus.UsageLimit], [TeammateStatus.ForYou, TeammateStatus.CannotWork],
+      [TeammateStatus.ForYou, TeammateStatus.Idle]]);
+    expect([flagged, working, waiting, limited, statuses()]).toEqual([
+      [TeammateStatus.ForYou, TeammateStatus.Idle, TeammateStatus.CannotWork, false], [TeammateStatus.ForYou, TeammateStatus.Idle, true],
+      [TeammateStatus.WaitingForYou, TeammateStatus.Idle], [TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.Idle, TeammateStatus.Idle]]);
+  });
+
   it("is at its usage limit only while no Sustain account that can reply has room", async () => {
     await create(t => {
       t.teammates = [sustaining(t.alice, true, ["gone", "a2"]), sustaining(t.bob, true, ["off", "out", "old"]), sustaining(t.reviewer, false, ["a2"]),
@@ -212,7 +243,7 @@ describe("TeammateStatusStoreService", () => {
 
     context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
     context.emit(EventName.MessageCreated, reply("r1", "c1", "bob", MessageStatus.Running).toJson());
-    expect([...statuses(), store.statusOf("offline")()]).toEqual([TeammateStatus.UsageLimit, TeammateStatus.Working, TeammateStatus.Stopped]);
+    expect([...statuses(), store.statusOf("offline")()]).toEqual([TeammateStatus.UsageLimit, TeammateStatus.Working, TeammateStatus.CannotWork]);
 
     context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
     expect(store.statusOf("alice")()).toBe(TeammateStatus.Idle);
@@ -221,17 +252,19 @@ describe("TeammateStatusStoreService", () => {
   it("is stopped, and says why, while it can't run until the person fixes its provider: deleted, turned off, signed out or of a kind TeamRun lacks", async () => {
     await create();
     const stop = (id: string): readonly [TeammateStatus, TeammateStopReason | null] => [store.statusOf(id)(), store.stopReasonOf(id)()];
+    expect([store.stopTextOf("offline"), store.stopTextOf("alice")]).toEqual(["Its provider was deleted", null]);
     expect([stop("offline"), stop("deleted"), stop("alice")]).toEqual([
-      [TeammateStatus.Stopped, TeammateStopReason.ProviderDeleted], [TeammateStatus.Stopped, TeammateStopReason.ProviderDeleted], [TeammateStatus.Idle, null]
+      [TeammateStatus.CannotWork, TeammateStopReason.ProviderDeleted], [TeammateStatus.CannotWork, TeammateStopReason.ProviderDeleted], [TeammateStatus.Idle, null]
     ]);
 
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "codex", false).toJson());
-    expect(stop("alice")).toEqual([TeammateStatus.Stopped, TeammateStopReason.ProviderTurnedOff]);
+    expect(stop("alice")).toEqual([TeammateStatus.CannotWork, TeammateStopReason.ProviderTurnedOff]);
+    expect(store.stopTextOf("alice")).toBe("Work is turned off");
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut).toJson());
     expect([stop("alice"), stop("bob")])
-      .toEqual([[TeammateStatus.Stopped, TeammateStopReason.SignedOut], [TeammateStatus.Stopped, TeammateStopReason.SignedOut]]);
+      .toEqual([[TeammateStatus.CannotWork, TeammateStopReason.SignedOut], [TeammateStatus.CannotWork, TeammateStopReason.SignedOut]]);
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "retired").toJson());
-    expect(stop("alice")).toEqual([TeammateStatus.Stopped, TeammateStopReason.KindMissing]);
+    expect(stop("alice")).toEqual([TeammateStatus.CannotWork, TeammateStopReason.KindMissing]);
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn).toJson());
     expect([stop("alice"), stop("bob")]).toEqual([[TeammateStatus.Idle, null], [TeammateStatus.Idle, null]]);
   });

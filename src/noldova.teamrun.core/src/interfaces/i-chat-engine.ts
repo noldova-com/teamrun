@@ -114,4 +114,5 @@ export interface IChatEngine {
   waitSubAgents(params: SubAgentWaitParams): Promise<SubAgentWaitResult>;
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
   startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
+  runningReplyOf(senderToken: string): Message;
 }

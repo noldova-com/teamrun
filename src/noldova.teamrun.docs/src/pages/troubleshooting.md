@@ -99,7 +99,8 @@ On a Linux desktop without a keyring, outside sessions stay off.
 See [Outside agents](outside-sessions.md).
 
 **A page stopped responding.**
-TeamRun stops it; choose **Reload** in its toolbar.
+TeamRun covers it until it answers again.
+To start it again at once, choose **Reload**.
 The rest of TeamRun is fine.
 
 ## Claude Code and Codex

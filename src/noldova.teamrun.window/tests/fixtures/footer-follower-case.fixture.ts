@@ -24,6 +24,7 @@ export class FooterFollowerCase {
   public readonly joined: boolean;
   public readonly footerAlways: boolean;
   public readonly shown: string;
+  public readonly place: string;
 
   public constructor(first: string, next: Message, joined: boolean, footerAlways: boolean) {
     this.first = first;
@@ -31,6 +32,7 @@ export class FooterFollowerCase {
     this.joined = joined;
     this.footerAlways = footerAlways;
     this.shown = footerAlways ? "Always" : "On hover";
+    this.place = joined ? "one text gap below that reply's text, with the one row of buttons under its own text" : "the block gap below that reply's footer row and clear of its buttons";
   }
 
   private static note(): Message {

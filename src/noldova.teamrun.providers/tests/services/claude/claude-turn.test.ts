@@ -859,6 +859,30 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async showsAToolUseThatNestsTooDeepWithTheRestLeftOutAndAllowsItWithItsWholeInput(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));
+    let deep: Record<string, unknown> = {};
+    for (let level = 1; level < 100; level++)
+      deep = { a: deep };
+
+    const decided = await turn.decide("Deep", deep, new AbortController().signal, "tu-1");
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-1", "none", "high", []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "Deep", deep), SdkMessages.toolUse("tu-2", "Bash", { command: "ls" })],
+        "claude-sonnet-5"),
+      SdkMessages.success("s-1", "All done")
+    ]));
+
+    const note = "Nested more than 64 levels deep, so TeamRun left the rest out.";
+    Assert.isTrue(decided.behavior === "allow" && decided.updatedInput === deep);
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes(note));
+    Assert.isTrue(listener.details.some(t => JSON.stringify(t.payload).includes(note)));
+    Assert.isTrue(listener.details.some(t => t.kind === DetailKind.Command));
+  }
+
+  @TestMethod
   public async decidesToolUseThroughTheListener(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("allow", "deny");

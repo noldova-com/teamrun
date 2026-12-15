@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { signal } from "@angular/core";
+import { effect, Injector, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -23,6 +23,7 @@ import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
 import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
+import { EarlierRead } from "./earlier-read.fixture";
 import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { HistoryView } from "./history-view.fixture";
@@ -37,7 +38,9 @@ export class OtherChatsFeed {
   private readonly messages: Message[] = [];
   private readonly pages: ListedPages = new ListedPages(() => this.messages);
   private readonly earlier: DeferredResponse = new DeferredResponse();
-  private readonly fixture: ComponentFixture<HistoryComponent>;
+  private readonly reads: EarlierRead[] = [];
+  private longReadRows: number = Number.POSITIVE_INFINITY;
+  private fixture: ComponentFixture<HistoryComponent>;
 
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
@@ -50,7 +53,7 @@ export class OtherChatsFeed {
         .map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
-      .answer(MethodName.MessagePage, t => this.pages.pageOf(t));
+      .answer(MethodName.MessagePage, t => this.pageOf(t));
     ChatDetails.register(this.context);
     const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
       ChatStoreService.provider];
@@ -84,13 +87,13 @@ export class OtherChatsFeed {
     new MessageSender("c2", "t1", Required.of(names[0])));
   }
 
-  public taskWake(text: string, minute: number, origin: string = "m0"): this {
+  public taskWake(text: string, minute: number, origin: string = "m0", steps: readonly MessageDetail[] = []): this {
     const at = OtherChatsFeed.at(minute);
     const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
       { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
-      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at),
-        SampleData.detail(1, DetailKind.Text, text)], minute, "Lead", null);
+      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at), ...steps,
+        SampleData.detail(steps.length + 1, DetailKind.Text, text)], minute, "Lead", null);
   }
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
@@ -101,8 +104,20 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, null);
   }
 
+  public steer(text: string, minute: number, into: string): this {
+    return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, text, { steeredInto: into }, OtherChatsFeed.at(minute))], minute, null, null);
+  }
+
   public reply(text: string, minute: number, name: string = "Lead"): this {
     return this.add(MessageAuthor.Provider, [SampleData.detail(0, DetailKind.Text, text)], minute, name, null);
+  }
+
+  public replyFor(text: string, minute: number, seconds: number): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, "m0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)],
+      SampleData.provenance, at, at, new Date(Date.parse(at) + seconds * 1_000).toISOString(), [], "lead", "Lead", [], null));
+    return this;
   }
 
   public unasked(text: string, minute: number): this {
@@ -163,9 +178,47 @@ export class OtherChatsFeed {
   }
 
   public holdEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
-      : this.earlier.promise.then(() => this.pages.pageOf(t)));
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
+      : this.earlier.promise.then(() => this.pageOf(t)));
     return this;
+  }
+
+  public shortenLongReads(rows: number): this {
+    this.longReadRows = rows;
+    return this;
+  }
+
+  public failEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
+      : Promise.reject(new Error("The chat can't be read.")));
+    return this;
+  }
+
+  public allowEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => this.pageOf(t));
+    return this;
+  }
+
+  public longReads(): readonly EarlierRead[] {
+    return this.reads.filter(t => t.rows > Resources.messagePageSize);
+  }
+
+  public listReads(): readonly EarlierRead[] {
+    return this.reads.filter(t => t.rows <= Resources.messagePageSize);
+  }
+
+  public async readsToAsync(sequence: number): Promise<void> {
+    await new Promise<void>(resolve => {
+      const watching = effect(() => {
+        const history = this.view.store().historyOf("c1");
+        history?.revision();
+        if ((history?.held.at(0)?.sequence ?? Number.POSITIVE_INFINITY) > sequence)
+          return;
+        watching.destroy();
+        resolve();
+      }, { injector: TestBed.inject(Injector) });
+    });
+    await this.view.settleAsync();
   }
 
   public async readEarlierAsync(): Promise<void> {
@@ -173,14 +226,18 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
-  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
     const at = OtherChatsFeed.at(minute);
-    const isNew = sequence === this.messages.length;
-    const endedAt = status === MessageStatus.Completed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
-    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+    const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    this.messages[sequence] = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
-    this.messages[sequence] = message;
-    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
+    return this;
+  }
+
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+    const isNew = sequence === this.messages.length;
+    this.put(sequence, origin, details, status, minute);
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, this.messageAt(sequence).toJson());
     await this.view.settleAsync();
   }
 
@@ -244,6 +301,10 @@ export class OtherChatsFeed {
     return Required.of(this.all(selector).at(-1)).getBoundingClientRect().left;
   }
 
+  public shownTexts(selector: string): readonly string[] {
+    return this.all(selector).map(t => t.textContent.trim());
+  }
+
   public unlabelled(): string[] {
     return this.all("[aria-labelledby]").filter(t => t.getBoundingClientRect().height > 0)
       .map(t => Required.of(t.getAttribute("aria-labelledby"))).filter(t => Object.isNull(document.getElementById(t)));
@@ -289,6 +350,14 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
+  public async reopenAsync(): Promise<void> {
+    const { height, width } = this.view.element().style;
+    this.fixture.destroy();
+    this.fixture = TestBed.createComponent(HistoryComponent);
+    Object.assign(this.view.element().style, { height, width });
+    await this.openAsync();
+  }
+
   public set(name: string, value: JsonValue): this {
     this.context.changeSetting(name, value);
     return this;
@@ -328,6 +397,14 @@ export class OtherChatsFeed {
     ChatStoreService.release(this.context);
     AppearanceFixture.reset();
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+  }
+
+  private pageOf(parameters: JsonValue): JsonValue {
+    const read = MessagePageParams.fromJson(parameters);
+    if (!Object.isNull(read.beforeSequence))
+      this.reads.push(new EarlierRead(Math.max(0, read.beforeSequence - read.limit), read.beforeSequence));
+    const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
+    return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
   }
 
   private textsOf(row: HTMLElement): string[] {

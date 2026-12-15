@@ -167,4 +167,5 @@ If you stop `live-check` before it ends, the reply keeps running in its chat, **
 ## Teammates use it too
 
 In a teammate's reply, `teamrun teamrun` works in its shell as well, and a `send` there goes out as that teammate.
+There, `flag-for-person <line>` puts one line in front of you, and `remove-flag <flagId>` takes it back: see [Flags for you](messages.md#flags-for-you).
 Those chains stop at **Teammate hand-offs**, in [Settings](settings.md#replies).

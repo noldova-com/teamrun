@@ -583,6 +583,26 @@ describe("FormatterService", () => {
       .toEqual([ended, ended, command, "No tests found", ToolCallStatus.Failed]);
   });
 
+  it("says under a step's input or output, wherever it was, that a part nested too deeply to keep, and nothing for any other step", () => {
+    let deep: JsonValue = {};
+    for (let level = 1; level < 70; level++)
+      deep = { a: deep };
+    const note = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
+    const shownOf = (payload: JsonValue, result: JsonValue = null, kind: DetailKind = DetailKind.Note): (string | null | undefined)[] => {
+      const entry = new ActivityEntry(detail(0, kind, "save\nSaved", payload), Object.isNull(result) ? null : detail(1, DetailKind.Note, "Done", result));
+      const call = formatter().callOf(entry, false, null);
+      return [call.input?.text, call.output, formatter().stepOf(entry, null).body];
+    };
+
+    expect(shownOf({ tool: "save", input: deep })).toEqual([note, "Saved", `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", rawOutput: deep })).toEqual([undefined, `Saved\n${note}`, `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", input: deep, rawOutput: deep })).toEqual([note, `Saved\n${note}`, `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", input: {} }, { toolUseId: "t1", patch: deep })).toEqual([undefined, `Saved\nDone\n${note}`, `Saved\nDone\n${note}`]);
+    expect(shownOf({ shellCommand: "make", shellLanguage: "bash", input: deep, output: "built" }, null, DetailKind.Command)).toEqual([`make\n${note}`, "built", `make\nbuilt\n${note}`]);
+    expect(shownOf({ tool: "save", input: { a: 1 } })).toEqual([undefined, "Saved", "Saved"]);
+    expect(formatter().callOf(new ActivityEntry(detail(0, DetailKind.Note, "save", { tool: "save", rawOutput: deep }), null), false, null).output).toBe(note);
+  });
+
   it("shows only the output when an old command starts with a blank line", () => {
     const entry = new ActivityEntry(detail(0, DetailKind.Command, "\nStill here"), null);
     const call = formatter().callOf(entry, false, null);
@@ -1308,6 +1328,18 @@ describe("FormatterService", () => {
     expect(formatter().activityLabel(waited(MessageStatus.Cancelled, null, at(30_000)), sent + 90_000)).toBe("Did not start");
   });
 
+  it("counts the replies that follow one that never started, while they work and once they end", () => {
+    const sent = Date.parse(SampleData.timestamp);
+    const at = (offset: number): string => new Date(sent + offset).toISOString();
+    const waited = (status: MessageStatus, startedAt: string | null, endedAt: string | null): Message =>
+      new Message("m9", "c1", 2, MessageAuthor.Provider, "m1", status, [detail(0, DetailKind.Text, "Said.")], SampleData.provenance, SampleData.timestamp, startedAt, endedAt);
+    const cancelled = waited(MessageStatus.Cancelled, null, at(30_000));
+    const label = (follower: Message): string => formatter().activityLabel(cancelled, sent + 60_000, null, [follower]);
+
+    expect([waited(MessageStatus.Running, at(40_000), null), waited(MessageStatus.Completed, at(40_000), at(45_000)), cancelled].map(t => label(t)))
+      .toEqual(["Working for 20s", "Worked for 5s", "Did not start"]);
+  });
+
   it("describes the model and effort a reply ran with, naming a provider's default model as the provider does", () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     const kinds = [SampleData.codex, copilot];
@@ -1501,6 +1533,15 @@ describe("FormatterService", () => {
       expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\n\nFinished the scan");
       expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed)
         .toBe(true);
+    });
+
+    it("says under its output that a part of its result was nested too deeply to keep", () => {
+      let patch: JsonValue = {};
+      for (let level = 1; level < 70; level++)
+        patch = { a: patch };
+      const shown = reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed)), detail(1, DetailKind.Note, "Found it", { toolUseId: "ta", patch })]);
+
+      expect(callOf(shown).output).toBe("claude-haiku-5\n\nFound it\n\nPart of this step is nested too deeply to keep, so TeamRun left it out.");
     });
 
     it("ends a reply's background work at the latest of its background agents' runs and their own steps, leaving out a foreground agent's", () => {

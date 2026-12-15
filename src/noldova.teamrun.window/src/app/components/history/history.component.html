@@ -18,7 +18,9 @@ LICENSE file in the root directory of this source tree.
 } @else if (rows(); as rows) {
   @let source = rows.source;
   <nol-virtual-list [source]="source" [label]="resources.historyLabel" [kind]="feed" [position]="position()" [busy]="isBusy()" [readAhead]="resources.historyReadAhead"
-    (positionChange)="remember($event)" (jumped)="jumpToLatest($event)">
+    (positionChange)="remember($event)" (jumped)="jumpToLatest($event)"
+    (pointerover)="approach(groupActivity.pointedId, $event.target)" (pointerleave)="approach(groupActivity.pointedId, null)"
+    (focusin)="approach(groupActivity.focusedId, $event.target)" (focusout)="approach(groupActivity.focusedId, $event.relatedTarget)">
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (usageHandOffOf(item); as note) {
         <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
@@ -65,7 +67,7 @@ LICENSE file in the root directory of this source tree.
             [nolVirtualRowEnd]="resources.lineRowEnd" [class.last-row]="item.id === rows.lastShownId()" />
         }
         @if (emptyWake === null || rows.areRepliesOpen(item)) {
-          <nol-teamrun-history-message [message]="shownOf(item)" [groups]="rows.isEmptyWake(item) ? null : groups()" [rows]="rows" [noteRows]="noteRows()"
+          <nol-teamrun-history-message [message]="shownOf(item)" [groups]="rows.isEmptyWake(item) ? null : groups()" [headerGroups]="headerGroups()" [rows]="rows" [noteRows]="noteRows()"
             [labelId]="emptyWake === null ? labelId : null" [class.after-line]="previousEnd !== null"
             [flashStart]="item.id === flashRowId() ? flashStart() : null"
             [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"

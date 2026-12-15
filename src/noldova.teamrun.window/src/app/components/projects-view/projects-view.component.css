@@ -145,6 +145,10 @@ nol-section-header + p.nol-teamrun-row {
   cursor: auto;
 }
 
+.nol-teamrun-row .nol-teamrun-flag {
+  cursor: pointer;
+}
+
 .nol-teamrun-muted {
   color: var(--nol-text-muted);
 }

@@ -19,6 +19,7 @@ import { ListNotArrayException } from "../exceptions/list-not-array.exception";
 import { TeammateActivity } from "../models/teammate-activity";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
+import { PersonFlagStoreService } from "./person-flag-store.service";
 
 export class TeammateStatusStoreService {
   public static readonly provider: FactoryProvider =
@@ -27,6 +28,7 @@ export class TeammateStatusStoreService {
   private static readonly stores: WeakMap<IWindowPartContext, TeammateStatusStoreService> = new WeakMap();
 
   private readonly chats: ChatStoreService;
+  private readonly flags: PersonFlagStoreService;
   private readonly context: IWindowPartContext;
   private readonly statuses: Map<string, Signal<TeammateStatus>> = new Map();
   private readonly stopReasons: Map<string, Signal<TeammateStopReason | null>> = new Map();
@@ -44,6 +46,7 @@ export class TeammateStatusStoreService {
   public constructor(chats: ChatStoreService, context: IWindowPartContext) {
     this.chats = chats;
     this.context = context;
+    this.flags = PersonFlagStoreService.of(context);
     this.repliesByTeammate = computed(() => {
       const replies = new Map<string, Message[]>();
       for (const reply of chats.workingReplies())
@@ -84,11 +87,21 @@ export class TeammateStatusStoreService {
     return status;
   }
 
+  public isWorking(teammateId: string): boolean {
+    return this.repliesOf(teammateId).length > 0;
+  }
+
+  public stopTextOf(teammateId: string): string | null {
+    const reason = this.stopReasonOf(teammateId)();
+    const provider = this.chats.providers().find(t => t.id === this.chats.teammate(teammateId)?.providerId);
+    return Object.isNull(reason) ? null : Resources.formatStopReason(reason, provider?.label ?? Resources.itsProviderLabel);
+  }
+
   public stopReasonOf(teammateId: string): Signal<TeammateStopReason | null> {
     const found = this.stopReasons.get(teammateId);
     if (!Object.isUndefined(found))
       return found;
-    const reason = computed(() => this.statusOf(teammateId)() === TeammateStatus.Stopped ? this.chats.teammateStopReason(teammateId) : null);
+    const reason = computed(() => this.statusOf(teammateId)() === TeammateStatus.CannotWork ? this.chats.teammateStopReason(teammateId) : null);
     this.stopReasons.set(teammateId, reason);
     return reason;
   }
@@ -175,13 +188,14 @@ export class TeammateStatusStoreService {
     const replies = this.repliesOf(teammateId);
     if (this.chats.waitingTeammates().has(teammateId))
       return TeammateStatus.WaitingForYou;
+    const status = this.flags.ofTeammate(teammateId).length > 0 ? TeammateStatus.ForYou : null;
     if (replies.length > 0)
-      return TeammateStatus.Working;
+      return status ?? TeammateStatus.Working;
     if (this.chats.isTeammateUnavailable(teammateId))
-      return TeammateStatus.Stopped;
+      return TeammateStatus.CannotWork;
     if (this.chats.teammates().some(t => t.id === teammateId && this.isUsedUp(t.providerId) && !this.sustainHasRoom(t)))
       return TeammateStatus.UsageLimit;
-    return TeammateStatus.Idle;
+    return status ?? TeammateStatus.Idle;
   }
 
   private sustainHasRoom(teammate: Teammate): boolean {

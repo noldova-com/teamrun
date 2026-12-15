@@ -7,10 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { ChangeOperation, type DataRecord } from "@noldova/context.data";
+import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { JsonReader } from "@noldova/context.json";
-import { Approval, type ChatIdParams } from "@noldova/teamrun.protocol";
+import type { Approval, ChatIdParams } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
@@ -30,16 +29,16 @@ export class ApprovalsService implements IApprovalsService {
     const query = Object.isNull(messageId)
       ? new SqlQuery(Resources.selectListedApprovalsByChat, [params.chatId, afterId ?? String.empty])
       : new SqlQuery(Resources.selectApprovalsByReply, [messageId, params.chatId, afterId ?? String.empty]);
-    return (await this.context.database.connection.queryAsync(query)).map(t => ApprovalsService.read(t));
+    return this.context.messageTable.reader.readApprovals(await this.context.database.connection.queryAsync(query));
   }
 
   public async listPendingAllAsync(transaction?: SqlTransaction, afterId: string | null = null): Promise<readonly Approval[]> {
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectAllPendingApprovals, [afterId ?? String.empty])))
-      .map(t => ApprovalsService.read(t));
+    return this.context.messageTable.reader.readApprovals(
+      await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectAllPendingApprovals, [afterId ?? String.empty])));
   }
 
   public async listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]> {
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectUnsentAnswers))).map(t => ApprovalsService.read(t));
+    return this.context.messageTable.reader.readApprovals(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectUnsentAnswers)));
   }
 
   public async findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null> {
@@ -47,7 +46,7 @@ export class ApprovalsService implements IApprovalsService {
     if (Object.isUndefined(record))
       return null;
 
-    return ApprovalsService.read(record);
+    return this.context.messageTable.reader.readApproval(record);
   }
 
   public async listPendingAsync(messageId: string, transaction?: SqlTransaction): Promise<readonly Approval[]> {
@@ -76,10 +75,6 @@ export class ApprovalsService implements IApprovalsService {
   }
 
   private async queryAsync(statement: string, parameter: string, transaction?: SqlTransaction): Promise<readonly Approval[]> {
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(statement, [parameter]))).map(t => ApprovalsService.read(t));
-  }
-
-  private static read(record: DataRecord): Approval {
-    return Approval.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+    return this.context.messageTable.reader.readApprovals(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(statement, [parameter])));
   }
 }

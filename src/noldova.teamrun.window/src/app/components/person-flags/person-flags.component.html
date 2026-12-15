@@ -1,0 +1,33 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (newest(); as first) {
+  <section class="flags" [attr.aria-label]="title">
+    @if (isOpen()) {
+      <div class="others">
+        @for (flag of others(); track flag.id) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: flag }" />
+        }
+      </div>
+    }
+    <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: first, more: others().length }" />
+  </section>
+}
+
+<ng-template #row let-flag let-more="more">
+  <div class="row">
+    <nol-teamrun-teammate-status aria-hidden="true" [status]="forYou" [chatId]="chatId()" [labelled]="false" />
+    <button type="button" class="line" data-truncates (click)="show(flag)" [nolTooltip]="flag.line" [nolTooltipTruncated]="true">{{ flag.line }}</button>
+    @if (more > 0) {
+      <button type="button" nol-button class="more" [variant]="text" [attr.aria-expanded]="isOpen()" (click)="isOpen.set(!isOpen())">{{
+        isOpen() ? resources.showLessLabel : resources.formatMoreFlags(more) }}</button>
+    }
+    <button type="button" nol-button class="answer" [variant]="text" (click)="answer.emit(flag)">{{ resources.answerFlagLabel }}</button>
+    <button type="button" nol-button class="done" [variant]="text" (click)="endAsync(flag)">{{ resources.doneLabel }}</button>
+  </div>
+</ng-template>

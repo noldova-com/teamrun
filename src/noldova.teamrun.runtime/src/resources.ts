@@ -542,6 +542,19 @@ export class Resources {
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
   public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
+  public static readonly flagTool: string = "teamrun_flag_for_person";
+  public static readonly flagTitle: string = "Flag something for the person";
+  public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
+    + "status, the chat's row, and above the message box, until the person is done with it or you remove it. Use it only for that, never for a report, "
+    + "and never for a question you can't go on without. You can have 5 open flags. It answers with the flag and its id.";
+  public static readonly lineArgument: string = "line";
+  public static readonly flagLineDescription: string = "What to decide or look at, in one line of at most 200 characters.";
+  public static readonly removeFlagTool: string = "teamrun_remove_flag";
+  public static readonly removeFlagTitle: string = "Remove a flag";
+  public static readonly removeFlagDescription: string = "Removes one of your open flags for the person, once the person answered it or it no longer matters.";
+  public static readonly flagIdArgument: string = "flag_id";
+  public static readonly flagIdDescription: string = "The flag's id, as teamrun_flag_for_person answered it.";
+  public static readonly flagNoRunningTurn: string = "This call's turn has ended, so it can't flag anything or remove a flag.";
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "

@@ -8,8 +8,6 @@
 
 :host {
   display: inline-flex;
-  align-items: center;
-  gap: calc(var(--nol-space-1) + var(--nol-space-half));
   min-width: 0;
   color: var(--nol-text);
 }
@@ -18,8 +16,19 @@
   color: var(--nol-warning);
 }
 
+:host(.for-you) {
+  color: var(--nol-accent);
+}
+
 :host(.stopped) {
   color: var(--nol-status-failed);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--nol-space-1) + var(--nol-space-half));
+  min-width: 0;
 }
 
 .dot {
@@ -35,6 +44,10 @@
   animation: fade 1.6s ease-in-out infinite;
 }
 
+.fading {
+  animation: fade 1.6s ease-in-out infinite;
+}
+
 @keyframes fade {
   0%,
   100% {
@@ -47,7 +60,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .working {
+  .working,
+  .fading {
     animation: none;
   }
 }
@@ -56,7 +70,15 @@
   color: var(--nol-warning);
 }
 
+.for-you {
+  color: var(--nol-accent);
+}
+
 .stopped {
+  box-sizing: border-box;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-width: 0.125rem;
   color: var(--nol-status-failed);
 }
 
