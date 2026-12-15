@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { cpSync } from "node:fs";
+
 import { ChangeOperation } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
-import { ChangeEntity, DatabaseContext, type ILog, Resources } from "@noldova/teamrun.core";
+import { ChangeEntity, DatabaseContext, type ILog, type ITimer, Resources } from "@noldova/teamrun.core";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { RecordedRests } from "./recorded-rests.fixture.js";
@@ -16,6 +18,7 @@ import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
 
 export class MessageChangeHost implements AsyncDisposable {
   public static readonly DEEP: string = `${"{\"a\":".repeat(100)}{}${"}".repeat(100)}`;
+  private static readonly SHARED_MEMORY: string = "-shm";
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
   private readonly directory: TemporaryDataDirectory;
   public readonly context: DatabaseContext;
@@ -25,12 +28,18 @@ export class MessageChangeHost implements AsyncDisposable {
     this.context = context;
   }
 
-  public static async createAsync(log: ILog | null = null): Promise<MessageChangeHost> {
+  public static async createAsync(log: ILog | null = null, timer: ITimer = new RecordedRests()): Promise<MessageChangeHost> {
     const directory = new TemporaryDataDirectory();
-    const host = new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, new RecordedRests()));
+    const host = new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, timer));
     await host.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
       [MessageChangeHost.TIME, MessageChangeHost.TIME]));
     return host;
+  }
+
+  public async openCopyAsync(): Promise<MessageChangeHost> {
+    const directory = new TemporaryDataDirectory();
+    cpSync(this.directory.path, directory.path, { recursive: true, filter: t => !t.endsWith(MessageChangeHost.SHARED_MEMORY) });
+    return new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, null, new RecordedRests()));
   }
 
   public get connection(): SqlConnection {
@@ -40,6 +49,10 @@ export class MessageChangeHost implements AsyncDisposable {
   public static jsonOf(id: string, text: string = id): string {
     return JSON.stringify(new Message(id, "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, MessageChangeHost.TIME)], null, MessageChangeHost.TIME, null, MessageChangeHost.TIME).toJson());
+  }
+
+  public static headerOf(id: string): string {
+    return JSON.stringify(Message.fromJson(JSON.parse(MessageChangeHost.jsonOf(id))).withDetails([], false).toJson());
   }
 
   public static idOf(id: string): string {
@@ -56,6 +69,10 @@ export class MessageChangeHost implements AsyncDisposable {
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, id, operation, payload);
   }
 
+  public async waitAsync(id: string, position: number, json: string): Promise<void> {
+    await this.connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [position, json, MessageChangeHost.TIME, id]));
+  }
+
   public async oweAsync(): Promise<void> {
     await this.connection.executeAsync(new SqlQuery(Resources.oweMessageChanges));
   }
@@ -67,6 +84,10 @@ export class MessageChangeHost implements AsyncDisposable {
 
   public async readFeedAsync(): Promise<readonly string[]> {
     return (await this.context.database.changeFeed.readAfterAsync(0, 10_000)).map(t => `${t.entityId} ${t.operation} ${t.payload}`);
+  }
+
+  public async readMessagesAsync(): Promise<readonly string[]> {
+    return (await this.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence"))).map(t => t.readString(Resources.jsonColumn));
   }
 
   public async readOwedAsync(): Promise<string> {

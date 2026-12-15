@@ -605,7 +605,7 @@ export class Resources {
   public static readonly selectUnjoinedRepliesByIds: string =
     "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly selectOpenReplyStepsByIds: string =
-    "SELECT messageId AS id, json FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+    "SELECT messageId AS id, json, position FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly selectOpenReplyParts: string =
     `SELECT id, json, ${Resources.headerPosition} AS position FROM messages WHERE id = ? UNION ALL SELECT messageId, json, position FROM openReplySteps WHERE messageId = ?`;
   public static readonly upsertOpenReplyStep: string =

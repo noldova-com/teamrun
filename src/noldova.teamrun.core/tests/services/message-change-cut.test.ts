@@ -10,8 +10,9 @@ import { mock } from "node:test";
 
 import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, MessageChangeCut, Resources } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageDetail } from "@noldova/teamrun.protocol";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
@@ -53,22 +54,32 @@ export class MessageChangeCutTests {
   }
 
   @TestMethod
-  public async keepsTheCopyOfAMessageWhoseWaitingStepCannotBeRead(): Promise<void> {
+  public async cutsTheCopyOfAMessageWhoseWaitingHeaderAndStepsCanBeReadAndKeepsEveryOther(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const step = JSON.stringify(new MessageDetail(1, DetailKind.Text, "More", null, "t").toJson());
-    await host.saveAsync("broken", 0);
-    await host.saveAsync("whole", 1);
-    await host.connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [1, "{}", "t", "broken"]));
-    await host.connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [1, step, "t", "whole"]));
-    await host.copyAsync("broken");
-    await host.copyAsync("whole");
+    const header = Resources.headerPosition;
+    const ids = ["step", "header", "both", "brokenStep", "brokenHeader", "foreignHeader", "stepAsHeader", "headerAsStep"];
+    for (const [i, id] of ids.entries()) {
+      await host.saveAsync(id, i);
+      await host.copyAsync(id, ChangeOperation.Insert, MessageChangeHost.jsonOf(id, "Saved in the feed"));
+    }
+    await host.waitAsync("step", 1, step);
+    await host.waitAsync("header", header, MessageChangeHost.headerOf("header"));
+    await host.waitAsync("both", header, MessageChangeHost.headerOf("both"));
+    await host.waitAsync("both", 1, step);
+    await host.waitAsync("brokenStep", 1, "{}");
+    await host.waitAsync("brokenHeader", header, "{}");
+    await host.waitAsync("foreignHeader", header, MessageChangeHost.headerOf("another"));
+    await host.waitAsync("stepAsHeader", header, step);
+    await host.waitAsync("headerAsStep", 1, MessageChangeHost.headerOf("headerAsStep"));
     await host.oweAsync();
     const cut = new MessageChangeCut(host.connection);
 
     await cut.runAsync(new AbortController().signal);
 
-    Assert.areEqual(`broken Insert ${MessageChangeHost.jsonOf("broken")}\nwhole Insert ${MessageChangeHost.idOf("whole")}`, (await host.readFeedAsync()).join("\n"));
-    Assert.areEqual(1, cut.keptCount);
+    Assert.areEqual(ids.map((t, i) => `${t} Insert ${i < 3 ? MessageChangeHost.idOf(t) : MessageChangeHost.jsonOf(t, "Saved in the feed")}`).join("\n"),
+      (await host.readFeedAsync()).join("\n"));
+    Assert.areEqual(ids.length - 3, cut.keptCount);
   }
 
   @TestMethod
@@ -162,6 +173,41 @@ export class MessageChangeCutTests {
     Assert.isTrue(await MessageChangeCutTests.countPagesAsync(host) < pages / 2, `${pages}`);
     Assert.areEqual("", await host.readOwedAsync());
     Assert.areEqual(Resources.formatMessageChangesKept(1), log.lines.join("|"));
+  }
+
+  @TestMethod
+  @TestData("closed")
+  @TestData("killed")
+  public async anAppThatEndsDuringTheCutLosesNoMessageAndTheNextStartFinishesIt(way: string): Promise<void> {
+    const timer = new ManualTimer();
+    await using host = await MessageChangeHost.createAsync(null, timer);
+    const ids = Array.from({ length: Resources.indexStepRows + 2 }, (_, i) => `m${i + 1}`);
+    for (const [i, id] of ids.entries()) {
+      await host.saveAsync(id, i + 1);
+      await host.copyAsync(id);
+    }
+    await host.oweAsync();
+    const resting = timer.delayed;
+    host.context.reclaimOwedSpace();
+    await resting;
+    if (way === "closed")
+      await host.context[Symbol.asyncDispose]();
+
+    await using next = await host.openCopyAsync();
+    const messages = (await next.readMessagesAsync()).join("\n");
+    const owed = await next.readOwedAsync();
+    const position = await next.readPositionAsync() ?? 0;
+    const copies = (await next.readFeedAsync()).filter(t => t.includes("details")).length;
+    next.context.reclaimOwedSpace();
+    await next.context.whenReclaimedAsync();
+
+    Assert.areEqual(ids.map(t => MessageChangeHost.jsonOf(t)).join("\n"), messages);
+    Assert.areEqual(`${Resources.changesWork},${Resources.vacuumWork}`, owed);
+    Assert.isTrue(position > 0 && position < ids.length, String(position));
+    Assert.areEqual(ids.length - position, copies);
+    Assert.areEqual(messages, (await next.readMessagesAsync()).join("\n"));
+    Assert.areEqual(ids.map(t => `${t} Insert ${MessageChangeHost.idOf(t)}`).join("\n"), (await next.readFeedAsync()).join("\n"));
+    Assert.areEqual("", await next.readOwedAsync());
   }
 
   @TestMethod

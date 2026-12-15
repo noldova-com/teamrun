@@ -4289,7 +4289,7 @@ export declare class Resources {
   public static readonly selectUnjoinedReplyById: string;
   /** Selects the ids of the messages that have rows in `openReplySteps`, among a JSON array of ids. */
   public static readonly selectUnjoinedRepliesByIds: string;
-  /** Selects the rows of `openReplySteps` of the messages among a JSON array of ids: each row's message id and JSON. */
+  /** Selects the rows of `openReplySteps` of the messages among a JSON array of ids: each row's message id, JSON and position. */
   public static readonly selectOpenReplyStepsByIds: string;
   /** Selects a message's stored JSON, at `headerPosition`, and its rows of `openReplySteps`, each as it is, by its id given twice. */
   public static readonly selectOpenReplyParts: string;
@@ -9700,11 +9700,12 @@ export declare class MessageChangeCut extends SteppedWork {
   public static isReadable(record: DataRecord): boolean;
 
   /**
-   * Reads whether a row of `openReplySteps` holds a step: its JSON decodes as one.
-   * @param record The row's JSON.
-   * @returns Whether it does.
+   * Reads whether a row of `openReplySteps` can be joined to its message: at `Resources.headerPosition` its JSON decodes as a message with the
+   * same id, and at any other position as a step.
+   * @param record The row's message id, position and JSON.
+   * @returns Whether it can.
    */
-  public static isReadableStep(record: DataRecord): boolean;
+  public static isReadablePart(record: DataRecord): boolean;
 
   /**
    * Reads `Resources.selectOwedMessageChanges`, takes the next changes with `Resources.selectMessageChangeStepRows`, at least one and as many as

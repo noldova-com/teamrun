@@ -28,8 +28,8 @@ export class MessageChangeCut extends SteppedWork {
     return MessageChangeCut.reads(record, t => Message.fromJson(t.toJson()).id === id);
   }
 
-  public static isReadableStep(record: DataRecord): boolean {
-    return MessageChangeCut.reads(record, t => {
+  public static isReadablePart(record: DataRecord): boolean {
+    return record.readInteger(Resources.positionColumn) === Resources.headerPosition ? MessageChangeCut.isReadable(record) : MessageChangeCut.reads(record, t => {
       MessageDetail.fromJson(t.toJson());
       return true;
     });
@@ -49,7 +49,7 @@ export class MessageChangeCut extends SteppedWork {
     const copied = await transaction.queryAsync(new SqlQuery(Resources.selectCopiedMessages, [position, end]));
     const copiedIds = JSON.stringify(copied.map(t => t.readString(Resources.idColumn)));
     const steps = await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyStepsByIds, [copiedIds]));
-    const broken = new Set(steps.filter(t => !MessageChangeCut.isReadableStep(t)).map(t => t.readString(Resources.idColumn)));
+    const broken = new Set(steps.filter(t => !MessageChangeCut.isReadablePart(t)).map(t => t.readString(Resources.idColumn)));
     for (const record of copied) {
       const id = record.readString(Resources.idColumn);
       if (!Object.isNull(record.readNullableString(Resources.jsonColumn)) && !broken.has(id) && MessageChangeCut.isReadable(record))

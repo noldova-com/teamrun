@@ -159,6 +159,6 @@ export class MessageTable {
 
   private async isReadableAsync(messageId: string, transaction: SqlTransaction): Promise<boolean> {
     return (await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyParts, [messageId, messageId])))
-      .every(t => t.readInteger(Resources.positionColumn) === Resources.headerPosition ? MessageChangeCut.isReadable(t) : MessageChangeCut.isReadableStep(t));
+      .every(t => MessageChangeCut.isReadablePart(t));
   }
 }
