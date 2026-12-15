@@ -14,6 +14,7 @@ export class ProvidersApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     const expected = [
+      "WorkSlots",
       "AbortTimer", "AgentSdkQueryFactory", "AppServerClient", "AppServerClientInfo", "AppServerException", "AppServerInitialization", "SummaryText",
       "AppServerUnavailableException", "BoundedOutput", "TailOutput", "ClaudeAdapter", "ClaudeChat", "ClaudeCompactionReader", "ClaudeSessionFile", "ClaudeMemoryFolder", "ClaudeMemoryMerge", "ClaudeEnvironment", "ApiKeyGrant", "ApiKeyPrinter", "ApiKeyCommand", "ApiKeyServer", "ClaudeInput", "ClaudePlan", "ClaudePrompt", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
       "ClaudeDiagnostics", "ClaudeOutputScope", "ClaudeHiddenListener", "ClaudeHiddenWake", "ClaudeShownQuestions", "ClaudeKeyHandoff", "ClaudeKeyHandoffs",

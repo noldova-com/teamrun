@@ -166,6 +166,8 @@ export class FakeCodexAppServer {
       }, 10);
       return;
     }
+    if (process.env["TEAMRUN_FAKE_CODEX_STOP_METHOD"] === method && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "method-stopped")))
+      process.exit(3);
     const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
     if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined)) {
       this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
@@ -226,6 +228,8 @@ export class FakeCodexAppServer {
           this.fail(id, -32000, "the person's MCP servers would start");
         else if (params["threadId"] === "crashing")
           process.exit(3);
+        else if (String(params["threadId"]).startsWith("steps-"))
+          this.handleSteps(id, String(params["threadId"]), String(params["threadId"]));
         else if (params["threadId"] === "long" || params["threadId"] === "endless")
           this.respond(id, {
             thread: { id: String(params["threadId"]), turns: FakeCodexAppServer.turnsOver(params) }, model: "gpt-5.6-sol", reasoningEffort: null
@@ -254,6 +258,8 @@ export class FakeCodexAppServer {
           FakeCodexAppServer.holdUntilReleased("fork", id, () => this.respond(id, { thread: { id: "fork-held" }, model: "gpt-5.6-sol", reasoningEffort: null }));
         else if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
+        else if (String(params["threadId"]).startsWith("steps-"))
+          this.handleSteps(id, String(params["threadId"]), `fork-${String(params["threadId"])}`);
         else if (params["threadId"] === "busy") {
           this.forkTries += 1;
           FakeCodexAppServer.mark("fork-tries", String(this.forkTries));
@@ -1517,6 +1523,27 @@ export class FakeCodexAppServer {
   private static version(): string | undefined {
     const file = process.env["TEAMRUN_FAKE_CODEX_VERSION_FILE"];
     return file === undefined ? process.env["TEAMRUN_FAKE_CODEX_VERSION"] : readFileSync(file, "utf8").trim();
+  }
+
+  private handleSteps(id: number | string, threadId: string, opened: string): void {
+    const steps = threadId.split("-").slice(2);
+    const home = String(process.env["CODEX_HOME"]);
+    let tries = 1;
+    while (!FakeCodexAppServer.claim(join(home, `${threadId}.${tries}`)))
+      tries += 1;
+    const answer = (): void => this.respond(id, { thread: { id: opened }, model: "gpt-5.6-sol", reasoningEffort: null });
+    switch (steps[tries - 1]) {
+      case "stop":
+        return process.exit(3);
+      case "wait":
+        break;
+      case "hold":
+        FakeCodexAppServer.holdUntilReleased(`${threadId}.held`, id, answer);
+        break;
+      default:
+        answer();
+        break;
+    }
   }
 
   private static holdUntilReleased(name: string, id: number | string, answer: () => void): void {

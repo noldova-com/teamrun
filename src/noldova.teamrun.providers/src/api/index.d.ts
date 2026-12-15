@@ -1917,6 +1917,24 @@ export declare class ProcessExit {
  * The timeouts and grace periods the adapters use, in milliseconds.
  */
 /**
+ * Lets a set number of pieces of work run at once; the others wait, first come, first served.
+ */
+export declare class WorkSlots {
+  /**
+   * Creates the slots, all free.
+   * @param limit How many pieces of work run at once.
+   */
+  public constructor(limit: number);
+
+  /**
+   * Waits for a free slot and takes it.
+   * @param signal Gives up the place in the line, and rejects with its reason; `null` to wait however long it takes.
+   * @returns The slot, which is free again once disposed.
+   */
+  public takeAsync(signal: AbortSignal | null): Promise<Disposable>;
+}
+
+/**
  * Calls back once a given time passes since it last started, unless it is stopped first: a kept session's limit for sitting idle or silent.
  */
 export declare class Deadline {
@@ -5578,6 +5596,10 @@ export declare class Resources {
    * How many times a busy thread's resume is tried again.
    */
   public static readonly resumeRetryCount: number;
+  /**
+   * How many app-servers of their own Codex turns and forks try a session on at once, after the shared one stopped under them.
+   */
+  public static readonly codexTrialLimit: number;
   /**
    * Milliseconds between the tries of a busy thread's resume.
    */

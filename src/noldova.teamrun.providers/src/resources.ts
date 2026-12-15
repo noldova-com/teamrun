@@ -2101,6 +2101,7 @@ export class Resources {
   public static readonly archivedMarker: string = "is archived";
   public static readonly activeWriterMarker: string = "active writer";
   public static readonly resumeRetryCount: number = 3;
+  public static readonly codexTrialLimit: number = 3;
   public static readonly turnStartMethod: string = "turn/start";
   public static readonly threadCompactStartMethod: string = "thread/compact/start";
   public static readonly turnInterruptMethod: string = "turn/interrupt";

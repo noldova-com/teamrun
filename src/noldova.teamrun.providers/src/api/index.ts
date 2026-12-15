@@ -217,6 +217,7 @@ export { CodexUsage } from "../services/codex/codex-usage.js";
 export { CodexActivity } from "../services/codex/codex-activity.js";
 export { CodexSharedServerStatuses } from "../services/codex/codex-shared-server-statuses.js";
 export { Deadline } from "../services/deadline.js";
+export { WorkSlots } from "../services/work-slots.js";
 export { DeltaStream } from "../services/delta-stream.js";
 export { CommandLineTool } from "../services/executables/command-line-tool.js";
 export { ExecutableLocator } from "../services/executables/executable-locator.js";
