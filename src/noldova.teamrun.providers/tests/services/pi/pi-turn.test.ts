@@ -587,6 +587,22 @@ export class PiTurnTests {
     Assert.areEqual(decision === "failure" ? 2 : 0, listener.texts.filter(t => t === Resources.formatPiApprovalFailed("The window closed.")).length);
   }
 
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const replies: JsonObject[] = [];
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, replies);
+    const calls = [{ toolName: "bash", input: { command: "npm test" } }, { toolName: "read", input: { path: "a.ts" } }, { toolName: "custom", input: {} },
+      { toolName: "bash", input: { command: "npm test", timeout: 5 } }, { toolName: "edit", input: { path: "a.ts", edits: [] } },
+      { toolName: "custom", input: { name: "x" } }, { toolName: "custom" }, { toolName: "bash", input: { command: "x".repeat(600) } }];
+
+    PiTurnTests.feed(turn, ...calls.map((t, index) => ({ type: "extension_ui_request", id: `a${String(index)}`, method: "confirm",
+      title: Resources.piApprovalTitle, message: JSON.stringify(t) })));
+    await Wait.until(() => listener.asks.length === calls.length, "The listener did not see every request.");
+
+    Assert.areEqual(JSON.stringify([true, true, true, false, false, false, false, false]), JSON.stringify(listener.asks.map(t => t.isSummaryWhole)));
+  }
+
   private static async answerDialogs(answers: readonly (QuestionAnswer | null)[], expected: readonly JsonObject[]): Promise<void> {
     const replies: JsonObject[] = [];
     const listener = new RecordingTurnListener();

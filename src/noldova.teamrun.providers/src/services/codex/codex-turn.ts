@@ -17,6 +17,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import { UnsupportedServerRequestException } from "../../exceptions/unsupported-server-request.exception.js";
 import type { INotificationHandler } from "../../interfaces/i-notification-handler.js";
 import type { IServerRequestHandler } from "../../interfaces/i-server-request-handler.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
@@ -383,15 +384,19 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const toolParams = UsageValues.objectOf(approval[Resources.codexToolParamsField]);
     const tool = Object.isNull(call) ? undefined : this.toolNames.get(call);
     const isSecret = server === ProtocolResources.mcpServerName && (Object.isUndefined(tool) || SummaryText.isSecretTool(tool));
-    const values = Object.isNull(toolParams) ? String.empty : SummaryText.ofValues(JsonReader.fromValue(toolParams), isSecret);
+    const title = approval[Resources.codexToolTitleField] ?? null;
+    const summary = Object.isNull(toolParams) ? new RequestSummary(message, false)
+      : RequestSummary.ofInputs(message, JsonReader.fromValue(toolParams), isSecret);
+    const namesTool = message.includes(server) && (Object.isNull(title) || (Object.isString(title) && message.includes(title)));
     const decision = await this.listener.onApprovalRequested(new ApprovalAsk(
       this.nextRequestId(call ?? server),
       ApprovalKind.Tool,
       Resources.codexElicitationKind,
-      SummaryText.cut(values.length === 0 ? message : Resources.formatToolWithKeys(message, values)),
-      { server, message, tool: approval[Resources.codexToolTitleField] ?? null, arguments: approval[Resources.codexToolParamsField] ?? null,
+      summary.text,
+      { server, message, tool: title, arguments: approval[Resources.codexToolParamsField] ?? null,
         ...CodexTurn.askerOf(subAgent) },
-      CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once)), signal);
+      CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once),
+      summary.isWhole && namesTool && Object.isNull(subAgent)), signal);
     if (decision !== Resources.declineDecision)
       return { [Resources.acpActionField]: Resources.acpAcceptAction, [Resources.contentField]: {},
         [Resources.acpMetaField]: decision === Resources.acceptForSessionDecision ? { [Resources.codexPersistField]: Resources.codexPersistSession } : null };
@@ -417,15 +422,18 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const command = params.hasField(Resources.commandField) ? params.readNullableString(Resources.commandField) : null;
     const cwd = params.hasField(Resources.cwdField) ? params.readValue(Resources.cwdField) : null;
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
-    const summary = SummaryText.cut(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`);
+    const isAlone = Object.entries(params.toJson()).every(([key, value]) => Object.isNull(value) || Resources.codexCommandRequestFields.includes(key));
+    const summary = new RequestSummary(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`,
+      !Object.isNull(command) && isAlone && Object.isNull(subAgent));
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
       ApprovalKind.Command,
       Resources.codexCommandKind,
-      summary,
+      summary.text,
       { command, cwd, reason, ...CodexTurn.askerOf(subAgent) },
-      CodexTurn.decisions());
+      CodexTurn.decisions(),
+      summary.isWhole);
   }
 
   private createFileChangeAsk(params: JsonReader, subAgent: string | null): ApprovalAsk {

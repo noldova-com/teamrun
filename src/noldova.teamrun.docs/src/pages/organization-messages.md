@@ -71,14 +71,17 @@ When a teammate's reply waits for you to answer a permission card or a question,
 Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
 - **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
-  They show for one command, one changed file or one tool call that fits on the row whole, with the folder when the request names one.
-  A request with a warning, a reason or a sub-agent doesn't get them; the card also names the provider's own kind of request, which the row leaves out.
-- **Review** shows instead of **Allow** for anything the row can't show whole, such as a warning, a second line or a second file, a reason, or a command the row has to cut.
+  **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and the row fits it without cutting.
+  The card also names the provider's own kind of request, which the row leaves out.
+- **Review** shows instead of **Allow** for everything else.
+  That includes a command that comes with a folder, a description or a time limit the row doesn't show, a second line, a warning, a reason, a sub-agent, and a request from an earlier version.
   A request that nests too deeply to show whole also says **Part of it can't be shown**.
   It opens the request's own card under the row, with every option it offers.
 - **Answer** opens a question's card.
 
 Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
+A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
+After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
 Once you've answered, each row says how: **Allowed once** or **Denied** with when you answered, or **Withdrawn** when the reply ended first.
 If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
 Choose the chat in the line to open it and answer there instead.

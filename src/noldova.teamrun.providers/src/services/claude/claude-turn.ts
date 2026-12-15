@@ -34,6 +34,7 @@ import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, Question
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
@@ -207,9 +208,10 @@ export class ClaudeTurn {
     if (ClaudePlan.isPlanTool(toolName))
       return { behavior: Resources.allowBehavior, updatedInput: input };
     const summary = ClaudeTurn.summarize(toolName, payload);
-    const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary,
+    const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text,
       { tool: toolName, input: payload, ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent },
-        ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions());
+        ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
+      summary.isWhole && Object.isNull(subAgent) && Object.isNull(reason));
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
@@ -692,23 +694,22 @@ export class ClaudeTurn {
     return ClaudeTurn.classify(toolName) === ApprovalKind.Command ? DetailKind.Command : DetailKind.FileChange;
   }
 
-  private static summarize(toolName: string, input: JsonValue): string {
+  private static summarize(toolName: string, input: JsonValue): RequestSummary {
     if (!Object.isObject(input) || Array.isArray(input))
-      return toolName;
+      return new RequestSummary(toolName, false);
 
     const reader = JsonReader.fromValue(input, Resources.toolInputPath);
     const command = reader.hasField(Resources.claudeInputCommandKey) ? reader.readValue(Resources.claudeInputCommandKey) : null;
     if (Object.isString(command))
-      return SummaryText.cut(Resources.formatToolWithCommand(toolName, command));
+      return RequestSummary.ofTarget(toolName, command, input);
 
     for (const key of Resources.claudeInputPathKeys) {
       const path = reader.hasField(key) ? reader.readValue(key) : null;
       if (Object.isString(path))
-        return SummaryText.cut(Resources.formatToolWithCommand(toolName, path));
+        return RequestSummary.ofTarget(toolName, path, input);
     }
 
-    const values = SummaryText.ofValues(reader, SummaryText.isSecretTool(toolName));
-    return values.length === 0 ? toolName : SummaryText.cut(Resources.formatToolWithKeys(toolName, values));
+    return RequestSummary.ofInputs(toolName, reader, SummaryText.isSecretTool(toolName));
   }
 
   private static readQuestions(payload: JsonValue): readonly ApprovalQuestion[] | null {

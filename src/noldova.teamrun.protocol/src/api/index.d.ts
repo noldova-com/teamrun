@@ -3215,6 +3215,10 @@ export declare class Resources {
    */
   public static readonly summaryField: string;
   /**
+   * Name of the field saying that an approval's summary holds the whole request: `summaryWhole`.
+   */
+  public static readonly summaryWholeField: string;
+  /**
    * Name of an approval's decision timestamp field: `decidedAt`.
    */
   public static readonly decidedAtField: string;
@@ -4511,6 +4515,12 @@ export declare class Approval {
    * otherwise. A secret question's answer is left out, since it is never stored.
    */
   public readonly answers: readonly QuestionAnswer[] | null;
+  /**
+   * Whether `summary` is recorded as holding the whole request, character for character: every input, line break, space and hidden
+   * character, and no reason, folder or sub-agent beside it. `false` whenever that isn't known, for a request stored before it was
+   * recorded, and for a payload with a part nested too deeply to keep.
+   */
+  public readonly isSummaryWhole: boolean;
 
   /**
    * Initializes the approval.
@@ -4533,6 +4543,8 @@ export declare class Approval {
    * kind; copied.
    * @param answers The person's answers to an approved `Question` approval; `null`, the default,
    * otherwise; copied.
+   * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't
+   * known.
    * @throws ArgumentException when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
@@ -4554,14 +4566,15 @@ export declare class Approval {
     createdAt: string,
     decidedAt: string | null,
     questions?: readonly ApprovalQuestion[],
-    answers?: readonly QuestionAnswer[] | null);
+    answers?: readonly QuestionAnswer[] | null,
+    isSummaryWhole?: boolean);
 
   /**
    * Reads an approval from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `messageId`, `kind`, `nativeKind`,
    * `summary`, `payload`, the `options` array of objects, `status`, the nullable `decision`,
    * `createdAt`, and the nullable `decidedAt`, and optionally the `questions` and `answers`
-   * arrays, which only a `Question` approval carries.
+   * arrays, which only a `Question` approval carries, and `summaryWhole`, which is `false` when it's missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval.
    * @throws JsonException when a field is missing or invalid; the exception names the field's

@@ -48,7 +48,7 @@ describe("the organization messages page's docs shot of a manager's chat that sa
     null, at, null, at);
   const ask = new Approval("ap1", "r1", ApprovalKind.Command, "exec", "npm run dev", null,
     [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption("no", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null);
+      new ApprovalOption("no", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null, [], null, true);
   const teammates = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t")];
   const clock = new FakeClock(Date.parse(at) + 12_000);
   let context: FakeWindowPartContext;

@@ -17,7 +17,7 @@ import { userEvent } from "vitest/browser";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
-import { ClockService } from "../../../../src/app/services/clock.service";
+import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -37,8 +37,10 @@ describe("WaitingLineComponent", () => {
     new ApprovalOption("session", "Allow for this session", ApprovalOutcome.Approved, ApprovalScope.Session),
     new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)];
   const ask = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null, offered: readonly ApprovalOption[] = options, createdAt: string = at,
-    nativeKind: string = "commandExecution"): Approval => new Approval(id, "m2", kind, nativeKind, summary, payload, offered,
-      ApprovalStatus.Pending, null, createdAt, null);
+    nativeKind: string = "commandExecution", isWhole: boolean = true): Approval => new Approval(id, "m2", kind, nativeKind, summary, payload, offered,
+      ApprovalStatus.Pending, null, createdAt, null, [], null, isWhole);
+  const partly = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
+    ask(id, kind, summary, payload, options, at, "commandExecution", false);
   const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
   const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
   const note = new WaitingNote("org-bob", "m2", "Bob", at);
@@ -46,6 +48,8 @@ describe("WaitingLineComponent", () => {
     [new ApprovalOption(Resources.answerOptionId, "Answer", ApprovalOutcome.Approved, ApprovalScope.Once),
       new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null,
     [new ApprovalQuestion("unit", "Distance", text, [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)]);
+  const naming = (id: string, createdAt: string): Approval => new Approval(id, "m2", ApprovalKind.Question, "AskUserQuestion", `Which name for ${id}?`, null,
+    asking("").options, ApprovalStatus.Pending, null, createdAt, null, [new ApprovalQuestion("name", "Name", `Which name for ${id}?`, [], false, true, false)]);
   let part: WaitingLinePart;
 
   const wordsIn = (root: Element | null | undefined): string | undefined => {
@@ -108,8 +112,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("shows only the time of a decision made today, as the card does", async () => {
-    TestBed.overrideProvider(ClockService, { useValue: new FakeClock(Date.parse(later)) });
-    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later)]);
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later)], [], new FakeClock(Date.parse(later)));
     await part.showAsync(1);
 
     expect(outcomeOf(0)).toBe(`${Resources.answerLineAllowedGlyph} Allowed once You, ${TestBed.inject(TimeFormatService).time(later)}`);
@@ -132,11 +135,13 @@ describe("WaitingLineComponent", () => {
     ["a warning", ask("w", ApprovalKind.Permission, "Type into \"Card number\" on pay.example.com",
       { module: "browser", subject: "pay.example.com", risk: "High", details: [] },
       [options[0]!, options[2]!])],
-    ["a cut request", ask("c", ApprovalKind.Command, "node scripts/move-notes.ts --from notes/2025 --to archive…")],
+    ["a cut request", partly("c", ApprovalKind.Command, "node scripts/move-notes.ts --from notes/2025 --to archive…")],
     ["a second line", ask("l", ApprovalKind.Command, "npm run build\n&& npm test")],
-    ["a reason", ask("r", ApprovalKind.Command, "npm run build", { [Resources.askReasonField]: "To check the docs" })],
+    ["a request not recorded as whole", partly("p", ApprovalKind.Command, "npm run build")],
+    ["a tool not recorded as whole", partly("o", ApprovalKind.Tool, "Read notes")],
+    ["a reason", partly("r", ApprovalKind.Command, "npm run build", { [Resources.askReasonField]: "To check the docs" })],
     ["a second file", ask("f", ApprovalKind.FileChange, "src/a.ts\nsrc/b.ts")],
-    ["a sub-agent", ask("s", ApprovalKind.Command, "npm run build", { [Resources.subAgentField]: "Explorer" })],
+    ["a sub-agent", partly("s", ApprovalKind.Command, "npm run build", { [Resources.subAgentField]: "Explorer" })],
     ["an unseen character", ask("u", ApprovalKind.Command, "npm run build‮")],
     ["two ways to allow once", ask("t", ApprovalKind.Command, "npm run build", null, [options[0]!,
       new ApprovalOption("allow2", "Allow here", ApprovalOutcome.Approved, ApprovalScope.Once),
@@ -179,7 +184,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("keeps Allow for a command with its folder while the line shows them whole, and shows Review once the line cuts them", async () => {
-    const terminal = ask("t", ApprovalKind.Command, "npm run docs:build…", { command: "npm run docs:build", cwd: "/work/trail-notes" },
+    const terminal = ask("t", ApprovalKind.Command, "npm run docs:build in /work/trail-notes", { command: "npm run docs:build", cwd: "/work/trail-notes" },
       options, at, Resources.approvalTerminalNativeKind);
     part = await WaitingLinePart.createAsync(note, [terminal]);
     await widen(900);
@@ -298,6 +303,101 @@ describe("WaitingLineComponent", () => {
     await part.fixture.whenStable();
 
     expect(document.activeElement).toBe(chat);
+  });
+
+  it("ignores a press on a request that came up a moment ago, also when it took the place of the one just answered", async () => {
+    part = await WaitingLinePart.createAsync(note, [command, file, partly("a3", ApprovalKind.Command, "npm test", null)]
+      .map((t, index) => new Approval(t.id, t.messageId, t.kind, t.nativeKind, t.summary, null, options, ApprovalStatus.Pending, null,
+        new Date(Date.parse(at) + index).toISOString(), null, [], null, t.isSummaryWhole)));
+    const guard = Resources.answerLineGuardMilliseconds;
+    const decided = (): number => part.context.count(MethodName.ApprovalDecide);
+    await Wait.until(() => expect(part.rows()).toHaveLength(3));
+    await part.fixture.whenStable();
+    part.button(0, "Allow").click();
+    part.clock.advance(guard - 1);
+    part.button(0, "Deny").click();
+    const counts = [decided()];
+    part.clock.advance(1);
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual(["Allow", "Deny"]));
+    part.button(1, "Allow").click();
+    part.button(1, "Deny").click();
+    counts.push(decided());
+    part.clock.advance(guard);
+    part.button(1, "Deny").click();
+    await Wait.until(() => expect(part.buttonsOf(2)).toEqual([Resources.answerLineReview, "Deny"]));
+    counts.push(decided());
+    part.button(2, Resources.answerLineReview).click();
+    await part.fixture.whenStable();
+    const opened = [part.root.querySelector(".nol-teamrun-answer-card")];
+    await part.passGuardAsync();
+    part.button(2, Resources.answerLineReview).click();
+    await part.fixture.whenStable();
+
+    expect([counts, opened, part.root.querySelectorAll(".nol-teamrun-answer-card").length]).toEqual([[0, 1, 2], [null], 1]);
+  });
+
+  it("presses nothing for a key held down since before, and leaves other keys and single presses alone", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    const press = (target: HTMLElement, key: string, repeat: boolean): boolean =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+    const deny = part.button(0, "Deny");
+
+    expect([press(deny, "Enter", true), press(deny, " ", true), press(deny, "Tab", true), press(deny, "Enter", false), press(part.rows()[0]!, "Enter", true)])
+      .toEqual([false, false, true, true, true]);
+  });
+
+  it("moves the focus to another waiting line in the chat once this one has nothing left to answer", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    const history = document.createElement("nol-teamrun-history");
+    const other = document.createElement("button");
+    other.className = "nol-teamrun-answer-toggle";
+    other.setAttribute("data-nol-teamrun-answerable", "");
+    part.root.replaceWith(history);
+    history.append(part.root, other);
+    part.button(0, "Deny").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    await Wait.until(() => expect(document.activeElement).toBe(other));
+    history.replaceWith(part.root);
+  });
+
+  it("moves the focus to the chat's message box once nothing in the chat is left to answer", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    const store = ChatStoreService.of(part.context);
+    await store.selectConversation("org-bob");
+    const focused: string[] = [];
+    const removeComposer = CommandTargetsService.of(part.context).provideComposer("org-bob", () => focused.push("org-bob"));
+    part.button(0, "Deny").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(focused).toEqual(["org-bob"]));
+    removeComposer();
+
+    expect(outcomeOf(0)).toBeDefined();
+  });
+
+  it("never puts an answer typed for one question into the next one", async () => {
+    part = await WaitingLinePart.createAsync(note, [naming("q1", at), naming("q2", later)]);
+    await part.showAsync(2);
+    const field = (): HTMLInputElement | null => part.root.querySelector<HTMLInputElement>(".nol-teamrun-question-other");
+    part.button(0, Resources.answerLineAnswer).click();
+    await Wait.until(() => expect(field()).not.toBeNull());
+    Object.assign(field()!, { value: "Atlas" }).dispatchEvent(new Event("input"));
+    await part.fixture.whenStable();
+    const typed = part.root.querySelector(".nol-teamrun-question-card-submit")?.getAttribute("aria-disabled");
+    part.emitApproval(naming("q1", at).withCancellation(later));
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual([Resources.answerLineAnswer]));
+    await part.passGuardAsync();
+    part.button(1, Resources.answerLineAnswer).click();
+    await Wait.until(() => expect(field()).not.toBeNull());
+    PartReads.one(part.root, ".nol-teamrun-question-card-submit").click();
+    await part.fixture.whenStable();
+
+    expect([typed, field()?.value, part.context.count(MethodName.ApprovalDecide)]).toEqual([null, "", 0]);
   });
 
   it("describes each button by its own request and by who asks for it", async () => {
@@ -490,7 +590,7 @@ describe("WaitingLineComponent", () => {
     expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });
 
-  it("answers from the opened card and moves the focus back to the line after a keyboard answer", async () => {
+  it("answers from the opened card and moves the focus to the next request after a keyboard answer", async () => {
     part = await WaitingLinePart.createAsync(note, [command, file]);
     await part.showAsync(2);
     part.button(0, "Deny").focus();
@@ -498,11 +598,11 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(document.activeElement?.classList.contains("nol-teamrun-answer-toggle")).toBe(true));
     const focused = document.activeElement?.id;
     PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle").click();
-    await part.fixture.whenStable();
+    await part.passGuardAsync();
     PartReads.buttonOf(part.root.querySelector(".nol-teamrun-answer-card [data-nol-option='allow']")).click();
     await Wait.until(() => expect(part.context.count(MethodName.ApprovalDecide)).toBe(2));
 
-    expect([focused?.endsWith("-a1"), part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([true, { approvalId: "a1", optionId: "deny" }]);
+    expect([focused?.endsWith("-a2"), part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([true, { approvalId: "a1", optionId: "deny" }]);
   });
 
   it("sends one answer for a double press and none for a request no longer pending", async () => {

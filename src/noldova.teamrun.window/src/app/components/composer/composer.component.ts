@@ -770,7 +770,8 @@ export class ComposerComponent {
     if (Object.isUndefined(delivery))
       return;
     event.preventDefault();
-    void this.send(delivery);
+    if (!event.repeat)
+      void this.send(delivery);
   }
 
   protected sendAs(delivery: MessageDelivery | null): Promise<void> {

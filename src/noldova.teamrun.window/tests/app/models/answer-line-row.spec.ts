@@ -26,8 +26,8 @@ describe("AnswerLineRow", () => {
   const options = [allow, new ApprovalOption("session", label, ApprovalOutcome.Approved, ApprovalScope.Session),
     new ApprovalOption("always", "Always", ApprovalOutcome.Approved, ApprovalScope.Always), deny];
   const ask = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null, offered: readonly ApprovalOption[] = options,
-    createdAt: string = at): Approval => new Approval(id, "m2", kind, "commandExecution", summary, payload, offered, ApprovalStatus.Pending, null, createdAt,
-      null);
+    createdAt: string = at, isWhole: boolean = true): Approval => new Approval(id, "m2", kind, "commandExecution", summary, payload, offered,
+      ApprovalStatus.Pending, null, createdAt, null, [], null, isWhole);
   const question = (status: ApprovalStatus): Approval => new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
     [new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], status,
     status === ApprovalStatus.Denied ? Resources.skipOptionId : null, at, later,
@@ -45,10 +45,11 @@ describe("AnswerLineRow", () => {
     const twice = [allow, new ApprovalOption("allow2", "Allow here", ApprovalOutcome.Approved, ApprovalScope.Once), deny];
     const rows = [ask("t", ApprovalKind.Command, "npm run build", null, twice),
       ask("n", ApprovalKind.Command, "npm run build", null, [deny]), ask("c", ApprovalKind.Command, "npm run build\nnpm test"),
-      ask("d", ApprovalKind.Command, "npm run build").withDecision("deny", later)].map(t => new AnswerLineRow(t));
+      ask("d", ApprovalKind.Command, "npm run build").withDecision("deny", later),
+      ask("p", ApprovalKind.Command, "npm run build", null, options, at, false)].map(t => new AnswerLineRow(t));
 
     expect(rows.map(t => [t.allow?.id ?? null, t.line, t.canAllow])).toEqual([[null, "npm run build", false], [null, "npm run build", false],
-      ["allow", null, false], ["allow", "npm run build", false]]);
+      ["allow", null, false], ["allow", "npm run build", false], ["allow", null, false]]);
   });
 
   it("never allows on the line a request with a part nested too deeply to show, however short its words are", () => {

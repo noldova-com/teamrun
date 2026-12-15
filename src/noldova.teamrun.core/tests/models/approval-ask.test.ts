@@ -27,6 +27,8 @@ export class ApprovalAskTests {
     Assert.areEqual("Run npm test", ask.summary);
     Assert.areEqual("{\"command\":\"npm test\"}", JSON.stringify(ask.payload));
     Assert.areEqual(1, ask.options.length);
+    Assert.isFalse(ask.isSummaryWhole);
+    Assert.isTrue(new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "npm test", null, [ApprovalAskTests.accept], true).isSummaryWhole);
   }
 
   @TestMethod

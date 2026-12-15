@@ -2718,6 +2718,19 @@ describe("ComposerComponent", () => {
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
   });
 
+  it("sends nothing for an Enter held down since before the message box had the focus", async () => {
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Thanks");
+    await key("Enter", { repeat: true });
+    const held = [sent().length, box().value];
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect(held).toEqual([0, "Thanks"]);
+  });
+
   it("keeps its text and mentions while a send runs, with Backspace by a mention and Enter or Tab on the list changing nothing", async () => {
     new TeammateFixture(context);
     const answer = new DeferredResponse();

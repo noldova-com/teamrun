@@ -29,11 +29,11 @@ export class AnswerLineRow {
   public constructor(approval: Approval) {
     this.approval = approval;
     this.heading = Resources.answerLineHeadings[approval.kind];
-    this.words = ApprovalPermission.wordsOf(approval);
     this.isCode = Resources.answerLineCodeKinds.includes(approval.kind);
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
     this.isCut = ApprovalPermission.isCut(approval);
     this.line = ApprovalPermission.lineOf(approval);
+    this.words = this.line ?? ApprovalPermission.wordsOf(approval);
     const [allow, ...others] = approval.options.filter(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
     this.allow = others.length === 0 ? allow ?? null : null;
     this.deny = approval.options.find(t => t.outcome === ApprovalOutcome.Denied && t.scope === ApprovalScope.Once) ?? null;

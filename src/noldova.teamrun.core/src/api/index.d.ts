@@ -8648,6 +8648,11 @@ export declare class ApprovalAsk {
    * The options the provider offers; a copy.
    */
   public readonly options: readonly ApprovalOption[];
+  /**
+   * Whether the summary holds the whole request, character for character: every input, line break, space and hidden character, and no
+   * reason, folder or sub-agent beside it. `false` whenever the adapter can't tell.
+   */
+  public readonly isSummaryWhole: boolean;
 
   /**
    * Initializes the ask.
@@ -8657,6 +8662,7 @@ export declare class ApprovalAsk {
    * @param summary One line for the user; must not be blank.
    * @param payload The provider's payload.
    * @param options The offered options; at least one.
+   * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -8665,7 +8671,8 @@ export declare class ApprovalAsk {
     nativeKind: string,
     summary: string,
     payload: JsonValue,
-    options: readonly ApprovalOption[]);
+    options: readonly ApprovalOption[],
+    isSummaryWhole?: boolean);
 }
 
 /**

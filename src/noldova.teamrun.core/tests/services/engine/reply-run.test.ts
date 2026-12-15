@@ -2121,6 +2121,20 @@ export class ReplyRunTests {
     return { run, active, executed, approval };
   }
 
+  @TestMethod
+  public async storesWhetherARequestsSummaryHoldsAllOfItAsTheProviderRecordedIt(): Promise<void> {
+    for (const isWhole of [true, false]) {
+      await using host = await CoreHost.createAsync();
+      const { summary, options } = ReplyRunTests.ask("npm test");
+      const ask = new ApprovalAsk(summary, ApprovalKind.Command, "command", summary, null, options, isWhole);
+      const { executed, approval } = await ReplyRunTests.decidedAsync(host, ask, new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, false, "fake", null));
+      await executed;
+
+      Assert.areEqual(isWhole, approval.isSummaryWhole);
+      Assert.areEqual(isWhole, (await host.approvals.findAsync(approval.id))?.isSummaryWhole);
+    }
+  }
+
   private static allowedAsync(): Promise<void> {
     return Promise.resolve();
   }

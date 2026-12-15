@@ -69,12 +69,9 @@ export class ApprovalPermission {
   }
 
   public static lineOf(approval: Approval): string | null {
-    if (!Resources.answerLineKinds.includes(approval.kind) || ApprovalPermission.isCut(approval) || !Object.isNull(ApprovalPermission.subAgentOf(approval))
-      || !Object.isNull(ApprovalPermission.payloadTextOf(approval, Resources.askReasonField)))
-      return null;
-    const line = ApprovalPermission.shownSummaryOf(approval);
-    const asked = ApprovalPermission.terminalLineOf(approval) ?? ApprovalPermission.commandOf(approval.payload) ?? line;
-    return line.includes(Resources.ellipsis) || [line, asked.trim()].some(t => ApprovalPermission.hidesPart(t)) ? null : line;
+    const line = approval.summary;
+    const isShown = !line.includes(Resources.lineBreak) && UnseenCharacters.escape(line) === line && line.trim() === line;
+    return approval.isSummaryWhole && isShown && Resources.answerLineKinds.includes(approval.kind) ? line : null;
   }
 
   public static isCut(approval: Approval): boolean {
@@ -87,10 +84,6 @@ export class ApprovalPermission {
 
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
-  }
-
-  private static hidesPart(text: string): boolean {
-    return text.includes(Resources.lineBreak) || UnseenCharacters.escape(text) !== text;
   }
 
   private static subAgentAsksOf(approval: Approval, subAgent: string): string {

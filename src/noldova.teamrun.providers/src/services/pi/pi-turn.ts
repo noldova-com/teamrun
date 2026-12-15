@@ -15,11 +15,11 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ReadStep } from "../../models/read-step.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
-import { SummaryText } from "../summary-text.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
@@ -277,9 +277,10 @@ export class PiTurn {
     const input = call.hasField(Resources.inputField) ? call.readValue(Resources.inputField) : null;
     const controller = new AbortController();
     this.approvals.set(id, controller);
-    const ask = new ApprovalAsk(id, PiTurn.classify(tool), tool, PiTurn.summarize(tool, input), { tool, input }, [
+    const summary = PiTurn.summarize(tool, input);
+    const ask = new ApprovalAsk(id, PiTurn.classify(tool), tool, summary.text, { tool, input }, [
       new ApprovalOption(Resources.piAllowDecision, Resources.allowLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)], summary.isWhole);
     let decision: string;
     try {
       decision = await this.listener.onApprovalRequested(ask, controller.signal);
@@ -415,9 +416,9 @@ export class PiTurn {
     return ToolTitleReader.shell(command, PiTurn.dialectOf(tool), input);
   }
 
-  private static summarize(tool: string, input: JsonValue): string {
+  private static summarize(tool: string, input: JsonValue): RequestSummary {
     const target = [Resources.piCommandField, Resources.pathField].map(t => UsageValues.fieldOf(input, t)).find(t => Object.isString(t));
-    return Object.isUndefined(target) ? tool : SummaryText.cut(Resources.formatToolWithCommand(tool, String(target)));
+    return Object.isUndefined(target) ? new RequestSummary(tool, RequestSummary.holdsAll(input, null)) : RequestSummary.ofTarget(tool, String(target), input);
   }
 
   private static field(reader: JsonReader, name: string): JsonValue {

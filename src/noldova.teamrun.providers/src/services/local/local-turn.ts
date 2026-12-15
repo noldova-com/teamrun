@@ -24,6 +24,7 @@ import { LocalHostTool } from "../../models/local-host-tool.js";
 import { LocalInstructions } from "../../models/local-instructions.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
@@ -175,14 +176,17 @@ export class LocalTurn {
     const target = Object.isNull(command) ? path : command;
     const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
     await this.listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell }, itemId));
-    const result = await this.resultAsync(call, input, own, kind, summary);
+    const asked = new RequestSummary(summary, target.length <= LocalResources.summaryLength
+      && RequestSummary.holdsAll(input, target.length === 0 && Object.isNull(command) ? null : target));
+    const result = await this.resultAsync(call, input, own, kind, asked);
     await this.listener.onDetailAsync(new TurnDetail(detailKind, summary,
       { tool: call.name, input, toolUseId: call.id, ...shell, output: result.output, isError: result.isError }, itemId));
     this.history.push(LocalChatMessage.tool(call.id, result.output));
     return result.images;
   }
 
-  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null, summary: string): Promise<LocalToolResult> {
+  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null,
+    summary: RequestSummary): Promise<LocalToolResult> {
     const offered = this.tools.some(t => t.name === call.name);
     const outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory,
       this.otherFolders);
@@ -204,10 +208,10 @@ export class LocalTurn {
     }
   }
 
-  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject): Promise<boolean> {
-    const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
+  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: RequestSummary, input: JsonObject): Promise<boolean> {
+    const ask = new ApprovalAsk(id, kind, tool, summary.text, { tool, input }, [
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], summary.isWhole);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
   }
 
