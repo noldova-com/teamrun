@@ -19,16 +19,22 @@ import { EarlierPageRead } from "./earlier-page-read";
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
   private readonly reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>;
+  private readonly kept: (messages: readonly Message[]) => void;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
   private earlierRead: EarlierPageRead | null = null;
   private wantedStart: number = 0;
   private wantedEnd: number = 0;
+  private wantedAbort: AbortSignal = new AbortController().signal;
+  private landedStart: number = 0;
+  private landedEnd: number = 0;
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
 
-  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>) {
+  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>,
+    kept: (messages: readonly Message[]) => void = () => undefined) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
+    this.kept = kept;
     this.hold(page);
   }
 
@@ -47,6 +53,11 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return this.rows.get(sequence) ?? null;
   }
 
+  public distanceOf(sequence: number): number {
+    return this.wantedAbort.aborted ? ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd)
+      : ConversationHistorySource.distance(sequence, this.wantedStart, this.wantedEnd);
+  }
+
   public holdsNewest(): boolean {
     return !Object.isNull(this.slice(Math.max(0, this.length() - Resources.messagePageSize), this.length()));
   }
@@ -54,8 +65,16 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   public override async readAsync(start: number, end: number, abort: AbortSignal = new AbortController().signal): Promise<readonly Message[]> {
     this.wantedStart = start;
     this.wantedEnd = end;
-    const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end, abort);
-    this.forget(this.wantedStart, this.wantedEnd);
+    this.wantedAbort = abort;
+    const held = this.slice(start, end);
+    if (!Object.isNull(held)) {
+      this.land(start, end, abort);
+      return held;
+    }
+
+    const messages = await this.readAndHoldAsync(start, end, abort);
+    this.land(start, end, abort);
+    this.tellKept(messages);
     return messages;
   }
 
@@ -154,6 +173,19 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const first = Math.min(before - 1, Math.max(start, before - messages.length));
     this.holdRead(messages, first, before);
     this.forget(first, before);
+    this.tellKept(messages);
+  }
+
+  private land(start: number, end: number, abort: AbortSignal): void {
+    if (abort.aborted)
+      return;
+    this.landedStart = start;
+    this.landedEnd = end;
+    this.forget(start, end);
+  }
+
+  private tellKept(messages: readonly Message[]): void {
+    this.kept(messages.filter(t => !Object.isNull(this.heldAt(t.sequence))));
   }
 
   private holdRead(messages: readonly Message[], start: number, end: number): readonly Message[] {
@@ -178,7 +210,12 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return;
     const newest = this.length() - Resources.messagePageSize;
     for (const sequence of [...this.rows.keys()])
-      if (sequence < newest && (sequence < start - Resources.historyHeldRows || sequence >= end + Resources.historyHeldRows))
+      if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
+        && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows)
         this.rows.delete(sequence);
+  }
+
+  private static distance(sequence: number, start: number, end: number): number {
+    return Math.max(0, start - sequence, sequence - end + 1);
   }
 }

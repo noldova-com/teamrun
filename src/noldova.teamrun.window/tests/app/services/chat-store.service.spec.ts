@@ -2126,6 +2126,88 @@ describe("ChatStoreService", () => {
     expect([first, reads]).toEqual([["m2"], ["m2", "m0"]]);
   });
 
+  it("reads no earlier steps of a reply whose row is no longer held, and first those of the replies nearest the place the list wants", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const reads: string[] = [];
+    const rests: DeferredResponse[] = [];
+    context.answer(MethodName.MessagePage, t => {
+      const { beforeSequence, limit } = MessagePageParams.fromJson(t);
+      if (Object.isNull(beforeSequence))
+        return new MessagePage([CutContent.finished("m1199", 1199, details, false)], true, false, 1200).toJson();
+      const asked = Array.from({ length: limit }, (_, index) => beforeSequence - limit + index);
+      return new MessagePage(asked.map(u => CutContent.finished(`m${String(u)}`, u, details, true)), !asked.includes(0), true, 1200).toJson();
+    })
+      .answer(MethodName.MessageDetailsPage, t => {
+        reads.push(MessageDetailsPageParams.fromJson(t).messageId);
+        const rest = new DeferredResponse();
+        rests.push(rest);
+        return rest.promise;
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const source = Required.of(store.history());
+
+    await source.readAsync(0, 2);
+    await Wait.until(() => expect(reads).toEqual(["m1"]));
+    for (let sequence = 2; sequence < 1150; sequence++)
+      source.upsert(CutContent.finished(`m${String(sequence)}`, sequence, details, false));
+    await source.readAsync(1155, 1156);
+    await source.readAsync(1160, 1162);
+    const order = ["m1", "m1161", "m1160", "m1155"];
+    for (const [index, id] of order.entries()) {
+      await Wait.until(() => expect(reads).toHaveLength(index + 1));
+      Listed.at(rests, index).resolve(CutContent.finished(id, Number(id.slice(1)), details, false).withDetails(details.slice(0, 1)).toJson());
+    }
+    await Wait.until(() => expect([1155, 1160, 1161].map(t => source.heldAt(t)?.hasEarlierDetails)).toEqual([false, false, false]));
+
+    expect(source.heldAt(0)).toBeNull();
+    expect(reads).toEqual(order);
+  });
+
+  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back, and the far block comes late", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const reads: string[] = [];
+    const rests: DeferredResponse[] = [];
+    const far = new DeferredResponse();
+    const pageBefore = (before: number, limit: number): JsonValue => new MessagePage(Array.from({ length: limit }, (_, index) => before - limit + index)
+      .map(t => CutContent.finished(`m${String(t)}`, t, details, true)), before > limit, true, 2400).toJson();
+    context.answer(MethodName.MessagePage, t => {
+      const { beforeSequence, limit } = MessagePageParams.fromJson(t);
+      if (Object.isNull(beforeSequence))
+        return new MessagePage([CutContent.finished("m2399", 2399, details, false)], true, false, 2400).toJson();
+      return beforeSequence === 2 ? far.promise : pageBefore(beforeSequence, limit);
+    })
+      .answer(MethodName.MessageDetailsPage, t => {
+        reads.push(MessageDetailsPageParams.fromJson(t).messageId);
+        const rest = new DeferredResponse();
+        rests.push(rest);
+        return rest.promise;
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const source = Required.of(store.history());
+    for (let sequence = 1200; sequence < 2250; sequence++)
+      source.upsert(CutContent.finished(`m${String(sequence)}`, sequence, details, false));
+
+    await source.readAsync(2300, 2302);
+    await Wait.until(() => expect(reads).toEqual(["m2301"]));
+    const opened = context.count(MethodName.MessagePage);
+    const left = new AbortController();
+    const late = source.readAsync(0, 2, left.signal);
+    await Wait.until(() => expect(context.count(MethodName.MessagePage) - opened).toBe(1));
+    left.abort();
+    far.resolve(pageBefore(2, 2));
+    await late;
+    const order = ["m2301", "m2300", "m1", "m0"];
+    for (const [index, id] of order.entries()) {
+      await Wait.until(() => expect(reads).toHaveLength(index + 1));
+      Listed.at(rests, index).resolve(CutContent.finished(id, Number(id.slice(1)), details, false).withDetails(details.slice(0, 1)).toJson());
+    }
+    await Wait.until(() => expect([2300, 2301].map(t => CutContent.sequencesOf(source.heldAt(t)))).toEqual(["false [0,1]", "false [0,1]"]));
+
+    expect(reads).toEqual(order);
+  });
+
   it("stops filling a block of rows once the list no longer wants them, and asks for no further page", async () => {
     const left = new AbortController();
     context.answer(MethodName.MessagePage, t => {
