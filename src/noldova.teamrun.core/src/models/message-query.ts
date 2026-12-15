@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { DataValue } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { MessageReach } from "./message-reach.js";
@@ -23,8 +24,8 @@ export class MessageQuery {
   }
 
   public static ofPage(statement: string, chatId: string, sequence: number | null, limit: number,
-    readLength: number = Resources.messageReadLength): MessageQuery {
+    readLength: number = Resources.messageReadLength, messageLength: number = ProtocolResources.messagePageLength): MessageQuery {
     const values = Object.isNull(sequence) ? [chatId] : [chatId, sequence];
-    return new MessageQuery(statement, [...values, ...values, limit, readLength], MessageReach.ofChat(chatId));
+    return new MessageQuery(statement, [...values, messageLength, ...values, limit, readLength], MessageReach.ofChat(chatId));
   }
 }

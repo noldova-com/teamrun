@@ -14,12 +14,15 @@ import { VirtualListSource } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { HistoryReadException } from "../exceptions/history-read.exception";
+import { EarlierPageRead } from "./earlier-page-read";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
   private readonly reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
-  private earlierRead: Promise<void> | null = null;
+  private earlierRead: EarlierPageRead | null = null;
+  private wantedStart: number = 0;
+  private wantedEnd: number = 0;
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
 
@@ -49,23 +52,30 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public override async readAsync(start: number, end: number, abort: AbortSignal = new AbortController().signal): Promise<readonly Message[]> {
+    this.wantedStart = start;
+    this.wantedEnd = end;
     const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end, abort);
-    this.forget(start, end);
+    this.forget(this.wantedStart, this.wantedEnd);
     return messages;
   }
 
-  public async readEarlierAsync(start: number, before: number): Promise<void> {
-    while (!Object.isNull(this.earlierRead) && Object.isNull(this.heldAt(before - 1)))
-      await this.earlierRead.catch(() => undefined);
-    if (!Object.isNull(this.heldAt(before - 1)))
+  public async readEarlierAsync(start: number, before: number, left: AbortSignal): Promise<void> {
+    while (!Object.isNull(this.earlierRead) && Object.isNull(this.heldAt(before - 1))) {
+      this.earlierRead.join(before, left);
+      await this.earlierRead.ended;
+    }
+    if (left.aborted || !Object.isNull(this.heldAt(before - 1)))
       return;
 
-    this.earlierRead = this.readPageBeforeAsync(this.firstMissing(start, before), before);
+    const read = new EarlierPageRead(this.firstMissing(start, before), before);
+    read.join(before, left);
+    this.earlierRead = read;
     try {
-      await this.earlierRead;
+      await this.readPageBeforeAsync(read);
     }
     finally {
       this.earlierRead = null;
+      read.end();
     }
   }
 
@@ -138,8 +148,9 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return this.holdRead(await this.reader(start, end, abort, true), start, end);
   }
 
-  private async readPageBeforeAsync(start: number, before: number): Promise<void> {
-    const messages = await this.reader(start, before, new AbortController().signal, false);
+  private async readPageBeforeAsync(read: EarlierPageRead): Promise<void> {
+    const { start, before } = read;
+    const messages = await this.reader(start, before, read.abort, false);
     const first = Math.min(before - 1, Math.max(start, before - messages.length));
     this.holdRead(messages, first, before);
     this.forget(first, before);

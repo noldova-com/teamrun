@@ -11,7 +11,10 @@ import { type FactoryProvider, inject, signal, type WritableSignal } from "@angu
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { type ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type Message, MessageContentReadParams, MessageDetail, MethodName,
+  Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -26,7 +29,8 @@ export class ClippedContentService {
   };
 
   private static readonly services: WeakMap<IWindowPartContext, ClippedContentService> = new WeakMap();
-  private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error, DetailKind.FileChange];
+  private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error];
+  private static readonly changes: FileChangeReader = new FileChangeReader();
 
   private readonly context: IWindowPartContext;
   private readonly loadedSignal: WritableSignal<ReadonlyMap<string, LoadedDetail>> = signal(new Map());
@@ -67,7 +71,8 @@ export class ClippedContentService {
       const held = !t.isPartial ? undefined : loaded.get(Resources.formatClippedDetailKey(message.id, t.sequence));
       return !Object.isUndefined(held) && held.clips === ClippedContentService.clipsOf(t) ? held.detail : t;
     });
-    return details.every((t, index) => t === message.details[index]) ? message : message.withDetails(details);
+    return details.every((t, index) => t === message.details[index]) ? message
+      : message.withDetails(details, message.hasEarlierDetails).withFiles(message.files);
   }
 
   public outputStateOf(messageId: string, sequence: number, others: readonly number[]): ToolCallOutputState {
@@ -92,8 +97,19 @@ export class ClippedContentService {
     await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
   }
 
-  public loadShown(holder: object, message: Message): void {
-    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || ClippedContentService.showsImage(t)));
+  public changesLeftOf(message: Message, path: string | null = null): readonly number[] {
+    if (!message.details.some(t => t.isPartial))
+      return [];
+    const payload = ContentClip.pathOf([ProtocolResources.payloadField]);
+    const changing = ClippedContentService.changes.sequencesOf(message.details, path);
+    return message.details.filter(t => t.isPartial && (changing.includes(t.sequence) || t.cuts.some(u => u.path === payload)
+      || t.kind === DetailKind.FileChange && (Object.isNull(path) || t.cuts.length > 0))).map(t => t.sequence);
+  }
+
+  public loadShown(holder: object, message: Message, loadsChanges: boolean = true): void {
+    const changes = loadsChanges ? this.changesLeftOf(message) : [];
+    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || changes.includes(t.sequence)
+      || ClippedContentService.showsImage(t)));
     this.holders.set(holder, message.id);
     for (const detail of shown)
       void this.loadDetailAsync(message.id, detail);
@@ -114,6 +130,7 @@ export class ClippedContentService {
     this.failedSignal.update(t => new Set([...t].filter(u => u !== key)));
     let method: MethodName = MethodName.MessageContentRead;
     let path = String.empty;
+    const isChange = detail.kind === DetailKind.FileChange || ClippedContentService.holdsChange(detail);
     try {
       let item: JsonValue = { ...detail.toJson(), [ProtocolResources.clipsField]: [], [ProtocolResources.cutsField]: [] };
       let length = 0;
@@ -134,7 +151,7 @@ export class ClippedContentService {
         method = MethodName.MessageContentRead;
         path = clip.path;
         const value = await this.readAsync(messageId, detail.sequence, clip,
-          ClippedContentService.isImage(clip.segments()) || detail.kind === DetailKind.FileChange ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
+          ClippedContentService.isImage(clip.segments()) || isChange ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
         length += value.length;
         item = clip.filled(item, value);
       }
@@ -223,6 +240,11 @@ export class ClippedContentService {
 
   private static clipsOf(detail: MessageDetail): string {
     return JSON.stringify([...detail.clips, ...detail.cuts].map(t => t.toJson()));
+  }
+
+  private static holdsChange(detail: MessageDetail): boolean {
+    const patch = ContentClip.pathOf([ProtocolResources.payloadField, ProtocolResources.patchField]);
+    return ClippedContentService.changes.sequencesOf([detail]).length > 0 || detail.clips.some(t => t.path === patch);
   }
 
   private static showsImage(detail: MessageDetail): boolean {

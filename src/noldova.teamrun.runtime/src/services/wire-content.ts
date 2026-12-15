@@ -8,10 +8,14 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { ContentClip, DetailKind, MessageContentReadParams, MessagePageParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  ContentClip, DetailKind, FileChangeReader, MessageContentReadParams, MessageDetail, MessageDetailsPageParams, MessagePageParams, MethodName,
+  Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
 
 import { ContentCut } from "../models/content-cut.js";
 import { HeldCut } from "../models/held-cut.js";
+import { MessageFold } from "../models/message-fold.js";
 import { ClippedValue } from "../models/clipped-value.js";
 import { StepString } from "../models/step-string.js";
 import { Resources } from "../resources.js";
@@ -20,10 +24,13 @@ export class WireContent {
   private static readonly LISTS: readonly string[] = [MethodName.MessageList, MethodName.ApprovalList, MethodName.ApprovalListPending];
   private static readonly REPLY_PAGES: readonly string[] = [MethodName.MessageActivityPage, MethodName.MessageChangesPage, MethodName.MessagePlanPage,
     MethodName.MessageSubAgentsPage];
+  private static readonly DETAILS_PAGES: readonly string[] = [MethodName.MessageDetailsPage, MethodName.MessageDetailsAfter];
 
   public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue {
     if (method === MethodName.MessageCutRead && WireContent.isObject(result))
       return WireContent.cutRangeOf(MessageContentReadParams.fromJson(payload), result);
+    if (WireContent.DETAILS_PAGES.includes(method))
+      return WireContent.detailsPageOf(method, payload, result);
     const shortens = method === MethodName.MessagePage && WireContent.isObject(result) && MessagePageParams.fromJson(payload).shortensSteps;
     const clipped = WireContent.clippedOf(shortens ? WireContent.shortenedPageOf(result) : result);
     if (WireContent.LISTS.includes(method) && WireContent.isArray(clipped))
@@ -31,8 +38,11 @@ export class WireContent {
     if (method === MethodName.MessageListOpen && WireContent.isArray(clipped))
       return clipped.map(t => {
         const details = WireContent.isObject(t) ? t[Resources.wireDetailsField] : undefined;
-        return WireContent.isObject(t) && WireContent.isArray(details)
-          ? WireContent.withKept(t, details, WireContent.keptOf(t, details, Math.floor((ProtocolResources.messagePageLength - clipped.length - 1) / clipped.length), 0)) : t;
+        if (!WireContent.isObject(t) || !WireContent.isArray(details))
+          return t;
+        const share = Math.floor((ProtocolResources.messagePageLength - clipped.length - 1) / clipped.length);
+        const counted = WireContent.lengthOf(t) > share ? WireContent.countedOf(t, details) : t;
+        return WireContent.withKept(counted, details, WireContent.keptOf(counted, details, share, 0));
       });
     if (!WireContent.isObject(clipped) || (method !== MethodName.MessagePage && !WireContent.REPLY_PAGES.includes(method)))
       return clipped;
@@ -57,8 +67,13 @@ export class WireContent {
       return value;
     const details = value[Resources.wireDetailsField];
     if (WireContent.isMessage(value) && WireContent.isArray(details)) {
-      const clipped = WireContent.detailsOf(details, WireContent.lengthOf(value));
-      return WireContent.messageOf({ ...value, [Resources.wireDetailsField]: clipped }, clipped);
+      const length = WireContent.lengthOf(value);
+      const whole = WireContent.detailsOf(details, length);
+      if (length <= ProtocolResources.messagePageLength && whole.every((t, index) => t === details[index]))
+        return value;
+      const counted = WireContent.countedOf(value, details);
+      const clipped = counted === value ? whole : WireContent.detailsOf(details, WireContent.lengthOf(counted));
+      return WireContent.messageOf({ ...counted, [Resources.wireDetailsField]: clipped }, clipped);
     }
     if (WireContent.isApproval(value) || WireContent.isWaiting(value))
       return WireContent.itemOf(value, WireContent.lengthOf(value), WireContent.isApproval(value) ? 0 : ProtocolResources.contentClipLength);
@@ -97,31 +112,83 @@ export class WireContent {
     return chosen.length === 0 ? range : { ...clipped, [ProtocolResources.clipsField]: chosen.map(t => t.clip.toJson()) };
   }
 
+  private static countedOf(message: JsonObject, details: readonly JsonValue[]): JsonObject {
+    if (message[Resources.wireHasEarlierDetailsField] === true || !Object.isUndefined(message[ProtocolResources.filesField]))
+      return message;
+    const changes = new FileChangeReader();
+    const changing = details.filter(t => WireContent.isDetail(t)).filter(t => changes.mayChangeFiles(t[Resources.wirePayloadField] ?? null));
+    const files = changes.summariesIn(changing.map(t => MessageDetail.fromJson(t)));
+    return files.length === 0 ? message : { ...message, [ProtocolResources.filesField]: files.map(t => t.toJson()) };
+  }
+
+  private static detailsPageOf(method: string, payload: JsonValue, message: JsonValue): JsonValue {
+    const shortens = method === MethodName.MessageDetailsPage && MessageDetailsPageParams.fromJson(payload).shortensSteps;
+    const page = WireContent.clippedOf(shortens ? WireContent.shortStepsOf(message, ProtocolResources.contentShortPreviewLength) : message);
+    return WireContent.isObject(page) ? Object.fromEntries(Object.entries(page).filter(([key]) => key !== ProtocolResources.filesField)) : page;
+  }
+
   private static shortenedPageOf(page: JsonObject): JsonObject {
-    const messages = page[Resources.wireMessagesField];
-    if (!WireContent.isArray(messages) || WireContent.textLengthOf(page) <= ProtocolResources.messagePageLength)
-      return page;
+    const read = page[Resources.wireMessagesField];
     const total = WireContent.lengthOf(page);
-    if (total <= ProtocolResources.messagePageLength)
+    if (!WireContent.isArray(read) || total <= ProtocolResources.messagePageLength)
       return page;
+    const messages = read.map(t => {
+      const details = WireContent.isObject(t) && WireContent.isMessage(t) ? t[Resources.wireDetailsField] : undefined;
+      return WireContent.isObject(t) && WireContent.isArray(details) ? WireContent.countedOf(t, details) : t;
+    });
     const strings = messages.flatMap(t => WireContent.stepStringsOf(t));
     const last = Resources.wireStepPreviewLengths.length - 1;
-    let shortened = page;
+    let shortened = messages;
     for (const [index, length] of Resources.wireStepPreviewLengths.entries()) {
       if (index < last && total - strings.reduce((sum, t) => sum + t.savedAt(length), 0) > ProtocolResources.messagePageLength)
         continue;
-      shortened = { ...page, [Resources.wireMessagesField]: messages.map(t => WireContent.shortStepsOf(t, length)) };
-      if (WireContent.lengthOf(shortened) <= ProtocolResources.messagePageLength)
-        break;
+      shortened = messages.map(t => WireContent.shortStepsOf(t, length));
+      const shown = { ...page, [Resources.wireMessagesField]: shortened };
+      if (WireContent.lengthOf(shown) <= ProtocolResources.messagePageLength)
+        return shown;
     }
-    return shortened;
+    return WireContent.foldedPageOf({ ...page, [Resources.wireMessagesField]: shortened }, shortened);
   }
 
-  private static textLengthOf(value: JsonValue): number {
-    if (Object.isString(value))
-      return value.length;
-    const entries = WireContent.isArray(value) ? value : WireContent.isObject(value) ? Object.values(value) : [];
-    return entries.reduce<number>((sum, t) => sum + WireContent.textLengthOf(t), 0);
+  private static foldedPageOf(page: JsonObject, messages: readonly JsonValue[]): JsonObject {
+    const folds = messages.flatMap(t => WireContent.foldsOf(t));
+    const flagLength = WireContent.lengthOf({ [Resources.wireHasEarlierDetailsField]: true });
+    const shown = folds.reduce((sum, t) => sum - t.length + flagLength, WireContent.lengthOf(page));
+    const share = WireContent.shareOf(folds.map(t => t.length), ProtocolResources.messagePageLength - shown);
+    const folded = new Map<JsonValue, JsonObject>(folds.filter(t => t.length > share).map(t => [t.message, WireContent.foldedOf(t, share)]));
+    return { ...page, [Resources.wireMessagesField]: messages.map(t => {
+      const found = folded.get(t);
+      return Object.isUndefined(found) ? t : found;
+    }) };
+  }
+
+  private static foldsOf(message: JsonValue): MessageFold[] {
+    const details = WireContent.isObject(message) ? message[Resources.wireDetailsField] : undefined;
+    if (!WireContent.isObject(message) || !WireContent.isArray(details))
+      return [];
+    const steps = new Set(WireContent.stepsOf(details));
+    const folded = details.slice(0, -1).filter(t => WireContent.isObject(t)).filter(t => steps.has(t)
+      || t[Resources.wireKindField] === DetailKind.Reasoning || Object.isNumber(t[ProtocolResources.parentSequenceField]));
+    return [new MessageFold(message, details, folded, folded.reduce((sum, t) => sum + WireContent.lengthOf(t) + 1, 0))];
+  }
+
+  private static shareOf(lengths: readonly number[], room: number): number {
+    let before = 0;
+    const shares = lengths.toSorted((a, b) => a - b).map((t, index) => {
+      const share = Math.floor((room - before) / (lengths.length - index));
+      before += t;
+      return share;
+    });
+    return Math.max(0, ...shares);
+  }
+
+  private static foldedOf(fold: MessageFold, share: number): JsonObject {
+    let length = 0;
+    const left = new Set<JsonValue>(fold.steps.toReversed().filter(t => {
+      length += WireContent.lengthOf(t) + 1;
+      return length > share;
+    }));
+    return { ...fold.message, [Resources.wireDetailsField]: fold.details.filter(t => !left.has(t)), [Resources.wireHasEarlierDetailsField]: true };
   }
 
   private static shortStepsOf(message: JsonValue, length: number): JsonValue {
@@ -155,7 +222,7 @@ export class WireContent {
   private static collectStrings(value: JsonValue, segments: readonly (string | number)[], least: number, strings: StepString[]): void {
     if (Object.isString(value)) {
       if (!Resources.wireWholeStepFields.includes(String(segments.at(-1))))
-        strings.push(new StepString(value.length, WireContent.lengthOf(value), least,
+        strings.push(new StepString(value.length, WireContent.lengthOf(value), Math.max(least, WireContent.leastOf(value, segments)),
           WireContent.lengthOf(new ContentClip(ContentClip.pathOf(segments), value.length).toJson()) + 1));
       return;
     }
@@ -166,8 +233,16 @@ export class WireContent {
   }
 
   private static leastTextOf(step: JsonObject, text: JsonValue): number {
-    return Object.isString(text) && step[Resources.wireKindField] === DetailKind.Command
-      ? text.split(ProtocolResources.lineSeparator, 1).join(String.empty).length : 0;
+    const titled = [DetailKind.Command, DetailKind.FileChange].some(t => t === step[Resources.wireKindField]);
+    return Object.isString(text) && titled ? WireContent.firstLineOf(text) : 0;
+  }
+
+  private static leastOf(value: string, segments: readonly (string | number)[]): number {
+    return segments.at(-1) === ProtocolResources.patchField ? WireContent.firstLineOf(value) : 0;
+  }
+
+  private static firstLineOf(text: string): number {
+    return text.split(ProtocolResources.lineSeparator, 1).join(String.empty).length;
   }
 
   private static shortStepOf(step: JsonObject, length: number): JsonObject {
@@ -183,8 +258,11 @@ export class WireContent {
     if (Object.isString(value)) {
       if (value.length <= Math.max(length, Resources.wireStepWholeLength) || Resources.wireWholeStepFields.includes(String(segments.at(-1))))
         return value;
+      const shown = Math.max(length, WireContent.leastOf(value, segments));
+      if (value.length <= shown)
+        return value;
       clips.push(new ContentClip(ContentClip.pathOf(segments), value.length).toJson());
-      return WireContent.previewOf(value, length);
+      return WireContent.previewOf(value, shown);
     }
     if (WireContent.isArray(value))
       return value.map((t, index) => WireContent.shortValueOf(t, [...segments, index], length, clips));
@@ -193,7 +271,7 @@ export class WireContent {
   }
 
   private static isStep(detail: JsonObject): boolean {
-    return detail[Resources.wireKindField] === DetailKind.Command || (detail[Resources.wireKindField] === DetailKind.Note
+    return [DetailKind.Command, DetailKind.FileChange].some(t => t === detail[Resources.wireKindField]) || (detail[Resources.wireKindField] === DetailKind.Note
       && [ProtocolResources.toolField, ProtocolResources.toolUseIdField].some(t => Object.isString(WireContent.payloadFieldOf(detail, t))));
   }
 

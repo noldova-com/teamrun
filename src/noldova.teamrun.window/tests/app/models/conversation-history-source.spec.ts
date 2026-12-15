@@ -31,6 +31,7 @@ class ChangeLog implements IVirtualListObserver {
 }
 
 describe("ConversationHistorySource", () => {
+  const kept = new AbortController().signal;
   const message = (sequence: number, status: MessageStatus = MessageStatus.Completed): Message =>
     SampleData.withStatus(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
       SampleData.timestamp), status);
@@ -73,6 +74,35 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m0")).toBeNull();
   });
 
+  it("stops an earlier read once every row that wanted it is left, holds nothing of it, and keeps it while one still does", async () => {
+    const aborts: AbortSignal[] = [];
+    const answers: (() => void)[] = [];
+    const source = new ConversationHistorySource(page(range(90, 100), 100), (start, end, abort) => new Promise((resolve, reject) => {
+      aborts.push(abort);
+      answers.push(() => abort.aborted ? reject(new Error("The rows were left.")) : resolve(range(start, end)));
+    }));
+    const [first, second, last, elsewhere] = [new AbortController(), new AbortController(), new AbortController(), new AbortController()];
+
+    const shared = source.readEarlierAsync(60, 90, first.signal);
+    const joined = source.readEarlierAsync(40, 80, second.signal);
+    const apart = source.readEarlierAsync(20, 50, elsewhere.signal);
+    first.abort();
+    const replaced = source.readEarlierAsync(60, 90, last.signal);
+    second.abort();
+    await Promise.resolve();
+    const wanted = aborts[0]?.aborted;
+    last.abort();
+    await Promise.resolve();
+    const unwanted = aborts[0]?.aborted;
+    elsewhere.abort();
+    answers[0]?.();
+    await expect(shared).rejects.toThrow("The rows were left.");
+    await Promise.all([joined, apart, replaced]);
+
+    expect([wanted, unwanted, aborts.length]).toEqual([false, true, 1]);
+    expect(source.held.at(0)?.sequence).toBe(90);
+  });
+
   it("reads one earlier page at a time, so that a read asked for meanwhile never takes the same rows again", async () => {
     const reads: string[] = [];
     const answers: (() => void)[] = [];
@@ -83,15 +113,15 @@ describe("ConversationHistorySource", () => {
       return new Promise(resolve => answers.push(() => resolve(range(start, end))));
     });
 
-    const first = source.readEarlierAsync(60, 90);
+    const first = source.readEarlierAsync(60, 90, kept);
     await source.readAsync(55, 90);
-    const second = source.readEarlierAsync(25, 55);
-    const inside = source.readEarlierAsync(40, 70);
+    const second = source.readEarlierAsync(25, 55, kept);
+    const inside = source.readEarlierAsync(40, 70, kept);
     expect(reads).toEqual(["60-90"]);
     answers[0]?.();
     await Promise.all([first, inside]);
     await source.readAsync(50, 55);
-    const third = source.readEarlierAsync(20, 50);
+    const third = source.readEarlierAsync(20, 50, kept);
     expect(reads).toEqual(["60-90", "25-55"]);
     answers[1]?.();
     await Promise.all([second, third]);
@@ -112,8 +142,8 @@ describe("ConversationHistorySource", () => {
     });
     await source.readAsync(50, 60);
 
-    const first = source.readEarlierAsync(40, 80);
-    const second = source.readEarlierAsync(10, 50);
+    const first = source.readEarlierAsync(40, 80, kept);
+    const second = source.readEarlierAsync(10, 50, kept);
     await source.readAsync(20, 35);
     expect(reads).toEqual(["60-80"]);
     answer();
@@ -130,12 +160,12 @@ describe("ConversationHistorySource", () => {
       return Object.isNull(answer) ? Promise.reject(new Error("The chat can't be read.")) : Promise.resolve(answer);
     });
 
-    await source.readEarlierAsync(0, 8);
+    await source.readEarlierAsync(0, 8, kept);
     expect(source.held.at(0)?.sequence).toBe(5);
-    const failed = expect(source.readEarlierAsync(0, 5)).rejects.toThrow("The chat can't be read.");
-    const next = expect(source.readEarlierAsync(0, 5)).rejects.toBeInstanceOf(HistoryReadException);
+    const failed = expect(source.readEarlierAsync(0, 5, kept)).rejects.toThrow("The chat can't be read.");
+    const next = expect(source.readEarlierAsync(0, 5, kept)).rejects.toBeInstanceOf(HistoryReadException);
     await Promise.all([failed, next]);
-    await source.readEarlierAsync(0, 5);
+    await source.readEarlierAsync(0, 5, kept);
 
     expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
@@ -247,5 +277,28 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m1099")?.sequence).toBe(1099);
     expect(source.find("m2200")).toBeNull();
     expect(source.find("m2950")?.sequence).toBe(2950);
+  });
+
+  it("keeps the rows near the newest place asked for, also when a read of an older place ends after it", async () => {
+    const answers: (() => void)[] = [];
+    let isHeldBack = false;
+    const source = new ConversationHistorySource(page(range(2950, 3000), 3000), (start, end) => {
+      const rows = range(start, end);
+      return isHeldBack ? new Promise(resolve => answers.push(() => resolve(rows))) : Promise.resolve(rows);
+    });
+    for (let start = 400; start < 2400; start += 50)
+      await source.readAsync(start, start + 50);
+
+    isHeldBack = true;
+    const far = source.readAsync(0, 50);
+    const near = source.readAsync(2400, 2450);
+    const newest = source.readAsync(2450, 2500);
+    for (const answer of answers)
+      answer();
+    const read = (await Promise.all([far, near, newest])).map(t => t.length);
+
+    expect(read).toEqual([50, 50, 50]);
+    expect(["m0", "m1449", "m1450", "m2399", "m2400", "m2499", "m2999"].map(t => source.find(t)?.sequence))
+      .toEqual([undefined, undefined, 1450, 2399, 2400, 2499, 2999]);
   });
 });
