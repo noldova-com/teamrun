@@ -10,7 +10,7 @@ import { Component, type InputSignal, type OnInit, type OutputEmitterRef, Pendin
   signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type Message, MessageAuthor, ProviderAbility } from "@noldova/teamrun.protocol";
+import { type ChatRewindScope, type Message, MessageAuthor, ProviderAbility } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent,
   FieldMessageKind } from "@noldova/ui.components.angular";
 
@@ -36,8 +36,9 @@ export class RewindDialogComponent implements OnInit {
   protected readonly restoreFiles: WritableSignal<boolean> = signal(true);
   protected readonly rewinding: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
-  protected readonly wholeFolderReason: WritableSignal<string | null> = signal(null);
-  protected readonly wholeFolderNote: Signal<string | null> = computed(() => this.restoreFiles() ? this.wholeFolderReason() : null);
+  private readonly scope: WritableSignal<ChatRewindScope | null> = signal(null);
+  protected readonly removed: Signal<string> = computed(() => Resources.formatRewindRemoved(this.scope()?.replies ?? 0));
+  protected readonly wholeFolderNote: Signal<string | null> = computed(() => this.restoreFiles() ? this.scope()?.wholeFolderReason ?? null : null);
   protected readonly forkUnavailable: Signal<string | null> = computed(() => {
     const target = this.message();
     const store = this.store();
@@ -64,7 +65,7 @@ export class RewindDialogComponent implements OnInit {
 
   public ngOnInit(): void {
     const done = this.tasks.add();
-    void this.store().readWholeFolderReason(this.message()).then(t => this.wholeFolderReason.set(t)).finally(done);
+    void this.store().readRewindScope(this.message()).then(t => this.scope.set(t)).finally(done);
   }
 
   protected dismiss(): void {

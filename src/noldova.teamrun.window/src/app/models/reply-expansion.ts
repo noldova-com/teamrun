@@ -8,6 +8,8 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 
+import type { OpenFilePart } from "./open-file-part";
+
 export class ReplyExpansion {
   public readonly activity: WritableSignal<ReadonlySet<number>>;
   public readonly activityClosed: WritableSignal<ReadonlySet<number>>;
@@ -15,6 +17,7 @@ export class ReplyExpansion {
   public readonly activityChildren: WritableSignal<ReadonlyMap<number, number>>;
   public readonly files: WritableSignal<ReadonlySet<string>>;
   public readonly wrappedFiles: WritableSignal<ReadonlySet<string>>;
+  public readonly fileParts: WritableSignal<readonly OpenFilePart[]>;
   public readonly fileList: WritableSignal<boolean>;
   public readonly allFiles: WritableSignal<boolean>;
   public readonly plan: WritableSignal<boolean>;
@@ -29,6 +32,7 @@ export class ReplyExpansion {
     this.activityChildren = signal(new Map());
     this.files = signal(new Set());
     this.wrappedFiles = signal(new Set());
+    this.fileParts = signal([]);
     this.fileList = signal(false);
     this.allFiles = signal(false);
     this.plan = signal(false);
@@ -37,12 +41,14 @@ export class ReplyExpansion {
     this.handovers = signal(new Set());
   }
 
+  public get hasFileChanges(): boolean {
+    return this.fileList() || this.allFiles() || this.files().size + this.wrappedFiles().size > 0;
+  }
+
   public get hasChanges(): boolean {
-    const opened = this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size +
-      this.files().size + this.wrappedFiles().size + this.handovers().size;
+    const opened = this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size + this.handovers().size;
     return opened > 0 ||
-      this.fileList() ||
-      this.allFiles() ||
+      this.hasFileChanges ||
       this.plan() ||
       !Object.isNull(this.planChoice());
   }
