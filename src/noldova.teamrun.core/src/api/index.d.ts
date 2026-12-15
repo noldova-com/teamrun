@@ -18139,8 +18139,9 @@ export declare class ParticipantContext {
    * turn that was running or queued when the reset landed doesn't save its session.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
+   * @param before Only dividers before this sequence count; every later one by default.
    */
-  public static isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
+  public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

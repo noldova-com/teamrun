@@ -314,8 +314,9 @@ export class KeptSessions {
   private async removeFromAsync(chatId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
     const history = await this.messages.listOutlinesAsync(chatId, null);
     const kept = history.filter(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-    const forked = await this.tryForkAsync(workingDirectory, kept[kept.length - 1],
-      going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
+    const last = kept[kept.length - 1];
+    const isReset = !Object.isUndefined(last) && await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
+    const forked = isReset ? null : await this.tryForkAsync(workingDirectory, last, going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
       const members = going.some(t => KeptSessions.isUnreadable(t))
         ? (await this.chats.listMembersAsync(new ChatIdParams(chatId), transaction)).map(t => t.teammateId) : going.map(t => t.teammateId);
