@@ -303,43 +303,53 @@ describe("ConversationHistorySource", () => {
       .toEqual([undefined, undefined, 1450, 2399, 2400, 2499, 2999]);
   });
 
-  it("keeps the rows the list comes straight back to when the reads it left meanwhile still end, and forgets theirs with the next read", async () => {
-    const firstBlock = new DeferredResponse();
-    const lastBlock = new DeferredResponse();
-    const blocks = new Map([[0, firstBlock], [1000, lastBlock]]);
+  it("keeps the rows the list comes straight back to, and not those of the far places it left, however often it jumps away", async () => {
+    const blocks = new Map<number, DeferredResponse>();
     const source = new ConversationHistorySource(page(range(4950, 5000), 5000), async (start, end) => {
       await blocks.get(start)?.promise;
       return range(start, end);
     });
-    for (let start = 3200; start < 4100; start += 50)
+    for (let start = 3150; start < 4100; start += 50)
       await source.readAsync(start, start + 50);
 
-    const firstLeft = new AbortController();
-    const lastLeft = new AbortController();
-    const first = source.readAsync(0, 50, firstLeft.signal);
-    const last = source.readAsync(1000, 1050, lastLeft.signal);
-    firstLeft.abort();
-    firstBlock.resolve(null);
-    await first;
-    const whileAway = source.distanceOf(4099);
-    lastLeft.abort();
-    lastBlock.resolve(null);
-    await last;
+    const distances: number[] = [];
+    for (let start = 0; start < 1500; start += 100) {
+      const firstBlock = new DeferredResponse();
+      const lastBlock = new DeferredResponse();
+      blocks.set(start, firstBlock).set(start + 50, lastBlock);
+      const firstLeft = new AbortController();
+      const lastLeft = new AbortController();
+      const first = source.readAsync(start, start + 50, firstLeft.signal);
+      const last = source.readAsync(start + 50, start + 100, lastLeft.signal);
+      firstLeft.abort();
+      firstBlock.resolve(null);
+      await first;
+      distances.push(source.distanceOf(4099));
+      lastLeft.abort();
+      lastBlock.resolve(null);
+      await last;
+      distances.push(source.distanceOf(4099));
+    }
 
-    expect([whileAway, source.distanceOf(4099), source.distanceOf(1000)]).toEqual([3050, 0, 3050]);
-    expect(["m0", "m1000", "m3200", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([0, 1000, 3200, 4099, 4999]);
-
-    await source.readAsync(4100, 4150);
-    expect(["m0", "m1000", "m3200", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([undefined, undefined, 3200, 4099, 4999]);
+    expect(distances).toEqual(Array.from({ length: 15 }, (_, index) => [4000 - index * 100, 0]).flat());
+    expect(source.held.map(t => t.sequence)).toEqual([...range(3150, 4100), ...range(4950, 5000)].map(t => t.sequence));
   });
 
-  it("keeps the rows in view and the ones just read when a reply far from them reads its earlier ones", async () => {
-    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
+  it("keeps the rows last in view and the ones just read when a reply far from them reads its earlier ones while the list waits for another place", async () => {
+    const block = new DeferredResponse();
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), async (start, end) => {
+      if (start === 0)
+        await block.promise;
+      return range(start, end);
+    });
     for (let start = 3000; start < 4100; start += 50)
       await source.readAsync(start, start + 50);
 
-    await source.readEarlierAsync(950, 1000, kept);
+    const away = source.readAsync(0, 50, kept);
+    await source.readEarlierAsync(1950, 2000, kept);
 
-    expect(["m950", "m999", "m3000", "m3050", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([950, 999, undefined, 3050, 4099, 4999]);
+    expect(["m1950", "m1999", "m3000", "m3050", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([1950, 1999, undefined, 3050, 4099, 4999]);
+    block.resolve(null);
+    await away;
   });
 });

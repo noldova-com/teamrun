@@ -277,6 +277,7 @@ export class HistoryMessageComponent implements OnInit {
     this.hasWorkLine() ? this.formatter.stoppableOf([this.lineHead(), ...this.lineFollowers()]) : []);
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
+  private readonly isStopAsked: Signal<boolean> = computed(() => this.stoppable().some(t => this.store.isCancelling(t.id)));
   protected readonly isAsking: Signal<boolean> = computed(() => this.headers.isAsking(this.message()));
   protected readonly askers: Signal<ReadonlySet<string | null> | null> = computed(() => this.headers.askersOf(this.message()));
   protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.store.pendingApprovalsOf(this.message().id)
@@ -681,7 +682,7 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.lineHead();
     const live = this.formatter.liveOf(message, this.lineFollowers());
     const id = Object.isNull(live) ? message.id : live.id;
-    const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(id) ? ReplyActivity.SavingCheckpoint
+    const activity = this.isStopAsked() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(id) ? ReplyActivity.SavingCheckpoint
       : this.store.compactingReplies().has(id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(id) ? ReplyActivity.Thinking : null;
 
     return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers(), this.store.retryingReplies().get(id) ?? null);
