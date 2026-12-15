@@ -40,7 +40,7 @@
       "teamrun.chatRewound", "teamrun.chatDeleted", "teamrun.pullRequestCreated", "teamrun.signInLink", "teamrun.planUsageUpdated", "teamrun.backgroundTaskUpdated",
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
-      "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped",
+      "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
       "teamrun.apiKeysChanged", "teamrun.instructionsChanged"
     ],
     "commands": [

@@ -137,3 +137,50 @@ test("a page a teammate shows opens as its own document with the page in its vie
     await expect.poll(kept, TeamRunApp.pollOf(30_000)).toEqual([address, address]);
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+test("a page that stops answering is covered and comes back as it was once it answers, and Reload starts a hanging one afresh", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const folder = path.join(app.work, "site");
+  mkdirSync(folder);
+  writeFileSync(path.join(folder, "options.html"), "<!doctype html><title>Options</title><h1>Draft</h1>");
+  const opened = app.run(["teamrun", "open-folder", folder, "--json"]);
+  const projectId = /"id":"([0-9a-f-]{36})"/.exec(opened)?.[1];
+  expect(projectId, opened).toBeDefined();
+  const created = app.run(["teamrun", "new-chat", String(projectId), "--title", "Onboarding", "--json"]);
+  expect(created).toMatch(/"id":"[0-9a-f-]{36}"/);
+  await page.getByRole("treeitem", { name: /Onboarding/ }).first().click({ timeout: 60_000 });
+  const panel = page.getByRole("tabpanel", { name: "Onboarding", exact: true });
+  await expect(panel.getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
+  await app.submitAsync(`${CodexDouble.PAGE_PREFIX}options.html`);
+  await expect(page.getByRole("tab", { name: CodexDouble.PAGE_TITLE, exact: true })).toBeVisible({ timeout: 60_000 });
+  const readAsync = (script: string): Promise<readonly string[]> => app.electronApp.evaluate(({ webContents }, asked) => Promise.all(webContents
+    .getAllWebContents()
+    .filter(t => /^http:\/\/127\.0\.0\.1:\d+\/pages\//u.test(t.getURL()) && !t.isLoading())
+    .map(async t => String(await t.executeJavaScript(asked)))), script);
+  await expect.poll(() => readAsync("document.body.innerText"), TeamRunApp.pollOf(60_000)).toEqual(["Draft"]);
+  await readAsync("document.body.append('Kept'); true");
+  const cover = page.locator("nol-teamrun-page-document .nol-teamrun-page-state-heading");
+  await expect(cover).toHaveCount(0);
+
+  const blockAsync = (): Promise<void> => app.electronApp.evaluate(({ webContents }) => {
+    for (const contents of webContents.getAllWebContents().filter(t => /^http:\/\/127\.0\.0\.1:\d+\/pages\//u.test(t.getURL())))
+      void contents.executeJavaScript("for (;;) {}").then(undefined, () => undefined);
+  });
+  await blockAsync();
+  await expect(cover).toHaveText("This page stopped responding", { timeout: 60_000 });
+  await testInfo.attach("page-stopped", { body: await page.screenshot(), contentType: "image/png" });
+  await app.electronApp.evaluate(({ webContents }) => Promise.all(webContents.getAllWebContents()
+    .filter(t => /^http:\/\/127\.0\.0\.1:\d+\/pages\//u.test(t.getURL()))
+    .map(t => t.debugger.sendCommand("Runtime.terminateExecution"))));
+
+  await expect(cover).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator("nol-teamrun-page-document .nol-teamrun-page-view")).toBeVisible();
+  expect(await readAsync("document.body.innerText")).toEqual([expect.stringMatching(/^Draft\s*Kept$/u)]);
+
+  await blockAsync();
+  await expect(cover).toHaveText("This page stopped responding", { timeout: 60_000 });
+  await page.locator("nol-teamrun-page-document button[data-action=\"restart\"]").click();
+  await expect(cover).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(() => readAsync("document.body.innerText"), TeamRunApp.pollOf(60_000)).toEqual(["Draft"]);
+  expect(app.unexpectedFailures).toEqual([]);
+});

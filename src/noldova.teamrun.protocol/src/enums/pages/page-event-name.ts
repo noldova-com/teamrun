@@ -9,5 +9,6 @@
 export enum PageEventName {
   PageShown = "PageShown",
   PageUpdated = "PageUpdated",
-  PageStopped = "PageStopped"
+  PageStopped = "PageStopped",
+  PageAnswered = "PageAnswered"
 }

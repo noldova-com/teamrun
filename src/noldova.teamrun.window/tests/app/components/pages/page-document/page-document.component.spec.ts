@@ -175,9 +175,38 @@ describe("PageDocumentComponent", () => {
     await Wait.until(() => expect([text(".nol-teamrun-page-state-heading"), opened.isShown]).toEqual(["This page stopped responding", false]));
     button("restart")?.click();
     await Wait.until(() => expect([text(".nol-teamrun-page-state-heading"), opened.isShown, opened.navigations.length]).toEqual([undefined, true, 2]));
+    expect(opened.placements).toBe(2);
     opened.emit(WebViewEventKind.Crashed);
 
     await Wait.until(() => expect(text(".nol-teamrun-page-state-heading")).toBe("This page stopped responding"));
+  });
+
+  it("shows its view again, without a reload, once its own page answers, and keeps the cover of a crashed page or of one that couldn't be opened", async () => {
+    const opened = await openAsync();
+    const stopped = (): void => context.emitModule("teamrun.pageStopped", PagesWindow.page().toJson());
+    const answered = (): void => context.emitModule("teamrun.pageAnswered", PagesWindow.page().toJson());
+
+    stopped();
+    await Wait.until(() => expect(opened.isShown).toBe(false));
+    expect(opened.bounds).not.toBeNull();
+    context.emitModule("teamrun.pageAnswered", PagesWindow.page(1, PagesWindow.opus, "other-page").toJson());
+    await fixture.whenStable();
+    expect(text(".nol-teamrun-page-state-heading")).toBe("This page stopped responding");
+    answered();
+    await Wait.until(() => expect([text(".nol-teamrun-page-state-heading"), opened.isShown]).toEqual([undefined, true]));
+    expect([opened.navigations.length, opened.calls.filter(t => t === "reload"), opened.placements]).toEqual([1, [], 1]);
+
+    stopped();
+    opened.emit(WebViewEventKind.Crashed);
+    answered();
+    await fixture.whenStable();
+    expect([text(".nol-teamrun-page-state-heading"), opened.isShown]).toEqual(["This page stopped responding", false]);
+
+    button("restart")?.click();
+    await Wait.until(() => expect(opened.isShown).toBe(true));
+    opened.emit(WebViewEventKind.Closed);
+    answered();
+    await Wait.until(() => expect(text(".nol-teamrun-page-state-heading")).toBe("This page couldn't be opened"));
   });
 
   it("reloads in place when a teammate or the chat's own agent updates its page and says who, until dismissed", async () => {
