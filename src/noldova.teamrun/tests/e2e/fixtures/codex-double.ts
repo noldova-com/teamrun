@@ -264,6 +264,11 @@ export class CodexDouble {
 
   private async runTurnAsync(threadId: string, turnId: string, prompt: string): Promise<void> {
     const turn = { threadId, turnId };
+    const load = /load: (\d+) (\d+)(?: (\d+))?/u.exec(prompt);
+    if (load !== null) {
+      await this.loadAsync(turn, Number(load[1]), Number(load[2]), Number(load[3] ?? 5));
+      return;
+    }
     const command = prompt.startsWith(CodexDouble.RUN_PREFIX) ? prompt.slice(CodexDouble.RUN_PREFIX.length).trim() : null;
     const scripted = this.scriptedTurnOf(prompt);
     if (scripted !== null) {
@@ -601,6 +606,43 @@ export class CodexDouble {
       }
     }
     this.answer(turn, scripted.readString("answer"));
+  }
+
+  private async loadAsync(turn: Json, steps: number, kilobytes: number, pace: number): Promise<void> {
+    const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+    const noise = (length: number): string => {
+      let text = "";
+      while (text.length < length)
+        text += `${Math.random().toString(36).slice(2)}${Math.random() < 0.2 ? "\n" : " "}`;
+      return text.slice(0, length);
+    };
+    for (let step = 0; step < steps; step++) {
+      const id = `${String(turn["turnId"])}-${step}`;
+      let text = "";
+      this.notify("item/started", { ...turn, item: { id: `m${id}`, type: "agentMessage", text: "", phase: "commentary" } });
+      for (let index = 0; index < 8; index++) {
+        const delta = noise(40);
+        text += delta;
+        this.notify("item/agentMessage/delta", { ...turn, itemId: `m${id}`, delta });
+        await wait(pace);
+      }
+      this.notify("item/completed", { ...turn, item: { id: `m${id}`, type: "agentMessage", text, phase: "commentary" } });
+      const command = `grep -rn ${noise(30).replaceAll("\n", " ")} src`;
+      const item = { id: `c${id}`, type: "commandExecution", command, cwd: process.cwd(), commandActions: [{ type: "unknown", command }] };
+      this.notify("item/started", { ...turn, item: { ...item, status: "inProgress", aggregatedOutput: null, exitCode: null } });
+      let output = "";
+      for (let index = 0; index < 8; index++) {
+        const delta = noise(kilobytes * 128);
+        output += delta;
+        this.notify("item/commandExecution/outputDelta", { ...turn, itemId: `c${id}`, delta });
+        await wait(pace);
+      }
+      this.notify("item/completed", { ...turn, item: { ...item, status: "completed", aggregatedOutput: output, exitCode: 0 } });
+      if ((step + 1) % 50 === 0)
+        CodexDouble.log(`load step ${step + 1}`);
+    }
+    this.answer(turn as { threadId: string; turnId: string }, `## Done ${noise(12).replaceAll("\n", " ")}\n\n${noise(600)}\n\n\`\`\`ts\nconst a = 1; // ${noise(40).replaceAll("\n", " ")}\n${"export class A { public b: number = 2; }\n".repeat(20)}\`\`\`\n\n- one\n- two\n`);
+    CodexDouble.log("load done");
   }
 
   private static askedOf(text: string): string {
