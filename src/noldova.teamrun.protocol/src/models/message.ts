@@ -15,6 +15,7 @@ import { MessageAuthor } from "../enums/message-author.js";
 import { MessageStatus } from "../enums/message-status.js";
 import { Resources } from "../resources.js";
 import type { Chat } from "./chat.js";
+import { FileChangeSummary } from "./file-change-summary.js";
 import { MessageDetail } from "./message-detail.js";
 import { MessageAttachment } from "./message-attachment.js";
 import { MessageSender } from "./message-sender.js";
@@ -43,6 +44,7 @@ export class Message {
   public readonly mentions: readonly TeammateMention[];
   public readonly sender: MessageSender | null;
   public readonly hasEarlierDetails: boolean;
+  public readonly files: readonly FileChangeSummary[] | null;
 
   public constructor(
     id: string,
@@ -61,7 +63,8 @@ export class Message {
     teammateName: string | null = null,
     mentions: readonly TeammateMention[] = [],
     sender: MessageSender | null = null,
-    hasEarlierDetails: boolean = false) {
+    hasEarlierDetails: boolean = false,
+    files: readonly FileChangeSummary[] | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Number.isInteger(sequence) || sequence < 0)
@@ -107,6 +110,7 @@ export class Message {
     this.mentions = [...mentions];
     this.sender = sender;
     this.hasEarlierDetails = hasEarlierDetails;
+    this.files = Object.isNull(files) ? null : [...files];
   }
 
   public static fromJson(value: unknown, path?: string): Message {
@@ -132,7 +136,8 @@ export class Message {
       reader.hasField(Resources.teammateNameField) ? reader.readNullableString(Resources.teammateNameField) : null,
       reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromReader(t)) : [],
       Message.senderFromJson(reader),
-      reader.hasField(Resources.hasEarlierDetailsField) && reader.readBoolean(Resources.hasEarlierDetailsField));
+      reader.hasField(Resources.hasEarlierDetailsField) && reader.readBoolean(Resources.hasEarlierDetailsField),
+      reader.hasField(Resources.filesField) ? reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromReader(t)) : null);
   }
 
   public toJson(): JsonObject {
@@ -152,23 +157,29 @@ export class Message {
       ...(this.mentions.length === 0 ? {} : { [Resources.mentionsField]: this.mentions.map(t => t.toJson()) }),
       ...(Object.isNull(this.sender) ? {} : { [Resources.senderField]: this.sender.toJson() }),
       ...(this.attachments.length === 0 ? {} : { [Resources.attachmentsField]: this.attachments.map(t => t.toJson()) }),
-      ...(this.hasEarlierDetails ? { [Resources.hasEarlierDetailsField]: true } : {})
+      ...(this.hasEarlierDetails ? { [Resources.hasEarlierDetailsField]: true } : {}),
+      ...(Object.isNull(this.files) ? {} : { [Resources.filesField]: this.files.map(t => t.toJson()) })
     };
   }
 
   public withStart(startedAt: string): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, MessageStatus.Running, this.details, this.provenance,
-      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails);
+      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files);
   }
 
   public withStatus(status: MessageStatus, endedAt: string | null): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, status, this.details, this.provenance, this.createdAt,
-      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails);
+      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files);
   }
 
   public withDetails(details: readonly MessageDetail[], hasEarlierDetails: boolean = false): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, details, this.provenance, this.createdAt,
       this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, hasEarlierDetails);
+  }
+
+  public withFiles(files: readonly FileChangeSummary[] | null): Message {
+    return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, files);
   }
 
   public withDetail(detail: MessageDetail): Message {
@@ -183,12 +194,12 @@ export class Message {
 
   public withProvenance(provenance: Provenance): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files);
   }
 
   public withMentions(mentions: readonly TeammateMention[]): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasEarlierDetails);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasEarlierDetails, this.files);
   }
 
   public awaitsPlanApproval(chat: Chat | null): boolean {
