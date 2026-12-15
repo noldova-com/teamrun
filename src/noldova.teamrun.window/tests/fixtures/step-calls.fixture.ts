@@ -17,6 +17,11 @@ export class StepCalls {
     return fixture.debugElement.queryAll(By.directive(ToolCallComponent)).map(t => t.injector.get(ToolCallComponent).call());
   }
 
+  public static inputsIn<T>(fixture: ComponentFixture<T>, row: number): readonly unknown[] {
+    const shown = fixture.debugElement.queryAll(By.directive(ToolCallComponent))[row]?.injector.get(ToolCallComponent);
+    return [shown?.call(), shown?.views(), shown?.shownTitles()];
+  }
+
   public static row(key: string, status: ToolCallStatus = ToolCallStatus.Succeeded): ActivityRow {
     return new ActivityRow(key, new ToolCall(key, `Step ${key}`, ToolCallKind.RunCommand, status), "");
   }

@@ -775,6 +775,37 @@ describe("ActivityBlockComponent", () => {
       expect(titles(fixture)).toEqual(["Build the app", "List all files"]);
     });
 
+    it("hands an opened step the same call, views and title while a new step's title streams in and that step ends, and the new step its own title", () => {
+      stepFrames();
+      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", title: "List all files", toolUseId: "t8" }, SampleData.timestamp);
+      const done = new MessageDetail(3, DetailKind.Note, "", { toolUseId: "t8", isError: false }, SampleData.timestamp);
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([1]));
+      const fixture = live(working(make), true, true, expansion);
+      const before = StepCalls.inputsIn(fixture, 0);
+      const isKept = (): boolean => StepCalls.inputsIn(fixture, 0).every((t, index) => t === before[index]);
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
+
+      show(fixture, working(make, ls));
+      const kept = [isKept()];
+      const seen = [titles(fixture)[1]];
+      for (let frame = 0; frame < 600 && seen.at(-1) !== "List all files"; frame++) {
+        vi.advanceTimersToNextFrame();
+        fixture.detectChanges();
+        kept.push(isKept());
+        seen.push(titles(fixture)[1]);
+      }
+      expect(new Set(seen).size).toBeGreaterThan(2);
+      expect(seen.at(-1)).toBe("List all files");
+
+      const [running] = StepCalls.inputsIn(fixture, 1);
+      show(fixture, working(make, ls, done));
+      kept.push(isKept());
+      expect(StepCalls.inputsIn(fixture, 1)[0]).not.toBe(running);
+      expect(new Set(kept)).toEqual(new Set([true]));
+    });
+
     it("cuts only a streaming title's shown text, so a step ending mid-reveal announces its whole title and a sub-agent's group keeps its whole name", () => {
       const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", title: "List all files", toolUseId: "t8" }, SampleData.timestamp);
       const done = new MessageDetail(3, DetailKind.Note, "", { toolUseId: "t8", isError: false }, SampleData.timestamp);
