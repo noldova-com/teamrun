@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { once } from "node:events";
 import { createServer, type Server, type Socket } from "node:net";
 
 export class HeldCommand implements AsyncDisposable {
@@ -26,7 +27,8 @@ export class HeldCommand implements AsyncDisposable {
 
   public static async start(): Promise<HeldCommand> {
     const command = new HeldCommand();
-    await new Promise<void>(resolve => command.server.listen(0, "127.0.0.1", resolve));
+    command.server.listen(0, "127.0.0.1");
+    await once(command.server, "listening");
     return command;
   }
 
