@@ -3430,6 +3430,31 @@ export declare class Resources {
    */
   public static readonly browserTextField: string;
   /**
+   * The inputs that hold what an agent typed, by the fields they have, so they are known whatever an agent calls the tool: `terminal_write`'s and
+   * `browser_type`'s.
+   */
+  public static readonly typedInputFields: readonly TypedInputFields[];
+  /**
+   * The fields of a step, besides its tools' names and its status, that tell what it is and never hold typed text.
+   */
+  public static readonly typedInputKeptFields: readonly string[];
+  /**
+   * The characters from which typed text is masked inside a word too; shorter text is masked only as a whole word.
+   */
+  public static readonly typedWordLength: number;
+  /**
+   * The control characters that part typed keys, such as Enter.
+   */
+  public static readonly typedControlCharacters: RegExp;
+  /**
+   * The mark that ends a text an agent cut short.
+   */
+  public static readonly typedCutMark: RegExp;
+  /**
+   * The character a JSON object starts with.
+   */
+  public static readonly jsonObjectStart: string;
+  /**
    * The parameter name of a setting refusal's field, `field`.
    */
   public static readonly fieldParameterName: string;
@@ -4368,6 +4393,12 @@ export declare class Resources {
    * @returns The note.
    */
   public static formatCompactRefused(provider: string, reason: string): string;
+  /**
+   * Formats a regular expression's pattern that matches only where no letter or digit stands beside it.
+   * @param pattern The pattern.
+   * @returns The whole-word pattern.
+   */
+  public static formatWholeWordPattern(pattern: string): string;
   /**
    * Refusal of a rewind that restored the files but couldn't remove the messages, saying the files were restored and why the messages stay.
    * @param reason The error's message.
@@ -10070,6 +10101,46 @@ export declare class TurnRetry {
    * @throws ArgumentException when the reason is blank.
    */
   public constructor(attempt: number, maximum: number, reason: string);
+}
+
+/**
+ * The two fields that tell an input typed into something: where it was typed and what.
+ */
+export declare class TypedInputFields {
+  /** The field that names where the text was typed, such as `terminal_id`. */
+  public readonly target: string;
+  /** The field that holds the text, such as `keys`. */
+  public readonly typed: string;
+
+  /** Initializes the pair. */
+  public constructor(target: string, typed: string);
+}
+
+/**
+ * Masks what a step's agent typed into a terminal or a page, wherever it appears in the step, with `Resources.maskedSecret`.
+ * A text of fewer than `Resources.typedWordLength` characters is masked only as a whole word, and one cut short at a text's end is masked too.
+ */
+export declare class TypedInput {
+  /** The typed text's parts between control characters, as they are and as JSON writes them, the longest first. */
+  public readonly secrets: readonly string[];
+
+  /** Initializes the mask from the typed texts. */
+  public constructor(typed: readonly string[]);
+
+  /**
+   * Finds what a step's agent typed: the text of a `browser_type` the step names as served, and that of any input with the fields of
+   * `Resources.typedInputFields`, at any depth and inside a string of JSON.
+   * @param payload The step's payload.
+   * @returns The mask, or `null` when the step holds nothing typed.
+   */
+  public static of(payload: JsonObject): TypedInput | null;
+
+  /** The text with the typed text masked. */
+  public text(value: string): string;
+  /** A copy of the object with the typed field masked whole, and the typed text in every other string but the fields that tell what the step is. */
+  public object(value: JsonObject): JsonObject;
+  /** A copy of the value with the typed text masked in every string it holds, at any depth. */
+  public value(value: JsonValue): JsonValue;
 }
 
 /** Replaces each place a secret appears in a text or a JSON value with `Resources.maskedSecret`, so what is kept holds no secret. */

@@ -19,6 +19,7 @@ import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import type { CommandExit } from "./models/command-exit.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
+import { TypedInputFields } from "./models/typed-input-fields.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -837,6 +838,12 @@ export class Resources {
   public static readonly browserElementField: string = "element";
   public static readonly browserIsSecretField: string = "isSecret";
   public static readonly browserTextField: string = "text";
+  public static readonly typedInputFields: readonly TypedInputFields[] = [new TypedInputFields("terminal_id", "keys"), new TypedInputFields("reference", "text")];
+  public static readonly typedInputKeptFields: readonly string[] = ["type", "kind", "sessionUpdate", "toolCallId", "toolUseId"];
+  public static readonly typedWordLength: number = 4;
+  public static readonly typedControlCharacters: RegExp = /[\u0000-\u001f\u007f]+/u;
+  public static readonly typedCutMark: RegExp = /(?:\u2026|\.{3})$/u;
+  public static readonly jsonObjectStart: string = "{";
   public static readonly reasonParameterName: string = "reason";
   public static readonly fieldParameterName: string = "field";
   public static readonly attemptParameterName: string = "attempt";
@@ -1781,6 +1788,10 @@ export class Resources {
 
   public static readonly selectPlanReplies: string = `SELECT m.id, m.json AS json FROM messages m WHERE chatId = ? AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
     + Resources.planReplyPredicate + " ORDER BY sequence";
+
+  public static formatWholeWordPattern(pattern: string): string {
+    return `(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`;
+  }
 
   public static formatRewindNotSavedAfterRestore(reason: string): string {
     return `The files were restored to before that reply, but the chat still shows its messages. Rewind again to remove them. They couldn't be removed: ${reason}`;

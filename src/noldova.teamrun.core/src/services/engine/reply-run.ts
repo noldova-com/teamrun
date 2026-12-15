@@ -78,13 +78,13 @@ import type { ToolCallPermission } from "../../models/tool-call-permission.js";
 import type { ToolCallRecord } from "../../models/tool-call-record.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
-import { SecretMask } from "../../models/secret-mask.js";
 import { TurnResult } from "../../models/turn-result.js";
 import type { TurnRetry } from "../../models/turn-retry.js";
 import type { UsageLimit } from "../../models/usage-limit.js";
 import type { TurnStart } from "../../models/turn-start.js";
 import type { TurnSteer } from "../../models/turn-steer.js";
 import type { TurnWake } from "../../models/turn-wake.js";
+import { TypedInput } from "../../models/typed-input.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
@@ -106,7 +106,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly reportedByItem: Map<string, TurnDetail> = new Map();
   private readonly recordsByItem: Map<string, JsonObject> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
-  private readonly secretsByItem: Map<string, SecretMask> = new Map();
+  private readonly secretsByItem: Map<string, TypedInput> = new Map();
   private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
   private readonly runningTasks: Map<string, TaskStart> = new Map();
@@ -789,33 +789,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id);
     const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
-    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : secret;
+    const typed = Object.isUndefined(fields) ? TypedInput.of(reported) ?? undefined : secret;
     const payload = Object.isUndefined(fields) ? reported : { ...reported, ...fields };
-    if (Object.isUndefined(mask))
+    if (Object.isUndefined(typed))
       return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId);
-    return new TurnDetail(detail.kind, mask.text(detail.text), { ...mask.object(payload), ...ReplyRun.toolNamesOf(payload) }, id, detail.parentItemId);
-  }
-
-  private static toolNamesOf(payload: JsonObject): JsonObject {
-    const names: Record<string, JsonValue> = {};
-    for (const field of [ProtocolResources.toolField, ProtocolResources.servedToolField]) {
-      const name = payload[field];
-      if (!Object.isUndefined(name))
-        names[field] = name;
-    }
-    return names;
-  }
-
-  private static typedTextOf(payload: JsonObject): SecretMask | undefined {
-    const input = payload[ProtocolResources.servedInputField];
-    const text = ReplyRun.isJsonObject(input) ? input[Resources.browserTextField] : undefined;
-    return payload[ProtocolResources.servedToolField] === Resources.browserTypeTool && Object.isString(text) ? new SecretMask([text]) : undefined;
+    return new TurnDetail(detail.kind, typed.text(detail.text), typed.object(payload), id, detail.parentItemId);
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
     const secret = ReplyRun.secretOf(record);
     if (!Object.isNull(secret))
-      this.secretsByItem.set(id, new SecretMask([secret]));
+      this.secretsByItem.set(id, new TypedInput([secret]));
     const path = Object.isNull(record.image) ? null : this.writeImage(record.image.data, record.image.mediaType, sequence);
     this.recordsByItem.set(id, {
       ...record.fields,
