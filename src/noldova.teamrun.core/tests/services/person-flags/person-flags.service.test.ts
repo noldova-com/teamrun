@@ -349,7 +349,8 @@ export class PersonFlagsServiceTests {
     await host.adapter.requested(7);
     await host.engine.waitForIdle();
     open.push(await PersonFlagsServiceTests.linesAsync(host));
-    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", "fake-large", null), providerId)));
+    const large = new ChatResponder(null, new RequestedSettings("fake", "fake-large", null), providerId);
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, large, true));
     answers.push(await PersonFlagsServiceTests.dispatchAsync(host, MethodName.MessageSend, payloadOf(chosen)));
     await host.engine.waitForIdle();
     open.push(await PersonFlagsServiceTests.linesAsync(host));
