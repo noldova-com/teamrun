@@ -4367,9 +4367,15 @@ export interface IPagesHost {
 }
 
 /**
- * The waits Pages' ping takes between its rounds, so a test can run them on its own clock.
+ * The time and the waits of Pages' ping, so a test can run them on its own clock.
  */
 export interface IPagesClock {
+  /**
+   * Tells the time.
+   * @returns The time in milliseconds, which the ping compares only with other times of this clock.
+   */
+  now(): number;
+
   /**
    * Waits the given time.
    * @param milliseconds How long to wait.
@@ -4464,11 +4470,13 @@ export declare class Pages {
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
-   * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
+   * restore makes its next version, `pageStopped` when an open view of it misses its ping and `pageAnswered` when none of its views is
+   * missing its ping any more; registers the page methods, each taking a
    * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
    * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
    * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
-   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout, once its page has loaded or 10 seconds
+   * after it opened or began to load again. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

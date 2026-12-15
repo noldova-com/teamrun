@@ -60,7 +60,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     if (!Object.isNull(this.heldAt(before - 1)))
       return;
 
-    this.earlierRead = this.readPageBeforeAsync(start, before);
+    this.earlierRead = this.readPageBeforeAsync(this.firstMissing(start, before), before);
     try {
       await this.earlierRead;
     }
@@ -114,6 +114,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private hold(page: MessagePage): void {
     for (const message of page.messages)
       this.rows.set(message.sequence, message);
+  }
+
+  private firstMissing(start: number, before: number): number {
+    let first = before - 1;
+    while (first > start && Object.isNull(this.heldAt(first - 1)))
+      first--;
+    return first;
   }
 
   private slice(start: number, end: number): readonly Message[] | null {

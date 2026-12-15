@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, type QuestionAnswer, QuestionOption,
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, JsonDepth, type QuestionAnswer, QuestionOption,
   ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
@@ -241,10 +241,11 @@ export class PiTurn {
     }
     let call: JsonReader;
     try {
-      call = JsonReader.parse(event.readString(Resources.messageField), Resources.messageField);
+      call = JsonDepth.parse(event.readString(Resources.messageField), Resources.messageField);
     }
-    catch {
+    catch (error) {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: false });
+      await this.noteAsync(Resources.formatPiApprovalFailed(FailureDescriber.describe(error)));
       return;
     }
     const tool = PiTurn.text(call, Resources.piToolNameField);

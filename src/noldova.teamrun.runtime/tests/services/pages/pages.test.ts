@@ -63,7 +63,7 @@ export class PagesTests {
 
     Assert.areEqual("teamrun.pageOpen,teamrun.pageRead,teamrun.pageRestore,teamrun.pageList,teamrun.pageEditedList,"
       + "teamrun.canvasOpen", [...serving.methods.keys()].join(","));
-    Assert.areEqual("teamrun.pageShown,teamrun.pageUpdated,teamrun.pageStopped", serving.events.join(","));
+    Assert.areEqual("teamrun.pageShown,teamrun.pageUpdated,teamrun.pageStopped,teamrun.pageAnswered", serving.events.join(","));
   }
 
   @TestMethod

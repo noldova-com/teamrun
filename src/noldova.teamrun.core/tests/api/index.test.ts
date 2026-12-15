@@ -22,7 +22,7 @@ export class CoreApiTests {
       "ApiKeysMigration", "ReplyPanelIndexesMigration", "OrganizationChatTitlesMigration", "PlanRepliesIndexMigration",
       "CreatedPullRequestsMigration", "ListedApprovalsIndexMigration", "NodeTypeColorsMigration", "OwedReclaimsMigration", "CoalescedChangesMigration", "HistoryIndexesMigration", "OpenReplyStepsMigration", "PersonFlagsMigration", "PersonFlagStore", "PersonFlagsService", "OpenReplyStep", "SavedReply", "SteppedReply", "MessageQuery", "MessageReach", "MessageTable", "ApiKeyStore", "ApiKeysService", "StoredApiKey",
       "RemovedApiKeyDigestsMigration", "RemovedApiKeyDigest",
-      "InstructionEditsMigration", "InstructionEditStore", "InstructionsService", "StoredInstructionEdit",
+      "InstructionEditsMigration", "InstructionEditStore", "InstructionsService", "StoredInstructionEdit", "StoredMessageReader",
       "CheckpointRestore", "ChatFolders", "ChatScratchFolders", "AcpAgentOffer", "AcpAgentsMigration", "AcpAgentsService", "AcpStoredAgent", "ChatNamesMigration", "ChatLayoutNamesMigration", "ChatWakesMigration", "ChatTitlesMigration", "ComputerUseGrantsService", "ComputerUseGrantTimings", "NodeTimer", "AppLook", "RememberedAppGrant", "ReplyEvidence", "WindowsService", "WorkFolder", "WorkingTreeChange", "CommandWrites", "CommandTargets", "ToolWindows", "FileSnapshot", "DiffRun", "DiffHunk", "FolderProbe", "FolderState", "SessionCarry", "SteerOutcome", "FolderCheckTimings"
     ];
     Assert.areEqual(expected.sort().join(","), Object.keys(api).sort().join(","));

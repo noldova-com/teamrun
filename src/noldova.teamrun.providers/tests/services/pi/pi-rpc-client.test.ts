@@ -111,6 +111,23 @@ export class PiRpcClientTests {
   }
 
   @TestMethod
+  public async handsOnAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "deep" });
+    const client = host.createClient();
+    const events: JsonReader[] = [];
+
+    client.start(event => {
+      events.push(event);
+    });
+    await client.request("prompt", { message: "Go" }, 5000);
+    await Wait.until(() => events.some(t => t.readString("type") === "agent_settled"), "The client did not get agent_settled.");
+    await client.stop();
+
+    const call = events.find(t => t.readString("type") === "tool_execution_start");
+    Assert.isTrue(JSON.stringify(call?.toJson()).includes("Nested more than 64 levels deep, so TeamRun left the rest out."));
+  }
+
+  @TestMethod
   public async splitsRecordsOnLineFeedsOnlyAndSkipsBlankAndUnreadableLines(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "extras" });
     const client = host.createClient();

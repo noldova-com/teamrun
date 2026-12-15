@@ -52,10 +52,13 @@ export class CanvasDocumentComponent {
   public readonly title: InputSignal<string> = input<string>(String.empty);
 
   protected readonly view: WritableSignal<CanvasView | null> = signal(null);
-  protected readonly isStopped: WritableSignal<boolean> = signal(false);
+  protected readonly isCrashed: WritableSignal<boolean> = signal(false);
+  protected readonly isSilent: WritableSignal<boolean> = signal(false);
+  protected readonly isStopped: Signal<boolean> = computed(() => this.isCrashed() || this.isSilent());
   protected readonly isUnopened: WritableSignal<boolean> = signal(false);
   protected readonly isUnfocused: WritableSignal<boolean> = signal(false);
   protected readonly isCovered: Signal<boolean> = computed(() => this.isStopped() || this.isUnopened());
+  protected readonly isPlaced: Signal<boolean> = computed(() => !this.isCrashed() && !this.isUnopened());
   protected readonly coverHeading: Signal<string> = computed(() => this.isStopped() ? CanvasDocumentResources.stoppedHeading
     : this.isUnfocused() ? CanvasDocumentResources.focusFailedHeading : CanvasDocumentResources.openFailedHeading);
   protected readonly coverDetail: Signal<string> = computed(() => this.isStopped() ? CanvasDocumentResources.stoppedDetail
@@ -68,6 +71,7 @@ export class CanvasDocumentComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly placeholder: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("placeholder");
   private readonly handle: WritableSignal<IWebViewHandle | null> = signal(null);
+  private readonly restarts: WritableSignal<number> = signal(0);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private loading: number = 0;
   private opening: Promise<void> | null = null;
@@ -76,7 +80,8 @@ export class CanvasDocumentComponent {
   public constructor() {
     const releases = [
       this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageUpdated), t => this.onUpdated(t)),
-      this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageStopped), t => this.onStopped(t))
+      this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageStopped), t => this.onSilent(t, true)),
+      this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageAnswered), t => this.onSilent(t, false))
     ];
     this.destroyRef.onDestroy(() => {
       for (const release of releases)
@@ -92,7 +97,8 @@ export class CanvasDocumentComponent {
     afterRenderEffect(onCleanup => {
       const handle = this.handle();
       const placeholder = this.placeholder();
-      if (Object.isNull(handle) || handle.isClosed || Object.isUndefined(placeholder))
+      this.restarts();
+      if (Object.isNull(handle) || handle.isClosed || Object.isUndefined(placeholder) || this.isCovered())
         return;
       handle.mount(placeholder.nativeElement);
       handle.show();
@@ -110,7 +116,12 @@ export class CanvasDocumentComponent {
 
   protected async reload(): Promise<void> {
     const handle = this.handle();
-    this.isStopped.set(false);
+    if (this.isSilent()) {
+      this.placeholder()?.nativeElement.replaceChildren();
+      this.restarts.update(t => t + 1);
+    }
+    this.isCrashed.set(false);
+    this.isSilent.set(false);
     this.isUnfocused.set(false);
     if (Object.isNull(handle))
       await this.openOnceAsync(this.instance());
@@ -162,7 +173,8 @@ export class CanvasDocumentComponent {
     if (load !== this.loading || handle.isClosed)
       return;
     this.view.set(view);
-    this.isStopped.set(false);
+    this.isCrashed.set(false);
+    this.isSilent.set(false);
     this.isUnopened.set(false);
     this.isUnfocused.set(false);
     const isShown = wasOpen && PageDocumentResources.isSamePage(this.shown, view.address);
@@ -185,7 +197,7 @@ export class CanvasDocumentComponent {
 
   protected async fit(view: CanvasView): Promise<void> {
     const area = this.placeholder();
-    if (!Object.isUndefined(area)) {
+    if (!Object.isUndefined(area) && !this.isCovered()) {
       const bounds = area.nativeElement.getBoundingClientRect();
       await this.zoomTo(CanvasDocumentResources.zoomOf(Math.min(bounds.width / view.width, bounds.height / view.height)));
     }
@@ -194,7 +206,7 @@ export class CanvasDocumentComponent {
   protected async focus(view: CanvasView, frame: CanvasFrame): Promise<void> {
     const area = this.placeholder();
     const handle = this.handle();
-    if (!Object.isUndefined(area) && !Object.isNull(handle)) {
+    if (!Object.isUndefined(area) && !Object.isNull(handle) && !this.isCovered()) {
       const bounds = area.nativeElement.getBoundingClientRect();
       const margin = 2 * CanvasDocumentResources.focusMargin;
       await this.zoomTo(CanvasDocumentResources.zoomOf(Math.min(bounds.width / (frame.width + margin), bounds.height / (frame.height + margin))));
@@ -257,7 +269,7 @@ export class CanvasDocumentComponent {
     if (event.kind === WebViewEventKind.State)
       this.keepInPlace(handle, JsonReader.fromValue(event.details).readString("address"));
     else if (event.kind === WebViewEventKind.Crashed)
-      this.isStopped.set(true);
+      this.isCrashed.set(true);
     else if (event.kind === WebViewEventKind.Closed) {
       this.handle.set(null);
       this.isUnopened.set(true);
@@ -280,9 +292,9 @@ export class CanvasDocumentComponent {
       void this.reload();
   }
 
-  private onStopped(payload: unknown): void {
+  private onSilent(payload: unknown, isSilent: boolean): void {
     if (CanvasDocumentComponent.idOf(payload) === this.instance())
-      this.isStopped.set(true);
+      this.isSilent.set(isSilent);
   }
 
   private static idOf(payload: unknown): string | null {
