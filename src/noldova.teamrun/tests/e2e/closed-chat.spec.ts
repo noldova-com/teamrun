@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { expect } from "playwright/test";
@@ -16,7 +16,7 @@ import { RunningCommand } from "./fixtures/running-command.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const ANSWER: string = "An answer to let go of";
-const MODEL_LIST: string = "request model/list";
+const LOOKS: number = 5;
 const TITLE: string = "Long history";
 
 declare global {
@@ -45,13 +45,21 @@ test("closing a chat's tab lets go of its history while its composer still waits
   });
   expect(tracked).toBe(1);
 
-  const asked = (): number => readFileSync(app.codexLog, "utf8").split(MODEL_LIST).length - 1;
-  const before = asked();
   await panel.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
   writeFileSync(scene, JSON.stringify({ unanswered: ["model/list"] }));
-  await page.locator(".nol-teamrun-refresh-models").click();
-  await expect.poll(asked, TeamRunApp.pollOf(10_000)).toBeGreaterThan(before);
+  const refresh = page.locator(".nol-teamrun-refresh-models");
+  let looks = 0;
+  const countWaitingLooksAsync = async (): Promise<number> => {
+    looks++;
+    if (await refresh.isEnabled()) {
+      looks = 0;
+      await refresh.click();
+    }
+    return looks;
+  };
+  await expect.poll(countWaitingLooksAsync, { message: "looks in a row at a model list that isn't answered", ...TeamRunApp.pollOf(10_000) }).toBeGreaterThanOrEqual(LOOKS);
   await page.keyboard.press("Escape");
+  await expect(panel.locator(".nol-teamrun-composer-loading")).toHaveText("Loading models…");
   await RunningCommand.closeTabAsync(TeamRunApp.tabOf(page, TITLE), TITLE);
   await expect(TeamRunApp.tabOf(page, TITLE)).toHaveCount(0);
   await page.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
