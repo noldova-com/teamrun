@@ -1801,6 +1801,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   For a permission TeamRun itself asks for, as for Terminal's keys, Computer Use's text or the text Browser types into a page, `PermissionPayload.withoutTypedText` makes it, and keeps only the details it knows hold nothing made from the typed text, so the text's length goes too.
   That version also leaves out the request's subject, since Terminal's is a hash of the keys that a short text could be guessed from.
   Of an ACP typing call, its step and the hidden version keep only what is known to be safe (`AcpTypedCall`): the call's id, ACP's own values of its `sessionUpdate`, `status` and `kind`, the names in `_meta` that tell its tool, the tool's name as title, and the input without the text, so a second copy in any other field goes too.
+  The hidden version takes no `content` or `rawOutput` either, whatever status the agent gives the call (`AcpTypedCall.ended`).
   Such a request keeps every option the agent offers once, but under TeamRun's own ids and words, since the agent's may repeat the text, and the answer goes back with the agent's id.
   Two options of the same kind show the agent's words after TeamRun's while the request waits, so the person can tell them apart, and only TeamRun's words stay after it (`ApprovalOption.endedLabel`).
   A call's id, its request's id and a sub-agent's name stay as the agent sent them, also if one of them repeats the text.

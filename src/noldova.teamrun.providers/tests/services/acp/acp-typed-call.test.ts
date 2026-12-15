@@ -62,6 +62,15 @@ export class AcpTypedCallTests {
   }
 
   @TestMethod
+  public givesAnEndedRequestNoOutputWhateverTheCallsStatus(): void {
+    const call = { toolCallId: "a", title: "browser_type", rawInput: { reference: "e1", text: "Ada" }, content: [{ text: "Ada" }], rawOutput: "Ada" };
+
+    for (const status of ["pending", "in_progress", "completed", "failed"])
+      Assert.areEqual(JSON.stringify({ toolCallId: "a", title: "browser_type", rawInput: { reference: "e1", text: "••••••••" }, status }),
+        JSON.stringify(AcpTypedCall.read({ ...call, status }, null, undefined).ended()));
+  }
+
+  @TestMethod
   public keepsOnlyAModulesRefusalOfAFailedCall(): void {
     const call = { status: "failed", title: "teamrun-terminal_write", rawInput: "{\"terminal_id\":\"t1\",\"keys\":\"hunt" };
     const refused = AcpTypedCall.read({ ...call, rawOutput: { code: 1 },

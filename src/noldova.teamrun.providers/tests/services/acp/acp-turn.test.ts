@@ -14,8 +14,10 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail, TurnTools } from "@noldova/teamrun.core";
 import {
+  Approval,
   ApprovalKind,
   type ApprovalOption,
+  ApprovalStatus,
   DetailKind,
   ObservedSettings,
   PlanStep,
@@ -469,6 +471,35 @@ export class AcpTurnTests {
     Assert.areEqual("••••••••", typed.readString("text"));
     Assert.areEqual(Resources.unreadTypedInput,
       JsonReader.fromValue(listener.asks[3]?.hidden?.payload ?? null).readObject("toolCall").readString("rawInput"));
+  }
+
+  @TestMethod
+  @TestData("pending")
+  @TestData("in_progress")
+  @TestData("completed")
+  @TestData("failed")
+  public async leavesATypingCallsOutputOutOfItsEndedRequestInEveryStatus(status: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    for (const [title, rawInput] of Object.entries({ teamrun__browser_type: { reference: "e1", text: "hunter2" },
+      teamrun__terminal_write: { terminal_id: "t1", keys: "hunter2" } }))
+      await turn.onRequest(title, "session/request_permission", JsonReader.fromValue({ sessionId: "s",
+        toolCall: { toolCallId: title, title, status, rawInput, content: [{ type: "content", content: { type: "text", text: "hunter2" } }],
+          rawOutput: { typed: "hunter2" } },
+        options: [{ optionId: "no", name: "Deny", kind: "reject_once" }] }));
+
+    const pending = listener.asks.map(t => new Approval("a", "m", t.kind, t.nativeKind, t.summary, t.payload, t.options, ApprovalStatus.Pending,
+      null, "t", null, [], null, t.isSummaryWhole, [], [], t.hidden));
+    Assert.areEqual("teamrun__browser_type,teamrun__terminal_write", listener.asks.map(t => t.hidden?.summary).join(","));
+    Assert.isTrue(pending.every(t => JSON.stringify(t.payload).split("hunter2").length === 4));
+    for (const kept of pending.flatMap(t => [t.withoutTypedText(), t.withDecision("reject_once-1", "t2"), t.withCancellation("t2")])) {
+      const call = JsonReader.fromValue(kept.payload).readObject("toolCall");
+      Assert.isFalse(JSON.stringify(kept.toJson()).includes("hunter2"));
+      Assert.isFalse(call.hasField("content") || call.hasField("rawOutput"));
+      Assert.areEqual(status, call.readString("status"));
+    }
   }
 
   @TestMethod

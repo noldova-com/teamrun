@@ -13208,6 +13208,12 @@ export declare class AcpTypedCall {
 
   /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
   public static late(tool: JsonObject): AcpTypedCall;
+
+  /**
+   * Gives the call as its ended request keeps it: with `endedInput`, and without any output, whatever its status, since an agent may
+   * repeat the typed text there.
+   */
+  public ended(): JsonObject;
 }
 
 /** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */

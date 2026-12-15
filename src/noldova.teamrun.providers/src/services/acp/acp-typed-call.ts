@@ -57,6 +57,11 @@ export class AcpTypedCall {
       Resources.unreadTypedInput);
   }
 
+  public ended(): JsonObject {
+    const kept = Object.entries(this.tool).filter(([field]) => !AcpTypedCall.isOutput(field));
+    return { ...Object.fromEntries(kept), [Resources.acpRawInputField]: this.endedInput };
+  }
+
   private static keptOf(tool: JsonObject, input: JsonValue, keepsOutput: boolean): JsonObject {
     const kept = Object.entries(tool).map(([field, value]) => ({ field, value: field === Resources.acpRawInputField ? input
       : AcpTypedCall.isOutput(field) ? keepsOutput ? value : null : AcpTypedCall.safeOf(field, value) }));
