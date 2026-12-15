@@ -12878,7 +12878,8 @@ export declare class TerminalSecrets {
 
   /**
    * Gives a call's arguments to show: a `terminal_write`'s with `••••••••` in place of its keys when its terminal last reported it waits for a
-   * secret, or when the same call was masked before; any other call's as they are.
+   * secret, or when the same call was masked before, and with `Resources.hiddenSummary` in place of an explanation that repeats them; any other
+   * call's as they are.
    * @param callId The provider's id of the call, the same for the call and for it again with its result.
    * @param tool The tool, without the server's name.
    * @param input The call's arguments.
@@ -13113,6 +13114,14 @@ export declare class TerminalToolReader {
    * or that it failed, in TeamRun's words.
    */
   public static writeFailureOf(text: string, isDenied: boolean): string;
+
+  /**
+   * The fields that name the call a step served, so the window finds the permission request that waits for it.
+   * @param tool The tool, `terminal_run` or `terminal_write`.
+   * @param input The call's arguments.
+   * @returns `servedTool`, and `servedInput` with typed keys always hidden, left out when a `terminal_write`'s arguments aren't the tool's.
+   */
+  public static servedFieldsOf(tool: string, input: JsonValue): JsonObject;
 
   /**
    * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from

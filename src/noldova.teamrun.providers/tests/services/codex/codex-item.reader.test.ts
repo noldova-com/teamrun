@@ -9,7 +9,7 @@
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, type TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
+import { DetailKind, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -361,16 +361,18 @@ export class CodexItemReaderTests {
     const failed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...call, status: "failed", result: null,
       error: { message: "user rejected MCP tool call" } }), true);
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null,
-      status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", servedTool: "terminal_run", servedInput: call.arguments, tool: "terminal_run", command: "npm test",
+      terminalId: "t1", terminalTitle: null, exitCode: null, status: "inProgress", title: "Run in a terminal",
+      shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
     Assert.areEqual(DetailKind.Command, completed?.kind);
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", completed?.text);
     Assert.areEqual("Run in Bash", CodexItemReaderTests.payloadOf(completed)["title"]);
     Assert.areEqual("completed", CodexItemReaderTests.payloadOf(completed)["status"]);
     Assert.areEqual("m1", completed?.providerItemId);
     Assert.areEqual("$ npm test\nuser rejected MCP tool call", failed?.text);
-    Assert.areEqual(JSON.stringify({ server: "teamrun", denied: true, tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null,
-      exitCode: null, status: "failed", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", servedTool: "terminal_run", servedInput: call.arguments, denied: true, tool: "terminal_run",
+      command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null, status: "failed", title: "Run in a terminal",
+      shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
   }
 
   @TestMethod
@@ -378,8 +380,8 @@ export class CodexItemReaderTests {
     const reader = new CodexItemReader();
     const read = { id: "m7", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", arguments: { terminal_id: "t7" }, status: "completed",
       error: null };
-    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", arguments: { terminal_id: "t7", keys: "hunter2\r" },
-      error: null };
+    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write",
+      arguments: { terminal_id: "t7", keys: "hunter2\r", explanation: "Sends hunter2" }, error: null };
     const sent = { content: [{ type: "text", text: "Sent the keys to terminal t7." }],
       structuredContent: { terminal_id: "t7", name: null, shell_name: "Bash" } };
 
@@ -393,6 +395,10 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`, "$ ls\\r\n"]),
       JSON.stringify([started?.text, completed?.text, later?.text]));
     Assert.isFalse(JSON.stringify([started?.payload, completed?.payload]).includes("hunter2"));
+    const hidden = { terminal_id: "t7", keys: CoreResources.maskedSecret };
+    const explained = { ...hidden, explanation: ProtocolResources.hiddenSummary };
+    Assert.areEqual(JSON.stringify([explained, explained, hidden]),
+      JSON.stringify([started, completed, later].map(t => CodexItemReaderTests.payloadOf(t ?? null)["servedInput"])));
   }
 
   @TestMethod
