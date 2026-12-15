@@ -15,6 +15,7 @@ import { JsonDepth, Message, MessageDetail } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { SteppedWork } from "./stepped-work.js";
+import { UnflushedTransaction } from "./unflushed-transaction.js";
 
 export class MessageChangeCut extends SteppedWork {
   private readonly kept: Set<string> = new Set();
@@ -35,16 +36,27 @@ export class MessageChangeCut extends SteppedWork {
     });
   }
 
+  protected override async takeStepAsync(budget: number): Promise<boolean> {
+    return await UnflushedTransaction.runAsync(this.connection, t => this.cutAsync(t, budget)) || await super.takeStepAsync(budget);
+  }
+
   protected override async stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean> {
+    if (await this.cutAsync(transaction, budget))
+      return true;
+    const [owed] = await transaction.queryAsync(new SqlQuery(Resources.selectOwedMessageChanges));
+    if (!Object.isUndefined(owed))
+      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.changesWork, owed.readInteger(Resources.generationColumn)]));
+    return false;
+  }
+
+  private async cutAsync(transaction: SqlTransaction, budget: number): Promise<boolean> {
     const [owed] = await transaction.queryAsync(new SqlQuery(Resources.selectOwedMessageChanges));
     if (Object.isUndefined(owed))
       return false;
     const position = owed.readInteger(Resources.positionColumn);
     const end = SteppedWork.endOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageChangeStepRows, [position, Resources.indexStepRows])), budget);
-    if (Object.isNull(end)) {
-      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.changesWork, owed.readInteger(Resources.generationColumn)]));
+    if (Object.isNull(end))
       return false;
-    }
     const held: string[] = [];
     const copied = await transaction.queryAsync(new SqlQuery(Resources.selectCopiedMessages, [position, end]));
     const copiedIds = JSON.stringify(copied.map(t => t.readString(Resources.idColumn)));

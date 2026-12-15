@@ -13,7 +13,7 @@ import { Resources } from "../resources.js";
 import { StepPace } from "./step-pace.js";
 
 export abstract class SteppedWork {
-  private readonly connection: SqlConnection;
+  protected readonly connection: SqlConnection;
   private readonly pace: StepPace;
 
   public constructor(connection: SqlConnection, pace: StepPace = new StepPace()) {
@@ -26,13 +26,17 @@ export abstract class SteppedWork {
     while (!signal.aborted) {
       const budget = bytes;
       const started = performance.now();
-      if (!await this.connection.runInTransactionAsync(t => this.stepAsync(t, budget)))
+      if (!await this.takeStepAsync(budget))
         return true;
       const elapsed = performance.now() - started;
       bytes = StepPace.next(bytes, Resources.firstIndexStepBytes, Resources.indexStepBytes, elapsed);
       await this.pace.restAsync(elapsed, signal);
     }
     return false;
+  }
+
+  protected takeStepAsync(budget: number): Promise<boolean> {
+    return this.connection.runInTransactionAsync(t => this.stepAsync(t, budget));
   }
 
   protected abstract stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;

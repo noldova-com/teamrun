@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { cpSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { ChangeOperation } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
@@ -19,6 +20,10 @@ import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
 export class MessageChangeHost implements AsyncDisposable {
   public static readonly DEEP: string = `${"{\"a\":".repeat(100)}{}${"}".repeat(100)}`;
   private static readonly SHARED_MEMORY: string = "-shm";
+  private static readonly LOG: string = "-wal";
+  private static readonly LOG_HEADER_BYTES: number = 32;
+  private static readonly FRAME_HEADER_BYTES: number = 24;
+  private static readonly PAGE_SIZE_OFFSET: number = 8;
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
   private readonly directory: TemporaryDataDirectory;
   public readonly context: DatabaseContext;
@@ -36,9 +41,20 @@ export class MessageChangeHost implements AsyncDisposable {
     return host;
   }
 
-  public async openCopyAsync(): Promise<MessageChangeHost> {
+  public countLogFrames(): number {
+    const log = readFileSync(this.logFile);
+    return (log.length - MessageChangeHost.LOG_HEADER_BYTES) / MessageChangeHost.frameBytesOf(log);
+  }
+
+  public async openCopyAsync(lostFrame: number | null = null): Promise<MessageChangeHost> {
     const directory = new TemporaryDataDirectory();
     cpSync(this.directory.path, directory.path, { recursive: true, filter: t => !t.endsWith(MessageChangeHost.SHARED_MEMORY) });
+    if (!Object.isNull(lostFrame)) {
+      const log = readFileSync(this.logFile);
+      const start = MessageChangeHost.LOG_HEADER_BYTES + lostFrame * MessageChangeHost.frameBytesOf(log);
+      log.fill(0, start, start + MessageChangeHost.frameBytesOf(log));
+      writeFileSync(join(directory.path, `${Resources.databaseFileName}${MessageChangeHost.LOG}`), log);
+    }
     return new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, null, new RecordedRests()));
   }
 
@@ -97,5 +113,13 @@ export class MessageChangeHost implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.context[Symbol.asyncDispose]();
     this.directory[Symbol.dispose]();
+  }
+
+  private get logFile(): string {
+    return join(this.directory.path, `${Resources.databaseFileName}${MessageChangeHost.LOG}`);
+  }
+
+  private static frameBytesOf(log: Buffer): number {
+    return MessageChangeHost.FRAME_HEADER_BYTES + log.readUInt32BE(MessageChangeHost.PAGE_SIZE_OFFSET);
   }
 }

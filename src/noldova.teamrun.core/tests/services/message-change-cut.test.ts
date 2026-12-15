@@ -117,6 +117,24 @@ export class MessageChangeCutTests {
   }
 
   @TestMethod
+  public async cutsWithoutWaitingForTheDiskAndRecordsTheEndWithAFlush(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await host.saveAsync("m1", 1);
+    await host.copyAsync("m1");
+    await host.oweAsync();
+    using trap = new StatementTrap(host.connection);
+
+    await new MessageChangeCut(host.connection).runAsync(new AbortController().signal);
+
+    const marks = [Resources.commitWithoutFlush, Resources.cutMessageChanges, Resources.commitWithFlush, Resources.forgetReclaim];
+    Assert.areEqual([
+      Resources.commitWithoutFlush, Resources.cutMessageChanges, Resources.commitWithFlush,
+      Resources.commitWithoutFlush, Resources.commitWithFlush,
+      Resources.forgetReclaim
+    ].join("\n"), trap.statements.filter(t => marks.includes(t)).join("\n"));
+  }
+
+  @TestMethod
   public async takesACopyLargerThanAStepsBytesOnItsOwn(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     for (let i = 1; i <= 3; i++) {

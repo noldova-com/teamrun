@@ -175,6 +175,7 @@ export { OrganizationChatOpening } from "../models/organization-chat-opening.js"
 export { SendAllowance } from "../models/send-allowance.js";
 export { VacuumRoom } from "../models/vacuum-room.js";
 export { SteppedWork } from "../services/stepped-work.js";
+export { UnflushedTransaction } from "../services/unflushed-transaction.js";
 export { SearchIndexRebuild } from "../services/search-index-rebuild.js";
 export { MessageChangeCut } from "../services/message-change-cut.js";
 export { StepPace } from "../services/step-pace.js";

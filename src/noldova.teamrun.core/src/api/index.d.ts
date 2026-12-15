@@ -5656,6 +5656,16 @@ export declare class Resources {
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
+  /** Begins a transaction that takes no lock, for the connection to commit or roll back as it ends its turn. */
+  public static readonly beginEmptyStatement: string;
+  /** Starts a savepoint, and a transaction with it when SQLite has already rolled a failed one back, so `rollbackStatement` always has one to end. */
+  public static readonly savepointStatement: string;
+  /** Rolls back the transaction of a step that failed, inside its turn. */
+  public static readonly rollbackStatement: string;
+  /** Lets the connection's commits return before the disk has the log. SQLite refuses it inside a transaction. */
+  public static readonly commitWithoutFlush: string;
+  /** Makes each commit wait until the disk has the whole log again, as every save of TeamRun's does. SQLite refuses it inside a transaction. */
+  public static readonly commitWithFlush: string;
   /**
    * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
@@ -9925,6 +9935,9 @@ export declare class OutsideReply {
  * only caller, and runs one at a time.
  */
 export declare abstract class SteppedWork {
+  /** The database's connection. */
+  protected readonly connection: SqlConnection;
+
   /**
    * @param connection The database's connection.
    * @param pace Rests after each step; with Node's own timers by default.
@@ -9939,6 +9952,13 @@ export declare abstract class SteppedWork {
    * @throws DataException when a step fails; the work stays owed from that step's first row.
    */
   public runAsync(signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Runs `stepAsync` in a transaction of its own, whose commit waits for the disk.
+   * @param budget The most bytes to do, unless one row holds more.
+   * @returns A promise of whether there was anything left to do.
+   */
+  protected takeStepAsync(budget: number): Promise<boolean>;
 
   /**
    * Takes the next step, and records where it ended in the same transaction, so a crash, a quit or a failure carries on from there.
@@ -10002,12 +10022,36 @@ export declare class MessageChangeCut extends SteppedWork {
   public static isReadablePart(record: DataRecord): boolean;
 
   /**
+   * Cuts the next copies in an `UnflushedTransaction`, so a disk that stalls doesn't hold the runtime at each step. A power loss may undo the last
+   * steps, each whole with the sequence it recorded, and they're taken again. Once no change is left it runs `stepAsync` in a transaction whose
+   * commit waits for the disk, so the work is only ever recorded as done when all of it is on the disk.
+   */
+  protected override takeStepAsync(budget: number): Promise<boolean>;
+
+  /**
    * Reads `Resources.selectOwedMessageChanges`, takes the next changes with `Resources.selectMessageChangeStepRows`, at least one and as many as
    * its bytes allow, reads the stored messages they copy, cuts the copies of those that are readable, owes `Resources.vacuumWork` for the space
    * and records the last sequence, all in one transaction, so a message changed or deleted between two steps is read as it is then. The step
    * that finds no change left clears `Resources.changesWork`.
    */
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+}
+
+/**
+ * A transaction whose commit doesn't wait for the disk, for work that can be taken again. SQLite's log is one sequence in which each frame is checked
+ * against all before it, so a power loss loses the end of it and nothing in between. Any later commit flushes the whole log, this one included.
+ */
+export declare class UnflushedTransaction {
+  /**
+   * Runs an action in such a transaction, in one turn of the connection, so no other statement or transaction runs while its commits don't wait for
+   * the disk. They wait again before that turn ends, whether the action succeeds, throws or its commit fails. When the log has grown enough for
+   * SQLite to copy it into the file, the commit still waits for the disk.
+   * @param connection The connection to run it on.
+   * @param action Runs the statements. It doesn't begin or end a transaction.
+   * @returns A promise of the action's result, once it's committed.
+   * @throws What the action threw, or DataException when the commit fails; nothing of it is kept then.
+   */
+  public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
 }
 
 /**
