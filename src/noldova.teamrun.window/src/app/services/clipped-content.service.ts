@@ -98,6 +98,14 @@ export class ClippedContentService {
     await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
   }
 
+  public loadNew(message: Message, sequences: readonly number[]): void {
+    for (const detail of message.details.filter(t => sequences.includes(t.sequence) && t.isPartial)) {
+      const key = Resources.formatClippedDetailKey(message.id, detail.sequence);
+      if (!this.failedSignal().has(key) || this.requested.get(key) !== ClippedContentService.clipsOf(detail))
+        void this.loadDetailAsync(message.id, detail);
+    }
+  }
+
   public changesLeftOf(message: Message, path: string | null = null): readonly number[] {
     if (!message.details.some(t => t.isPartial))
       return [];
@@ -109,9 +117,10 @@ export class ClippedContentService {
 
   public loadShown(holder: object, message: Message, loadsChanges: boolean = true): void {
     const changes = loadsChanges ? this.changesLeftOf(message) : [];
-    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || changes.includes(t.sequence)
-      || ClippedContentService.showsImage(t)));
+    const shown = message.details.filter(t => t.isPartial && !changes.includes(t.sequence)
+      && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || ClippedContentService.showsImage(t)));
     this.holders.set(holder, message.id);
+    this.loadNew(message, changes);
     for (const detail of shown)
       void this.loadDetailAsync(message.id, detail);
   }

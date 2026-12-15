@@ -38,9 +38,10 @@ export class JoinedFileEdit extends FileEdit {
   }
 
   private static countsOf(changes: readonly (FileEdit | FileChangeSummary)[]): readonly FileChangeSummary[] {
-    const kind = changes.map(t => t.kind).reduce((first, last) => JoinedFileEdit.kindOf(first, last));
-    return changes.slice(0, 1).map(t => new FileChangeSummary(t.path, kind, changes.reduce((sum, u) => sum + u.additions, 0),
-      changes.reduce((sum, u) => sum + u.deletions, 0), changes.some(u => u.hasDiff)));
+    const additions = changes.reduce((sum, t) => sum + t.additions, 0);
+    const deletions = changes.reduce((sum, t) => sum + t.deletions, 0);
+    return changes.slice(0, 1).flatMap(first => changes.slice(-1).map(last => new FileChangeSummary(first.path,
+      JoinedFileEdit.kindOf(first.kind, last.kind), additions, deletions, changes.some(t => t.hasDiff))));
   }
 
   private static kindOf(first: string, last: string): string {

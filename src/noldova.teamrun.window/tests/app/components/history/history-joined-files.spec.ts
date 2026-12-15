@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentRange, ErrorCode, FileChangeSummary, MessageContentReadParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ContentRange, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
@@ -23,12 +23,20 @@ describe("HistoryComponent with the edited files of replies joined under one hea
   const first = JoinedFiles.edit("a.ts", "@@ -1 +1,2 @@\n-one\n+two\n+three\n");
   const second = JoinedFiles.edit("a.ts", "@@ -2 +2 @@\n-three\n+four\n");
   const added = JoinedFiles.edit("b.ts", "new\n", "add", 1);
+  const firstDiff = "@@ -1 +1,2 @@\n-one\n+two\n+three\n";
+  const secondDiff = "@@ -2 +2 @@\n-three\n+four\n";
+  const grownDiff = "@@ -1 +1,3 @@\n-one\n-zero\n+two\n+three\n+four\n";
+  const firstLines = ["@@ -1 +1,2 @@", "-one", "+two", "+three"];
+  const edited = new FileChangeSummary("a.ts", "update", 2, 1, true);
+  const editedTwice = new FileChangeSummary("a.ts", "update", 3, 2, true);
+  let newer: DeferredResponse;
   let feed: OtherChatsFeed;
   let joined: JoinedFiles;
 
   beforeEach(() => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Check the release.", 0);
     joined = new JoinedFiles(feed);
+    newer = new DeferredResponse();
   });
 
   afterEach(() => feed.release());
@@ -183,5 +191,93 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
     expect([counts, joined.files]).toEqual([["a.ts Edited +8 -3", "c.ts Deleted +5 -10"], ["a.ts Edited +8 -3", "c.ts Deleted +5 -10"]]);
     expect([unopened, reads, feed.context.count(MethodName.MessageContentRead)]).toEqual([0, ["m1 0"], 3]);
+  });
+
+  it("keeps an open file's lines in place while its growing edit is read again, and when that fails, until Retry has read it", async () => {
+    const reads = [new ContentRange(firstDiff, firstDiff.length, true).toJson(), newer.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new ContentRange(grownDiff, grownDiff.length, true).toJson());
+    await feed.openAsync();
+    await feed.playShortenedAsync(JoinedFiles.momentOf("edits", 1, [JoinedFiles.cut("a.ts", firstDiff)], MessageStatus.Running), [edited]);
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+    const edits = [JoinedFiles.cut("a.ts", grownDiff)];
+    const line = new WatchedPart("line", () => feed.all("nol-teamrun-edited-files .diff > div")[3]);
+
+    const shifts = await PartShifts.duringAsync(feed.view, [line], async () => {
+      await feed.playShortenedAsync(JoinedFiles.momentOf("edits again", 1, edits, MessageStatus.Running), [editedTwice]);
+      await Wait.until(() => expect(feed.shownTexts(".clipped-note")).toEqual([Resources.loadingRestLabel]));
+    });
+    const loading = [joined.files, joined.lines];
+    newer.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    const failed = [joined.files, joined.lines];
+    const asked = feed.context.count(MethodName.MessageContentRead);
+    for (const text of ["I", "I fixed", "I fixed it."])
+      await feed.playShortenedAsync(JoinedFiles.momentOf("says", 1, [...edits, JoinedFiles.said(text)], MessageStatus.Running), [editedTwice]);
+    const streamed = [feed.context.count(MethodName.MessageContentRead), feed.all(".clipped-retry").length, joined.lines];
+    await feed.clickAsync(".clipped-retry");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1,3 @@", "-one", "-zero", "+two", "+three", "+four"]));
+
+    expect(shifts).toEqual(["line 0 px"]);
+    expect([loading, failed]).toEqual([[["a.ts Edited +3 -2"], firstLines], [["a.ts Edited +3 -2"], firstLines]]);
+    expect([asked, streamed, feed.context.count(MethodName.MessageContentRead)]).toEqual([2, [2, 1, firstLines], 3]);
+    expect(feed.all(".clipped-note, .clipped-retry")).toEqual([]);
+  });
+
+  it("keeps an open file's lines when another reply joins while edits of both are unread, and asks for none again as it writes", async () => {
+    const reads = [new ContentRange(firstDiff, firstDiff.length, true).toJson(), newer.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new DeferredResponse().promise);
+    await feed.openAsync();
+    await feed.playShortenedAsync(JoinedFiles.momentOf("edits", 1, [JoinedFiles.cut("a.ts", firstDiff)], MessageStatus.Running), [edited]);
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+    const parts = [new WatchedPart("header", () => feed.all("nol-teamrun-edited-files .header")[0]),
+      new WatchedPart("line", () => feed.all("nol-teamrun-edited-files .diff > div")[3])];
+    const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.playShortenedAsync(JoinedFiles.momentOf("edits again", 1,
+      [JoinedFiles.cut("a.ts", firstDiff), JoinedFiles.cut("a.ts", secondDiff, 1)], MessageStatus.Running), [editedTwice]));
+    await feed.playShortenedAsync(JoinedFiles.momentOf("ends", 1, [JoinedFiles.cut("a.ts", firstDiff), JoinedFiles.cut("a.ts", secondDiff, 1),
+      JoinedFiles.said("I fixed it.", 2)], MessageStatus.Completed), [editedTwice]);
+    newer.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+
+    await feed.playShortenedAsync(JoinedFiles.momentOf("joins", 2, [JoinedFiles.cut("a.ts", secondDiff)], MessageStatus.Running), [edited]);
+    const asked = feed.context.count(MethodName.MessageContentRead);
+    for (const text of ["I", "I checked", "I checked it."])
+      await feed.playShortenedAsync(JoinedFiles.momentOf("says", 2, [JoinedFiles.cut("a.ts", secondDiff), JoinedFiles.said(text)], MessageStatus.Running),
+        [edited]);
+
+    expect(shifts[1]).toBe(shifts[0]?.replace("header", "line"));
+    expect([joined.owners, joined.files, joined.lines]).toEqual([["m2"], ["a.ts Edited +5 -3"], firstLines]);
+    expect([asked, feed.context.count(MethodName.MessageContentRead)]).toEqual([3, 3]);
+  });
+
+  it("says that the steps left out of a reply far above couldn't be read, with Retry, and shows its change once they are", async () => {
+    const answers = [(): Promise<never> => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))];
+    const whole = JoinedFiles.replyOf(1, "I fixed the link.", first);
+    const rest = new Message("m1", "c1", 1, whole.author, "m0", whole.status, whole.details, whole.provenance, whole.createdAt, whole.startedAt,
+      whole.endedAt, [], "lead", "Lead");
+    feed.context.answer(MethodName.MessageDetailsPage, () => answers.shift()?.() ?? newer.promise);
+    joined.shortened("I fixed the link.", 1, [edited]);
+    feed.leaveOutSteps();
+    for (let minute = 2; minute <= 30; minute++)
+      joined.reply("I checked it. ".repeat(60), minute);
+    await feed.openAsync();
+    await feed.scrollToEndAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    const failed = [feed.messageIds().includes("m1"), feed.shownTexts(".clipped-note .nol-teamrun-note-line-text"), joined.lines,
+      feed.context.count(MethodName.MessageDetailsPage)];
+    await feed.clickAsync(".clipped-retry");
+    const retried = [feed.shownTexts(".clipped-note"), feed.all(".clipped-retry")];
+    newer.resolve(rest.toJson());
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+
+    expect(failed).toEqual([false, [Resources.clippedDiffsNote], [], 1]);
+    expect(retried).toEqual([[Resources.loadingRestLabel], []]);
+    expect([feed.context.count(MethodName.MessageDetailsPage), feed.all(".clipped-note, .clipped-retry")]).toEqual([2, []]);
   });
 });

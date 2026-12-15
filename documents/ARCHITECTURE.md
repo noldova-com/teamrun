@@ -398,7 +398,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The replies under one name line share one card, which the reply that holds their footer shows, so a reply that runs and has nothing to show yet leaves the card under the reply above.
   `JoinedFileEdit` lists a file several of them edited once, by the path key `FileChangeReader.byFile` groups on, with their added and removed lines summed, not netted, and their diffs in the replies' order, a line before each later one.
   The card keeps the open files, the wrapping and the list's fold of the first reply whose own choices differ from the defaults, so they hold when another reply joins.
-  Cut diffs of the replies above are read for the card too, also while those replies aren't rendered (`ClippedContentService.loadChanges`), and its one line says they're loading or that one failed.
+  A shortened reply comes with its files' counts, which the card adds up, and its diffs are read once their file is open, also while that reply isn't rendered (`HistoryMessageComponent.retryChanges` and `ClippedContentService.loadNew`).
+  An open file keeps the lines it shows while newer ones are read (`OpenFilePart`), and one line under the card says that some are loading, or that a read failed, with Retry; a failed read is asked for again only by Retry or a newer edit.
   A Claude Code edit's diff comes from the `structuredPatch` its `Edit`, `MultiEdit` or `Write` result carries, with each hunk's real line numbers: `EditPatch` puts it on the result's step as `patch`, and `FileChangeReader` reads the edit from it.
   An edit whose result carries none, such as one that failed or was denied, falls back to its old and new text, which has no line numbers.
 - Cursor names a generated image by its file in the `filePath` of a `cursor/generate_image` notification, which TeamRun reads by reference as Grok's are read.

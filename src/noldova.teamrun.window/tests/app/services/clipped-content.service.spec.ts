@@ -465,6 +465,28 @@ describe("ClippedContentService", () => {
     expect([loaded.hasEarlierDetails, loaded.files?.map(t => t.path)]).toEqual([true, ["a.ts"]]);
   });
 
+  it("reads a reply's new change on its own once, and a failed one again only when asked to or when it grew", async () => {
+    const reply = JoinedFiles.replyOf(1, "Done.", JoinedFiles.cut("a.ts", "@@ -1 +1 @@\n-one\n+two\n"));
+    const grown = JoinedFiles.replyOf(1, "Done.", JoinedFiles.cut("a.ts", "@@ -1 +1,2 @@\n-one\n+two\n+three\n"));
+    const endAsync = (): Promise<void> => Wait.until(() => expect(service.stateOf(reply.id, [0])).toBe(ToolCallOutputState.Failed));
+    context.answer(MethodName.MessageContentRead, () => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, reply.id)));
+    const counts: number[] = [];
+
+    service.loadNew(reply, [0, 1]);
+    service.loadNew(reply, [0]);
+    await endAsync();
+    counts.push(context.count(MethodName.MessageContentRead));
+    service.loadNew(reply, [0]);
+    service.loadShown(service, reply);
+    counts.push(context.count(MethodName.MessageContentRead));
+    await service.loadAsync(reply, [0]);
+    counts.push(context.count(MethodName.MessageContentRead));
+    service.loadNew(grown, [0]);
+    await endAsync();
+
+    expect([...counts, context.count(MethodName.MessageContentRead)]).toEqual([1, 1, 2, 3]);
+  });
+
   it("says a cut detail failed when a cut read stops moving", async () => {
     const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
       [new ContentClip("$.\"payload\".\"cells\"", 5)])]);

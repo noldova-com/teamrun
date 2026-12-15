@@ -106,6 +106,11 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public leaveOutSteps(): this {
+    this.messages.push(...this.messages.splice(-1).map(t => t.withDetails(t.details, true).withFiles(t.files)));
+    return this;
+  }
+
   public own(text: string, minute: number): this {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, null);
   }
@@ -251,6 +256,15 @@ export class OtherChatsFeed {
     if (!Object.isNull(moment.approval))
       this.context.emit(moment.status === MessageStatus.AwaitingApproval ? EventName.ApprovalCreated : EventName.ApprovalUpdated, moment.approval.toJson());
     return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
+  }
+
+  public async playShortenedAsync(moment: ReplyMoment, files: readonly FileChangeSummary[]): Promise<void> {
+    const isNew = moment.sequence === this.messages.length;
+    this.put(moment.sequence, moment.origin, moment.details, moment.status, 9);
+    const shortened = this.messageAt(moment.sequence).withFiles(files);
+    this.messages[moment.sequence] = shortened;
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, shortened.toJson());
+    await this.view.settleAsync();
   }
 
   public async finishAsync(messageId: string, text: string): Promise<void> {
