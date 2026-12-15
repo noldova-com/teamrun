@@ -222,6 +222,7 @@ export class ComposerComponent {
   private draft: IComposerDraft = new ClosedDraft();
   private sending: IComposerDraft | null = null;
   private isComposing: boolean = false;
+  private isArriving: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
@@ -1236,6 +1237,8 @@ export class ComposerComponent {
 
   private close(): void {
     const edited = this.editedText();
+    if (Object.isNull(edited) && !Object.isNull(this.editingSignal()))
+      this.fill(String.empty);
     this.editingSignal.set(null);
     this.draft.release();
     this.draft = new ClosedDraft();
@@ -1261,8 +1264,9 @@ export class ComposerComponent {
     this.close();
     this.shownConversationId = conversationId;
     this.draft = this.drafts.open(conversationId, this.draftView);
+    this.isArriving = this.draft.isReading;
     const { text, attachments } = this.draft.take();
-    this.fill(text);
+    this.value.set(text);
     this.attachments.set(attachments);
     this.attachmentError.set(null);
     this.showPreviews(attachments);
@@ -1291,9 +1295,9 @@ export class ComposerComponent {
   }
 
   private fill(value: string): void {
+    const before = this.text();
     this.value.set(value);
-    if (!this.draft.isReading)
-      this.flags.keepAnswered(this.shownConversationId, this.text());
+    this.flags.dropRemoved(this.shownConversationId, before, this.text());
   }
 
   private isBusy(): boolean {
@@ -1316,6 +1320,10 @@ export class ComposerComponent {
     if (!Object.isNull(missing))
       this.attachmentError.set(missing.length === 0 ? null : Resources.formatDraftFilesMissing(missing));
     this.fill(text);
+    if (this.isArriving && !this.draft.isReading) {
+      this.isArriving = false;
+      this.flags.keepAnswered(this.shownConversationId, this.text());
+    }
     this.changes.detectChanges();
     const added = box.value.length - length;
     if (added === 0)
@@ -1447,7 +1455,7 @@ export class ComposerComponent {
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
-    const answered = this.flags.answeredIn(conversationId, text).map(t => t.id);
+    const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
     let isSent = false;
     this.startSending(draft);
     try {
@@ -1461,7 +1469,6 @@ export class ComposerComponent {
       }
       if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery, editing, answered)) {
         if (!this.isFanOut()) {
-          this.flags.forgetAnswered(conversationId);
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
           this.choices.remember(conversationId, settings);
           this.defaults.remember(settings);

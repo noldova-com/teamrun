@@ -1150,7 +1150,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window's `PersonFlagStoreService` holds them for the cards, the Explorer's rows and the line above the composer, `nol-teamrun-person-flags`, which shows the newest alone and opens the rest.
   **Answer** quotes a flag's line in the composer and remembers the flag by its id for that chat while the window is open; a message with that quote carries that flag's id alone (`MessageSendParams.answeredFlagIds`), not another's with the same line or of one the person quoted by hand, and **Done** ends a flag at once.
   The composer drops the id once the quote leaves its text, by typing, sending, cancelling an edit or anything else that replaces the text, so the same quote pasted later answers nothing.
-  The quote is part of the chat's draft like typed text, and the id stays while that draft is read or a send of it fails.
+  The quote is part of the chat's draft like typed text, so the id stays while that draft is read; an edit drops only the ids whose quotes it took out of its own box.
+  A send takes only the ids of the quotes in its message and puts them back when it fails, so one answered in the chat's other tab meanwhile stays.
   The engine ends the flags a message answers in the transaction that stores it in the chat, once a direct send or a queued one goes to the teammate or a running turn took the steer, and publishes `PersonFlagsChanged`; until then they stay open, so removing the waiting message or editing the quote out changes nothing.
   It ends only the flags of the teammates that get that message, so an answer to two teammates' flags that goes to one leaves the other's open.
   In the Explorer, a click on the blue dot, or **Show what's for you** in the row's menu, opens the newest flag's own chat at its message (`ConversationActions.showFlagAsync`).

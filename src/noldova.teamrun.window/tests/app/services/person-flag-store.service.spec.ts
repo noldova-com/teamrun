@@ -52,30 +52,46 @@ describe("PersonFlagStoreService", () => {
     expect(PersonFlagStoreService.of(context)).not.toBe(store);
   });
 
-  it("takes as answered the flags whose quotes are still in the text, telling equal lines apart, until they're forgotten", async () => {
+  it("takes as answered the flags whose quotes are still in the text, telling equal lines apart, until a message takes them", async () => {
     const same = SampleFlags.of("f4", branch.line, "bob");
     const quote = `> ${branch.line}`;
     const store = await listen(branch, same, other);
     const first = [store.answer(branch, ""), store.answer(branch, quote), ids(store.answeredIn("c1", quote)), ids(store.answeredIn("c1", quote))];
-    store.forgetAnswered("c1");
+    const taken = ids(store.takeAnswered("c1", quote));
     const forgotten = ids(store.answeredIn("c1", quote));
     const both = [store.answer(branch, ""), store.answer(same, quote), store.answer(other, ""), ids(store.answeredIn("c1", `${quote}\n${quote}`)),
       ids(store.answeredIn("c1", quote))];
-    store.forgetAnswered("c1");
+    const pair = ids(store.takeAnswered("c1", `${quote}\n${quote}`));
     const again = [store.answer(branch, ""), store.answer(branch, "My own words"), ids(store.answeredIn("c1", quote))];
 
-    expect([first, forgotten, both, again, ids(store.answeredIn("c2", `> ${other.line}`))])
-      .toEqual([[true, false, ["f1"], ["f1"]], [], [true, true, true, ["f1", "f4"], []], [true, true, ["f1"]], ["f3"]]);
+    expect([first, taken, forgotten, both, pair, again, ids(store.answeredIn("c2", `> ${other.line}`))])
+      .toEqual([[true, false, ["f1"], ["f1"]], ["f1"], [], [true, true, true, ["f1", "f4"], []], ["f1", "f4"], [true, true, ["f1"]], ["f3"]]);
   });
 
-  it("takes up again the chat's flags a waiting message answers, in place of those of the draft, and leaves out an ended one", async () => {
+  it("takes up again the chat's flags a waiting message answers, beside those of the draft, each once, and leaves out an ended one", async () => {
     const price = SampleFlags.of("f5", "Which price?");
     const store = await listen(branch, price, other);
     store.answer(branch, "");
 
     store.answerAgain("c1", ["f5", "f3", "gone"]);
+    store.answerAgain("c1", ["f5"]);
 
-    expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f5"]);
+    expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f1", "f5"]);
+  });
+
+  it("drops only the answered flags whose quotes an edit took out of its own text", async () => {
+    const second = SampleFlags.of("f5", "Which price?");
+    const [quote, kept] = [`> ${branch.line}`, `> ${second.line}`];
+    const store = await listen(branch, second);
+    store.answer(branch, "");
+    store.answer(second, "");
+
+    store.dropRemoved("c1", "", "typed");
+    store.dropRemoved("c1", quote, `${quote}\nmore`);
+    const whole = ids(store.answeredIn("c1", `${quote}\n${kept}`));
+    store.dropRemoved("c1", quote, "");
+
+    expect([whole, ids(store.answeredIn("c1", `${quote}\n${kept}`))]).toEqual([["f1", "f5"], ["f5"]]);
   });
 
   it("drops an answered flag once its quote leaves the chat's text, though the same quote comes back, and leaves other chats alone", async () => {

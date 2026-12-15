@@ -65,37 +65,50 @@ export class PersonFlagStoreService {
   }
 
   public answer(flag: PersonFlag, text: string): boolean {
-    const kept = this.answeredIn(flag.chatId, text);
-    const isNew = !kept.some(t => t.id === flag.id);
-    this.answered.set(flag.chatId, isNew ? [...kept, flag] : kept);
+    const isNew = !this.answeredIn(flag.chatId, text).some(t => t.id === flag.id);
+    if (isNew)
+      this.link(flag.chatId, [flag]);
     return isNew;
   }
 
   public answerAgain(chatId: string, ids: readonly string[]): void {
-    this.keep(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)));
+    this.link(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)));
   }
 
   public answeredIn(chatId: string, text: string): readonly PersonFlag[] {
-    const answered = this.answered.get(chatId);
-    if (Object.isUndefined(answered))
-      return [];
+    const answered = this.linkedIn(chatId);
     const lines = text.split(Resources.lineSeparator);
     return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
   }
 
   public keepAnswered(chatId: string, text: string): void {
-    if (this.answered.has(chatId))
-      this.keep(chatId, this.answeredIn(chatId, text));
+    this.keep(chatId, this.answeredIn(chatId, text));
   }
 
-  public forgetAnswered(chatId: string): void {
-    this.answered.delete(chatId);
+  public dropRemoved(chatId: string, before: string, after: string): void {
+    const shown = this.answeredIn(chatId, before);
+    const left = this.answeredIn(chatId, after);
+    this.keep(chatId, this.linkedIn(chatId).filter(t => left.includes(t) || !shown.includes(t)));
+  }
+
+  public takeAnswered(chatId: string, text: string): readonly PersonFlag[] {
+    const taken = this.answeredIn(chatId, text);
+    this.keep(chatId, this.linkedIn(chatId).filter(t => !taken.includes(t)));
+    return taken;
   }
 
   public async endAsync(flag: PersonFlag): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
     this.version++;
     this.flagsSignal.update(t => t.filter(u => u.id !== flag.id));
+  }
+
+  private linkedIn(chatId: string): readonly PersonFlag[] {
+    return this.answered.get(chatId) ?? [];
+  }
+
+  private link(chatId: string, flags: readonly PersonFlag[]): void {
+    this.keep(chatId, [...this.linkedIn(chatId).filter(t => !flags.some(u => u.id === t.id)), ...flags]);
   }
 
   private keep(chatId: string, answered: readonly PersonFlag[]): void {

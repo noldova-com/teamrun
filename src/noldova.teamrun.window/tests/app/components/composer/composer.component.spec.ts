@@ -1847,6 +1847,16 @@ describe("ComposerComponent", () => {
     const line = (): string | undefined => root().querySelector("nol-teamrun-person-flags .line")?.textContent?.trim();
     const button = (name: string): HTMLButtonElement => Required.of(root().querySelector<HTMLButtonElement>(`nol-teamrun-person-flags .${name}`));
     const answering = (): string[] => sent().map(t => t.answeredFlagIds.join(","));
+    const open = (): void => {
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+    };
+    const put = (text: string): void => {
+      box().value = text;
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      fixture.detectChanges();
+    };
     const done = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.PersonFlagDone))
       .map(t => PersonFlagIdParams.fromJson(t.parameters).flagId);
 
@@ -2007,6 +2017,79 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual([""]));
+    });
+
+    it("answers no flag whose quote was taken out and pasted again by hand while the unsent message is still read", async () => {
+      const stored = new StoredDrafts(context);
+      const read = stored.holdRead();
+      await prepare();
+      open();
+      await Wait.until(() => expect(line()).toBe(branch.line));
+      button("answer").click();
+      fixture.detectChanges();
+      const quoted = box().value;
+      put("");
+      put(quoted);
+
+      read.resolve(null);
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([""]));
+      expect(sent()[0]?.text).toBe(quoted.trim());
+    });
+
+    it("answers the flag quoted in an unsent message that is still read and the one answered meanwhile", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      SampleFlags.emitIn(context, "c1", branch, tests);
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      button("answer").click();
+
+      read.resolve(null);
+      await Wait.until(() => expect(box().value.startsWith(text.trimEnd())).toBe(true));
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1,f3"]));
+    });
+
+    it.each([new DraftCase("fails", "f1,f3"), new DraftCase("goes out", "f3")])("answers a flag quoted in the chat's other tab while a message with another one is sent, when that send $when", async ({ when, kept }) => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      const sending = new DeferredResponse();
+      new StoredDrafts(context);
+      await prepare();
+      await render();
+      const other = TestBed.createComponent(ComposerComponent);
+      other.componentRef.setInput("conversationId", "c1");
+      await other.whenStable();
+      context.answer(MethodName.MessageSend, () => sending.promise);
+      await click(button("answer"));
+      await send();
+      await Wait.until(() => expect(sent().length).toBe(1));
+      SampleFlags.emitIn(context, "c1", branch, tests);
+      await other.whenStable();
+      Required.of(PartReads.elementOf(other.nativeElement).querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")).click();
+      await other.whenStable();
+
+      if (when === "fails")
+        sending.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      else
+        sending.resolve(answered());
+      await Wait.until(() => expect(box().value).toContain(tests.line));
+      context.answer(MethodName.MessageSend, answered);
+      await send();
+
+      await Wait.until(() => expect(answering().map(t => t.split(",").sort().join(","))).toEqual(["f1", kept]));
     });
 
     it("still answers the flag when the message goes on the second try", async () => {
@@ -3780,6 +3863,32 @@ describe("ComposerComponent", () => {
       await write(text);
 
       expect([edited, answering()]).toEqual([text, ["f1", ""]]);
+    });
+
+    it("forgets the flags of a waiting message whose unchanged edit is left with the chat, though its other tab stays open", async () => {
+      const flag = SampleFlags.of("f1", "Which branch?");
+      const text = `> ${flag.line}\n\nFrom main.`;
+      const waitingOn = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageAdd))
+        .map(t => WaitingMessageAddParams.fromJson(t.parameters).message.answeredFlagIds.join(","));
+      await running();
+      SampleFlags.emitIn(context, "c1", flag);
+      await fixture.whenStable();
+      await DraftBox.openAsync(fixture.debugElement.injector.get(ComposerDraftService));
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+      await write(text);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", text, SampleData.provenance.requested, "a1", [], [], null,
+        null, false, [flag.id]), SampleData.timestamp));
+
+      await key("ArrowUp");
+      const edited = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      fixture.componentRef.setInput("conversationId", "c1");
+      await fixture.whenStable();
+      await listed();
+      await write(text);
+
+      expect([edited, waitingOn()]).toEqual([text, ["f1", ""]]);
     });
 
     it("leaves a waiting message whose text the runtime clipped out of an edit on Up", async () => {
