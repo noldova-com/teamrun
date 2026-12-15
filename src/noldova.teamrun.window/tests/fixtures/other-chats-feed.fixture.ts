@@ -37,7 +37,7 @@ export class OtherChatsFeed {
   private readonly messages: Message[] = [];
   private readonly pages: ListedPages = new ListedPages(() => this.messages);
   private readonly earlier: DeferredResponse = new DeferredResponse();
-  private readonly fixture: ComponentFixture<HistoryComponent>;
+  private fixture: ComponentFixture<HistoryComponent>;
 
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
@@ -196,14 +196,18 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
-  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
     const at = OtherChatsFeed.at(minute);
-    const isNew = sequence === this.messages.length;
     const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
-    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+    this.messages[sequence] = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
-    this.messages[sequence] = message;
-    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, message.toJson());
+    return this;
+  }
+
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+    const isNew = sequence === this.messages.length;
+    this.put(sequence, origin, details, status, minute);
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, this.messageAt(sequence).toJson());
     await this.view.settleAsync();
   }
 
@@ -267,6 +271,10 @@ export class OtherChatsFeed {
     return Required.of(this.all(selector).at(-1)).getBoundingClientRect().left;
   }
 
+  public shownTexts(selector: string): readonly string[] {
+    return this.all(selector).map(t => t.textContent.trim());
+  }
+
   public unlabelled(): string[] {
     return this.all("[aria-labelledby]").filter(t => t.getBoundingClientRect().height > 0)
       .map(t => Required.of(t.getAttribute("aria-labelledby"))).filter(t => Object.isNull(document.getElementById(t)));
@@ -310,6 +318,14 @@ export class OtherChatsFeed {
     await this.view.openAsync("c1");
     await Wait.until(() => expect(this.view.element().querySelector(".nol-virtual-list-row > *")).not.toBeNull());
     await this.view.settleAsync();
+  }
+
+  public async reopenAsync(): Promise<void> {
+    const { height, width } = this.view.element().style;
+    this.fixture.destroy();
+    this.fixture = TestBed.createComponent(HistoryComponent);
+    Object.assign(this.view.element().style, { height, width });
+    await this.openAsync();
   }
 
   public set(name: string, value: JsonValue): this {
