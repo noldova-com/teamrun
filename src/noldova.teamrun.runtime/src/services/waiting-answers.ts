@@ -10,7 +10,7 @@ import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protoco
 import type { IRuntimePartContext, WaitingHandle } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { type IApprovalsService, type IChatsService, type IEventListener, type IMessagesService, Resources as CoreResources } from "@noldova/teamrun.core";
-import type { Event } from "@noldova/teamrun.protocol";
+import { type Event, EventName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { ReplyWork } from "./reply-work.js";
@@ -22,6 +22,7 @@ export class WaitingAnswers implements IEventListener, Disposable {
   private readonly chats: IChatsService;
   private readonly replies: ReplyWork;
   private readonly handles: Map<string, WaitingHandle> = new Map();
+  private readonly titles: Map<string, string> = new Map();
   private reading: Promise<void> | null = null;
   private isStale: boolean = false;
   private isDisposed: boolean = false;
@@ -35,7 +36,7 @@ export class WaitingAnswers implements IEventListener, Disposable {
   }
 
   public onEvent(event: Event): void {
-    if (Resources.waitingAnswerEvents.has(event.name))
+    if (Resources.waitingAnswerEvents.has(event.name) || event.name === EventName.StateInvalidated && (this.handles.size > 0 || !Object.isNull(this.reading)))
       void this.refresh();
   }
 
@@ -49,24 +50,22 @@ export class WaitingAnswers implements IEventListener, Disposable {
 
   public [Symbol.dispose](): void {
     this.isDisposed = true;
-    for (const handle of this.handles.values())
-      handle[Symbol.dispose]();
-    this.handles.clear();
+    for (const messageId of [...this.handles.keys()])
+      this.end(messageId);
   }
 
   private async readAsync(): Promise<void> {
     while (this.isStale && !this.isDisposed) {
       this.isStale = false;
       try {
-        const waiting = new Set((await this.approvals.listPendingAllAsync()).map(t => t.messageId));
-        for (const [messageId, handle] of [...this.handles].filter(([t]) => !waiting.has(t))) {
-          this.handles.delete(messageId);
-          handle[Symbol.dispose]();
+        const items: Map<string, WaitingItem> = new Map();
+        for (const messageId of new Set((await this.approvals.listPendingAllAsync()).map(t => t.messageId))) {
+          const item = await this.itemOfAsync(messageId);
+          if (!Object.isNull(item))
+            items.set(messageId, item);
         }
-        for (const messageId of [...waiting].filter(t => !this.handles.has(t)))
-          await this.reportAsync(messageId);
         if (!this.isDisposed)
-          this.replies.setWaiting(new Set(this.handles.keys()));
+          this.report(items);
       }
       catch (error) {
         this.context.log.write(Resources.formatWaitingAnswersUnread(CoreResources.formatFailureKind(error)));
@@ -75,13 +74,34 @@ export class WaitingAnswers implements IEventListener, Disposable {
     this.reading = null;
   }
 
-  private async reportAsync(messageId: string): Promise<void> {
+  private report(items: ReadonlyMap<string, WaitingItem>): void {
+    for (const messageId of [...this.handles.keys()].filter(t => !items.has(t)))
+      this.end(messageId);
+    let isInPlace = true;
+    for (const [messageId, item] of items) {
+      isInPlace &&= this.titles.get(messageId) === item.title;
+      if (isInPlace)
+        continue;
+      this.end(messageId);
+      this.handles.set(messageId, this.context.reportWaiting(item));
+      this.titles.set(messageId, item.title);
+    }
+    this.replies.setWaiting(new Set(this.handles.keys()));
+  }
+
+  private end(messageId: string): void {
+    this.handles.get(messageId)?.[Symbol.dispose]();
+    this.handles.delete(messageId);
+    this.titles.delete(messageId);
+  }
+
+  private async itemOfAsync(messageId: string): Promise<WaitingItem | null> {
     const message = await this.messages.findAsync(messageId);
     const chat = Object.isNull(message) ? null : await this.chats.findAsync(message.chatId);
-    if (Object.isNull(message) || Object.isNull(chat) || this.isDisposed)
-      return;
+    if (Object.isNull(message) || Object.isNull(chat))
+      return null;
     const open = new CommandRun(QualifiedName.parse(Resources.formatQualifiedName(this.context.moduleId, Resources.openChatCommand)),
       { [Resources.openChatIdArgument]: chat.id });
-    this.handles.set(messageId, this.context.reportWaiting(new WaitingItem(Resources.formatWaitingAnswer(message.teammateName ?? CoreResources.someTeammate, chat.title), open)));
+    return new WaitingItem(Resources.formatWaitingAnswer(message.teammateName ?? CoreResources.someTeammate, chat.title), open);
   }
 }

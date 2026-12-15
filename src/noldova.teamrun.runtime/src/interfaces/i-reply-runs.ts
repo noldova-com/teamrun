@@ -12,5 +12,6 @@ export interface IReplyRuns {
   readonly activeRunCount: number;
   readonly runningReplies: readonly RunningReply[];
 
+  onLastingWorkChanged(listener: () => void): () => void;
   waitForIdle(): Promise<void>;
 }

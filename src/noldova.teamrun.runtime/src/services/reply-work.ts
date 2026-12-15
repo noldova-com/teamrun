@@ -18,12 +18,14 @@ export class ReplyWork implements IEventListener, Disposable {
   private readonly context: IRuntimePartContext;
   private readonly engine: IReplyRuns;
   private readonly items: Map<string, ReplyWorkItem> = new Map();
+  private readonly unsubscribe: () => void;
   private waiting: ReadonlySet<string> = new Set();
   private isFollowing: boolean = false;
 
   public constructor(context: IRuntimePartContext, engine: IReplyRuns) {
     this.context = context;
     this.engine = engine;
+    this.unsubscribe = engine.onLastingWorkChanged(() => this.onEvent());
   }
 
   public onEvent(): void {
@@ -38,6 +40,7 @@ export class ReplyWork implements IEventListener, Disposable {
   }
 
   public [Symbol.dispose](): void {
+    this.unsubscribe();
     for (const item of this.items.values())
       item[Symbol.dispose]();
     this.items.clear();

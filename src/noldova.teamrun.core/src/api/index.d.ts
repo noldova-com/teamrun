@@ -13398,8 +13398,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public get runningReplies(): readonly RunningReply[];
 
   /**
-   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
-   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * Calls a listener when a reply stops running, a chat wake is added or changes state, a wake starts or stops being held for its
+   * folder, or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
    * @param listener The listener.
    * @returns What removes the listener.
    */

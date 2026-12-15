@@ -496,6 +496,13 @@ export interface IReplyRuns {
   readonly runningReplies: readonly RunningReply[];
 
   /**
+   * Calls a listener when a reply stops running, or other work that outlives a reply may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
    * Waits until no reply runs.
    */
   waitForIdle(): Promise<void>;

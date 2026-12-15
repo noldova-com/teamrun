@@ -20,6 +20,10 @@ class AwakeRuns implements IReplyRuns {
   public waits: number = 0;
   private waited: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
+  public onLastingWorkChanged(): () => void {
+    return () => undefined;
+  }
+
   public waitForIdle(): Promise<void> {
     this.waits++;
     this.waited.resolve();

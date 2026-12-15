@@ -349,7 +349,7 @@ A sub-agent's question or request names it on its card.
 ## From the tray
 
 The tray's menu, in the Windows notification area, the macOS menu bar or the Linux tray, shows what waits for you even while TeamRun's window is minimized or closed.
-Turn the icon on or off in **Settings › Notifications** with **Show TeamRun in the tray**.
+Turn the icon on or off in **Settings › Notifications**, with **Show TeamRun in the notification area** on Windows, **Show TeamRun in the menu bar** on macOS or **Show TeamRun in the tray** on Linux.
 
 - Each reply that waits for your answer, such as a permission request or a question, comes first, the oldest at the top, as *Builder* **waits for you in** *Trail notes*.
   Choose it to open that chat, in front, ready for your answer.

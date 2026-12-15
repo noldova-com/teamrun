@@ -19,9 +19,24 @@ class IdleRuns implements IReplyRuns {
   public calls: number = 0;
   public readonly secondCall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly idles: readonly Promise<void>[];
+  private readonly listeners: Set<() => void> = new Set();
 
   public constructor(idles: readonly Promise<void>[]) {
     this.idles = idles;
+  }
+
+  public get listenerCount(): number {
+    return this.listeners.size;
+  }
+
+  public onLastingWorkChanged(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  public change(): void {
+    for (const listener of this.listeners)
+      listener();
   }
 
   public waitForIdle(): Promise<void> {
@@ -120,6 +135,29 @@ export class ReplyWorkTests {
     Assert.areEqual(2, engine.calls);
     Assert.areEqual(1, context.beganWork);
     Assert.areEqual(0, context.openWork.size);
+  }
+
+  @TestMethod
+  public stopsCountingAReplyThatEndsWhileAnotherWaitsWithNoFurtherEvent(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    const engine = new IdleRuns([]);
+    const work = new ReplyWork(context, engine);
+    engine.runningReplies = [new RunningReply("m1", "Ada"), new RunningReply("m2", "Bo")];
+    work.onEvent();
+    work.setWaiting(new Set(["m1"]));
+    const before = context.countedWork.join();
+
+    engine.runningReplies = [new RunningReply("m1", "Ada")];
+    engine.change();
+    const after = context.countedWork.length;
+    const left = [...context.openWork].join();
+    work[Symbol.dispose]();
+
+    Assert.areEqual("reply", before);
+    Assert.areEqual(0, after);
+    Assert.areEqual("Ada is replying.", left);
+    Assert.areEqual(0, engine.listenerCount);
   }
 
   @TestMethod

@@ -85,7 +85,7 @@ export class LastingWorksTests {
 
     Assert.areEqual(JSON.stringify([[LastingWorkKind.SubAgent, "Ada's sub-agent Slow is running.", true], [LastingWorkKind.Wait, "Ada is waiting for the sub-agent Slow to wake it.", false]]),
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
-    Assert.areEqual(1, changedDuring);
+    Assert.areEqual(2, changedDuring);
     Assert.isTrue(changes > changedDuring);
     Assert.areEqual(2, host.adapter.requests.length);
   }
@@ -118,6 +118,31 @@ export class LastingWorksTests {
     Assert.areEqual(JSON.stringify([[LastingWorkKind.SubAgent, "Ada's sub-agent Check the tests is running."], [LastingWorkKind.Command, "Ada's background task npm run watch is running."]]),
       JSON.stringify(during.map(t => [t.kind, t.description])));
     Assert.areEqual("helper", stopped.join());
+  }
+
+  @TestMethod
+  public async saysThatAReplyStoppedRunningWhileAnotherStillRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
+    const release = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
+    host.adapter.holdTurn = request => request.prompt.includes("Slow.") ? release.promise : answered.promise;
+    const slow = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada Slow.", null, null, [], [ada.id]));
+    await host.adapter.requested(1);
+    await host.engine.sendAsync(new MessageSendParams(other.id, "Quick.", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.adapter.requested(2);
+    const left = Promise.withResolvers<readonly string[]>();
+    const unsubscribe = host.engine.onLastingWorkChanged(() => left.resolve(host.engine.runningReplies.map(t => t.messageId)));
+
+    answered.resolve();
+    const running = await left.promise;
+    unsubscribe();
+    release.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(slow.replies[0]?.id, running.join());
   }
 
   @TestMethod
@@ -210,7 +235,7 @@ export class LastingWorksTests {
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.areEqual(deletesChat ? 0 : 1, afterDelete.length);
-    Assert.areEqual(2, changes);
+    Assert.areEqual(deletesChat ? 2 : 3, changes);
     Assert.areEqual(0, after.length);
   }
 

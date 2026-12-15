@@ -19,6 +19,7 @@ import {
   ApprovalStatus,
   type Chat,
   ChatCreateParams,
+  ChatRenameParams,
   Event,
   EventName,
   Message,
@@ -37,6 +38,10 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 class TwoRuns implements IReplyRuns {
   public readonly activeRunCount: number = 2;
   public readonly runningReplies: readonly RunningReply[] = [new RunningReply("m1", "Ada"), new RunningReply("m2", "Claude")];
+
+  public onLastingWorkChanged(): () => void {
+    return () => undefined;
+  }
 
   public waitForIdle(): Promise<void> {
     return new Promise<void>(() => undefined);
@@ -140,12 +145,41 @@ export class WaitingAnswersTests {
     };
 
     scene.answers.onEvent(new Event(EventName.MessageCreated, null));
+    scene.answers.onEvent(new Event(EventName.StateInvalidated, null));
     const readsAfterOther = reads;
     scene.answers.onEvent(new Event(EventName.ApprovalCreated, null));
     const readsAfterAnswer = reads;
     await Promise.all([scene.answers.refresh(), scene.answers.refresh()]);
 
     Assert.areEqual("0,1,2", [readsAfterOther, readsAfterAnswer, reads].join());
+  }
+
+  @TestMethod
+  public async showsAChatsNewNameOnceItIsRenamedAndKeepsTheOldestFirst(): Promise<void> {
+    await using scene = new WaitingScene();
+    const notes = await scene.replyAsync("m1", "Release notes", "Ada");
+    const maps = await scene.replyAsync("m2", "Maps", "Bo");
+    await scene.approvals.insertAsync(scene.approval("a1", "m1"));
+    await scene.approvals.insertAsync(scene.approval("a2", "m2"));
+    await scene.answers.refresh();
+    const list = scene.approvals.listPendingAllAsync.bind(scene.approvals);
+    let reads = 0;
+    scene.approvals.listPendingAllAsync = () => {
+      reads++;
+      return list();
+    };
+
+    await scene.chats.renameAsync(new ChatRenameParams(notes.id, "Version 2"));
+    scene.answers.onEvent(new Event(EventName.StateInvalidated, null));
+    const readsAfterRename = reads;
+    await scene.answers.refresh();
+    const first = scene.titles;
+    await scene.chats.renameAsync(new ChatRenameParams(maps.id, "Offline maps"));
+    await scene.answers.refresh();
+
+    Assert.areEqual(1, readsAfterRename);
+    Assert.areEqual("Ada waits for you in Version 2|Bo waits for you in Maps", first);
+    Assert.areEqual("Ada waits for you in Version 2|Bo waits for you in Offline maps", scene.titles);
   }
 
   @TestMethod
