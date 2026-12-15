@@ -12,6 +12,8 @@ import path from "node:path";
 import { expect, type Locator, type Page } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { HeldTurn } from "./fixtures/held-turn.ts";
+import { PageEditReply } from "./fixtures/page-edit-reply.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const pagesOf = (folder: string): readonly string[] => existsSync(folder)
@@ -82,71 +84,78 @@ test("a teammate shows a page from its chat's folder and is refused a file outsi
   });
 
 test("a teammate on an ACP provider lists, reads and edits a Codex teammate's page through TeamRun's tools, as its next version", async ({ app }) => {
-  const page = await app.startAsync();
-  const providers = page.locator("nol-teamrun-providers-view");
-  await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
-  const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
-  await found.click({ timeout: 60_000 });
-  await expect(found).toBeHidden({ timeout: 60_000 });
-  await providers.getByRole("button", { name: "Add provider", exact: true }).click();
-  await providers.getByRole("group", { name: "Provider type" }).locator("[data-kind='acp:agents']").click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Local ACP command", exact: true }).click();
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(ACP_NAME);
-  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
-  await dialog.getByRole("textbox", { name: "Arguments", exact: true }).fill(ACP_DOUBLE);
-  await dialog.getByRole("button", { name: "Add command", exact: true }).click();
-  await expect(dialog.getByRole("list", { name: "Local ACP commands" })).toContainText(ACP_NAME, { timeout: 60_000 });
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  const save = providers.locator(".nol-teamrun-add-save");
-  await expect(save).toBeEnabled({ timeout: 60_000 });
-  await save.click();
-  await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
-  const teammate = providers.getByRole("form", { name: "Your first teammate" });
-  const answeredBy = teammate.locator("nol-select.nol-teamrun-provider").getByRole("button");
-  await answeredBy.click();
-  await page.getByRole("listbox", { name: "Answered by" }).getByRole("option").filter({ hasNotText: ACP_NAME }).first().click();
-  await expect(answeredBy).not.toContainText(ACP_NAME);
-  await teammate.getByRole("button", { name: "Start chatting", exact: true }).click();
-  await expect(teammate).toBeHidden();
-  const { chatId, panel } = await startChatAsync(app, page);
-  const pages = path.join(app.dataFolder, "modules", "teamrun", "pages");
+  const held = await HeldTurn.startAsync();
+  try {
+    const page = await app.startAsync();
+    const providers = page.locator("nol-teamrun-providers-view");
+    await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
+    const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
+    await found.click({ timeout: 60_000 });
+    await expect(found).toBeHidden({ timeout: 60_000 });
+    await providers.getByRole("button", { name: "Add provider", exact: true }).click();
+    await providers.getByRole("group", { name: "Provider type" }).locator("[data-kind='acp:agents']").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Local ACP command", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(ACP_NAME);
+    await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
+    await dialog.getByRole("textbox", { name: "Arguments", exact: true }).fill([ACP_DOUBLE, held.address].join("\n"));
+    await dialog.getByRole("button", { name: "Add command", exact: true }).click();
+    await expect(dialog.getByRole("list", { name: "Local ACP commands" })).toContainText(ACP_NAME, { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const save = providers.locator(".nol-teamrun-add-save");
+    await expect(save).toBeEnabled({ timeout: 60_000 });
+    await save.click();
+    await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+    const teammate = providers.getByRole("form", { name: "Your first teammate" });
+    const answeredBy = teammate.locator("nol-select.nol-teamrun-provider").getByRole("button");
+    await answeredBy.click();
+    await page.getByRole("listbox", { name: "Answered by" }).getByRole("option").filter({ hasNotText: ACP_NAME }).first().click();
+    await expect(answeredBy).not.toContainText(ACP_NAME);
+    await teammate.getByRole("button", { name: "Start chatting", exact: true }).click();
+    await expect(teammate).toBeHidden();
+    const { chatId, panel } = await startChatAsync(app, page);
+    const pages = path.join(app.dataFolder, "modules", "teamrun", "pages");
 
-  await app.submitAsync(`${CodexDouble.PAGE_PREFIX}options.html`);
-  const pageTab = TeamRunApp.tabOf(page, CodexDouble.PAGE_TITLE);
-  await expect(pageTab).toBeVisible({ timeout: 60_000 });
-  await TeamRunApp.showTabAsync(page, "Onboarding");
-  await expect(panel.getByText(/^page: v1 made by \S/)).toBeVisible({ timeout: 60_000 });
-  const listed = app.run(["teamrun", "list-providers", "--json"]);
-  const acpId = /"id":"([^"]+)","kind":"local-pages-double"/.exec(listed)?.[1];
-  expect(acpId, listed).toBeDefined();
-  await addTeammateAsync(app, page, panel, chatId, String(acpId));
-  app.run(["teamrun", "send", chatId, "--teammate", SECOND, `${CodexDouble.EDIT_PAGE_PREFIX}Draft => Final`]);
-  await page.locator("nol-permission-card").filter({ hasText: "command line" })
-    .getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
+    await app.submitAsync(`${CodexDouble.PAGE_PREFIX}options.html`);
+    const pageTab = TeamRunApp.tabOf(page, CodexDouble.PAGE_TITLE);
+    await expect(pageTab).toBeVisible({ timeout: 60_000 });
+    await TeamRunApp.showTabAsync(page, "Onboarding");
+    await expect(panel.getByText(/^page: v1 made by \S/)).toBeVisible({ timeout: 60_000 });
+    const listed = app.run(["teamrun", "list-providers", "--json"]);
+    const acpId = /"id":"([^"]+)","kind":"local-pages-double"/.exec(listed)?.[1];
+    expect(acpId, listed).toBeDefined();
+    await addTeammateAsync(app, page, panel, chatId, String(acpId));
+    app.run(["teamrun", "send", chatId, "--teammate", SECOND, `${CodexDouble.EDIT_PAGE_PREFIX}Draft => Final`]);
+    await page.locator("nol-permission-card").filter({ hasText: "command line" })
+      .getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
 
-  const edited = panel.getByText(new RegExp(`^${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}$`));
-  await expect(edited).toBeVisible({ timeout: 60_000 });
-  const card = panel.locator("nol-teamrun-history-message").filter({ hasText: new RegExp(`${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}`) })
-    .locator("nol-teamrun-page-card");
-  await expect(card.locator(".meta-text")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
-  expect(pagesOf(path.join(pages, chatId))).toEqual(["<h1>Final</h1>"]);
-  const reply = panel.getByRole("article", { name: new RegExp(`^${SECOND}, `) });
-  for (const toggle of await reply.locator(".run-toggle").all())
-    await toggle.click();
-  for (const step of ["Listed the chat's pages · 1 page", `Read a page · ${CodexDouble.PAGE_TITLE}, v1`, "Edited a page · v1 to v2"])
-    await expect(reply.getByText(step, { exact: true })).toBeVisible({ timeout: 60_000 });
+    const edited = panel.getByText(new RegExp(`^${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}$`));
+    await expect(edited).toBeVisible({ timeout: 60_000 });
+    const reply = new PageEditReply(panel.getByRole("article", { name: new RegExp(`^${SECOND}, `) }));
+    await expect.poll(() => held.isHeld, TeamRunApp.pollOf(60_000)).toBe(true);
+    await reply.openStepsAsync();
+    await reply.expectRunningAsync();
+    held.release();
+    await reply.expectEndedAsync();
+    const card = panel.locator("nol-teamrun-history-message").filter({ hasText: new RegExp(`${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}`) })
+      .locator("nol-teamrun-page-card");
+    await expect(card.locator(".meta-text")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
+    expect(pagesOf(path.join(pages, chatId))).toEqual(["<h1>Final</h1>"]);
 
-  await expect(pageTab).toHaveAttribute("aria-selected", "false");
-  await expect(card.getByRole("button")).toHaveCount(0);
-  await TeamRunApp.showTabAsync(page, CodexDouble.PAGE_TITLE);
-  await expect(pageTab).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
-  const pageDocument = page.locator("nol-teamrun-page-document");
-  await expect(pageDocument.locator(".nol-teamrun-page-authors")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
-  const shownText = (): Promise<readonly string[]> => app.electronApp.evaluate(({ webContents }) => Promise.all(webContents.getAllWebContents()
-    .filter(t => /^http:\/\/127\.0\.0\.1:\d+\/pages\//u.test(t.getURL()) && !t.isLoading())
-    .map(async t => String(await t.executeJavaScript("document.body.innerText")))));
-  await expect.poll(shownText, TeamRunApp.pollOf(60_000)).toEqual(["Final"]);
-  expect(app.unexpectedFailures).toEqual([]);
+    await expect(pageTab).toHaveAttribute("aria-selected", "false");
+    await expect(card.getByRole("button")).toHaveCount(0);
+    await TeamRunApp.showTabAsync(page, CodexDouble.PAGE_TITLE);
+    await expect(pageTab).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
+    const pageDocument = page.locator("nol-teamrun-page-document");
+    await expect(pageDocument.locator(".nol-teamrun-page-authors")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
+    const shownText = (): Promise<readonly string[]> => app.electronApp.evaluate(({ webContents }) => Promise.all(webContents.getAllWebContents()
+      .filter(t => /^http:\/\/127\.0\.0\.1:\d+\/pages\//u.test(t.getURL()) && !t.isLoading())
+      .map(async t => String(await t.executeJavaScript("document.body.innerText")))));
+    await expect.poll(shownText, TeamRunApp.pollOf(60_000)).toEqual(["Final"]);
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await held.closeAsync();
+  }
 });

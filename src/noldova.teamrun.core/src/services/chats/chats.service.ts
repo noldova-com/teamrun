@@ -110,9 +110,13 @@ export class ChatsService implements IChatsService {
     return this.read(record);
   }
 
-  public async recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean> {
-    return await this.context.database.connection.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
-      [pullRequest.chatId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt])) > 0;
+  public async recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (!Object.isNull(teammateId))
+        await this.context.branchPushes.giveCreatedAsync(teammateId, pullRequest, transaction);
+      return await transaction.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
+        [pullRequest.chatId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt, 0])) > 0;
+    });
   }
 
   public async listPullRequestsAsync(): Promise<CreatedPullRequestList> {
@@ -410,6 +414,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
     await this.context.personFlags.removeChatAsync(chat.id, transaction);
+    await this.context.branchPushes.removeChatAsync(chat.id, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
     await this.context.oweReclaimAsync(transaction);

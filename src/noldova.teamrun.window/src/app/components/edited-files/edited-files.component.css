@@ -128,7 +128,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 .diff {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr);
-  max-height: 24rem;
+  max-height: calc(24rem * var(--nol-type-scale));
   overflow: auto;
   padding: var(--nol-space-2) 0;
   border-top: var(--nol-border-width) solid var(--nol-card-border);

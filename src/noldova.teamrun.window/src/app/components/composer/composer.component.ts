@@ -152,6 +152,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
   templateUrl: "./composer.component.html",
   styleUrls: ["../column.css", "./composer.component.css"],
   host: {
+    "class": "nol-type-scope",
     "[class.nol-teamrun-composer-fan-out]": "isFanOut()"
   }
 })

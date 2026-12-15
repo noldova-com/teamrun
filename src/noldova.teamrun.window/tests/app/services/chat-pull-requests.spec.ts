@@ -151,6 +151,9 @@ describe("ChatPullRequests", () => {
 
     context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
+    context.emit(EventName.PullRequestReleased, PullRequestSamples.created("c9", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
+    context.emit(EventName.PullRequestReleased, PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
     context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c9", "r2"));
     expect(context.requestCount(createdMethod)).toBe(1);
   });
@@ -166,6 +169,46 @@ describe("ChatPullRequests", () => {
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
     const listed = lists.follow("c1");
     await Wait.until(() => expect(PullRequestSamples.names(listed())).toEqual(["app 7", "lib 3"]));
+  });
+
+  it("starts from the newest list, replays only what came while it was read, and discards an older one that comes late", async () => {
+    const opened = PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z");
+    const [older, newer] = [new DeferredResponse(), new DeferredResponse()];
+    context.answerModule(createdMethod, () => older.promise);
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(context.requestCount(createdMethod)).toBe(1));
+    context.emit(EventName.PullRequestCreated, opened.toJson());
+    context.answerModule(createdMethod, () => newer.promise);
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(context.requestCount(createdMethod)).toBe(2));
+
+    context.emit(EventName.PullRequestReleased, opened.toJson());
+    newer.resolve(new CreatedPullRequestList([opened]).toJson());
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    older.resolve(new CreatedPullRequestList([opened]).toJson());
+    const other = lists.follow("c1");
+    await Wait.until(() => expect(PullRequestSamples.names(other())).toEqual(["app 7"]));
+    expect(PullRequestSamples.names(list())).toEqual(["app 7"]);
+  });
+
+  it("drops a pull request whose release it missed once it lists them again, and keeps the newest list when an older read fails late", async () => {
+    const opened = PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z");
+    created = [opened];
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
+
+    const older = new DeferredResponse();
+    context.answerModule(createdMethod, () => older.promise);
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(context.requestCount(createdMethod)).toBe(2));
+    context.answerModule(createdMethod, () => new CreatedPullRequestList([]).toJson());
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    older.reject(PullRequestSamples.failure("closed"));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
+
+    await Wait.until(() => expect(context.requestCount(writtenMethod)).toBe(4));
+    expect([context.requestCount(createdMethod), list().failure]).toEqual([3, null]);
   });
 
   it("reads a repository again when Git sees it change, and forgets a deleted chat", async () => {
