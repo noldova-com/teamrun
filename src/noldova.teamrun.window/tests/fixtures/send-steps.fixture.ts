@@ -43,7 +43,7 @@ export class SendSteps {
 
   public static sent(sequence: number, name: string): readonly MessageDetail[] {
     return [SendSteps.call(sequence, "teamrun_send_message", { chat_id: "c2", text: `Please check it, ${name}.` }),
-      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [name], []).toJson()))];
+      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [], [name]).toJson()))];
   }
 
   public static codex(sequence: number, input: Readonly<Record<string, string>>, result: string): MessageDetail {

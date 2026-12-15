@@ -2528,7 +2528,7 @@ export declare class SendTool implements IToolHandler {
    * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
-   * @param text The text, which may mention teammates as `@<name>`.
+   * @param text The text, which starts the teammates it addresses with `@<name>` at its start or at the start of a line.
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.

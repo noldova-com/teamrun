@@ -2918,7 +2918,7 @@ describe("HistoryMessageComponent", () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Text, "Final.", { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Check it" }),
-      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
     ]));
     expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["To Bob", "Reply to Codex"]);
     await click(one(lastOnly ? ".activity-toggle" : ".run-toggle"));
@@ -2931,7 +2931,7 @@ describe("HistoryMessageComponent", () => {
 
   it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
-    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const result = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Text, "Sending it on."),
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
@@ -6002,7 +6002,7 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Command, "> ls", { tool: "Bash" }),
         SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
-        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson())),
         detail(3, DetailKind.Text, "Checked.", { replyTo: new MessageSender("c1", null, "Codex").toJson() })
       ]));
       await Wait.until(() => expect(element().querySelectorAll(".sent-line")).toHaveLength(2));
@@ -6029,7 +6029,7 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Text, text, { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
         SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),
-        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
       ]));
       await Wait.until(() => expect(element().querySelectorAll(".sent-toggle")).toHaveLength(2));
       const gaps = async (line: HTMLElement, region: number): Promise<readonly number[]> => {
@@ -6058,7 +6058,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check this" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull());
       const place = one(".sent-chat").getBoundingClientRect();
@@ -6093,7 +6093,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: sender.chatId, text: "Check this" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [sender.name], []).toJson())),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result(sender.chatId, [], [sender.name]).toJson())),
         detail(2, DetailKind.Text, "Checked.", { replyTo: sender.toJson() })
       ]));
       expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual([`To ${sender.name}`, `Reply to ${sender.name}`]);
@@ -6116,7 +6116,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson())),
         detail(2, DetailKind.Text, "Sent.")
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());

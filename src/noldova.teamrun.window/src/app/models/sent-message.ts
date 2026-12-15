@@ -9,7 +9,9 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import { DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
+import {
+  DetailKind, MentionResolver, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources, type Teammate
+} from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
@@ -74,18 +76,18 @@ export class SentMessage {
     const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
     const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
-      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result),
-      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text);
+      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result, text),
+      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result, text), text);
   }
 
-  private static namesOf(result: MessageSendResult): readonly string[] {
+  private static namesOf(result: MessageSendResult, text: string): readonly string[] {
     const replied = result.replies.flatMap(t => Object.isNull(t.teammateName) ? [] : [t.teammateName]);
-    return [...new Set([...result.sent.mentions.map(t => t.name), ...replied])];
+    return [...new Set([...MentionResolver.resolveAddressed(text, result.sent.mentions).map(t => t.name), ...replied])];
   }
 
-  private static teammateIdsOf(result: MessageSendResult): readonly string[] {
+  private static teammateIdsOf(result: MessageSendResult, text: string): readonly string[] {
     const replied = result.replies.flatMap(t => Object.isNull(t.teammateId) ? [] : [t.teammateId]);
-    return [...new Set([...result.sent.mentions.map(t => t.teammateId), ...replied])];
+    return [...new Set([...MentionResolver.resolveAddressed(text, result.sent.mentions).map(t => t.teammateId), ...replied])];
   }
 
   private static resultTextOf(entry: ActivityEntry): string {
