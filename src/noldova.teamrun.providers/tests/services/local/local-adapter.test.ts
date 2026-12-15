@@ -1196,6 +1196,30 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async keepsNoTextTypedOnTheComputerInItsStepsAndStillTypesItAsync(): Promise<void> {
+    const text = "hunter&<2>\"'\\é";
+    const input = { text, summary: "Types the name" };
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "computer_type", arguments: input },
+      { name: "computer_batch", arguments: { actions: [{ action: "type", text }, { action: "key", keys: "enter" }], summary: "Signs in" } },
+      { name: "computer_batch", arguments: { actions: [{ action: "type", value: text }], summary: "Signs in" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "computer_type" }, { name: "computer_batch" });
+    host.echoes = true;
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const steps = turn.listener.details.filter(t => t.kind !== DetailKind.Text);
+    const type = { text: "••••••••", summary: "Types the name" };
+    const batch = { actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "enter" }], summary: "Signs in" };
+    const failed = "The call failed, so some of the actions may not have run.";
+    Assert.areEqual(JSON.stringify([[type, null], [type, "The call failed, so the text may not have been typed."], [batch, null], [batch, failed],
+      [null, null], [null, failed]]), JSON.stringify(steps.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId"))).map(t =>
+      ["servedInput", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isFalse(JSON.stringify(steps).includes("hunter"));
+    Assert.areEqual(JSON.stringify(input), host.inputs[0]);
+  }
+
+  @TestMethod
   public async namesTheTeamRunToolItsStepsServedAndNoneForItsOwnToolsAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "teamrun_send", arguments: { text: "Hi" } }, { name: "list_files", arguments: {} }] });
 

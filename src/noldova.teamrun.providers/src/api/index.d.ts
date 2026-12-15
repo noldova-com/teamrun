@@ -6495,27 +6495,38 @@ export declare class Resources {
   public static readonly browserTypeTool: string;
   /**
    * TeamRun's tools whose input can carry a secret, such as a password typed into a field or a terminal, so a summary shows their input's keys
-   * without values: `browser_type` and `terminal_write`.
+   * without values: `browser_type`, `terminal_write`, `computer_type` and `computer_batch`.
    */
   public static readonly secretInputTools: readonly string[];
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
   public static readonly terminalAwaitingSecretMark: string;
+  /** The end of what a step says when a call that types text was denied. */
+  public static readonly typedCallDenied: string;
+  /** What a `terminal_write` step says in place of its result, with Terminal's known reasons. */
+  public static readonly terminalKeysWords: TypedToolWords;
+  /** The pattern of how an error of Computer Use's starts: its code, and for a batch which of its actions failed. */
+  public static readonly computerFailureStart: string;
+  /** Computer Use's known reasons for typing nothing, each with the pattern that matches the whole error. */
+  public static readonly computerReasons: ReadonlyMap<string, RegExp>;
   /** Terminal's tool that types keys, by its input's fields. */
   public static readonly typedTerminalTool: TypedTool;
+  /** Computer Use's tool that types text, `computer_type`, by its input's fields. */
+  public static readonly typedComputerTool: TypedTool;
+  /** The actions a `computer_batch` takes, by their fields. */
+  public static readonly typedComputerActions: readonly TypedAction[];
+  /** Computer Use's tool that takes several actions, `computer_batch`. */
+  public static readonly typedBatchTool: TypedBatchTool;
   /** Browser's tool that types text into a page, by its input's fields. */
   public static readonly typedPageTool: TypedTool;
-  /** Matches one of those tools' names at a text's start, alone or as an MCP tool of the server `teamrun`. */
+  /** The typing tools whose result a step never keeps: every one but `browser_type`. */
+  public static readonly typedWordedTools: readonly ITypedTool[];
+  /**
+   * Matches one of the typing tools' whole names at a text's start, up to the text's end, a space, a colon or a bracket: as an MCP tool of the server
+   * `teamrun`, whatever follows, or alone, unless what follows names another MCP server.
+   */
   public static readonly typedToolNamePattern: RegExp;
-  /** What a step says when a `terminal_write` ended: its result itself isn't kept. */
-  public static readonly terminalKeysSent: string;
-  /** What a step says when a `terminal_write` failed for a reason Terminal doesn't give in one of `terminalKeysRefusals`. */
-  public static readonly terminalKeysFailed: string;
-  /** What a step says when a `terminal_write` was denied. */
-  public static readonly terminalKeysDenied: string;
-  /** What a step says of each of Terminal's known reasons, with the pattern that matches the whole error. */
-  public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp>;
   /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
@@ -12876,11 +12887,50 @@ export declare class TerminalSecrets {
   public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
 }
 
-/** One of TeamRun's tools that types text, `terminal_write` or `browser_type`, by its input's fields. */
-export declare class TypedTool {
+/** What a step says in place of the result of a typing call, whose result may repeat the typed text. */
+export declare class TypedToolWords {
+  /** What it says when the call ended well. */
+  public readonly done: string;
+  /** What it says when the call failed for a reason TeamRun doesn't know. */
+  public readonly failed: string;
+  /** How it starts when TeamRun knows why nothing was typed, followed by `denied` or one of the reasons. */
+  public readonly refused: string;
+  public readonly denied: string;
+  /** The tool's known reasons, each with the pattern that matches the whole error. */
+  public readonly reasons: ReadonlyMap<string, RegExp>;
+
+  public constructor(done: string, failed: string, refused: string, denied: string, reasons: ReadonlyMap<string, RegExp>);
+
+  /** What to say of a failed call: that it was denied, a known reason, or only that it failed. */
+  public failureOf(text: string, isDenied: boolean): string;
+}
+
+/** One of TeamRun's tools that types text, by its input's structure. */
+export interface ITypedTool {
   /** The tool's name, without the server's. */
+  readonly name: string;
+  /** The fields that may repeat the input beside it, such as in a call's metadata. */
+  readonly copies: readonly string[];
+  /** What the step says in place of the result, or `null` when the step may keep the result. */
+  readonly words: TypedToolWords | null;
+
+  /** Whether the input has the tool's fields and no others, each of its type. */
+  isWhole(input: JsonObject): boolean;
+
+  /** Whether a whole input types any text. */
+  isTyping(input: JsonObject): boolean;
+
+  /** The input with `••••••••` in place of the typed text. */
+  hide(input: JsonObject): JsonObject;
+
+  /** The typed text to keep in memory, or `null` when the tool's text is never shown again. */
+  textOf(input: JsonObject): string | null;
+}
+
+/** A tool that types one text: `terminal_write`, `browser_type` or `computer_type`. */
+export declare class TypedTool implements ITypedTool {
   public readonly name: string;
-  /** The field that says where the text goes, such as `terminal_id`. */
+  /** The field that must stand beside the typed text, such as `terminal_id`. */
   public readonly target: string;
   /** The field that holds the typed text, such as `keys`. */
   public readonly typed: string;
@@ -12888,19 +12938,70 @@ export declare class TypedTool {
   public readonly texts: readonly string[];
   /** The input's other fields that are `true` or `false`. */
   public readonly flags: readonly string[];
-  /** Whether the typed text goes beside the step, in memory, so a step whose field turns out not to be secret can show it. */
-  public readonly isRestorable: boolean;
+  public readonly words: TypedToolWords | null;
 
-  public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], isRestorable: boolean);
+  public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
 
-  /** Whether both fields hold text and every other field is one the tool takes, of its type. */
+  public get copies(): readonly string[];
+
   public isWhole(input: JsonObject): boolean;
 
-  /** The input with `••••••••` in place of the typed text. */
+  public isTyping(): boolean;
+
   public hide(input: JsonObject): JsonObject;
 
-  /** The typed text to keep in memory, or `null` when the tool's text is never shown again. */
   public textOf(input: JsonObject): string | null;
+}
+
+/** One kind of action in a `computer_batch`, by its fields beside `action`, which names it. */
+export declare class TypedAction {
+  public readonly name: string;
+  /** The field that holds the typed text, or `null` when the action types none. */
+  public readonly typed: string | null;
+  /** The other fields that hold text. */
+  public readonly texts: readonly string[];
+  /** The fields that hold a whole number. */
+  public readonly integers: readonly string[];
+  /** The fields that hold a point, as two whole numbers, or a control's name. */
+  public readonly places: readonly string[];
+  /** The fields the action must have. */
+  public readonly required: readonly string[];
+
+  public constructor(name: string, typed: string | null, texts: readonly string[], integers: readonly string[], places: readonly string[],
+    required: readonly string[]);
+
+  /** Whether this is such an action, with its fields and no others, each of its type. */
+  public isWhole(action: JsonObject): boolean;
+
+  /** Whether this is such an action and it types text. */
+  public isTyping(action: JsonObject): boolean;
+
+  /** The action with `••••••••` in place of its typed text; any other action as it came. */
+  public hide(action: JsonObject): JsonObject;
+}
+
+/** A tool that takes a list of actions, of which some type text: `computer_batch`. */
+export declare class TypedBatchTool implements ITypedTool {
+  public readonly name: string;
+  /** The field that holds the actions. */
+  public readonly list: string;
+  /** The field that says what the batch does. */
+  public readonly summary: string;
+  public readonly actions: readonly TypedAction[];
+  public readonly words: TypedToolWords;
+
+  public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
+
+  public get copies(): readonly string[];
+
+  public isWhole(input: JsonObject): boolean;
+
+  public isTyping(input: JsonObject): boolean;
+
+  public hide(input: JsonObject): JsonObject;
+
+  /** Always `null`: a batch's typed text is never shown again. */
+  public textOf(): string | null;
 }
 
 /** An agent's own tool that calls MCP tools, by its name and the fields of its input. */
@@ -12935,7 +13036,8 @@ export declare class TypedCall {
 /**
  * Takes the typed text out of a call where a provider first reads it, before anything is cut, written as text, noted or stored.
  * It reads the input's structure, an object or a text of JSON, also inside a call of one of `Resources.typedDispatchers`.
- * A call that names `terminal_write` or `browser_type` and whose input can't be read, or misses, misnames or adds a field, keeps none of it.
+ * A call that names a typing tool of TeamRun's and whose input can't be read, or misses, misnames or adds a field, keeps none of it.
+ * A `computer_batch` without a `type` action types nothing, so it's like any other call.
  */
 export declare class TypedCallReader {
   /**
@@ -12950,10 +13052,14 @@ export declare class TypedCallReader {
   public static nameIn(text: string): string | null;
 
   /**
-   * What to keep of a call's output. Any other call's stays as it came. A `terminal_write` keeps none of its result, only TeamRun's own words for
-   * whether the keys were sent. A `browser_type` keeps that it failed, or its output, but when its input wasn't the tool's only TeamRun's words.
+   * What to keep of a call's output. Any other call's stays as it came. A call of one of `Resources.typedWordedTools` keeps none of its result,
+   * only TeamRun's own words for whether the text was typed. A `browser_type` keeps that it failed, or its output, but when its input
+   * wasn't the tool's only TeamRun's words.
    */
   public static outputOf(call: TypedCall, text: string, isError: boolean, isDenied: boolean): string;
+
+  /** Whether a step may keep the call's result: for any other call, and for a `browser_type` whose typed text is at hand to hide in it. */
+  public static keepsOutput(call: TypedCall): boolean;
 
   /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
   public static isUnreadPage(call: TypedCall): boolean;

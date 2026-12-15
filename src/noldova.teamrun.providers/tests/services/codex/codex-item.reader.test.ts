@@ -432,6 +432,25 @@ export class CodexItemReaderTests {
   }
 
   @TestMethod
+  public keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): void {
+    const text = "hunter&<2>\"'\\é";
+    const step = (tool: string, input: JsonObject, isFailed: boolean): TurnDetail | null => CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({
+      id: "m10", type: "mcpToolCall", server: "teamrun", tool, status: isFailed ? "failed" : "completed", arguments: input,
+      result: isFailed ? null : { content: [{ type: "text", text: `Typed ${text}` }] }, error: isFailed ? { message: `Bad input: ${text}` } : null }));
+    const type = step("computer_type", { text, summary: "Types the name" }, false);
+    const batch = step("computer_batch", { actions: [{ action: "type", text }, { action: "key", keys: "enter" }], summary: "Signs in" }, true);
+    const unread = step("computer_type", { text, note: "a" }, false);
+    const typed = { text: CoreResources.maskedSecret, summary: "Types the name" };
+    const ran = { actions: [{ action: "type", text: CoreResources.maskedSecret }, { action: "key", keys: "enter" }], summary: "Signs in" };
+
+    Assert.areEqual(JSON.stringify([[typed, typed], [ran, ran], [null, null]]), JSON.stringify([type, batch, unread].map(t =>
+      ["arguments", "servedInput"].map(field => UsageValues.fieldOf(t?.payload, field) ?? null))));
+    Assert.areEqual(JSON.stringify([true, true, true]), JSON.stringify([type?.text.endsWith("The text was typed."),
+      batch?.text.endsWith("The call failed, so some of the actions may not have run."), unread?.text.endsWith("The text was typed.")]));
+    Assert.isFalse(JSON.stringify([type, batch, unread]).includes("hunter"));
+  }
+
+  @TestMethod
   public keepsTextTypedIntoAPageOnlyInMemoryAndNothingOfAnInputThatIsntTheTools(): void {
     const type = { id: "m9", type: "mcpToolCall", server: "teamrun", tool: "browser_type", status: "completed",
       result: { content: [{ type: "text", text: "Typed." }] } };

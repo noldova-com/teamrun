@@ -32,6 +32,7 @@ export { ApprovalDecideParams } from "../models/methods/approval-decide-params.j
 export { ApprovalOption } from "../models/approval-option.js";
 export { PermissionDetail } from "../models/permission-detail.js";
 export { PermissionPayload } from "../models/permission-payload.js";
+export { TypedSummary } from "../models/typed-summary.js";
 export { ApprovalQuestion } from "../models/approval-question.js";
 export { BackgroundTask } from "../models/background-task.js";
 export { WaitingMessage } from "../models/waiting-message.js";
