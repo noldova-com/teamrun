@@ -27,7 +27,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
   UsageLimit } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, ObservedSettings, type PlanWindow, ReplyUsage }
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow, ReplyUsage }
   from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -199,7 +199,7 @@ export class ClaudeTurn {
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
     resultsIn: ClaudeTurn | null = null, reason: string | null = null): Promise<PermissionResult> {
-    const payload = JsonReader.toJsonValue(input, Resources.toolInputPath);
+    const payload = JsonDepth.read(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
     if (toolName === Resources.claudeAskUserQuestionTool)
@@ -423,7 +423,7 @@ export class ClaudeTurn {
       return;
     }
     if (block.type === Resources.toolUseBlockType) {
-      const input = JsonReader.toJsonValue(block.input, Resources.toolInputPath);
+      const input = JsonDepth.read(block.input, Resources.toolInputPath);
       const parentItemId = parent?.itemId ?? null;
       const terminalTool = ClaudeTurn.terminalStepOf(block.name);
       if (!Object.isNull(terminalTool)) {
@@ -658,7 +658,7 @@ export class ClaudeTurn {
   private static structuredContentOf(structured: unknown): JsonObject | null {
     const content = Object.isObject(structured) && !Array.isArray(structured)
       ? (structured as Readonly<Record<string, unknown>>)[Resources.structuredContentField] : undefined;
-    return Object.isObject(content) && !Array.isArray(content) ? JsonReader.toJsonValue(content, Resources.claudeStructuredContentPath) as JsonObject : null;
+    return Object.isObject(content) && !Array.isArray(content) ? JsonDepth.read(content, Resources.claudeStructuredContentPath) as JsonObject : null;
   }
 
   private static classify(toolName: string): ApprovalKind {

@@ -897,7 +897,8 @@ export class FakeCodexAppServer {
       return;
     }
     this.holding.delete(threadId);
-    this.respond(id, { turnId });
+    if (!JSON.stringify(params["input"]).includes("Answer never"))
+      this.respond(id, { turnId });
     this.notify("item/completed", { threadId, turnId, item: { id: "steered", type: "agentMessage", text: JSON.stringify(params["input"]) } });
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
   }
@@ -1067,6 +1068,11 @@ export class FakeCodexAppServer {
         break;
       case "exit":
         process.exit(1);
+      case "deep":
+        process.stdout.write(`{"method":"item/completed","params":{"threadId":"${threadId}","turnId":"${turnId}","item":{"id":"deep","type":"mcpToolCall","server":"s","tool":"t",`
+          + `"status":"completed","arguments":${"{\"a\":".repeat(99)}{}${"}".repeat(99)}}}}\n`);
+        this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
+        break;
       case "garbage":
         this.emitGarbageScenario(threadId, turnId);
         break;

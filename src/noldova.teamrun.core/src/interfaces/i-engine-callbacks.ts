@@ -24,7 +24,7 @@ export interface IEngineCallbacks {
   requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate>;
   capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
-    outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null): Promise<MessageSendResult>;
+    outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, waitingId?: string | null): Promise<MessageSendResult>;
   refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;

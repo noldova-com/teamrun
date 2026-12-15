@@ -22,10 +22,11 @@ export class MessageChangeCutTests {
     await using host = await MessageChangeHost.createAsync();
     await host.saveAsync("kept", 0, MessageChangeHost.jsonOf("kept", "Now"));
     await host.saveAsync("malformed", 1, "{\"id\":");
+    await host.saveAsync("deep", 5, MessageChangeHost.jsonOf("deep").replace("\"payload\":null", `"payload":${MessageChangeHost.DEEP}`));
     await host.saveAsync("incomplete", 2, "{}");
     await host.saveAsync("other", 3, MessageChangeHost.jsonOf("another"));
     await host.saveAsync("unfinished", 4, MessageChangeHost.jsonOf("unfinished").replace("\"Completed\"", "\"Running\""));
-    for (const id of ["kept", "malformed", "incomplete", "other", "unfinished", "gone"])
+    for (const id of ["kept", "deep", "malformed", "incomplete", "other", "unfinished", "gone"])
       await host.copyAsync(id);
     await host.copyAsync("kept", ChangeOperation.Update);
     await host.copyAsync("kept", ChangeOperation.Delete);
@@ -38,6 +39,7 @@ export class MessageChangeCutTests {
     Assert.isTrue(isDone);
     Assert.areEqual([
       `kept Insert ${MessageChangeHost.idOf("kept")}`,
+      `deep Insert ${MessageChangeHost.idOf("deep")}`,
       ...["malformed", "incomplete", "other", "unfinished", "gone"].map(t => `${t} Insert ${MessageChangeHost.jsonOf(t)}`),
       `kept Update ${MessageChangeHost.idOf("kept")}`,
       `kept Delete ${MessageChangeHost.jsonOf("kept")}`,

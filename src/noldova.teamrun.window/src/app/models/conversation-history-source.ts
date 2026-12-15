@@ -17,12 +17,13 @@ import { HistoryReadException } from "../exceptions/history-read.exception";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
-  private readonly reader: (start: number, end: number) => Promise<readonly Message[]>;
+  private readonly reader: (start: number, end: number, isWhole: boolean) => Promise<readonly Message[]>;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
+  private earlierRead: Promise<void> | null = null;
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
 
-  public constructor(page: MessagePage, reader: (start: number, end: number) => Promise<readonly Message[]>) {
+  public constructor(page: MessagePage, reader: (start: number, end: number, isWhole: boolean) => Promise<readonly Message[]>) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
     this.hold(page);
@@ -51,6 +52,21 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end);
     this.forget(start, end);
     return messages;
+  }
+
+  public async readEarlierAsync(start: number, before: number): Promise<void> {
+    while (!Object.isNull(this.earlierRead) && Object.isNull(this.heldAt(before - 1)))
+      await this.earlierRead.catch(() => undefined);
+    if (!Object.isNull(this.heldAt(before - 1)))
+      return;
+
+    this.earlierRead = this.readPageBeforeAsync(this.firstMissing(start, before), before);
+    try {
+      await this.earlierRead;
+    }
+    finally {
+      this.earlierRead = null;
+    }
   }
 
   public override keyOf(item: Message): string {
@@ -100,6 +116,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       this.rows.set(message.sequence, message);
   }
 
+  private firstMissing(start: number, before: number): number {
+    let first = before - 1;
+    while (first > start && Object.isNull(this.heldAt(first - 1)))
+      first--;
+    return first;
+  }
+
   private slice(start: number, end: number): readonly Message[] | null {
     const messages: Message[] = [];
     for (let sequence = start; sequence < end; sequence++) {
@@ -112,7 +135,17 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   private async readAndHoldAsync(start: number, end: number): Promise<readonly Message[]> {
-    const messages = await this.reader(start, end);
+    return this.holdRead(await this.reader(start, end, true), start, end);
+  }
+
+  private async readPageBeforeAsync(start: number, before: number): Promise<void> {
+    const messages = await this.reader(start, before, false);
+    const first = Math.min(before - 1, Math.max(start, before - messages.length));
+    this.holdRead(messages, first, before);
+    this.forget(first, before);
+  }
+
+  private holdRead(messages: readonly Message[], start: number, end: number): readonly Message[] {
     if (messages.length !== end - start || messages.some((t, index) => t.sequence !== start + index))
       throw new HistoryReadException(start, end);
     const heldBefore = this.rows.size;

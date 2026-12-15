@@ -13,10 +13,28 @@ import { PiRpcClient, PiRpcException, ProcessCommand, Resources, StartedProcess 
 
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
+import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class PiRpcClientTests {
+  @TestMethod
+  public async showsTheErrorOfATestThatFailsBeforeItStopsItsClient(): Promise<void> {
+    const recorders: ProgramRecorder[] = [];
+
+    const failure = await Assert.throwsAsync(async () => {
+      await using host = new PiTestHost();
+      recorders.push(host.programs);
+      const client = host.createClient();
+      client.start(null);
+      await client.request("get_state", {}, 5000);
+      throw new Error("The test failed early.");
+    }, Error);
+
+    Assert.areEqual("The test failed early.", failure.message);
+    Assert.areEqual("1 1", recorders.map(t => `${t.started.length} ${t.closed.length}`).join(","));
+  }
+
   @TestMethod
   public async answersCommandsWithTheirDataRefusalsWithTheirReasonAndSilenceWithATimeout(): Promise<void> {
     await using host = new PiTestHost();
@@ -90,6 +108,23 @@ export class PiRpcClientTests {
     await client.stop();
 
     Assert.areEqual(JSON.stringify([["ui-2", true], ["ui-5", true]]), JSON.stringify(host.commands("extension_ui_response").map(t => [t["id"], t["cancelled"]])));
+  }
+
+  @TestMethod
+  public async handsOnAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "deep" });
+    const client = host.createClient();
+    const events: JsonReader[] = [];
+
+    client.start(event => {
+      events.push(event);
+    });
+    await client.request("prompt", { message: "Go" }, 5000);
+    await Wait.until(() => events.some(t => t.readString("type") === "agent_settled"), "The client did not get agent_settled.");
+    await client.stop();
+
+    const call = events.find(t => t.readString("type") === "tool_execution_start");
+    Assert.isTrue(JSON.stringify(call?.toJson()).includes("Nested more than 64 levels deep, so TeamRun left the rest out."));
   }
 
   @TestMethod

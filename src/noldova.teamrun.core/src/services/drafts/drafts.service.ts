@@ -127,7 +127,10 @@ export class DraftsService implements IDraftsService {
       const files = this.attachments.listSent();
       const named = new Set((await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectAttachmentPaths, [], MessageReach.all)))
         .map(t => basename(t.readString(Resources.pathColumn))));
-      this.attachments.removeSent(files.filter(t => !named.has(basename(t))));
+      if ([...named].some(t => String.isNullOrWhitespace(t)))
+        this.log.write(Resources.formatSentFilesNotSwept(Resources.sentPathBlank));
+      else
+        this.attachments.removeSent(files.filter(t => !named.has(basename(t))));
     }
     catch (error) {
       this.log.write(Resources.formatSentFilesNotSwept(Resources.formatFailureReason(error)));

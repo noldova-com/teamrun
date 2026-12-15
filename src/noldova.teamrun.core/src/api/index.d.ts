@@ -45,6 +45,9 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
+  PersonFlag,
+  PersonFlagIdParams,
+  PersonFlagsPayload,
   Chat,
   ChatCreateParams,
   ChatIdParams,
@@ -398,6 +401,24 @@ export declare enum OutsideReplyState {
    * The reply ended without an answer, or never started.
    */
   Failed = "Failed",
+}
+
+/**
+ * What became of a person's message given to a running turn through its steer.
+ */
+export declare enum SteerOutcome {
+  /**
+   * The provider took the message.
+   */
+  Accepted = "Accepted",
+  /**
+   * The turn offers no steer, or the provider refused the message, so the reply never got it.
+   */
+  Refused = "Refused",
+  /**
+   * The provider didn't answer, such as in time or before it exited, so the reply may have got the message.
+   */
+  Unknown = "Unknown",
 }
 
 /**
@@ -1209,7 +1230,7 @@ export interface ITurnListener {
    * Offers a way to steer the running turn: a person's message read by the provider at the turn's next step. The adapter offers it once
    * the turn can take one and withdraws it with `null` before the turn ends; absent on a listener that takes no steer.
    * @param steer Gives the provider the message's text and attachments, resolving `true` once the provider took it and `false` when it
-   *   can't, such as when its turn just ended; `null` withdraws it.
+   *   can't, such as when its turn just ended, and rejecting when the provider may have taken it without saying so; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
   /**
@@ -2109,6 +2130,12 @@ export interface IMessagesService {
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param transaction The transaction the start ends the replies in.
+   */
+  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
    */
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -2890,7 +2917,10 @@ export interface IChatEngine {
    * A Steer message goes into a running reply once its turn offers a steer through `ITurnListener.onSteerable`, one at a time per chat:
    * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
-   * message's; refused, or with a file that can't be copied, it waits as Queue. Until a reply offers a steer, it waits like Queue.
+   * message's; refused, or with a file that can't be copied, it waits as Queue. One the provider never answered for is listed with
+   * `Resources.steerUncertain` and goes only when the person sends or edits it. Until a reply offers a steer, it waits like Queue.
+   * While it is sent or handed over, it isn't listed and can't be edited, removed or sent now. Its row stays until the message is stored in the
+   * chat; one whose answer from the reply couldn't be stored, or whose hand-over TeamRun's stop cut off, is listed with `Resources.steerUncertain`.
    * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
    * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
    * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
@@ -2918,15 +2948,16 @@ export interface IChatEngine {
    * @param fromOutside Whether a client other than TeamRun's window edited it, which makes it a message from outside, as
    * `addWaitingAsync` says; by default, the window did, and a message from outside stays one, since the edit keeps its mode.
    * @returns The edited waiting message.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.InvalidParams` for a send to
-   * another chat.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, `ErrorCode.Conflict` while a reply's answer for it
+   * can't be stored, or `ErrorCode.InvalidParams` for a send to another chat.
    */
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
-   * Removes a waiting message and publishes `WaitingMessagesChanged`.
+   * Removes a waiting message, publishes `WaitingMessagesChanged` and checks whether another of the chat's waiting messages can go.
    * @param params The waiting message.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.Conflict` while a reply's answer for it
+   * can't be stored.
    */
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
 
@@ -2935,7 +2966,8 @@ export interface IChatEngine {
    * replies, or sends it when there are none; a stop or a send that throws is logged, as for `addWaitingAsync`, and the message waits.
    * @param params The waiting message.
    * @returns The waiting message, as Stop and send.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.Conflict` while a reply's answer for it
+   * can't be stored.
    */
   sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
 
@@ -3246,6 +3278,14 @@ export interface IChatEngine {
    * `NotFound`, starting nothing, when the background tasks have already forgotten the chat, as a delete leaves them.
    */
   startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
+
+  /**
+   * Finds the reply a running turn writes.
+   * @param senderToken The turn's sender token.
+   * @returns The reply, with its chat and its teammate, or no teammate for the chat's default one.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  runningReplyOf(senderToken: string): Message;
 }
 
 /**
@@ -4016,6 +4056,20 @@ export declare class Resources {
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The person flags migration's fixed id: `20261214210000_PersonFlags`. */
+  public static readonly personFlagsMigrationId: string;
+  /** The table of the open flags for the person: one row per flag, with its `PersonFlag` JSON. */
+  public static readonly personFlagsTable: string;
+  /** Keeps a flag. */
+  public static readonly insertPersonFlag: string;
+  /** Reads every open flag, the oldest first. */
+  public static readonly selectPersonFlags: string;
+  /** Forgets a flag. */
+  public static readonly deletePersonFlag: string;
+  /** Forgets the flags a removed reply raised. */
+  public static readonly deleteMessagePersonFlags: string;
+  /** Forgets a deleted chat's flags. */
+  public static readonly deleteChatPersonFlags: string;
   /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
   public static readonly listedApprovalsIndexMigrationId: string;
   /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
@@ -4118,6 +4172,8 @@ export declare class Resources {
   public static readonly countVariable: string;
   /** The chats whose work was lost, one per line: `chats`. */
   public static readonly chatsVariable: string;
+  /** The teammate's open flags, one per line with its id: `flags`. */
+  public static readonly flagsVariable: string;
   /** The teammate who manages the way down to a report: `manager to ask`. */
   public static readonly throughVariable: string;
   /** The end of a text, spaces and closing punctuation, that a locked clause goes on from. */
@@ -4239,7 +4295,8 @@ export declare class Resources {
   public static readonly upsertOpenReplyStep: string;
   /**
    * Writes the rows of `openReplySteps` into their message, by its id: the row at `headerPosition` replaces all but the steps, and each other
-   * row the step at its position. The same rows give the same message however often they are joined, and a message without rows stays as it is.
+   * row the step at its position. The same rows give the same message however often they are joined, and a message without rows stays as it is,
+   * as does one whose JSON, or a row of it, isn't valid.
    */
   public static readonly joinOpenReplySteps: string;
   /** Deletes a message's rows of `openReplySteps`, by its id. */
@@ -4369,6 +4426,17 @@ export declare class Resources {
   public static readonly waitingMessagesTable: string;
   /** What a waiting message whose send failed for a reason the person can't read says instead. */
   public static readonly waitingMessageNotSent: string;
+  /** Says, in the log, that a saved message or approval couldn't be read whole. */
+  public static formatStoredMessageUnreadable(id: string, reason: string): string;
+  /**
+   * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
+   */
+  public static readonly steerNotStored: string;
+  /**
+   * What a Steer message says from the moment it is handed to a reply until the reply's answer is stored: the person sees it when that
+   * answer never came or couldn't be stored, or TeamRun stopped in between.
+   */
+  public static readonly steerUncertain: string;
   public static formatWaitingMessageSkipped(waitingId: string, reason: string): string;
   /**
    * The run outputs migration's fixed id, and the table it creates: one Run's output per row, keyed by its message, part and block, with
@@ -4696,10 +4764,13 @@ export declare class Resources {
   public static formatToolCallNotKept(chatId: string, failureKind: string): string;
   /** The log line for a waiting message whose delivery failed after it was kept; the request still answers with it, and it waits. */
   public static formatWaitingMessageNotDelivered(chatId: string, failureKind: string): string;
-  /** The log line for a message the provider took as a steer that couldn't be kept in the chat; the next waiting message goes on. */
+  /**
+   * The log line for a Steer message that couldn't be marked before its hand-over, so it wasn't steered, or whose answer from the reply couldn't
+   * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
+   */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
-  /** The log line for a steer the provider refused with an error; the message waits as Queue. */
-  public static formatSteerRefused(replyId: string, failureKind: string): string;
+  /** The log line for a steer the provider never answered for; the message waits for the person. */
+  public static formatSteerUnknown(replyId: string, failureKind: string): string;
   /** The log line for a waiting message's files that couldn't be removed; the message's own change goes on. */
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string;
   /** The log line for a deleted chat's waiting files that couldn't be removed; the delete goes on. */
@@ -5348,6 +5419,10 @@ export declare class Resources {
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
+  /** The columns that hold a message's place, which a read takes when its JSON can't give them. */
+  public static readonly storedColumns: string;
+  /** The column of a row's creation time. */
+  public static readonly createdAtColumn: string;
   /**
    * SQLite's type name for a text column, which also holds JSON documents and ISO 8601 timestamps.
    */
@@ -5489,6 +5564,12 @@ export declare class Resources {
   public static readonly selectLastSequenceByChat: string;
   /** Selects messages' ids and JSON, by a JSON array of ids. */
   public static readonly selectMessagesByIds: string;
+  /** What the log calls a saved message or approval whose id can't be read. */
+  public static readonly storedWithoutId: string;
+  /** What a saved step TeamRun can't read says instead. */
+  public static readonly storedStepUnreadable: string;
+  /** What a saved message TeamRun can't read says instead. */
+  public static readonly storedMessageUnreadable: string;
   /**
    * Selects a message's JSON: `id`.
    */
@@ -5534,6 +5615,8 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
+  /** Why the sweep of sent files removes nothing while a message names a file by a blank path. */
+  public static readonly sentPathBlank: string;
   /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
   public static readonly selectAttachmentPaths: string;
   /** Selects the approved questions whose answer hasn't reached its provider, by id. */
@@ -5585,11 +5668,19 @@ export declare class Resources {
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
+  /** Ends the replies still open by their status alone, with their JSON left as it is. */
+  public static readonly endUnreadReplies: string;
   public static readonly selectOpenReplyByChat: string;
   /**
    * Selects a teammate's last reply in a chat before a sequence; the teammate id binds with `IS`, so `null` finds the default teammate's.
    */
   public static readonly selectLastReply: string;
+  /** Whether an open reply's JSON can be read: `1` or `0`. */
+  public static readonly readableColumn: string;
+  /** Whether a message row's JSON is an object whose `teammateId` and `teammateName` are both absent or `null`, or both non-blank text, so its member can be told: `1` or `0`. */
+  public static readonly readableMember: string;
+  /** Whether a message row's JSON is an object whose `provenance` and its `providerId` are absent, `null` or of their own kind, so its provider can be told: `1` or `0`. */
+  public static readonly readableProvider: string;
   public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
@@ -7444,6 +7535,18 @@ export declare class Resources {
    */
   public static formatImagesLeftOut(prompt: string, names: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
+  /** Writes flags one per line, each with its id. */
+  public static formatPersonFlags(flags: readonly PersonFlag[]): string;
+
+  /** Writes what a teammate reads after the person's message: its open flags in the chat, and to remove the one the message answers. */
+  public static formatOpenPersonFlags(flags: readonly PersonFlag[], edits?: ReadonlyMap<string, string>): string;
+
+  /** Refuses a flag past the limit, listing the open ones with their ids. */
+  public static formatPersonFlagLimit(flags: readonly PersonFlag[]): string;
+
+  /** Refuses to take back a flag that isn't open or isn't the teammate's. */
+  public static formatPersonFlagNotFound(flagId: string): string;
+
   /**
    * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
    * the messages, and reads only those before `messageReadLength` is reached.
@@ -7956,6 +8059,11 @@ export declare class Resources {
    * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
    */
   public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string;
+
+  /**
+   * Composes the conflict message for an open reply that can't be read, which may be any member's or provider's: the chat it is in and what to do.
+   */
+  public static formatUnreadReplyInProgress(chatTitle: string): string;
 
   /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.
@@ -10345,6 +10453,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly instructionEdits: InstructionEditStore;
   /**
+   * The teammates' open flags for the person.
+   */
+  public readonly personFlags: PersonFlagStore;
+  /**
    * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
    */
   public readonly messageTable: MessageTable;
@@ -11326,6 +11438,12 @@ export declare class MessagesService implements IMessagesService {
    * @returns The open replies.
    */
   public listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param transaction The transaction the start ends the replies in.
+   */
+  public endUnreadAsync(transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, oldest first.
@@ -13597,9 +13715,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Gives the provider a person's message through the turn's steer.
    * @param steer The message's text and attachments.
-   * @returns `true` once the provider took it; `false` when the turn offers no steer, or its steer refused or failed, which is logged.
+   * @returns What became of it; `SteerOutcome.Unknown`, which is logged, when the steer rejected.
    */
-  public steer(steer: TurnSteer): Promise<boolean>;
+  public steer(steer: TurnSteer): Promise<SteerOutcome>;
 
   /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.
@@ -14081,6 +14199,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
 
   /**
+   * See {@link IChatEngine.runningReplyOf}.
+   */
+  public runningReplyOf(senderToken: string): Message;
+
+  /**
    * @inheritdoc
    */
   public startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal, askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask>;
@@ -14148,6 +14271,7 @@ export declare class RequestDispatcher {
    * @param organization The organization's methods; without them `OrganizationList` and the `Department` methods are unknown.
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
+   * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -14171,7 +14295,8 @@ export declare class RequestDispatcher {
     organization?: IOrganizationService | null,
     log?: ILog | null,
     apiKeys?: IApiKeysService | null,
-    instructions?: IInstructionsService | null);
+    instructions?: IInstructionsService | null,
+    personFlags?: IPersonFlagsService | null);
 
   /**
    * Answers one request; never throws.
@@ -16089,12 +16214,38 @@ export declare class MessageQuery {
 }
 
 /**
+ * Reads saved messages and approvals so that one that can't be read never takes the others with it. A value nested too deep loses only what
+ * is beyond the depth. A step that can't be read becomes a note that keeps its JSON as text, and so does a message whose other fields can't
+ * be read, so saving it again loses nothing. A row without even a usable id, chat or place, or an approval that can't be read, is left out.
+ * Each is named in the log once.
+ */
+export declare class StoredMessageReader {
+  public constructor(log?: ILog | null);
+  /** Reads the rows' messages, in order, without the ones left out. */
+  public readAll(records: readonly DataRecord[]): readonly Message[];
+  /** Reads a row's message, or null when it is left out. */
+  public read(record: DataRecord): Message | null;
+  /** Reads only the steps of a row's message. */
+  public readDetails(record: DataRecord): readonly MessageDetail[];
+  /** Reads the rows' approvals, in order, without the ones left out. */
+  public readApprovals(records: readonly DataRecord[]): readonly Approval[];
+  /** Reads a row's approval, or null when it can't be read. */
+  public readApproval(record: DataRecord): Approval | null;
+}
+
+/**
  * The messages table, the one place that reads and writes it. While a reply runs, a save writes only the step that changed, to
  * `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
  * written whole and their rows deleted, in the transaction that reads. A crash leaves the rows, and the first read that can meet a running reply joins them all.
  */
 export declare class MessageTable {
-  public constructor(context: DatabaseContext);
+  /** Reads the rows of messages and approvals. */
+  public readonly reader: StoredMessageReader;
+  /**
+   * @param context The context of the data directory.
+   * @param log Where a message that can't be read is named; by default nowhere.
+   */
+  public constructor(context: DatabaseContext, log?: ILog | null);
   /**
    * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
    * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened
@@ -16130,6 +16281,85 @@ export declare class MessageTable {
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
   public deleteFromSequenceAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void>;
+}
+
+/**
+ * Creates the `personFlags` table: each open flag for the person by id, with its chat, the reply that raised it and its JSON.
+ */
+export declare class PersonFlagsMigration extends SqlMigration {
+  /**
+   * Uses the fixed person flags migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Reads and writes the `personFlags` table. The lists are in the order the flags were raised.
+ */
+export declare class PersonFlagStore {
+  public constructor(context: DatabaseContext);
+  /** Lists every chat's open flags. */
+  public listAsync(transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
+  /** Lists the open flags of a teammate in every chat, or with no teammate those of the chat's default teammate. */
+  public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
+  /** Gives a chat's open flags as `PersonFlagsChanged` carries them. */
+  public ofChatAsync(chatId: string, transaction?: SqlTransaction): Promise<PersonFlagsPayload>;
+  /** Keeps a flag. */
+  public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
+  /** Removes a flag, or does nothing when it isn't kept. */
+  public removeAsync(id: string, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Removes the flags a message to the chat answers, leaving alone an id that names none of the chat's open flags, or one
+   * of a teammate that doesn't get the message.
+   * @param recipients The teammates that get the message, with `null` for the chat's default teammate.
+   * @returns The chat's flags that stay open, or `null` when none was removed.
+   */
+  public removeAnsweredAsync(chatId: string, ids: readonly string[], recipients: readonly (string | null)[],
+    transaction: SqlTransaction): Promise<PersonFlagsPayload | null>;
+  /** Removes a deleted teammate's flags. */
+  public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+  /** Removes the flags a removed reply raised. */
+  public removeMessageAsync(messageId: string, transaction: SqlTransaction): Promise<void>;
+  /** Removes a deleted chat's flags. */
+  public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
+  /**
+   * The text a teammate reads after a person's message in a chat: its open flags there with their ids, after a blank line, or an empty
+   * text when it has none.
+   * @param answeredIds The flags that message answers, which the text leaves out; defaults to empty.
+   */
+  public promptOfAsync(chatId: string, teammateId: string | null, edits: ReadonlyMap<string, string>, answeredIds?: readonly string[]): Promise<string>;
+}
+
+/** The teammates' flags for the person: something to decide or look at that can wait. */
+export interface IPersonFlagsService {
+  /** Lists every chat's open flags, the oldest first. */
+  listAsync(): Promise<readonly PersonFlag[]>;
+  /**
+   * Raises a flag for the reply's teammate.
+   * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
+   */
+  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  /**
+   * Takes back a flag of the reply's teammate.
+   * @throws ServiceException `NotFound` when the teammate has no such open flag.
+   */
+  removeAsync(reply: Message, flagId: string): Promise<void>;
+  /** Ends a flag for the person, or does nothing when it isn't open any more. */
+  endAsync(params: PersonFlagIdParams): Promise<void>;
+}
+
+/** Keeps the flags in the `personFlags` table and publishes `PersonFlagsChanged` after each change. */
+export declare class PersonFlagsService implements IPersonFlagsService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<readonly PersonFlag[]>;
+  public addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  public removeAsync(reply: Message, flagId: string): Promise<void>;
+  public endAsync(params: PersonFlagIdParams): Promise<void>;
 }
 
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
@@ -17281,9 +17511,11 @@ export declare class ParticipantContext {
   /**
    * Uses the existing message paging boundary, the teammates for the names that mention tokens are written with, and the conversations
    * for the title of the chat a message from another chat came from. The instruction edits, when given, replace the default texts of the
-   * omitted-context, continued and summary notes it writes.
+   * omitted-context, continued and summary notes it writes. The flags, when given, put the answering teammate's open flags of the chat
+   * after a person's message, except after a slash command.
    */
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null);
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null,
+    flags?: PersonFlagStore | null);
 
   /**
    * Returns the current question with intervening context, or a first-join transcript when the session is fresh. Each mention token in a

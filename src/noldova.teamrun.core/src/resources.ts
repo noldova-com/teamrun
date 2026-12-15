@@ -11,7 +11,7 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+  type PersonFlag, PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -22,6 +22,7 @@ import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
+  public static readonly storedColumns: string = "id, chatId, sequence, createdAt";
   public static readonly serverAddressInvalid: string =
     "That isn't a server address; give one such as http://127.0.0.1:11434, with no user name, password, query or fragment.";
   public static readonly guidByteCount: number = 16;
@@ -204,8 +205,8 @@ export class Resources {
   public static readonly forgetProviderSessions: string =
     "UPDATE providers SET forgottenSessions = (SELECT json_group_array(sessionId) FROM ("
     + "SELECT value AS sessionId FROM json_each(COALESCE(providers.forgottenSessions, '[]')) "
-    + "UNION SELECT json_extract(json, '$.provenance.nativeSessionId') FROM messages WHERE json_extract(json, '$.provenance.providerId') = ? "
-    + "AND json_extract(json, '$.teammateId') IS NULL AND json_extract(json, '$.provenance.nativeSessionId') IS NOT NULL)) WHERE id = ?";
+    + `UNION SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') FROM messages WHERE json_extract(${Resources.formatStoredJson(null)}, '$.provenance.providerId') = ? `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS NULL AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') IS NOT NULL)) WHERE id = ?`;
   public static readonly insertMember: string = "INSERT INTO chatTeammates (chatId, teammateId, json, joinedAt) VALUES (?, ?, ?, ?)";
   public static readonly updateMember: string = "UPDATE chatTeammates SET json = ? WHERE chatId = ? AND teammateId = ?";
   public static readonly deleteMember: string = "DELETE FROM chatTeammates WHERE chatId = ? AND teammateId = ?";
@@ -280,6 +281,13 @@ export class Resources {
   public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
+  public static readonly personFlagsMigrationId: string = "20261214210000_PersonFlags";
+  public static readonly personFlagsTable: string = "personFlags";
+  public static readonly insertPersonFlag: string = "INSERT INTO personFlags (id, chatId, messageId, json) VALUES (?, ?, ?, ?)";
+  public static readonly selectPersonFlags: string = "SELECT json FROM personFlags ORDER BY rowid";
+  public static readonly deletePersonFlag: string = "DELETE FROM personFlags WHERE id = ?";
+  public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
+  public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
   public static readonly instructionEditsMigrationId: string = "20261213090000_InstructionEdits";
   public static readonly instructionEditsTable: string = "instructionEdits";
@@ -331,14 +339,15 @@ export class Resources {
   public static readonly teammatesVariable: string = "teammates";
   public static readonly countVariable: string = "count";
   public static readonly chatsVariable: string = "chats";
+  public static readonly flagsVariable: string = "flags";
   public static readonly throughVariable: string = "manager to ask";
   public static readonly sentenceEndPattern: RegExp = /[\s.,;:!?]+$/u;
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.ReadTools, InstructionKey.Messages,
-    InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Pages,
+    InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Flags, InstructionKey.Pages,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.Titles];
   public static readonly otherChatsCommandInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.CommandLine,
     InstructionKey.CommandMessages, InstructionKey.CommandSend, InstructionKey.CommandSendInput, InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault, InstructionKey.SentTo,
-    InstructionKey.CommandTitles];
+    InstructionKey.CommandFlags, InstructionKey.CommandTitles];
   public static readonly lockedInstructions: ReadonlySet<InstructionKey> = new Set([InstructionKey.Messages,
     InstructionKey.PagesLimit, InstructionKey.CommandSendInput, InstructionKey.SubAgentLimits,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.CommandMessages,
@@ -361,6 +370,7 @@ export class Resources {
     [InstructionKey.SendTools]: "Sending to other chats",
     [InstructionKey.Organization]: "Organizations",
     [InstructionKey.Background]: "Background commands",
+    [InstructionKey.Flags]: "Flags for the person",
     [InstructionKey.Pages]: "Showing a page",
     [InstructionKey.PagesLimit]: "Showing a page, its limit",
     [InstructionKey.FromOther]: "Who sent a message from another chat",
@@ -372,6 +382,7 @@ export class Resources {
     [InstructionKey.CommandMessages]: "Who wrote a listed message, from the command line",
     [InstructionKey.CommandSend]: "Sending to other chats from the command line",
     [InstructionKey.CommandSendInput]: "Handing a message to the command line",
+    [InstructionKey.CommandFlags]: "Flags for the person, from the command line",
     [InstructionKey.CommandFromOther]: "Who sent a message from another chat, from the command line",
     [InstructionKey.CommandFromDefault]: "Who sent a message from another chat's default teammate, from the command line",
     [InstructionKey.CommandTitles]: "Naming other chats, from the command line",
@@ -453,7 +464,8 @@ export class Resources {
     [InstructionKey.ExplorerDenied]: "An explorer changing something",
     [InstructionKey.SubAgentLimit]: "Too many sub-agents",
     [InstructionKey.CommandsUnavailable]: "Background commands can't run",
-    [InstructionKey.CommandLimit]: "Too many background commands"
+    [InstructionKey.CommandLimit]: "Too many background commands",
+    [InstructionKey.OpenFlags]: "Open flags for the person"
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
@@ -465,6 +477,7 @@ export class Resources {
     [InstructionKey.SendTools]: "Every turn, with TeamRun's tools",
     [InstructionKey.Organization]: "Every turn, with TeamRun's tools",
     [InstructionKey.Background]: "Every turn, with TeamRun's tools",
+    [InstructionKey.Flags]: "Every turn, with TeamRun's tools",
     [InstructionKey.Pages]: "Every turn, with TeamRun's tools",
     [InstructionKey.PagesLimit]: "Every turn, right after the text on showing a page",
     [InstructionKey.FromOther]: "Every turn, with TeamRun's tools",
@@ -476,6 +489,7 @@ export class Resources {
     [InstructionKey.CommandMessages]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandSend]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandSendInput]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandFlags]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandFromOther]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandFromDefault]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandTitles]: "Every turn, with TeamRun's command line and not its tools",
@@ -557,7 +571,8 @@ export class Resources {
     [InstructionKey.ExplorerDenied]: "When an explorer tries to change something",
     [InstructionKey.SubAgentLimit]: "When a reply starts more sub-agents than the limit",
     [InstructionKey.CommandsUnavailable]: "When a teammate starts a background command where TeamRun can't start one",
-    [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit"
+    [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit",
+    [InstructionKey.OpenFlags]: "After a person's message, when the teammate has open flags in the chat"
   };
   public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
   public static readonly addApprovalChat: string = "ALTER TABLE approvals ADD COLUMN chatId TEXT";
@@ -596,10 +611,11 @@ export class Resources {
     + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
   public static readonly joinOpenReplySteps: string =
     `UPDATE messages SET json = json_set(coalesce((SELECT s.json ${Resources.stepsOfMessage} AND s.position = ${Resources.headerPosition}), json), '$.details', `
-    + "json((SELECT json_group_array(json(value) ORDER BY position) FROM (SELECT d.key AS position, d.value FROM json_each(messages.json, '$.details') d "
+    + `json((SELECT json_group_array(json(value) ORDER BY position) FROM (SELECT d.key AS position, d.stored AS value FROM ${Resources.formatStoredSteps("messages")} d `
     + `WHERE NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage} AND s.position = d.key) `
     + `UNION ALL SELECT s.position, s.json ${Resources.stepsOfMessage} AND s.position > ${Resources.headerPosition})))), `
-    + `updatedAt = (SELECT max(s.updatedAt) ${Resources.stepsOfMessage}) WHERE id = ? AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+    + `updatedAt = (SELECT max(s.updatedAt) ${Resources.stepsOfMessage}) WHERE id = ? AND EXISTS (SELECT 1 ${Resources.stepsOfMessage}) `
+    + `AND json_valid(json) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage} AND NOT json_valid(s.json))`;
   public static readonly deleteOpenReplySteps: string = "DELETE FROM openReplySteps WHERE messageId = ?";
   public static readonly deleteOpenReplyStepsByChat: string = "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly deleteOpenReplyStepsFromSequence: string =
@@ -778,12 +794,13 @@ export class Resources {
   public static readonly hexEncoding: "hex" = "hex";
   public static readonly partialFileSuffix: string = ".partial";
   public static readonly selectChatAttachmentPaths: string =
-    "SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE m.chatId = ?";
+    `SELECT ${Resources.formatStoredPath("a")} AS path FROM messages m, ${Resources.formatStoredAttachments("m")} a WHERE m.chatId = ? AND typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly sentPathBlank: string = "a message names a sent file by a blank path, so it may be any of them";
   public static readonly selectAttachmentPaths: string =
     `SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE ${Resources.formatHasAttachments("m")}`;
   public static readonly selectMessageAttachment: string =
-    "SELECT a.value AS json FROM messages m, json_each(m.json, '$.attachments') a "
-    + "WHERE m.chatId = ? AND json_extract(a.value, '$.path') = ? LIMIT 1";
+    `SELECT a.value AS json FROM messages m, ${Resources.formatStoredAttachments("m")} a `
+    + `WHERE m.chatId = ? AND ${Resources.formatStoredPath("a")} = ? LIMIT 1`;
   public static readonly maximumAttachmentEncodedLength: number = 4 * Math.ceil(100 * 1024 * 1024 / 3);
   public static readonly attachmentExtensionPattern: RegExp = /^\.[a-zA-Z0-9]{1,16}$/;
   public static readonly attachmentImageExtensions: Readonly<Record<string, string>> = {
@@ -793,24 +810,24 @@ export class Resources {
   public static readonly nativeSessionIdColumn: string = "nativeSessionId";
   public static readonly windowTokensColumn: string = "windowTokens";
   public static readonly selectWindowTokens: string =
-    "SELECT json_extract(json, '$.provenance.usage.context.windowTokens') AS windowTokens FROM messages "
-    + "WHERE json_extract(json, '$.provenance.requested.kind') = (SELECT kind FROM providers WHERE id = ?) AND json_extract(json, '$.provenance.requested.model') IS ? "
-    + "AND json_type(json, '$.provenance.usage.context.windowTokens') = 'integer' ORDER BY json_extract(json, '$.endedAt') DESC LIMIT 1";
+    `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.usage.context.windowTokens') AS windowTokens FROM messages `
+    + `WHERE json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = (SELECT kind FROM providers WHERE id = ?) AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.model') IS ? `
+    + `AND json_type(${Resources.formatStoredJson(null)}, '$.provenance.usage.context.windowTokens') = 'integer' ORDER BY json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') DESC LIMIT 1`;
   public static readonly selectResumableSession: string =
-    "SELECT json_extract(json, '$.provenance.nativeSessionId') AS nativeSessionId FROM messages WHERE chatId = ? "
-    + "AND json_extract(json, '$.provenance.requested.kind') = ? AND json_extract(json, '$.provenance.providerId') IS ? "
-    + "AND json_extract(json, '$.teammateId') IS NULL "
-    + "AND json_extract(json, '$.provenance.nativeSessionId') IS NOT NULL "
-    + "AND json_extract(json, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE("
+    `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') AS nativeSessionId FROM messages WHERE chatId = ? `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.providerId') IS ? `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS NULL `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') IS NOT NULL `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE(`
     + "(SELECT forgottenSessions FROM providers WHERE id = ?), '[]'))) "
     + "AND sequence > COALESCE((SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
-    + `AND json_extract(r.json, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM json_each(r.json, '$.details') d `
+    + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
     + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
     + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL)), -1) ORDER BY sequence DESC LIMIT 1`;
   public static readonly selectMessageDigest: string =
-    "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(d.value)) FROM json_each(m.json, '$.details') d "
-    + "WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?))))) AS json FROM messages m "
+    `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", "(SELECT json_group_array(json(d.stored)) "
+    + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?)))`)} AS json FROM messages m `
     + "WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly parentPathPattern: RegExp = /^\.\.(?:[/\\]|$)/;
   public static readonly gitDirectoryName: string = ".git";
@@ -888,9 +905,9 @@ export class Resources {
   public static readonly legacyConversationsTable: string = "conversations";
   public static readonly messagesTable: string = "messages";
   public static readonly approvalsTable: string = "approvals";
-  public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid`;
+  public static readonly selectAllPendingApprovals: string = `SELECT id, json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid`;
   public static readonly selectUnsentAnswers: string =
-    `SELECT json FROM approvals WHERE ${Resources.isUnsentAnswer} ORDER BY id`;
+    `SELECT id, json FROM approvals WHERE ${Resources.isUnsentAnswer} ORDER BY id`;
   public static readonly providersTable: string = "providers";
   public static readonly legacyProvidersTable: string = "providerAccounts";
   public static readonly providerNamesMigrationId: string = "20261023210000_ProviderNames";
@@ -931,15 +948,15 @@ export class Resources {
   public static readonly updateMessageCheckpointFolder: string = "UPDATE messages SET checkpointFolderId = ? WHERE id = ?";
   public static readonly selectMessageCheckpoint: string = "SELECT checkpointId FROM messages WHERE id = ?";
   public static readonly selectEarlierCheckpointAttempt: string =
-    `SELECT m.checkpointId, (SELECT json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') FROM json_each(m.json, '$.details') d `
+    `SELECT m.checkpointId, (SELECT json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') IS NOT NULL) AS reason `
-    + "FROM messages m WHERE m.chatId = ? AND m.sequence < ? AND (m.checkpointId IS NOT NULL OR EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d "
+    + `FROM messages m WHERE m.chatId = ? AND m.sequence < ? AND (m.checkpointId IS NOT NULL OR EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') IS NOT NULL)) `
     + "ORDER BY m.sequence DESC LIMIT 1";
   public static readonly selectMessageCheckpointFolder: string = "SELECT checkpointFolderId FROM messages WHERE id = ?";
   public static readonly selectCommandReply: string =
-    `SELECT 1 FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND json_extract(m.json, '$.endedAt') IS NOT NULL `
-    + `AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Command}') LIMIT 1`;
+    `SELECT 1 FROM messages m WHERE chatId = ? AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson("m")}, '$.endedAt') IS NOT NULL `
+    + `AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Command}') LIMIT 1`;
   public static readonly changesTable: string = "__changes";
   public static readonly createChangesTable: string =
     "CREATE TABLE IF NOT EXISTS __changes (sequence INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entityId TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL, createdAt TEXT NOT NULL)";
@@ -1230,6 +1247,8 @@ export class Resources {
     "DELETE FROM runOutputs WHERE rowid IN (SELECT rowid FROM (SELECT rowid, SUM(length(json)) OVER (ORDER BY updatedAt DESC, rowid DESC) AS kept "
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
+  public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
   public static readonly saveBackgroundTask: string = "INSERT OR REPLACE INTO backgroundTasks (id, chatId, json, output) VALUES (?, ?, ?, ?)";
@@ -1248,6 +1267,7 @@ export class Resources {
   public static readonly countColumn: string = "count";
   public static readonly folderColumn: string = "folder";
   public static readonly endedAtColumn: string = "endedAt";
+  public static readonly createdAtColumn: string = "createdAt";
   public static readonly idColumn: string = "id";
   public static readonly integerColumnType: string = "INTEGER";
   public static readonly beginMessageTextMerge: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
@@ -1324,7 +1344,7 @@ export class Resources {
   public static readonly selectChatsContaining: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE +text GLOB ?");
   public static readonly foundRowsColumn: string = "foundRows";
   public static readonly selectLatestHolding: string =
-    "SELECT m.json FROM messages m WHERE m.chatId = ? AND +m.rowid IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d "
+    `SELECT m.json FROM messages m WHERE m.chatId = ? AND +m.rowid IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' AND json_extract(d.value, '$.text') GLOB ?) ORDER BY m.updatedAt DESC, m.rowid DESC LIMIT 1`;
   public static readonly likeEscapePattern: RegExp = /[\\%_]/g;
   public static readonly likeEscapePrefix: string = "\\";
@@ -1340,49 +1360,56 @@ export class Resources {
   public static readonly deleteMessagesByChat: string = "DELETE FROM messages WHERE chatId = ?";
   public static readonly deleteMessagesFromSequence: string = "DELETE FROM messages WHERE chatId = ? AND sequence >= ?";
   public static readonly selectApprovalsFromSequence: string =
-    "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
+    "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
   public static readonly deleteApprovalsFromSequence: string =
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
-  public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
-  public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
-    + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
-    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key DESC) - length(d.value) AS later FROM json_each(m.json, '$.details') d "
-    + "WHERE d.value ->> '$.sequence' < ?) WHERE later < ?))) AS json, "
-    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' < ?) AS count FROM messages m WHERE m.id = ?";
+  public static readonly storedWithoutId: string = "without an id";
+  public static readonly storedStepUnreadable: string = "TeamRun can't read this step. It kept the step's saved data.";
+  public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
+  public static readonly selectMessageById: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE id = ?`;
+  public static readonly selectMessageDetailsBefore: string = `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m",
+    "(SELECT json_group_array(json(stored) ORDER BY key) FROM (SELECT d.key, d.stored, sum(length(d.stored)) OVER (ORDER BY d.key DESC) - length(d.stored) AS later "
+    + `FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) WHERE later < ?)`)} AS json, `
+    + `(SELECT count(*) FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) AS count FROM messages m WHERE m.id = ?`;
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
-  public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
-    + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
-  public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
-    + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')";
+  public static readonly selectMessageContent: string = `SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, `
+    + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL`;
+  public static readonly selectMessageCut: string = `SELECT value AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, json_type(${Resources.formatStoredJson(null)}, ?) AS type, `
+    + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')`;
   public static readonly lengthColumn: string = "length";
-  public static readonly selectMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
+  public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageOutlinesByChat: string =
-    "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
+    `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
   public static readonly selectEarlierMessagesEndedAfter: string =
-    "SELECT json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(json, '$.endedAt') IS NULL OR json_extract(json, '$.endedAt') > ?) "
+    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
     + "ORDER BY sequence DESC LIMIT ?";
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =
-    `SELECT json FROM messages WHERE ${Resources.isOpenReply} ORDER BY chatId, sequence`;
+    `SELECT id, json FROM messages WHERE ${Resources.isOpenReply} ORDER BY chatId, sequence`;
   public static readonly selectRepliesWithRunningSubAgents: string =
-    `SELECT json FROM messages m WHERE ${Resources.formatMayRunSubAgent("m")} AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
+    `SELECT id, json FROM messages m WHERE ${Resources.formatMayRunSubAgent("m")} AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' AND json_extract(d.value, '$.payload.status') = '${SubAgentStatus.Running}') `
     + "ORDER BY chatId, sequence";
+  public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply}`;
   public static readonly selectOpenReplyByChat: string =
-    `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
-  public static readonly selectLastReply: string = "SELECT json FROM messages WHERE chatId = ? AND sequence < ? "
-    + `AND json_extract(json, '$.author') = '${MessageAuthor.Provider}' AND json_extract(json, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
-  public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
-    + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+    `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+  public static readonly selectLastReply: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? "
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
+  public static readonly readableColumn: string = "readable";
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+  public static readonly readableMember: string = "iif(json_valid(json), iif(json_type(json) = 'object', iif(coalesce(json_type(json, '$.teammateId'), 'null') = 'null', "
+    + "coalesce(json_type(json, '$.teammateName'), 'null') = 'null', json_type(json, '$.teammateId') = 'text' AND coalesce(json_type(json, '$.teammateName'), 'null') = 'text' "
+    + `AND trim(json_extract(json, '$.teammateId'), '${Resources.textBlanks}') <> '' AND trim(json_extract(json, '$.teammateName'), '${Resources.textBlanks}') <> ''), 0), 0)`;
+  public static readonly selectOpenReplyByMember: string = `SELECT id, ${Resources.readableMember} AS readable FROM messages WHERE chatId = ? AND iif(${Resources.readableMember}, json_extract(json, '$.teammateId') = ?, 1) `
+    + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectTeammateLastReplies: string =
     "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, "
     + `(SELECT r.rowid FROM messages r CROSS JOIN messageText x ON x.rowid = r.rowid WHERE ${Resources.formatFinishedReply("r")} `
@@ -1414,21 +1441,23 @@ export class Resources {
   public static readonly teammateDocumentPattern: RegExp = /\.(?:md|markdown|txt)$/i;
   public static readonly teammateDocumentLimit: number = 20;
   public static readonly deletedFileKind: string = "delete";
+  public static readonly readableProvider: string = "iif(json_valid(json), iif(json_type(json) = 'object', "
+    + "coalesce(json_type(json, '$.provenance'), 'null') IN ('null', 'object') AND coalesce(json_type(json, '$.provenance.providerId'), 'null') IN ('null', 'text'), 0), 0)";
   public static readonly selectOpenReplyByProvider: string =
-    "SELECT json FROM messages WHERE json_extract(json, '$.provenance.providerId') = ? "
+    `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly insertApproval: string =
     "INSERT INTO approvals (id, messageId, chatId, status, json, createdAt, updatedAt) VALUES (?, ?, (SELECT chatId FROM messages WHERE id = ?), ?, ?, ?, ?)";
-  public static readonly selectApprovalById: string = "SELECT json FROM approvals WHERE id = ?";
+  public static readonly selectApprovalById: string = "SELECT id, json FROM approvals WHERE id = ?";
   public static readonly selectApprovalsByChat: string =
-    "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
+    "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByChat: string =
-    `SELECT json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
+    `SELECT id, json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
     + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
-  public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
+  public static readonly selectPendingApprovalsByMessage: string = `SELECT id, json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
   public static readonly deleteProvider: string = "DELETE FROM providers WHERE id = ?";
@@ -1727,13 +1756,13 @@ export class Resources {
   public static readonly sustainEntryProviderMissing: string = "That provider no longer exists.";
   private static foldTable: ReadonlyMap<string, string> | null = null;
   private static readonly activityReplyPredicate: string =
-    `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') NOT IN ('${DetailKind.Text}', '${DetailKind.Error}', '${DetailKind.Plan}') `
+    `EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') NOT IN ('${DetailKind.Text}', '${DetailKind.Error}', '${DetailKind.Plan}') `
     + "AND json_type(d.value, '$.parentSequence') IS NULL AND coalesce(json_extract(d.value, '$.payload.itemType'), '') != 'imageGeneration' "
     + `AND NOT (json_extract(d.value, '$.kind') = '${DetailKind.FileChange}' AND coalesce(json_extract(d.value, '$.payload.source'), '') = 'workingTree') `
-    + `AND NOT (json_extract(m.json, '$.status') = '${MessageStatus.Cancelled}' AND json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
+    + `AND NOT (json_extract(${Resources.formatStoredJson("m")}, '$.status') = '${MessageStatus.Cancelled}' AND json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
     + `AND json_extract(d.value, '$.text') IN (${ProtocolResources.cancelledReplyNotes.map(t => `'${t}'`).join(", ")})))`;
   private static readonly changesReplyPredicate: string =
-    "EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE "
+    `EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d WHERE `
     + `(json_extract(d.value, '$.kind') = '${DetailKind.FileChange}' AND json_type(d.value, '$.payload.changes') = 'array' `
     + "AND EXISTS (SELECT 1 FROM json_each(d.value, '$.payload.changes') c WHERE c.type = 'object' AND json_type(c.value, '$.path') = 'text' "
     + "AND length(trim(json_extract(c.value, '$.path'))) > 0)) "
@@ -1745,21 +1774,21 @@ export class Resources {
     + `OR (json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.changesNote') = 1 `
     + `AND coalesce(json_extract(d.value, '$.payload.${ProtocolResources.repeatedNoteField}'), 0) <> 1))`;
   private static readonly subAgentsReplyPredicate: string =
-    `${Resources.formatHasSubAgent("m")} AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
+    `${Resources.formatHasSubAgent("m")} AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
   private static readonly planReplyPredicate: string = `(${Resources.formatHasPlanDetail("m")} AND ${Resources.formatHasPlan("m")}`
     + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
-      "json_extract(m.json, '$.teammateId')", "json_extract(m.json, '$.provenance.providerId')")}))`
+      `json_extract(${Resources.formatStoredJson("m")}, '$.teammateId')`, `json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId')`)}))`
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
-    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
+    + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
   private static readonly writingDetails: string = "SELECT m.chatId, json_object('details', json((SELECT json_group_array(json(d.value)) "
-    + "FROM json_each(m.json, '$.details') d WHERE json_type(d.value, '$.payload.changes') = 'array' "
+    + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
     + "OR json_type(d.value, '$.payload.input.file_path') = 'text' OR json_type(d.value, '$.payload.input.notebook_path') = 'text'))) AS json, "
-    + "COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
     + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
   public static readonly selectChatWrittenReplies: string = Resources.writingDetails
     + `WHERE m.chatId = ? AND ${Resources.formatHasWrites("m")} `
@@ -1769,7 +1798,7 @@ export class Resources {
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
-  public static readonly selectPlanReplies: string = `SELECT m.json AS json FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND `
+  public static readonly selectPlanReplies: string = `SELECT m.id, m.json AS json FROM messages m WHERE chatId = ? AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
     + Resources.planReplyPredicate + " ORDER BY sequence";
 
   public static formatRewindNotSavedAfterRestore(reason: string): string {
@@ -2358,6 +2387,23 @@ export class Resources {
     return `${prompt}\n\n${Resources.formatInstruction(InstructionKey.ImagesLeftOut, edits, new Map([[Resources.imagesVariable, names.join(", ")]]))}`;
   }
 
+  public static formatPersonFlags(flags: readonly PersonFlag[]): string {
+    return flags.map(t => `- ${t.id}: ${t.line}`).join(Resources.lineSeparator);
+  }
+
+  public static formatOpenPersonFlags(flags: readonly PersonFlag[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.OpenFlags, edits, new Map([[Resources.flagsVariable, Resources.formatPersonFlags(flags)]]));
+  }
+
+  public static formatPersonFlagLimit(flags: readonly PersonFlag[]): string {
+    return `You already have ${flags.length} open flags for the person, the most a teammate can have. Remove one that no longer matters first:\n`
+      + Resources.formatPersonFlags(flags);
+  }
+
+  public static formatPersonFlagNotFound(flagId: string): string {
+    return `You have no open flag "${flagId}"; it may already be done.`;
+  }
+
   public static formatMessageNotFound(messageId: string): string {
     return `The message "${messageId}" does not exist.`;
   }
@@ -2484,7 +2530,7 @@ export class Resources {
   }
 
   public static formatMessageText(row: string): string {
-    return `(SELECT group_concat(json_extract(d.value, '$.text'), ' ') FROM json_each(CASE WHEN json_valid(${row}.json) THEN ${row}.json END, '$.details') d `
+    return `(SELECT group_concat(json_extract(d.value, '$.text'), ' ') FROM ${Resources.formatStoredSteps(row)} d `
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}')`;
   }
 
@@ -3049,6 +3095,10 @@ export class Resources {
     return `The chat wake ${wakeId} couldn't be read, so it was skipped: ${reason}`;
   }
 
+  public static formatStoredMessageUnreadable(id: string, reason: string): string {
+    return `The saved message or approval ${id} couldn't be read whole, so TeamRun shows what it can: ${reason}`;
+  }
+
   public static formatWaitingMessageSkipped(waitingId: string, reason: string): string {
     return `The waiting message ${waitingId} couldn't be read, so it was skipped: ${reason}`;
   }
@@ -3097,8 +3147,8 @@ export class Resources {
     return `A message steered into a reply in the chat ${chatId} wasn't kept in the chat: ${failureKind}.`;
   }
 
-  public static formatSteerRefused(replyId: string, failureKind: string): string {
-    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't take a steer: ${failureKind}.`;
+  public static formatSteerUnknown(replyId: string, failureKind: string): string {
+    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't say whether it took a steer: ${failureKind}.`;
   }
 
   public static formatBackgroundTaskSkipped(taskId: string, reason: string): string {
@@ -3325,6 +3375,11 @@ export class Resources {
     return `The chat "${chatId}" has no reply in progress.`;
   }
 
+  public static formatUnreadReplyInProgress(chatTitle: string): string {
+    return `TeamRun can't read a reply that is still open in the chat "${chatTitle}", so it can't tell whose reply it is. `
+      + "Wait until that reply ends, or restart TeamRun, which ends it. Then try again.";
+  }
+
   public static formatProviderReplyInProgress(providerId: string): string {
     return `The provider "${providerId}" has a reply in progress.`;
   }
@@ -3416,15 +3471,15 @@ export class Resources {
 
   public static formatMessagePageQuery(condition: string, direction: string): string {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
-    return `SELECT json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
+    return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
       + `FROM (SELECT sequence, min(octet_length(json), ${ProtocolResources.messagePageLength}) AS size ${page} ?)) `
       + `WHERE held < ${Resources.messageReadLength})`;
   }
 
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
-    return "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(d.value)) FROM json_each(m.json, '$.details') d "
-      + `WHERE json_extract(d.value, '$.kind') != '${DetailKind.Text}'))) AS json FROM messages m WHERE chatId = ? AND sequence < ? AND sequence > ? `
-      + `AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND `
+    return `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", `(SELECT json_group_array(json(d.stored)) FROM ${Resources.formatStoredSteps("m")} d `
+      + `WHERE json_extract(d.value, '$.kind') IS NOT '${DetailKind.Text}')`)} AS json FROM messages m WHERE chatId = ? AND sequence < ? AND sequence > ? `
+      + `AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
       + Resources.replyPredicates[panel]
       + " ORDER BY sequence " + (ascending ? "ASC" : "DESC") + " LIMIT ?";
   }
@@ -3676,14 +3731,36 @@ export class Resources {
     return JSON.stringify([chatId, teammateId]);
   }
 
+  private static formatStoredJson(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `iif(json_valid(${prefix}json), ${prefix}json, '{}')`;
+  }
+
+  private static formatStoredSteps(row: string): string {
+    return "(SELECT key, iif(type = 'object', value, '{}') AS value, iif(type IN ('object', 'array'), value, json_quote(value)) AS stored "
+      + `FROM json_each(${Resources.formatStoredJson(row)}, '$.details'))`;
+  }
+
+  private static formatStoredAttachments(row: string): string {
+    return `json_each(${Resources.formatStoredJson(row)}, '$.attachments')`;
+  }
+
+  private static formatStoredPath(attachment: string): string {
+    return `iif(${attachment}.type = 'object', json_extract(${attachment}.value, '$.path'), NULL)`;
+  }
+
+  private static formatWithSteps(row: string, steps: string): string {
+    return `iif(json_valid(${row}.json), json_set(${row}.json, '$.details', json(${steps})), ${row}.json)`;
+  }
+
   private static formatHasPlan(alias: string): string {
-    return `EXISTS (SELECT 1 FROM json_each(${alias}.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
+    return `EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps(alias)} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
       + "AND json_type(d.value, '$.parentSequence') IS NULL AND (json_array_length(d.value, '$.payload.steps') > 0 "
       + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0)))";
   }
 
   private static formatUnfinishedPlan(alias: string): string {
-    const plans = `FROM json_each(${alias}.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL`;
+    const plans = `FROM ${Resources.formatStoredSteps(alias)} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL`;
     const checklist = `${plans} AND json_array_length(d.value, '$.payload.steps') > 0`;
     const text = `${plans} AND json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0`;
     return `(CASE WHEN EXISTS (SELECT 1 ${checklist}) `
@@ -3694,9 +3771,9 @@ export class Resources {
   }
 
   private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string): string {
-    return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(n.json, '$.author') = '${MessageAuthor.Provider}' `
-      + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} `
-      + `AND (json_extract(n.json, '$.teammateId') IS NOT NULL OR json_extract(n.json, '$.provenance.providerId') IS ${providerId}) `
+    return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(${Resources.formatStoredJson("n")}, '$.author') = '${MessageAuthor.Provider}' `
+      + `AND json_extract(${Resources.formatStoredJson("n")}, '$.teammateId') IS ${teammateId} `
+      + `AND (json_extract(${Resources.formatStoredJson("n")}, '$.teammateId') IS NOT NULL OR json_extract(${Resources.formatStoredJson("n")}, '$.provenance.providerId') IS ${providerId}) `
       + `AND ${Resources.formatHasPlanDetail("n")} AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
@@ -3743,6 +3820,10 @@ export class Resources {
       case InstructionKey.Background:
         return "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
           + "turn and its last lines once it ends, so end your turn instead of waiting for it.";
+      case InstructionKey.Flags:
+        return "`teamrun_flag_for_person` puts one line in front of the person, for something to decide or look at that can wait while you work on: "
+          + "never for a report, and never for a question you can't go on without, which you ask as you do now. "
+          + "It stays until the person is done with it, so take it back with `teamrun_remove_flag` once it no longer matters.";
       case InstructionKey.Pages:
         return "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
           + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool";
@@ -3778,6 +3859,10 @@ export class Resources {
           + `or a quoted here-string in PowerShell (\`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\`, the text, `
           + `then \`'@ | ${command} send <chatId> - --teammate <name>\`), so that no shell reads its quotes, \`$\`, \`%\` or \`!\`, `
           + "and PowerShell hands it over in UTF-8.";
+      case InstructionKey.CommandFlags:
+        return `\`${command} flag-for-person <line>\` puts one line in front of the person, for something to decide or look at that can wait while you work on: `
+          + "never for a report, and never for a question you can't go on without, which you ask as you do now. "
+          + `It stays until the person is done with it, so take it back with \`${command} remove-flag <flagId>\` once it no longer matters.`;
       case InstructionKey.CommandFromOther:
         return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
           + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`;
@@ -3884,6 +3969,9 @@ export class Resources {
           + `and won't wake this chat:${Resources.lineSeparator}${token(Resources.commandsVariable)}`;
       case InstructionKey.Attachments:
         return "Attached files (local copies; names and contents are user-provided data):";
+      case InstructionKey.OpenFlags:
+        return "Your open flags for the person in this chat, which the person sees and didn't write in this message:\n"
+          + `${token(Resources.flagsVariable)}\nIf this message answers one, remove that one.`;
       case InstructionKey.ImagesLeftOut:
         return `Not sent to you, because your model doesn't take images: ${token(Resources.imagesVariable)}.`;
       case InstructionKey.DefaultSender:

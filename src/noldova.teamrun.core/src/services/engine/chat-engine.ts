@@ -326,8 +326,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       requireChatAsync: (id, transaction) => this.requireChatAsync(id, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
-      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked) =>
-        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, waitingId) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, waitingId),
       refuseRaisedModeAsync: params => this.refuseRaisedModeAsync(params),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
@@ -715,7 +715,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const interrupted: Message[] = [];
     const ended = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const stopped: StoppedReply[] = [];
-      for (const open of await this.messages.listOpenAsync(transaction)) {
+      for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
         const note = new MessageDetail(open.details.length, DetailKind.Note, Resources.replyInterruptedByStop, null, now);
         const withoutSubAgents = ChatEngine.stopSubAgents(open);
         const message = withoutSubAgents.withDetail(note).withStatus(MessageStatus.Interrupted, now);
@@ -726,6 +726,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           await this.approvals.updateAsync(approval, transaction);
         stopped.push(new StoppedReply(open, withoutSubAgents, message, cancelled));
       }
+      await this.messages.endUnreadAsync(transaction);
       return stopped;
     });
     for (const { open, withoutSubAgents, message, cancelled } of ended) {
@@ -737,7 +738,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     const left = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const stopped: StoppedSubAgents[] = [];
-      for (const running of await this.messages.listWithRunningSubAgentsAsync(transaction)) {
+      for (const running of (await this.messages.listWithRunningSubAgentsAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
         const message = ChatEngine.stopSubAgents(running);
         await this.messages.updateAsync(message, transaction);
         stopped.push(new StoppedSubAgents(running, message));
@@ -1351,6 +1352,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return [...this.state.groups.values()].find(t => t[0]?.message.chatId === chatId) ?? null;
   }
 
+  public runningReplyOf(senderToken: string): Message {
+    return this.requireTurn(senderToken).message;
+  }
+
   private requireTurn(token: string): ReplyWork {
     const turn = this.state.turns.get(token);
     if (Object.isUndefined(turn))
@@ -1371,7 +1376,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
-    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
     const checks: Map<string, Promise<FolderState>> = new Map();
     const failures: unknown[] = [];
     const started: Set<ReplyWork> = new Set();

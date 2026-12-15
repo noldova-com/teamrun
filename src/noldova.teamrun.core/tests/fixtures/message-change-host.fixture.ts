@@ -15,6 +15,7 @@ import { RecordedRests } from "./recorded-rests.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
 
 export class MessageChangeHost implements AsyncDisposable {
+  public static readonly DEEP: string = `${"{\"a\":".repeat(100)}{}${"}".repeat(100)}`;
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
   private readonly directory: TemporaryDataDirectory;
   public readonly context: DatabaseContext;

@@ -10,8 +10,8 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException, JsonReader } from "@noldova/context.json";
-import { Message, MessageDetail } from "@noldova/teamrun.protocol";
+import { JsonException, type JsonReader } from "@noldova/context.json";
+import { JsonDepth, Message, MessageDetail } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { SteppedWork } from "./stepped-work.js";
@@ -62,7 +62,7 @@ export class MessageChangeCut extends SteppedWork {
   private static reads(record: DataRecord, read: (json: JsonReader) => boolean): boolean {
     const json = record.readString(Resources.jsonColumn);
     try {
-      return read(JsonReader.parse(json));
+      return read(JsonDepth.parse(json));
     }
     catch (error) {
       if (error instanceof JsonException || error instanceof ArgumentException)

@@ -9,7 +9,7 @@
 import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
+import { DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
@@ -27,6 +27,7 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplySegment } from "../models/reply-segment";
 import { SentMessage } from "../models/sent-message";
+import { StepCuts } from "../models/step-cuts";
 import { SustainHandover } from "../models/sustain-handover";
 import { WakeChat } from "../models/wake-chat";
 import { WakeReceived } from "../models/wake-received";
@@ -39,7 +40,9 @@ import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
+  private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
+  private readonly stepsHeld: WeakMap<ReplySegment, readonly ActivityEntry[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
@@ -366,7 +369,11 @@ export class FormatterService {
     const text = last.text.trim();
     const isEmpty = message.status === MessageStatus.Completed ? ChatDetails.isEmptyText(text)
       : message.status === MessageStatus.Running && ChatDetails.startsEmptyText(text);
-    return isEmpty && !message.details.some(t => this.isWrittenNote(t)) ? last : null;
+    return isEmpty && !this.hasWrittenNote(message) ? last : null;
+  }
+
+  public hasWrittenNote(message: Message): boolean {
+    return message.details.some(t => this.isWrittenNote(t));
   }
 
   public planOf(message: Message): ReplyPlan | null {
@@ -472,13 +479,13 @@ export class FormatterService {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const isActive = this.isActive(message);
     const isAwaiting = this.waitsOn(message, askers) && (askers?.has(null) ?? true);
-    return entries.map((t, index) => {
+    return entries.map(t => {
       const agent = this.subAgentOf(t.detail);
       if (!Object.isNull(agent))
         return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked, clipped);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
-      const isLive = isGrowing && index === entries.length - 1 && t.detail.kind === DetailKind.Reasoning;
+      const isLive = isGrowing && t.detail.sequence === last && t.detail.kind === DetailKind.Reasoning;
       return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped);
     });
   }
@@ -492,8 +499,10 @@ export class FormatterService {
     const isDenied = FormatterService.isDenied(detail) || (!Object.isNull(entry.result) && FormatterService.isDenied(entry.result)) || browser?.isDenied === true;
     const payload = FormatterService.payloadOf(detail);
     const shell = FormatterService.shellOf(payload);
-    const input = shell ?? FormatterService.legacyInputOf(detail);
-    const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
+    const ownInput = shell ?? FormatterService.legacyInputOf(detail);
+    const input = this.isCut(entry, false) ? ToolCallInput.fromCode(FormatterService.withCutNote(ownInput?.text ?? null), ownInput?.language ?? null) : ownInput;
+    const ownBody = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
+    const body = this.isCut(entry, true) ? FormatterService.withCutNote(ownBody) : ownBody;
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail) || this.isErrorResult(detail);
     const isColored = !isFailed && body?.includes(Resources.terminalEscape) !== true;
@@ -536,7 +545,7 @@ export class FormatterService {
         message.id, clipped);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
-    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
+    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result), this.isCut(entry, true) ? Resources.stepCutNote : null].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
@@ -573,6 +582,24 @@ export class FormatterService {
       const sent = succeeded.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
       return Object.isNull(sent) ? [] : [sent];
     });
+  }
+
+  public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
+    const held = this.stepsHeld.get(segment);
+    if (!Object.isUndefined(held))
+      return held;
+    const sent = new Set(this.sentOf(message, segment.entries).map(t => t.sequence));
+    const steps = segment.entries.filter(t => !sent.has(t.detail.sequence));
+    this.stepsHeld.set(segment, steps);
+    return steps;
+  }
+
+  public endsWithSent(message: Message, steps: readonly ActivityEntry[]): boolean {
+    const last = this.activity(message).at(-1);
+    if (Object.isUndefined(last) || this.sentOf(message, [last]).length === 0)
+      return false;
+    const { sequence } = last.detail;
+    return !steps.some(t => t.detail.sequence > sequence || this.isUnderway(t, sequence));
   }
 
   public allowedWithoutAsking(message: Message): readonly string[] {
@@ -633,15 +660,17 @@ export class FormatterService {
     const category = this.categoryOf(detail);
     const agent = this.subAgentOf(detail);
     const status = Object.isNull(agent) ? this.callOf(entry, false, rootPath).status : Resources.subAgentStatuses[agent.status];
-    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category), this.bodyOf(entry, true),
+    const body = this.bodyOf(entry, true);
+    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category),
+      this.isCut(entry, false) || this.isCut(entry, true) ? FormatterService.withCutNote(body) : body,
       status === ToolCallStatus.Failed, status === ToolCallStatus.Denied);
   }
 
   public latestStepOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean): ActivityStep | null {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const newest = entries.at(-1);
-    const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.subAgentOf(t.detail)?.isRunning ?? this.isOpen(t, last)) ?? newest;
-    if (Object.isUndefined(entry))
+    const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.isUnderway(t, last)) ?? newest;
+    if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
       return null;
     const step = this.stepOf(entry, rootPath);
     const title = this.callsOf(message, [entry], rootPath, isGrowing).map(t => t.title).join("");
@@ -651,7 +680,7 @@ export class FormatterService {
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus): string {
     const detail = entry.detail;
     return PageCardComponent.stepTitleOf(detail.payload, detail.text, entry.result?.text ?? null, status === ToolCallStatus.Running, status === ToolCallStatus.Failed)
-      ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
+      ?? this.sendTitleOf(entry, status) ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
   }
 
   public bodyOf(entry: ActivityEntry, includeCommand: boolean = false): string | null {
@@ -731,7 +760,7 @@ export class FormatterService {
     const live = this.liveOf(message, followers);
     if (!Object.isNull(live) && this.isWaitingForTurn(live))
       return Resources.waitingForTurnLabel;
-    if (Object.isNull(message.startedAt))
+    if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
     const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
     if (Object.isNull(live))
@@ -762,6 +791,22 @@ export class FormatterService {
       return plan;
     return new ReplyPlan(plan.steps.map(t => t.status === ReplyPlanStepStatus.InProgress ? new ReplyPlanStep(t.text, ReplyPlanStepStatus.Pending, null) : t),
       plan.explanation, plan.text, plan.rejected, plan.approved);
+  }
+
+  private isCut(entry: ActivityEntry, isOutput: boolean): boolean {
+    const cuts = this.cutsOf(entry.detail);
+    return isOutput ? cuts.output || (!Object.isNull(entry.result) && Object.values(this.cutsOf(entry.result)).includes(true)) : cuts.input;
+  }
+
+  private cutsOf(detail: MessageDetail): StepCuts {
+    const held = this.cutsHeld.get(detail);
+    if (!Object.isUndefined(held))
+      return held;
+    const fields = Object.entries(FormatterService.payloadOf(detail) ?? {});
+    const isCutIn = (isOutput: boolean): boolean => fields.some(([key, value]) => Resources.stepOutputFields.includes(key) === isOutput && JsonDepth.isCut(value));
+    const cuts = new StepCuts(isCutIn(false), isCutIn(true));
+    this.cutsHeld.set(detail, cuts);
+    return cuts;
   }
 
   private isProse(detail: MessageDetail): boolean {
@@ -863,6 +908,18 @@ export class FormatterService {
 
   private isTracked(detail: MessageDetail): boolean {
     return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
+  }
+
+  private sendTitleOf(entry: ActivityEntry, status: ToolCallStatus): string | null {
+    if (Object.isNull(SentMessage.of(entry)))
+      return null;
+    if (!this.hasEnded(entry))
+      return Resources.sendingStepTitle;
+    return status === ToolCallStatus.Succeeded ? Resources.sentStepTitle : Resources.notSentStepTitle;
+  }
+
+  private isUnderway(entry: ActivityEntry, last: number | undefined): boolean {
+    return this.subAgentOf(entry.detail)?.isRunning ?? this.isOpen(entry, last);
   }
 
   private isOpen(entry: ActivityEntry, last: number | undefined): boolean {
@@ -1030,6 +1087,10 @@ export class FormatterService {
 
   public static workedOf(message: Message, now: number): number {
     return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
+  }
+
+  private static withCutNote(text: string | null): string {
+    return Object.isNull(text) ? Resources.stepCutNote : `${text}${Resources.lineSeparator}${Resources.stepCutNote}`;
   }
 
   private static legacyInputOf(detail: MessageDetail): ToolCallInput | null {

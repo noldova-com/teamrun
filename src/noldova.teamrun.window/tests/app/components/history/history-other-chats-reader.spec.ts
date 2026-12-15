@@ -199,7 +199,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.clickAsync(".empty-reply");
     await feed.clickAsync(".group-line");
 
-    expect(running).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM", "From Carol | 12:02 PM"]);
+    expect(running).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Carol | 12:02 PM"]);
     expect(finished).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM",
       "From Carol | 12:02 PM | Third. | check"]);
     expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"]);
@@ -217,7 +217,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await Wait.until(() => expect(feed.all(text)).toHaveLength(1));
     await feed.finishAsync("m2", "");
 
-    expect(closed).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Alice | 12:01 PM"]);
+    expect(closed).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:01 PM"]);
     expect(feed.outline()).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | Second. | check"]);
   });
 

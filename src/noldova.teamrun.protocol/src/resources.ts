@@ -87,12 +87,23 @@ export class Resources {
   public static readonly senderTokenField: string = "senderToken";
   public static readonly senderFromTokenOnly: string = "A send names its sender only by the token of the teammate's turn it comes from.";
   public static readonly wakeWhenDoneField: string = "wakeWhenDone";
+  public static readonly answeredFlagIdsField: string = "answeredFlagIds";
+  public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
+  public static readonly flagsField: string = "flags";
+  public static readonly flagIdField: string = "flagId";
+  public static readonly lineField: string = "line";
+  public static readonly messageSequenceField: string = "messageSequence";
+  public static readonly maximumPersonFlagLength: number = 200;
+  public static readonly maximumPersonFlags: number = 5;
+  public static readonly lineBreakPattern: RegExp = /[\n\r\u2028\u2029]/;
+  public static readonly personFlagNotOneLine: string = "A flag for the person is one line of at most 200 characters.";
+  public static readonly personFlagOfAnotherChat: string = "A chat's flags for the person are all its own.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly senderTokenVariable: string = "TEAMRUN_SENDER_TOKEN";
   public static readonly descriptionField: string = "description";
@@ -547,6 +558,8 @@ export class Resources {
   public static readonly contentShortPreviewLength: number = 256;
   public static readonly contentRangeLength: number = 1_048_576;
   public static readonly messagePageLength: number = 1_048_576;
+  public static readonly payloadMaximumDepth: number = 48;
+  public static readonly storedJsonField: string = "storedJson";
   public static readonly frameLength: number = 16_777_216;
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
@@ -918,6 +931,10 @@ export class Resources {
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
+
+  public static formatNestedTooDeep(levels: number): string {
+    return `Nested more than ${levels} levels deep, so TeamRun left the rest out.`;
+  }
 
   public static formatContentPathKey(key: string): string {
     return `."${key.replace(Resources.contentPathSpecialPattern, `${Resources.contentPathEscape}$&`)}"`;

@@ -127,29 +127,19 @@
   content: "";
   position: absolute;
   inset: calc(var(--nol-border-width) * -1);
-  border-radius: var(--nol-radius-small);
 }
 
 .running-work:hover {
   color: var(--nol-text);
 }
 
-.running-work:focus-visible,
-.running-work:only-child:focus-visible::after {
+.running-work:focus-visible {
   outline: var(--nol-border-width) solid var(--nol-accent);
   outline-offset: var(--nol-border-width);
 
   @media (forced-colors: active) {
     outline: calc(var(--nol-border-width) * 2) solid Highlight;
   }
-}
-
-.running-work:only-child:focus-visible {
-  outline: none;
-}
-
-.running-work:only-child:focus-visible::after {
-  outline-offset: calc(var(--nol-border-width) * -1);
 }
 
 .activity-toggle,
@@ -486,6 +476,18 @@ span.sender-place {
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
   margin-block-start: 0;
+}
+
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: var(--nol-message-text-gap);
+}
+
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: var(--nol-message-line-trim);
+}
+
+:host(.nol-teamrun-column.is-followed) ::ng-deep nol-message .nol-message-content > .nol-message-part-line.nol-message-part-last-shown {
+  margin-block-end: var(--nol-message-line-trim);
 }
 
 :host(.nol-teamrun-column.after-source) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {

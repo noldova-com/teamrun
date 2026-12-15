@@ -45,6 +45,9 @@ LICENSE file in the root directory of this source tree.
   }
 </div>
 <div class="nol-teamrun-canvas-area">
+  @if (isPlaced()) {
+    <div #placeholder class="nol-teamrun-canvas-view"></div>
+  }
   @if (isCovered()) {
     <div class="nol-teamrun-canvas-state">
       <span class="nol-teamrun-canvas-state-glyph material-symbols-rounded" aria-hidden="true">{{ resources.stoppedGlyph }}</span>
@@ -52,7 +55,5 @@ LICENSE file in the root directory of this source tree.
       <p class="nol-teamrun-canvas-state-detail">{{ coverDetail() }}</p>
       <button nol-button type="button" data-action="restart" [variant]="primary" (click)="reload()">{{ resources.reload }}</button>
     </div>
-  } @else {
-    <div #placeholder class="nol-teamrun-canvas-view"></div>
   }
 </div>

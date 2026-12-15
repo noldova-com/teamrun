@@ -16,7 +16,8 @@ export class SourceBlock {
   private readonly held: SourceMember[] = [];
   private lastRow: SourceRow;
 
-  public next: Message | null = null;
+  public next: SourceRow | null = null;
+  public isContinued: boolean = false;
 
   public constructor(public readonly before: SourceBlock | null, public readonly first: SourceRow) {
     this.lastRow = first;
@@ -27,12 +28,12 @@ export class SourceBlock {
     return this.held;
   }
 
-  public get last(): SourceRow {
-    return this.lastRow;
-  }
-
   public get isFoldable(): boolean {
     return this.first.isFoldable;
+  }
+
+  public get sentCount(): number {
+    return this.first.sentCount;
   }
 
   public get lineCount(): number {

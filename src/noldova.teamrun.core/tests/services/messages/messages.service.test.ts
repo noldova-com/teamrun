@@ -55,6 +55,7 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { LastReplies } from "../../fixtures/last-replies.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { MessageChangeHost } from "../../fixtures/message-change-host.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
@@ -603,6 +604,19 @@ export class MessagesServiceTests {
   @TestData(-1, "{\"id\":\"another\"}")
   public async listsAPageWhoseWaitingStepIsUnreadableAndKeepsIt(position: number, step: string): Promise<void> {
     await MessagesServiceTests.assertKeepsUnreadableAsync(t => JSON.stringify(t.toJson()), position, step);
+  }
+
+  @TestMethod
+  public async listsAReplyWhoseWaitingStepNestsDeep(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const step = MessagesServiceTests.step.replace("\"payload\":null", `"payload":${MessageChangeHost.DEEP}`);
+    await host.context.database.connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [7, step, "t", reply.id]));
+
+    const changes = await host.messages.listChangesAsync(0, 1000);
+
+    Assert.isTrue((changes.filter(t => t.entityId === reply.id).at(-1)?.payload ?? "").includes(MessageChangeHost.DEEP));
+    Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
   }
 
   @TestMethod

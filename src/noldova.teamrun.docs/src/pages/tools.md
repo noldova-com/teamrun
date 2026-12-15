@@ -28,6 +28,7 @@ Teammates can work with TeamRun itself:
   TeamRun refuses while you're typing.
 - **Pages and canvases:** show an HTML file from the chat's folder as a page, edit it, and lay out pages on a canvas.
 - **Approvals:** see which cards wait for you.
+- **Flags:** put one line in front of you, for something to decide or look at that can wait, and take it back; see [Flags for you](messages.md#flags-for-you).
 - **Helpers:** start a helper to share the work; see [below](#helpers).
 - **Background commands:** run a command in the background; see [Terminals](terminals.md#background-commands).
 - **Stop:** stop a chat's working replies.
