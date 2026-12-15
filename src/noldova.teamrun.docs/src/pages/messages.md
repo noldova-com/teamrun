@@ -270,6 +270,9 @@ If a Claude Code reply hasn't ended within 8 seconds of your Stop, TeamRun close
 It doesn't do that while the same Claude Code works on another reply that you haven't stopped.
 Your next message starts Claude Code again and goes on with the same conversation.
 
+When you choose Stop before Claude Code got your message, the message isn't sent to it.
+It stays in the chat, and its reply says **Cancelled**, so you can send it again.
+
 ## A reply's footer
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
