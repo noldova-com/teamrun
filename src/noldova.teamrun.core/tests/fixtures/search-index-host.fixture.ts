@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { DatabaseContext, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
@@ -37,9 +37,14 @@ export class SearchIndexHost implements AsyncDisposable {
   }
 
   public async saveAsync(sequence: number, text: string): Promise<void> {
-    await this.connection.executeAsync(new SqlQuery(
-      "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
-      [`m${sequence}`, sequence, SearchIndexHost.jsonOf(text), SearchIndexHost.TIME, SearchIndexHost.TIME]));
+    await this.connection.executeAsync(SearchIndexHost.insertOf(sequence, text));
+  }
+
+  public async saveAllAsync(count: number, textOf: (sequence: number) => string): Promise<void> {
+    await this.connection.runInTransactionAsync(async (t: SqlTransaction): Promise<void> => {
+      for (let sequence = 1; sequence <= count; sequence++)
+        await t.executeAsync(SearchIndexHost.insertOf(sequence, textOf(sequence)));
+    });
   }
 
   public async changeAsync(sequence: number, text: string): Promise<void> {
@@ -69,6 +74,11 @@ export class SearchIndexHost implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.context[Symbol.asyncDispose]();
     this.directory[Symbol.dispose]();
+  }
+
+  private static insertOf(sequence: number, text: string): SqlQuery {
+    return new SqlQuery("INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
+      [`m${sequence}`, sequence, SearchIndexHost.jsonOf(text), SearchIndexHost.TIME, SearchIndexHost.TIME]);
   }
 
   private static jsonOf(text: string): string {

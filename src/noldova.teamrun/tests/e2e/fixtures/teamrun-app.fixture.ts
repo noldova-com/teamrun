@@ -468,12 +468,25 @@ export class TeamRunApp {
     const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
     await found.click({ timeout: 60_000 });
     await expect(found).toBeHidden({ timeout: 60_000 });
-    await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+    await TeamRunApp.continueAsync(providers);
     const teammate = providers.getByRole("form", { name: "Your first teammate" });
     await teammate.getByRole("button", { name: "Start chatting", exact: true }).click();
     await expect(teammate).toBeHidden();
     await expect(page.getByRole("button", { name: "Add files", exact: true })).toBeEnabled({ timeout: 60_000 });
     return page;
+  }
+
+  public static async continueAsync(providers: Locator): Promise<void> {
+    await TeamRunApp.untilSignedInAsync(providers);
+    await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+  }
+
+  public static async untilSignedInAsync(providers: Locator): Promise<void> {
+    await expect(providers.getByRole("button", { name: "Continue", exact: true })).toBeEnabled({ timeout: 0 });
+  }
+
+  public static async untilSearchedAsync(providers: Locator): Promise<void> {
+    await expect(providers.locator(".nol-teamrun-searched")).toBeAttached({ timeout: 0 });
   }
 
   public async nameLocalSitesAsync(origins: string): Promise<void> {

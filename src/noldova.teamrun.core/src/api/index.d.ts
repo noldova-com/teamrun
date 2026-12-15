@@ -2596,7 +2596,9 @@ export interface IProvidersService {
    * no provider's service, never its full `checkSignIn`; a kind without one lists its folders with `AuthStatus.Unknown`, and one whose
    * check fails is listed with `AuthStatus.Error`. A call for the
    * same kinds while one runs gets that one's result; each call leaves out the folders a provider took while the search ran.
-   * @param params The kinds to look for, or `null` for every registered kind.
+   * `checksSignIns` is `true` by default. When it is `false`, the search starts nothing and waits for no environment: it lists the
+   * same folders at once, each with `AuthStatus.Unknown` and by its kind's last descriptor.
+   * @param params The kinds to look for, or `null` for every registered kind, and whether to check each folder's sign-in.
    * @returns The folders found, in the kinds' order, each kind's usual folder first and the rest by label.
    * @throws ServiceException with `NotFound` when a kind isn't registered.
    */
@@ -9267,6 +9269,19 @@ export declare class TurnTools {
    * @param error The error.
    */
   public markFailed(error: unknown): void;
+
+  /**
+   * Follows the calls the turn's agent makes to TeamRun's tools.
+   * @param follower Called with each call's tool and whole input, before the call is checked, asked about or run.
+   */
+  public followCalls(follower: (name: string, input: JsonObject) => void): void;
+
+  /**
+   * Tells the followers of a call that arrived. The input is kept nowhere.
+   * @param name The tool.
+   * @param input The call's input.
+   */
+  public noteCall(name: string, input: JsonObject): void;
 
   /**
    * Moves a kept token to this turn's endpoint session, as `McpEndpoint.adopt` does.

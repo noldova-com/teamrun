@@ -34,6 +34,25 @@ export class TypedCallReader {
     return Resources.typedToolNamePattern.exec(text)?.[0] ?? null;
   }
 
+  public static nameFitting(input: JsonValue): string | null {
+    const value = TypedCallReader.parsed(input);
+    if (!TypedCallReader.isJsonObject(value))
+      return null;
+    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => t.isFitting(value))?.name ?? null;
+  }
+
+  public static isWhole(name: string, input: JsonObject): boolean {
+    return TypedCallReader.toolOf(name).isWhole(input);
+  }
+
+  public static mayCarry(name: string, input: JsonObject): boolean {
+    return TypedCallReader.toolOf(name).mayCarry(input);
+  }
+
+  public static parsed(input: JsonValue): JsonValue {
+    return Object.isString(input) ? TypedCallReader.parse(input) ?? input : input;
+  }
+
   public static outputOf(call: TypedCall, text: string, isError: boolean, isDenied: boolean): string {
     if (Object.isNull(call.name))
       return text;
