@@ -1409,7 +1409,8 @@ export interface IPermissionAsker {
    * @param ask The request; its payload is a `PermissionPayload`.
    * @param signal Aborts when the answer is no longer wanted.
    * @returns `AllowedOnce` when the person allowed it once, or the turn's mode allowed it; `AllowedAlways` or `TakenOver` when the person chose
-   * that option; `Denied` otherwise, and at once, with a log line, when the session is no running turn's.
+   * that option; `Denied` otherwise, also when the turn's tools read only by the time the person answers and the call isn't a read, and at once, with a log line,
+   * when the session is no running turn's.
    */
   askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 }
@@ -2974,8 +2975,9 @@ export interface IChatEngine {
    * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
    * for each provider kind of the chat, which TeamRun's tools follow in a turn of the chat's own settings and its wakes: a
    * later choice of a teammate or of another kind leaves it, and the tools take the stricter of it and the turn's starting mode.
+   * Then withdraws each waiting card of the chat's running replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
-   * @returns The conversation with its chosen responder.
+   * @returns The conversation with its chosen responder, once its refused cards are withdrawn.
    * @throws ServiceException as `IChatsService.setResponderAsync` does.
    */
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
@@ -3026,8 +3028,10 @@ export interface IChatEngine {
   /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
+   * Last, once each session confirmed its plan mode or was stopped, withdraws each waiting card of the chat's running replies that Plan first
+   * refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param chatId The chat whose Plan first was turned on.
-   * @returns When every such provider has been told.
+   * @returns When every refused card is withdrawn and every such provider has been told.
    */
   planFirstAsync(chatId: string): Promise<void>;
 
@@ -3041,10 +3045,10 @@ export interface IChatEngine {
 
   /**
    * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
-   * its stop note.
+   * its stop note; then withdraws each waiting card of the teammate's replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param teammateId The teammate whose mode or provider changed.
    * @param chatId The chat whose member mode changed, or `null` for every chat.
-   * @returns When every such reply is checked.
+   * @returns When every such reply is checked and every refused card withdrawn.
    */
   regateAsync(teammateId: string, chatId: string | null): Promise<void>;
 
@@ -13631,11 +13635,35 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public grantVerdictAsync(path: ModeGatePath, helper?: string | null): Promise<ModeGateVerdict>;
 
   /**
-   * Checks a decision allowing an approval card against the gate: a plan's card by the turn's working mode, any other as a grant.
+   * Checks a decision allowing an approval card against what the reply may do now: a plan's card by the turn's working mode, any other as a grant,
+   * and, while the reply's tools read only, whether the card is one of TeamRun's tools that isn't a read. The GitHub account's card passes, and so does
+   * one asked while the tools already read only, such as a message to another chat.
    * @param approval The card.
-   * @returns The verdict, with no refusal when the run has no gate.
+   * @returns The verdict, read again until no mode changed meanwhile; with no refusal when the run has no gate and its tools don't read only.
    */
   public decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict>;
+
+  /**
+   * Sets where the run learns which tools its reply keeps once its tools read only, for {@link decisionVerdictAsync}.
+   * @param readsAsync Gives the names of those tools, or `null` while the tools don't read only.
+   */
+  public followReads(readsAsync: () => Promise<readonly string[] | null>): void;
+
+  /**
+   * Withdraws each card of the reply that still waits and offers an Allow the reply's mode now refuses, so no late answer can grant it: each
+   * card {@link decisionVerdictAsync} refuses. The card is saved as its Deny option, or cancelled when it has none, its update is published, its
+   * waiting call gets that answer, and the reply stops when the refusal stops it. Questions and cards answered by a later message are left alone.
+   * @returns When every refused card is withdrawn.
+   */
+  public withdrawRefusedAsync(): Promise<void>;
+
+  /**
+   * Whether a permission request comes from a call of one of the tools a read-only reply keeps.
+   * @param payload The request's `PermissionPayload`.
+   * @param reads The names of those tools.
+   * @returns `false` also when the request names no tool.
+   */
+  public static readsWith(payload: JsonValue, reads: readonly string[]): boolean;
 
   /**
    * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it.
@@ -13781,20 +13809,22 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * session, Deny, and the module's take-over label if it gives one, denied for the session; and waits for the person's answer from the window.
    * @param ask The request.
    * @param signal Aborts when the answer is no longer wanted, at the request's expiry or withdrawal; the approval is then withdrawn.
+   * @param readsOnly Whether the reply's tools read only already when it asks, so {@link decisionVerdictAsync} doesn't refuse the card for that; `false` by default.
    * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `Denied` when they denied it, the signal aborted, or
    * the reply ended.
    */
-  public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+  public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal, readsOnly?: boolean): Promise<PermissionAnswer>;
   public askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 
   /**
    * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
    * @param ask The request.
    * @param signal Aborts when the answer is no longer wanted; the approval is then withdrawn.
+   * @param readsOnly Whether the reply's tools read only already when it asks, as for `onPermissionRequested`.
    * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `null` when no one decided: the signal aborted, the reply
    * ended, the approval couldn't be saved, or the option is one the map doesn't know.
    */
-  public decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
+  public decideAsync(ask: PermissionAsk, signal: AbortSignal, readsOnly?: boolean): Promise<PermissionAnswer | null>;
 
   /**
    * @inheritdoc
