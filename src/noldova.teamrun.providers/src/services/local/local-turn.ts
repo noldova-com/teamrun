@@ -185,16 +185,17 @@ export class LocalTurn {
     const isTerminal = isServed && TerminalToolReader.isStepTool(call.name);
     const served = !isServed || Object.isNull(typed.input) ? {}
       : { [ProtocolResources.servedToolField]: call.name, [ProtocolResources.servedInputField]: typed.input };
-    await this.listener.onDetailAsync(isTerminal ? TerminalToolReader.read(call.name, shown, null, { toolUseId: call.id }, itemId)
+    await this.listener.onDetailAsync(isTerminal ? TerminalToolReader.read(call.name, shown, null, { toolUseId: call.id, ...served }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served }, itemId, null, typed.text));
     const result = await this.resultAsync(call, input, own, kind, summary);
     const isOwn = [LocalResources.deniedOutput, LocalResources.formatNoTool(call.name)].includes(result.output);
     const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
     const denied = result.output === LocalResources.deniedOutput ? { [Resources.deniedField]: true } : {};
     await this.listener.onDetailAsync(isTerminal
-      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError), { toolUseId: call.id, ...denied }, itemId)
-      : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output, isError: result.isError },
-        itemId, null, typed.text));
+      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError),
+        { toolUseId: call.id, ...served, ...denied }, itemId)
+      : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
+        isError: result.isError, ...denied }, itemId, null, typed.text));
     this.history.push(LocalChatMessage.tool(call.id, result.output));
     return result.images;
   }

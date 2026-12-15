@@ -22,6 +22,7 @@ import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
+import { SendResultText } from "../send-result-text.js";
 import { SummaryText } from "../summary-text.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
@@ -353,21 +354,25 @@ export class PiTurn {
     const isError = event.hasField(Resources.piIsErrorField) && event.readValue(Resources.piIsErrorField) === true;
     const text = PiTurn.resultTextOf(result);
     const isDenied = [CoreResources.piToolRefused, CoreResources.piReadOnlyDenied].includes(text);
+    const refused = isError && text === CoreResources.piToolRefused ? { [Resources.deniedField]: true } : {};
     const served = PiTurn.servedToolOf(tool);
+    const fields = {
+      ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {} : { [ProtocolResources.servedToolField]: served }),
+      ...(Object.isNull(served) || Object.isNull(input) ? {} : { [ProtocolResources.servedInputField]: input }), ...refused
+    };
     if (!Object.isNull(served) && TerminalToolReader.isStepTool(served))
-      return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, text, isError) : null,
-        { toolUseId: toolCallId, ...isDenied ? { [Resources.deniedField]: true } : {} }, toolCallId);
+      return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, text, isError, isDenied) : null,
+        { toolUseId: toolCallId, ...fields }, toolCallId);
     const kind = PiTurn.classify(tool);
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const ended = Object.isNull(result) ? {}
-      : { output: TypedCallReader.outputOf(call, text.slice(0, Resources.maximumToolOutputLength), isError, isDenied), isError };
+      : { output: TypedCallReader.outputOf(call, SendResultText.cut(served, text, Resources.maximumToolOutputLength), isError, isDenied), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
       ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
       ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}),
-      ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {} : { [ProtocolResources.servedToolField]: served }),
-      ...(Object.isNull(served) || Object.isNull(input) ? {} : { [ProtocolResources.servedInputField]: input }) }, toolCallId, null, call.text);
+      ...fields }, toolCallId, null, call.text);
   }
 
   private static servedToolOf(tool: string): string | null {

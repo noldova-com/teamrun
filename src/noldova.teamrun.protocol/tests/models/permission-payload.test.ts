@@ -69,4 +69,15 @@ export class PermissionPayloadTests {
       new PermissionPayload("browser", "c1", PermissionRisk.Medium, []).isCallOf("browser_click", { ref: "e5", element: "Choose Team" })
     ]));
   }
+
+  @TestMethod
+  public tellsTheStepOfATerminalWriteThatHidesItsKeys(): void {
+    const payload = new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool: "terminal_write", input: { terminal_id: "t1", keys: "y" } });
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([
+      payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t1" }),
+      payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t2" }),
+      payload.isCallOf("terminal_write", { terminal_id: "t1" })
+    ]));
+  }
 }

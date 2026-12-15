@@ -6425,6 +6425,8 @@ export declare class Resources {
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
+  /** TeamRun's tools that send a message: `teamrun_send_message` and `teamrun_message_report`. */
+  public static readonly sendTools: readonly string[];
   /**
    * Terminal's agent tool that runs a command: `terminal_run`.
    */
@@ -12767,14 +12769,17 @@ export declare class TerminalToolResult {
    * Whether the call failed.
    */
   public readonly isError: boolean;
+  /** Whether the call was refused before it ran, also when no person was asked, as in a read-only chat. */
+  public readonly isDenied: boolean;
 
   /**
    * Creates a result.
    * @param report Terminal's structured report, or `null`.
    * @param text The result's text.
    * @param isError Whether the call failed.
+   * @param isDenied Whether the call was refused before it ran; `false` when left out.
    */
-  public constructor(report: JsonObject | null, text: string, isError: boolean);
+  public constructor(report: JsonObject | null, text: string, isError: boolean, isDenied?: boolean);
 }
 
 /**
@@ -12945,6 +12950,18 @@ export declare class TerminalToolReader {
    * @returns The detail.
    */
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string, parentItemId?: string | null): TurnDetail;
+}
+
+/** Shortens the result of a tool call for its step, but keeps what a sent message's step reads from it. */
+export declare class SendResultText {
+  /**
+   * Cuts a result to a length. A longer result of one of `Resources.sendTools` stays whole JSON, so the step can name who got the message:
+   * it only loses the messages' own `details`, whose text the step's input already holds.
+   * @param tool The tool of TeamRun's that gave the result, or `null` for any other tool.
+   * @param text The result.
+   * @param length The length to cut any other result to.
+   */
+  public static cut(tool: string | null, text: string, length: number): string;
 }
 
 /**

@@ -15,7 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
-  SavedImage, StartedProcess } from "@noldova/teamrun.providers";
+  SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
@@ -284,6 +284,24 @@ export class AcpTurnTests {
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", {}, "teamrun_list_pages", {}, false],
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", "list", "teamrun_list_pages", "list", false]
     ]), JSON.stringify(listener.details.map(t => AcpTurnTests.servedOf(t.kind, t.payload))));
+  }
+
+  @TestMethod
+  public async servesNoCallOfAnotherToolOfARoutingAgentThatOnlyMentionsATeamRunTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, "use_tool");
+    const rawInput = { tool_name: "teamrun__terminal_write" };
+    const metaOf = (name: string): JsonObject => ({ "x.ai/tool": { name } });
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    for (const call of [{ title: "Search", _meta: metaOf("search_tool") }, { title: "use_tool", _meta: metaOf("search_tool") }, { title: "Search" }, {},
+      { title: "Lists pages", rawInput: { tool_name: "teamrun__teamrun_list_pages" }, _meta: metaOf("use_tool") },
+      { title: "teamrun__teamrun_list_pages", rawInput: { tool_name: "teamrun__teamrun_list_pages", tool_input: { page: 1 } } }])
+      await turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call",
+        toolCallId: `c${String(listener.details.length)}`, status: "completed", rawInput, rawOutput: "Found it.", ...call } }));
+
+    Assert.areEqual(JSON.stringify([[null, null], [null, null], [null, null], [null, null], ["teamrun_list_pages", {}], ["teamrun_list_pages", { page: 1 }]]),
+      JSON.stringify(listener.details.map(t => ["servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isTrue(listener.details.every(t => UsageValues.fieldOf(t.payload, "rawOutput") === "Found it."));
   }
 
   @TestMethod

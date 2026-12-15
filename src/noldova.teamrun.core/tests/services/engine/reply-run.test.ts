@@ -35,6 +35,7 @@ import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
 import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
@@ -2611,6 +2612,26 @@ export class ReplyRunTests {
         { servedTool: "browser_screenshot", page: ReplyRunTests.cart },
         { servedTool: "browser_console", servedInput: {}, page: ReplyRunTests.paid }
       ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData("Pi")
+  @TestData("Model server")
+  public addsTheRecordToTheOneStepThatProviderStoresOfItsCall(provider: string): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const element = { role: "button", name: "Pay", isSecret: false };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.started(provider), "c1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", RecordedClicks.input, { page: ReplyRunTests.cart, element }, null,
+          new ToolCallPermission("request-1", "Low", "AllowedOnce", false))),
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.ended(provider), "c1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...RecordedClicks.ended(provider), page: ReplyRunTests.cart, element,
+        permission: { risk: "Low", decision: "AllowedOnce", isRemembered: false, isAsked: false } }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
     });
   }
 
