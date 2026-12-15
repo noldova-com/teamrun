@@ -129,19 +129,22 @@ export class PermissionPayloadTests {
   }
 
   @TestMethod
-  public hidesTextTypedOnTheComputerAlsoInsideABatchAndTheFieldTextOfABrowserCallOnlyInItsInput(): void {
+  public hidesTextTypedOnTheComputerAlsoInsideABatchAndIntoAPageWithItsLength(): void {
     const batch = { actions: [{ action: "type", text: "hunter2" }, { action: "key", keys: "Enter" }], summary: "Signs in" };
     const computer = new PermissionPayload("computer-use", null, PermissionRisk.High, [
       new PermissionDetail("tool", PermissionDetailKind.Text, "computer_batch"),
       new PermissionDetail("arguments", PermissionDetailKind.Code, JSON.stringify(batch))], new ServedCall("computer_batch", batch)).withoutTypedText();
     const browser = new PermissionPayload("browser", "c1", PermissionRisk.High,
-      [new PermissionDetail("Text", PermissionDetailKind.Text, "7 characters, hidden")], new ServedCall("browser_type",
+      [new PermissionDetail("Page", PermissionDetailKind.Text, "https://example.com"),
+        new PermissionDetail("Text", PermissionDetailKind.Text, "7 characters, hidden")], new ServedCall("browser_type",
         { reference: "e1", text: "hunter2" })).withoutTypedText();
 
     Assert.areEqual("computer_batch,", computer.details.map(t => t.value ?? "").join(","));
     Assert.areEqual(JSON.stringify({ actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "Enter" }], summary: "Signs in" }),
       JSON.stringify(computer.served?.input));
-    Assert.areEqual("7 characters, hidden", browser.details[0]?.value);
+    Assert.areEqual("Page=https://example.com,Text=null", browser.details.map(t => `${t.label}=${t.value}`).join(","));
+    const plain = new PermissionPayload("browser", "c1", PermissionRisk.Medium, [new PermissionDetail("Text", PermissionDetailKind.AgentText, "Ada")]);
+    Assert.isNull(plain.withoutTypedText().details[0]?.value);
     Assert.areEqual(JSON.stringify({ reference: "e1", text: "••••••••" }), JSON.stringify(browser.served?.input));
   }
 
