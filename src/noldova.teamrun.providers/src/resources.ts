@@ -2563,9 +2563,9 @@ export class Resources {
       "The batch stopped: ", Resources.typedCallDenied, Resources.computerReasons));
   public static readonly typedPageTool: TypedTool = new TypedTool(Resources.browserTypeTool, "reference", Resources.textField, ["tab"], ["submit"]);
   public static readonly typedWordedTools: readonly ITypedTool[] = [Resources.typedTerminalTool, Resources.typedComputerTool, Resources.typedBatchTool];
-  public static readonly typedToolNamePattern: RegExp = new RegExp("^(?:(?:[A-Za-z]+: )?(?:\\S*[^A-Za-z0-9\\s])?teamrun[^A-Za-z0-9]{1,3})?"
-    + `(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})`
-    + "(?![A-Za-z0-9_])(?! \\((?!teamrun)[^)]*\\))", "u");
+  public static readonly typedToolNamePattern: RegExp = new RegExp("^(?:(?:[A-Za-z]+: )?(?:\\S*[^A-Za-z0-9\\s])?teamrun[^A-Za-z0-9]{1,3}"
+    + "|(?!\\S+ \\((?!teamrun )[^)]* MCP Server\\)))"
+    + `(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})(?=$|[\\s:([{])`, "u");
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { TypedSummary } from "@noldova/teamrun.protocol";
 
 import type { ITypedTool } from "../interfaces/i-typed-tool.js";
 import type { TypedAction } from "./typed-action.js";
@@ -29,7 +30,7 @@ export class TypedBatchTool implements ITypedTool {
   }
 
   public get copies(): readonly string[] {
-    return [this.list, ...this.actions.flatMap(t => Object.isNull(t.typed) ? [] : [t.typed])];
+    return [this.list, this.summary, ...this.actions.flatMap(t => Object.isNull(t.typed) ? [] : [t.typed])];
   }
 
   public isWhole(input: JsonObject): boolean {
@@ -43,7 +44,7 @@ export class TypedBatchTool implements ITypedTool {
   }
 
   public hide(input: JsonObject): JsonObject {
-    return { ...input, [this.list]: this.itemsOf(input).map(t => this.actions.reduce((item, action) => action.hide(item), t)) };
+    return { ...TypedSummary.hideIn(this.name, input), [this.list]: this.itemsOf(input).map(t => this.actions.reduce((item, action) => action.hide(item), t)) };
   }
 
   public textOf(): string | null {

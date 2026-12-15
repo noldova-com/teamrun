@@ -141,6 +141,15 @@ export class TypedCallReaderTests {
   @TestData("mcp__teamrun__terminal_write", "mcp__teamrun__terminal_write")
   @TestData("MCP: teamrun/terminal_write", "MCP: teamrun/terminal_write")
   @TestData("terminal_write (teamrun MCP Server)", "terminal_write")
+  @TestData("teamrun__computer_type (text, summary)", "teamrun__computer_type")
+  @TestData("teamrun-computer_batch(actions)", "teamrun-computer_batch")
+  @TestData("teamrun__browser_type [reference, text]", "teamrun__browser_type")
+  @TestData("computer_type (text, summary)", "computer_type")
+  @TestData("teamrun__computer_type (playwright MCP Server)", "teamrun__computer_type")
+  @TestData("browser_type (playwright MCP Server)", null)
+  @TestData("playwright__browser_type (reference, text)", null)
+  @TestData("teamrun__computer_types (text)", null)
+  @TestData("teamrun__computer_type-all", null)
   @TestData("grep terminal_write", null)
   @TestData("terminal_write_all", null)
   public findsATypingToolsNameAtATextsStart(text: string, expected: string | null): void {
@@ -186,6 +195,18 @@ export class TypedCallReaderTests {
       Assert.areEqual(JSON.stringify(hidden), TypedCallReader.read(form, "mcp__teamrun__computer_type").input);
     Assert.isNull(TypedCallReader.read(input, "computer_type").text);
     Assert.isFalse(TypedCallReader.isUnreadPage(TypedCallReader.read(input, "computer_type")));
+  }
+
+  @TestMethod
+  @TestData("computer_type", "{\"text\":\"sample-42\",\"summary\":\"Enter sample-42\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"sample-42\"}],\"summary\":\"Enter sample-42\"}")
+  @TestData("terminal_write", "{\"terminal_id\":\"t1\",\"keys\":\"sample-42\\r\",\"explanation\":\"Enter sample-42\"}")
+  public hidesASummaryThatRepeatsTheTypedText(tool: string, json: string): void {
+    const shown = JSON.stringify(TypedCallReader.read(JSON.parse(json) as JsonValue, tool).input);
+
+    Assert.isFalse(shown.includes("sample-42"), shown);
+    Assert.isTrue(shown.includes("Hidden, because it repeats the typed text."), shown);
+    Assert.areEqual(shown, TypedCallReader.read(json, tool).input);
   }
 
   @TestMethod

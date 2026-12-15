@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
+import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class PermissionPayloadTests {
@@ -93,6 +93,18 @@ export class PermissionPayloadTests {
       payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t1" }),
       payload.isCallOf("terminal_write", { keys: "••••••••", terminal_id: "t2" }),
       payload.isCallOf("terminal_write", { terminal_id: "t1" })
+    ]));
+  }
+
+  @TestMethod
+  public tellsTheStepOfACallWhoseSummaryRepeatsTheTypedText(): void {
+    const payload = new PermissionPayload("computer-use", null, PermissionRisk.High, [],
+      { tool: "computer_type", input: { text: "sample-42", summary: "Enter sample-42" } });
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([
+      payload.isCallOf("computer_type", { text: "••••••••", summary: Resources.hiddenSummary }),
+      payload.isCallOf("computer_type", { text: "••••••••", summary: "Enters the code" }),
+      payload.isCallOf("computer_type", "sample-42")
     ]));
   }
 }

@@ -6472,7 +6472,10 @@ export declare class Resources {
   public static readonly typedPageTool: TypedTool;
   /** The typing tools whose result a step never keeps: every one but `browser_type`. */
   public static readonly typedWordedTools: readonly ITypedTool[];
-  /** Matches one of the typing tools' names at a text's start, alone or as an MCP tool of the server `teamrun`. */
+  /**
+   * Matches one of the typing tools' whole names at a text's start, up to the text's end, a space, a colon or a bracket: as an MCP tool of the server
+   * `teamrun`, whatever follows, or alone, unless what follows names another MCP server.
+   */
   public static readonly typedToolNamePattern: RegExp;
   /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
   public static readonly typedCallDone: string;

@@ -1374,6 +1374,10 @@ export class AcpTurnTests {
     + "{\"action\":\"key\",\"keys\":\"enter\"}],\"summary\":\"Signs in\"}}",
     "{\"actions\":[{\"action\":\"type\",\"text\":\"••••••••\"},{\"action\":\"key\",\"keys\":\"enter\"}],\"summary\":\"Signs in\"}")
   @TestData("teamrun__computer_batch", "{\"actions\":[{\"action\":\"type\",\"value\":\"hunter2\"}],\"summary\":\"Signs in\"}", null)
+  @TestData("teamrun__computer_type (text, summary)", "{\"text\":\"hunter2\",\"summary\":\"Enter hunter2\"}",
+    "{\"text\":\"••••••••\",\"summary\":\"Hidden, because it repeats the typed text.\"}")
+  @TestData("teamrun-computer_batch (actions, summary)", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}],\"summary\":\"Enter hunter2\"}",
+    "{\"actions\":[{\"action\":\"type\",\"text\":\"••••••••\"}],\"summary\":\"Hidden, because it repeats the typed text.\"}")
   public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(title: string, rawInput: string, expected: string | null): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1);
@@ -1388,7 +1392,7 @@ export class AcpTurnTests {
     Assert.isFalse(shown.includes("hunter"), shown);
     Assert.areEqual(!Object.isNull(expected), shown.includes(CoreResources.maskedSecret));
     Assert.isTrue(Object.isNull(expected) || shown.includes(expected) || shown.includes(JSON.stringify(expected).slice(1, -1)), shown);
-    Assert.areEqual(JSON.stringify(title.includes("type") ? ["The text was typed.", "The call failed, so the text may not have been typed."]
+    Assert.areEqual(JSON.stringify(title.includes("computer_type") ? ["The text was typed.", "The call failed, so the text may not have been typed."]
       : ["The actions ran.", "The call failed, so some of the actions may not have run."]),
       JSON.stringify(listener.details.slice(1).map(t => JsonReader.fromValue(t.payload).toJson()["rawOutput"])));
   }

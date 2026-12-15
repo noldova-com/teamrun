@@ -17,6 +17,6 @@ export class TypedBatchToolTests {
     Assert.isFalse(Resources.typedBatchTool.isTyping({ actions: "hunter2" }));
     Assert.isTrue(Resources.typedBatchTool.isTyping({ actions: ["a", { action: "type", text: "hunter2" }] }));
     Assert.isNull(Resources.typedBatchTool.textOf());
-    Assert.areEqual(JSON.stringify(["actions", "text"]), JSON.stringify(Resources.typedBatchTool.copies));
+    Assert.areEqual(JSON.stringify(["actions", "summary", "text"]), JSON.stringify(Resources.typedBatchTool.copies));
   }
 }

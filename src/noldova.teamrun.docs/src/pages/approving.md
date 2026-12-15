@@ -295,6 +295,7 @@ When Claude Code says why it asks, the card shows a **Why you're asked** line: t
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
 Text a teammate types on the computer is always stored masked, on its own or among several steps at once, except from an ACP agent that doesn't name the tool it calls.
+When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
