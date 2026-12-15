@@ -2071,6 +2071,7 @@ describe("ComposerComponent", () => {
       await render();
       const other = TestBed.createComponent(ComposerComponent);
       other.componentRef.setInput("conversationId", "c1");
+      document.body.append(root());
       await other.whenStable();
       context.answer(MethodName.MessageSend, () => sending.promise);
       await click(button("answer"));
