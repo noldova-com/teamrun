@@ -28,6 +28,8 @@ import { TeammateFixture } from "./teammate.fixture";
 import { Wait } from "./wait.fixture";
 
 export class WaitingLinePart {
+  public static readonly historyChatId: string = "c2";
+
   public readonly context: FakeWindowPartContext;
   public readonly clock: FakeClock;
   public readonly fixture: ComponentFixture<WaitingLineComponent>;
@@ -37,6 +39,7 @@ export class WaitingLinePart {
     this.clock = clock;
     this.fixture = TestBed.createComponent(WaitingLineComponent);
     this.fixture.componentRef.setInput("note", note);
+    this.fixture.componentRef.setInput("historyChatId", WaitingLinePart.historyChatId);
     this.fixture.componentRef.setInput("labelId", "line-1");
     this.fixture.autoDetectChanges();
   }

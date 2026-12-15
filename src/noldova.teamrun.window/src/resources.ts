@@ -1077,6 +1077,7 @@ export class Resources {
   public static readonly answerLineCardSuffix: string = "-card";
   public static readonly answerLineLabelSuffix: string = "-line";
   public static readonly answerLineCardFocusSelector: string = `${Resources.questionControlSelector}, nol-permission-card`;
+  public static readonly answerLineCardAnswerSelector: string = ".nol-permission-card-answer";
   public static readonly answerLineNextSelector: string = ".nol-teamrun-answer-toggle[data-nol-teamrun-answerable]";
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
   public static readonly answerLineGuardMilliseconds: number = 500;

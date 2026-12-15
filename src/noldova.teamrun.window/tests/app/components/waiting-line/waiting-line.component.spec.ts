@@ -387,6 +387,26 @@ describe("WaitingLineComponent", () => {
       .toEqual([false, false, true, true, true]);
   });
 
+  it("ignores an answer from the open card of a request that came up a moment ago, and takes the next press", async () => {
+    part = await WaitingLinePart.createAsync(note, [command, file]);
+    await part.showAsync(2);
+    const option = (): HTMLElement => PartReads.one(part.root, ".nol-teamrun-answer-card [data-nol-option='allow']");
+    PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle").click();
+    await Wait.until(() => expect(option()).toBeDefined());
+    part.emitApproval(command.withDecision("deny", later));
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-answer-reading")).toBeNull());
+    await part.fixture.whenStable();
+    option().click();
+    await part.fixture.whenStable();
+    const early = [part.context.count(MethodName.ApprovalDecide), option().getAttribute("aria-disabled")];
+    await part.passGuardAsync();
+    option().click();
+    await Wait.until(() => expect(outcomeOf(1)).toBeDefined());
+
+    expect([early, part.context.parametersOf(MethodName.ApprovalDecide), part.context.count(MethodName.ApprovalDecide)]).toEqual([[0, null],
+      { approvalId: "a2", optionId: "allow" }, 1]);
+  });
+
   it("moves the focus from an answered request's open card to the next request", async () => {
     part = await WaitingLinePart.createAsync(note, [command, file]);
     await part.showAsync(2);
@@ -417,19 +437,19 @@ describe("WaitingLineComponent", () => {
     history.replaceWith(part.root);
   });
 
-  it("moves the focus to the chat's message box once nothing in the chat is left to answer", async () => {
+  it("moves the focus to the message box of the chat that shows the line, not of the selected chat, once nothing is left to answer", async () => {
     part = await WaitingLinePart.createAsync(note, [command]);
     await part.showAsync(1);
     const store = ChatStoreService.of(part.context);
     await store.selectConversation("org-bob");
     const focused: string[] = [];
-    const removeComposer = CommandTargetsService.of(part.context).provideComposer("org-bob", () => focused.push("org-bob"));
+    const removals = ["org-bob", WaitingLinePart.historyChatId].map(t => CommandTargetsService.of(part.context).provideComposer(t, () => focused.push(t)));
     part.button(0, "Deny").focus();
     await userEvent.keyboard("{Enter}");
-    await Wait.until(() => expect(focused).toEqual(["org-bob"]));
-    removeComposer();
+    await Wait.until(() => expect(focused).toEqual([WaitingLinePart.historyChatId]));
+    removals.forEach(t => t());
 
-    expect(outcomeOf(0)).toBeDefined();
+    expect([outcomeOf(0), store.selectedConversationId()]).toEqual([expect.any(String), "org-bob"]);
   });
 
   it("never puts an answer typed for one question into the next one", async () => {

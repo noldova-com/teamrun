@@ -61,6 +61,7 @@ export class WaitingLineComponent {
   private offeredAt: number = Number.NEGATIVE_INFINITY;
 
   public readonly note: InputSignal<WaitingNote> = input.required<WaitingNote>();
+  public readonly historyChatId: InputSignal<string> = input.required<string>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
@@ -108,6 +109,7 @@ export class WaitingLineComponent {
       if (!Object.isNull(messageId))
         untracked(() => void this.store.readReplyApprovals(chatId, messageId));
     });
+    this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });
     const sizes = new ResizeObserver(() => this.width.set(this.host.clientWidth));
     sizes.observe(this.host);
     inject(DestroyRef).onDestroy(() => sizes.disconnect());
@@ -263,9 +265,17 @@ export class WaitingLineComponent {
 
   private current(row: AnswerLineRow): AnswerLineRow | null {
     const first = this.first();
+    return !this.isNew() && first?.approval.id === row.approval.id ? first : null;
+  }
+
+  private isNew(): boolean {
     const elapsed = this.clock.now() - this.offeredAt;
-    const isNew = elapsed >= 0 && elapsed < Resources.answerLineGuardMilliseconds;
-    return !isNew && first?.approval.id === row.approval.id ? first : null;
+    return elapsed >= 0 && elapsed < Resources.answerLineGuardMilliseconds;
+  }
+
+  private ignoreEarlyAnswer(event: Event): void {
+    if (this.isNew() && event.target instanceof Element && !Object.isNull(event.target.closest(Resources.answerLineCardAnswerSelector)))
+      event.stopPropagation();
   }
 
   private send(row: AnswerLineRow, optionId: string, answers: readonly QuestionAnswer[] | null): void {
@@ -302,9 +312,9 @@ export class WaitingLineComponent {
       next.focus();
       return true;
     }
-    const chatId = this.store.selectedConversationId();
+    const chatId = this.historyChatId();
     const targets = CommandTargetsService.of(this.context);
-    if (Object.isNull(chatId) || !targets.canFocusComposer(chatId))
+    if (!targets.canFocusComposer(chatId))
       return false;
     targets.focusComposer(chatId);
     return true;
