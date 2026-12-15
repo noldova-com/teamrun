@@ -350,7 +350,7 @@ export class PiTurn {
       && event.readValue(Resources.piIsErrorField) === true };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
-    return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
+    return new TurnDetail(detailKind, PiTurn.summarize(tool, input).text, { tool, input, toolUseId: toolCallId, ...ended,
       ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
       ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}) }, toolCallId);
   }

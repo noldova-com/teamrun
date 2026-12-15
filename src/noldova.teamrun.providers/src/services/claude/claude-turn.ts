@@ -446,7 +446,7 @@ export class ClaudeTurn {
         ...(Object.isNull(command) ? {} : new ShellStep(command, ClaudeTurn.dialectOf(block.name)).toJson()),
         ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
         ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: input }) };
-      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, input), payload, id, parentItemId));
+      await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, input).text, payload, id, parentItemId));
     }
   }
 
@@ -712,9 +712,9 @@ export class ClaudeTurn {
     return RequestSummary.ofInputs(toolName, reader, SummaryText.isSecretTool(toolName));
   }
 
-  private static withoutNote(toolName: string, input: JsonObject): JsonObject {
-    const { [Resources.claudeInputDescriptionKey]: note, ...rest } = input;
-    return toolName === Resources.claudeBashTool && Object.isString(note) ? rest : input;
+  private static withoutNote(toolName: string, input: JsonObject | readonly JsonValue[]): JsonValue {
+    return toolName !== Resources.claudeBashTool ? input
+      : Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== Resources.claudeInputDescriptionKey || !Object.isString(value)));
   }
 
   private static readQuestions(payload: JsonValue): readonly ApprovalQuestion[] | null {
