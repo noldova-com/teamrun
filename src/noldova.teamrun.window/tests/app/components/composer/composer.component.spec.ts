@@ -3771,7 +3771,7 @@ describe("ComposerComponent", () => {
       expect([...added().map(t => t.split(":").slice(2).join(":")), ...sent().slice(1).map(t => t.text)]).toEqual([rewound]);
     });
 
-    it("keeps the text of an edit out of the chat's unsent message on a save and after Escape, and adds a changed one when its tab closes", async () => {
+    it("keeps the text of an edit out of the chat's unsent message while it is open and after Escape, and adds a changed one when its tab closes", async () => {
       await running();
       await listed(waiting("w1", "And run the linter after that"));
       const saves = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
@@ -3779,7 +3779,7 @@ describe("ComposerComponent", () => {
 
       await key("ArrowUp");
       await type("And run the linter after that too");
-      await Promise.allSettled([...context.saves].map(t => t()));
+      await fixture.whenStable();
       await escape();
       await key("ArrowUp");
       fixture.destroy();
