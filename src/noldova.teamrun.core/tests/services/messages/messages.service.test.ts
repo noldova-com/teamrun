@@ -38,6 +38,7 @@ import {
   MessageDetail,
   MessageDetailsPageParams,
   MessageListParams,
+  type MessagePage,
   MessagePageParams,
   Resources as ProtocolResources,
   MessageStatus,
@@ -227,6 +228,95 @@ export class MessagesServiceTests {
     Assert.areEqual("reply-1", [...reads.keys()].join(","));
     Assert.areEqual("reply-1", await plans.idsAsync(chat.id));
     Assert.areEqual(989, (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50))).messages.at(-1)?.sequence);
+  }
+
+  @TestMethod
+  public async readsFurtherIntoLargeMessagesForAPageWhoseStepsTheRuntimeShortens(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    for (let sequence = 1; sequence <= 6; sequence++)
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(ProtocolResources.messagePageLength), null, "t")]));
+
+    const plain = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50));
+    const shortened = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+
+    Assert.areEqual("3,4,5,6 true", `${plain.messages.map(t => t.sequence).join(",")} ${String(plain.hasEarlier)}`);
+    Assert.areEqual("1,2,3,4,5,6 false", `${shortened.messages.map(t => t.sequence).join(",")} ${String(shortened.hasEarlier)}`);
+  }
+
+  @TestMethod
+  public async readsThePagesMessagesPastTheLengthItShortensWithoutTheirOlderStepsButWithTheirTexts(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const step = (sequence: number, length: number): MessageDetail => new MessageDetail(sequence, DetailKind.Command, "x".repeat(length), null, "t");
+    const details = [new MessageDetail(0, DetailKind.Text, "First I look.", null, "t"), step(1, ProtocolResources.messagePageLength),
+      new MessageDetail(2, DetailKind.Note, "Read", { tool: "Read", data: "d".repeat(Resources.foldedStepsLength) }, "t"),
+      step(3, 100), new MessageDetail(4, DetailKind.Text, "Done.", null, "t")];
+    for (let sequence = 1; sequence <= 36; sequence++)
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
+        sequence === 2 || sequence === 35 ? [step(0, 100)] : details));
+    const shownOf = (page: MessagePage): string => page.messages.filter(t => t.details.length !== details.length)
+      .map(t => `${String(t.sequence)}:${t.details.map(u => u.sequence).join("")}${t.hasEarlierDetails ? "+" : String.empty}`).join(" ");
+
+    const newest = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+    const before = await host.messages.pageAsync(new MessagePageParams(chat.id, 37, null, 35, true));
+    const after = await host.messages.pageAsync(new MessagePageParams(chat.id, null, 0, 50, true));
+
+    Assert.areEqual(`${Array.from({ length: 36 }, (_, index) => index + 1).join(",")} false`,
+      `${newest.messages.map(t => t.sequence).join(",")} ${String(newest.hasEarlier)}`);
+    Assert.areEqual("1:034+ 2:0 3:034+ 4:034+ 35:0", shownOf(newest));
+    Assert.areEqual("2:0 3:034+ 4:034+ 35:0 true", `${shownOf(before)} ${String(before.hasEarlier)}`);
+    Assert.areEqual("2:0 33:034+ 34:034+ 35:0 36:034+", shownOf(after));
+    Assert.areEqual(Array.from({ length: 36 }, (_, index) => index + 1).join(","), after.messages.map(t => t.sequence).join(","));
+  }
+
+  @TestMethod
+  public async readsVeryLargeRepliesWholeOnlyUpToTheBytesAPageShortensAndTheNewestHoweverLongItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const lengths = [12, 12, 40, 12, 12, 12];
+    for (const [index, length] of lengths.entries())
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(length * ProtocolResources.messagePageLength), null, "t"),
+        new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
+    const wholeOf = async (before: number): Promise<string> => (await host.messages.pageAsync(new MessagePageParams(chat.id, before, null, 50, true))).messages
+      .map(t => `${String(t.sequence)}:${String(t.details.length)}${t.hasEarlierDetails ? "+" : String.empty}`).join(" ");
+
+    Assert.areEqual("1:1+ 2:1+ 3:1+ 4:1+ 5:2 6:2", await wholeOf(7));
+    Assert.areEqual("1:1+ 2:1+ 3:2", await wholeOf(4));
+    Assert.areEqual(String.empty, await wholeOf(1));
+  }
+
+  @TestMethod
+  public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const threeBytes = String.fromCharCode(0x8a9e);
+    for (const [index, length] of [15, 15, 15, 15, 11].entries())
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
+        new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
+
+    const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+
+    Assert.areEqual("2,3,4,5 true", `${page.messages.map(t => t.sequence).join(",")} ${String(page.hasEarlier)}`);
+  }
+
+  @TestMethod
+  public async readsAReplysEarlierStepsInFewerPagesWhenTheyAreShortened(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = PlanReplies.reply(chat.id, 1, MessageStatus.Completed,
+      Array.from({ length: 9 }, (_, index) => new MessageDetail(index, DetailKind.Command, "x".repeat(ProtocolResources.messagePageLength / 2), null, "t")));
+    await host.messages.insertAsync(reply);
+    const readAsync = async (shortensSteps: boolean): Promise<string> => {
+      const page = await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(reply.id, 8, shortensSteps));
+      return `${String(page?.details.map(t => t.sequence).join(""))} ${String(page?.hasEarlierDetails)}`;
+    };
+
+    Assert.areEqual("67 true", await readAsync(false));
+    Assert.areEqual("01234567 false", await readAsync(true));
   }
 
   @TestMethod

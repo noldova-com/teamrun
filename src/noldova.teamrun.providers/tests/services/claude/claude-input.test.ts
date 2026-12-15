@@ -35,6 +35,22 @@ export class ClaudeInputTests {
     Assert.isTrue(input.isEnded);
   }
 
+  @TestMethod
+  public async saysAMessageIsWrittenOnceItsReaderAsksForTheNext(): Promise<void> {
+    const input = new ClaudeInput();
+    const reader = input[Symbol.asyncIterator]();
+    let written = 0;
+    input.push(ClaudeInputTests.message("first"), () => written += 1);
+
+    await reader.next();
+    const beforeNext = written;
+    input.end();
+    await reader.next();
+
+    Assert.areEqual(0, beforeNext);
+    Assert.areEqual(1, written);
+  }
+
   private static message(text: string): SDKUserMessage {
     return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
   }
