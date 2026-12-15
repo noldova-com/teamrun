@@ -7,6 +7,7 @@
  */
 
 import { ContentRange, ErrorCode, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -50,6 +51,31 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
 
     expect([open, [joined.owners, joined.summaries]]).toEqual([[["m2"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +2 -1"]]]);
+  });
+
+  it.each([1, 3])("keeps the gap between two texts from the last text to the card, and from the card to the footer, with %i replies", async count => {
+    for (let minute = 1; minute <= count; minute++)
+      joined.reply("I fixed the link.", minute, first);
+    await feed.openAsync();
+    const open = joined.gaps;
+    await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+    const lastTextOnly = joined.gaps;
+
+    for (const gaps of [open, lastTextOnly]) {
+      expect(gaps.expected).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+      AppearanceFixture.expectPixels(gaps.text, gaps.expected);
+      AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
+    }
+  });
+
+  it("keeps that gap under the reply above too, while the reply with the card has no text yet", async () => {
+    joined.reply("I checked it.", 1);
+    await feed.openAsync();
+    await feed.playAsync(JoinedFiles.momentOf("edits", 2, [first], MessageStatus.Running));
+    await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+
+    expect(joined.owners).toEqual(["m2"]);
+    AppearanceFixture.expectPixels(joined.gaps.text, joined.gaps.expected);
   });
 
   it("starts a new card after another teammate's reply and after a message from the person", async () => {

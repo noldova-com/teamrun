@@ -8,6 +8,8 @@
 
 import { ContentClip, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
+import { CardGaps } from "./card-gaps.fixture";
+import { MessageGlyphs } from "./message-glyphs.fixture";
 import type { OtherChatsFeed } from "./other-chats-feed.fixture";
 import { ReplyMoment } from "./reply-moment.fixture";
 import { Required } from "./required.fixture";
@@ -31,6 +33,15 @@ export class JoinedFiles {
 
   public get lines(): readonly string[] {
     return this.feed.all("nol-teamrun-edited-files .diff > div").map(t => `${t.classList.contains("reply-start") ? "next reply: " : ""}${t.textContent}`);
+  }
+
+  public get gaps(): CardGaps {
+    const card = Required.of(this.cards().at(-1));
+    const above = this.feed.all(".nol-message-run-content .nol-markdown-paragraph").filter(t => (t.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    const message = Required.of(card.closest("nol-message"));
+    const { top, bottom } = card.getBoundingClientRect();
+    return new CardGaps(top - Required.of(above.at(-1)).getBoundingClientRect().bottom,
+      Required.of(message.querySelector(".nol-message-footer")).getBoundingClientRect().top - bottom, MessageGlyphs.textGapOf(message));
   }
 
   public static edit(path: string, diff: string, kind: string = "update", sequence: number = 0): MessageDetail {
