@@ -321,7 +321,9 @@ export class ClaudeAdapterTests {
       if (answers)
         answer.resolve();
 
-      Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
+      const outcome = (await running).outcome;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 0]), JSON.stringify([outcome, query.inputs.length]));
     }
     finally {
       answer.resolve();
@@ -5031,7 +5033,15 @@ export class ClaudeAdapterTests {
     query.interruptFailure = new Error("no interrupt");
     host.factory.next = query;
 
-    const result = await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), AbortSignal.abort());
+    const stop = new AbortController();
+    const listener = new RecordingTurnListener();
+    const onStarted = listener.onStartedAsync.bind(listener);
+    listener.onStartedAsync = start => {
+      stop.abort();
+      return onStarted(start);
+    };
+
+    const result = await adapter.runTurn(host.createRequest("Hi"), listener, stop.signal);
 
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     Assert.isTrue(query.options?.abortController?.signal.aborted ?? false);

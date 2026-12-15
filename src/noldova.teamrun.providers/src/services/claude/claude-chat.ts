@@ -254,7 +254,7 @@ export class ClaudeChat {
     if (Object.isNull(query))
       return false;
     try {
-      await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
+      await this.unlessAborted(this.changeSender(query, environment, listener));
       return true;
     }
     catch {
@@ -289,7 +289,7 @@ export class ClaudeChat {
   }
 
   public async setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void> {
-    await this.applySender(query, environment, listener);
+    await this.unlessAborted(this.applySender(query, environment, listener));
   }
 
   public async run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void): Promise<void> {
@@ -312,8 +312,10 @@ export class ClaudeChat {
       await turn.handle(this.init, query);
     if (this.closed)
       await this.settleAsync(Resources.claudeNoResult);
-    else if (this.waking && turn.isInterrupted)
+    else if (turn.isInterrupted) {
       await this.settleAsync(null);
+      this.closeWhenIdle();
+    }
     else if (this.waking)
       pending.held = message;
     else {
@@ -322,8 +324,6 @@ export class ClaudeChat {
       this.rateLimit = null;
       pending.ranAfterWrite = this.running ? false : null;
       this.sendPending(pending, message);
-      if (turn.isInterrupted)
-        this.stopPending(pending);
     }
     if (await done.promise)
       await turn.finishAsync();
@@ -385,6 +385,10 @@ export class ClaudeChat {
     if (this.pending?.turn === turn && this.waking && this.waker?.turn.isInterrupted === false)
       return;
     this.abort.abort();
+  }
+
+  public abandon(): void {
+    this.stopping ??= this.abortAsync();
   }
 
   public stop(): Promise<void> {
@@ -925,8 +929,7 @@ export class ClaudeChat {
 
   private async abandonWakeAsync(turn: ClaudeTurn, wake: WakeTurn, note: string): Promise<void> {
     turn.markInterrupted();
-    if (Object.isNull(this.stopping))
-      this.stopping = this.abortAsync();
+    this.abandon();
     await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
   }
 
@@ -987,9 +990,13 @@ export class ClaudeChat {
     return { ...sender, [ProtocolResources.senderTokenVariable]: String.empty };
   }
 
+  private async changeSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void> {
+    await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
+  }
+
   private async applySender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void> {
     try {
-      await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
+      await this.changeSender(query, environment, listener);
     }
     catch (error) {
       if (this.abort.signal.aborted)

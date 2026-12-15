@@ -10839,6 +10839,11 @@ export declare class ClaudeChat {
   public abortStopped(turn: ClaudeTurn): void;
 
   /**
+   * Ends Claude Code's process without asking it first, for a turn stopped before its message was sent while Claude Code doesn't answer.
+   */
+  public abandon(): void;
+
+  /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
    * take a task's end or a sub-agent's stop is logged and still lets the query close.
    * @returns Settles once the query closed; it never rejects.
