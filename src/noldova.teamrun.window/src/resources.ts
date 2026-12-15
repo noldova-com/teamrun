@@ -12,8 +12,8 @@ import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
-  SubAgentStatus } from "@noldova/teamrun.protocol";
+  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -1085,6 +1085,7 @@ export class Resources {
     [PermissionRisk.Medium]: "warning",
     [PermissionRisk.High]: "report"
   };
+  public static readonly answerLineCut: string = "Part of it can't be shown";
   public static readonly answerLineRefused: string = "It was answered before yours arrived, so yours wasn't sent.";
   public static readonly answerLineAllowedGlyph: IconName = "check_circle";
   public static readonly answerLineDeniedGlyph: IconName = "block";

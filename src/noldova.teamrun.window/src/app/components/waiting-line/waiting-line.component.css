@@ -94,6 +94,11 @@
   font-size: var(--nol-icon);
 }
 
+.nol-teamrun-answer-cut {
+  flex: none;
+}
+
+.nol-teamrun-answer-cut,
 .nol-teamrun-answer-high {
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);

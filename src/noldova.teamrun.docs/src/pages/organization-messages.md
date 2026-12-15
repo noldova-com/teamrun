@@ -73,6 +73,7 @@ Under the line, each request of that reply has a row of its own, oldest first, a
 - **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
   They show only when the row shows everything the card would: one command, with its folder when it names one, or one file, with no warning, reason or sub-agent.
 - **Review** shows instead of **Allow** for anything the row can't show whole, such as a warning, a second line or a second file, a reason, or a command the row has to cut.
+  A request that nests too deeply to show whole also says **Part of it can't be shown**.
   It opens the request's own card under the row, with every option it offers.
 - **Answer** opens a question's card.
 

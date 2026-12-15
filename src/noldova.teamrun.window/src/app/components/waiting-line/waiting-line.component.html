@@ -36,6 +36,9 @@ LICENSE file in the root directory of this source tree.
             {{ resources.formatAnswerLineRisk(risk) }}
           </span>
         }
+        @if (row.isCut) {
+          <span class="nol-teamrun-answer-cut">{{ resources.answerLineCut }}</span>
+        }
       }
     </button>
     @if (isRefused(row)) {

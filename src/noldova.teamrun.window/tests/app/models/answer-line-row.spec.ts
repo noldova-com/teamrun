@@ -8,7 +8,8 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, PermissionRisk, QuestionOption
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, PermissionRisk, QuestionOption,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
 import { AnswerLineRow } from "../../../src/app/models/answer-line-row";
@@ -48,6 +49,15 @@ describe("AnswerLineRow", () => {
 
     expect(rows.map(t => [t.allow?.id ?? null, t.line, t.canAllow])).toEqual([[null, "npm run build", false], [null, "npm run build", false],
       ["allow", null, false], ["allow", "npm run build", false]]);
+  });
+
+  it("never allows on the line a request with a part nested too deeply to show, however short its words are", () => {
+    const left = ProtocolResources.formatNestedTooDeep(ProtocolResources.payloadMaximumDepth);
+    const rows = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool]
+      .flatMap(t => [ask("cut", t, "npm test", { input: { a: [left] } }), ask("whole", t, "npm test", { input: { a: [] } })]).map(t => new AnswerLineRow(t));
+
+    expect(rows.map(t => [t.isCut, t.words, t.line, t.canAllow])).toEqual([1, 2, 3]
+      .flatMap(() => [[true, "npm test", null, false], [false, "npm test", "npm test", true]]));
   });
 
   it("has no way to deny when the request offers none once", () => {

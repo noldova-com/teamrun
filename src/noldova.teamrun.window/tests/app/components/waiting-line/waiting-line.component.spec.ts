@@ -161,6 +161,21 @@ describe("WaitingLineComponent", () => {
       .toEqual([["info Low risk", "report High risk", "warning Medium risk"], ["report High risk"]]);
   });
 
+  it("says on the line that part of a deeply nested request can't be shown, and has Review in place of Allow", async () => {
+    let input: JsonValue = {};
+    for (let level = 0; level < 60; level++)
+      input = { a: input };
+    part = await WaitingLinePart.createAsync(note, [ask("n", ApprovalKind.Tool, "notes: import_trails", { input }, options, at, "mcpToolCall")]);
+    await part.showAsync(1);
+    const shown = [wordsOf(0), part.buttonsOf(0)];
+    part.button(0, Resources.answerLineReview).click();
+    await part.fixture.whenStable();
+
+    expect([...shown, PartReads.one(part.root, "nol-permission-card").textContent.includes(Resources.approvalCutNote),
+      part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([
+      `${Resources.answerLineClosedGlyph} Use a tool notes: import_trails ${Resources.answerLineCut}`, [Resources.answerLineReview, "Deny"], true, undefined]);
+  });
+
   it("keeps Allow for a command with its folder while the line shows them whole, and shows Review once the line cuts them", async () => {
     const terminal = ask("t", ApprovalKind.Command, "npm run docs:build…", { command: "npm run docs:build", cwd: "/work/trail-notes" },
       options, at, Resources.approvalTerminalNativeKind);

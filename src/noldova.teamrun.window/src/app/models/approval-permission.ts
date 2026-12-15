@@ -57,7 +57,7 @@ export class ApprovalPermission {
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
     const lines = [UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval)),
       ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))]];
-    const descriptions = [...JsonDepth.isCut(approval.payload) ? [Resources.approvalCutNote] : [],
+    const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
@@ -69,11 +69,15 @@ export class ApprovalPermission {
   }
 
   public static lineOf(approval: Approval): string | null {
-    if (!Resources.answerLineKinds.includes(approval.kind) || !Object.isNull(ApprovalPermission.subAgentOf(approval))
+    if (!Resources.answerLineKinds.includes(approval.kind) || ApprovalPermission.isCut(approval) || !Object.isNull(ApprovalPermission.subAgentOf(approval))
       || !Object.isNull(ApprovalPermission.payloadTextOf(approval, Resources.askReasonField)))
       return null;
     const line = ApprovalPermission.shownSummaryOf(approval);
     return line.includes(Resources.lineBreak) || line.endsWith(Resources.ellipsis) || UnseenCharacters.escape(line) !== line ? null : line;
+  }
+
+  public static isCut(approval: Approval): boolean {
+    return JsonDepth.isCut(approval.payload);
   }
 
   public static wordsOf(approval: Approval): string {

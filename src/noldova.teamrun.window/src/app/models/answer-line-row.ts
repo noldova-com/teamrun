@@ -21,6 +21,7 @@ export class AnswerLineRow {
   public readonly words: string;
   public readonly isCode: boolean;
   public readonly risk: PermissionRisk | null;
+  public readonly isCut: boolean;
   public readonly line: string | null;
   public readonly allow: ApprovalOption | null;
   public readonly deny: ApprovalOption | null;
@@ -31,6 +32,7 @@ export class AnswerLineRow {
     this.words = ApprovalPermission.wordsOf(approval);
     this.isCode = Resources.answerLineCodeKinds.includes(approval.kind);
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
+    this.isCut = ApprovalPermission.isCut(approval);
     this.line = ApprovalPermission.lineOf(approval);
     const [allow, ...others] = approval.options.filter(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
     this.allow = others.length === 0 ? allow ?? null : null;
