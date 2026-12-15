@@ -25,6 +25,7 @@ import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type InstructionKe
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { ModelUnavailableException } from "../../exceptions/model-unavailable.exception.js";
+import { PiRefusedException } from "../../exceptions/pi-refused.exception.js";
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
 import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.exception.js";
@@ -333,12 +334,21 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   private async steer(client: PiRpcClient, steer: TurnSteer): Promise<boolean> {
+    let message: JsonObject;
     try {
-      await client.request(Resources.piSteerCommand, await PiAdapter.messageOf(steer.text, steer.attachments), this.timings.requestTimeout);
-      return true;
+      message = await PiAdapter.messageOf(steer.text, steer.attachments);
     }
     catch {
       return false;
+    }
+    try {
+      await client.request(Resources.piSteerCommand, message, this.timings.requestTimeout);
+      return true;
+    }
+    catch (error) {
+      if (error instanceof PiRefusedException)
+        return false;
+      throw error;
     }
   }
 

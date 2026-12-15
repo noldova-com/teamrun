@@ -507,7 +507,7 @@ describe("HistoryMessageComponent", () => {
     const answer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
     expect(Required.of(toggle).compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect([toggle?.closest(".nol-message-footer"), element().querySelector(".nol-message-footer .activity-line")]).toEqual([null, null]);
-    expect(textOf(".activity-toggle .activity-text")).toBe("Worked for 0s");
+    expect(textOf(".activity-toggle .activity-text")).toBe("Worked for 1s");
     expect(textOf(".activity-chevron")).toBe("chevron_right");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("strong")).toBeNull();
@@ -587,7 +587,7 @@ describe("HistoryMessageComponent", () => {
     const last = toggles.at(-1);
     const texts = [...element().querySelectorAll(".nol-markdown-view")];
     const shown = [first, texts[0], last, texts[1], one(".activity-label")].map(t => Required.of(t).getBoundingClientRect());
-    expect(textOf(".activity-label")).toBe("Worked for 0s");
+    expect(textOf(".activity-label")).toBe("Worked for 1s");
     expect(toggles.map(t => [t.querySelector(".run-text")?.textContent?.trim(), t.getAttribute("aria-expanded"), t.querySelector(".run-chevron")?.textContent]))
       .toEqual([[TestBed.inject(FormatterService).activitySummary([new ActivityEntry(Required.of(steps[0]), null)]), "false", "chevron_right"],
         [TestBed.inject(FormatterService).activitySummary([new ActivityEntry(Required.of(steps[2]), null)]), "false", "chevron_right"]]);
@@ -1411,7 +1411,7 @@ describe("HistoryMessageComponent", () => {
     expect(clock.intervals).toEqual([Resources.clockIntervalMilliseconds]);
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)));
-    expect(textOf(".activity-label")).toBe("Worked for 0s");
+    expect(textOf(".activity-label")).toBe("Worked for 1s");
     expect(element().querySelector(".activity-dot")).toBeNull();
     expect([element().querySelector(".run-toggle")?.getAttribute("aria-expanded"), element().querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
     await click(element().querySelector(".run-toggle"));
@@ -3577,7 +3577,7 @@ describe("HistoryMessageComponent", () => {
     const expectFolded = async (): Promise<void> => {
       await Wait.until(() => expect(replyTexts().map(t => t.textContent?.trim())).toEqual(["First a look.", "Then a check.", "Done."]), MarkdownWait.coldImport);
       expect(element().querySelector(".nol-message-interim")).toBeNull();
-      expect(textOf(".activity-label")).toBe("Worked for 0s");
+      expect(textOf(".activity-label")).toBe("Worked for 1s");
       const toggles = [...element().querySelectorAll<HTMLElement>(".run-toggle")];
       const placed = [replyTexts()[0], toggles[0], replyTexts()[1], toggles[1], replyTexts()[2]].map(t => Required.of(t).getBoundingClientRect());
       expect(toggles.map(t => [t.querySelector(".run-text")?.textContent?.trim(), t.getAttribute("aria-expanded")]))
@@ -6220,7 +6220,7 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelector(".nol-message-footer .activity-line")).toBeNull();
       AppearanceFixture.expectPixels(line().top, start.top);
       AppearanceFixture.expectPixels(line().left, start.left);
-      expect(textOf(".activity-text")).toBe("Worked for 0s");
+      expect(textOf(".activity-text")).toBe("Worked for 1s");
       expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-toggle").left, start.left);
       expect(box("nol-teamrun-activity-block").top).toBeGreaterThanOrEqual(line().bottom - 0.5);
@@ -6263,7 +6263,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(box(".activity-line").left, start.left);
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
       expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
-      expect(textOf(".activity-label")).toBe("Worked for 0s");
+      expect(textOf(".activity-label")).toBe("Worked for 1s");
       expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-label").left, start.left);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top - box(".run-toggle").bottom, opened.top - toggled);

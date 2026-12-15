@@ -153,13 +153,13 @@ describe("ReplyHistoryRowComponent", () => {
 
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("48,000 tokens in · 1,250 tokens out · 0s · $0.37");
+    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("48,000 tokens in · 1,250 tokens out · 1s · $0.37");
     expect(element().querySelector(".nol-teamrun-reply-header > .nol-teamrun-reply-name")?.nextElementSibling?.classList.contains("nol-teamrun-reply-stats"))
       .toBe(true);
     await show(measured(MessageStatus.Running));
     expect(element().querySelector(".nol-teamrun-reply-stats")).toBeNull();
     await show(edited("r1", "D:\\repo\\a.ts"));
-    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("0s");
+    expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("1s");
   });
 
   it("reads no details until a step opens, then only the newer ones on each change while one is open, and none once every step is closed", async () => {

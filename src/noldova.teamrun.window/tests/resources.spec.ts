@@ -257,8 +257,8 @@ describe("Resources", () => {
     expect(Resources.formatWithPlanChange("Note.", "claude", "D:/claude")).toBe("Note.");
   });
 
-  it("writes a duration in its two largest units", () => {
-    expect([-500, 12_400, 65_000, 3_599_000, 7_260_000].map(t => Resources.formatDuration(t))).toEqual(["0s", "12s", "1m 5s", "59m 59s", "2h 1m"]);
+  it("writes a duration in its two largest units, a second at least", () => {
+    expect([-500, 0, 499, 12_400, 65_000, 3_599_000, 7_260_000].map(t => Resources.formatDuration(t))).toEqual(["1s", "1s", "1s", "12s", "1m 5s", "59m 59s", "2h 1m"]);
     expect(Resources.formatWorkedFor("3s")).toBe("Worked for 3s");
     expect(Resources.formatWorkingFor("3s")).toBe("Working for 3s");
     expect(Resources.formatThinkingFor("3s")).toBe("Thinking… 3s");
