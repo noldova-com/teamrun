@@ -317,13 +317,13 @@ export class AcpAdapterTests {
     writeFileSync(join(host.directory.path, "typing-released.txt"), "");
     const result = await running;
 
-    const own = JSON.stringify(listener.details.filter(t => t.providerItemId === "grok-tool-e1").map(t => [t.text, t.payload]));
+    const own = JSON.stringify(listener.details.filter(t => t.providerItemId === "fake-acp-tool-e1").map(t => [t.text, t.payload]));
     Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     Assert.isFalse(held.includes("hunter2"), held);
     Assert.isFalse(own.includes("hunter2"), own);
     Assert.areEqual("browser_type|teamrun__browser_type|teamrun__browser_type",
-      listener.details.filter(t => t.providerItemId === "grok-tool-e1").map(t => t.text).join("|"));
-    Assert.areEqual("browser_type|Types hunter2", listener.details.filter(t => t.providerItemId === "grok-tool-e2").map(t => t.text).join("|"));
+      listener.details.filter(t => t.providerItemId === "fake-acp-tool-e1").map(t => t.text).join("|"));
+    Assert.areEqual("browser_type|Types hunter2", listener.details.filter(t => t.providerItemId === "fake-acp-tool-e2").map(t => t.text).join("|"));
   }
 
   @TestMethod

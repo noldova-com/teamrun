@@ -571,7 +571,10 @@ export class AcpSubAgentsTests {
       return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [],
         new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, session));
     };
-    const capabilities = { agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } };
+    const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: false }, mcpCapabilities: { http: true },
+      _meta: { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } } } };
+    const served = tools("turn");
+    served.markListed();
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
@@ -580,7 +583,7 @@ export class AcpSubAgentsTests {
 
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) });
     const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "background-sub-agent", new RequestedSettings("grok", null, null), null,
-      [], null, null, {}, false, tools("turn")), listener, new AbortController().signal);
+      [], null, null, {}, false, served), listener, new AbortController().signal);
     Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     await listener.wakeTurn.useToolsAsync(tools("wake"));
     AcpSubAgentsTests.end(host, { types: true });
