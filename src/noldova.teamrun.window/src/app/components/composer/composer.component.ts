@@ -801,8 +801,17 @@ export class ComposerComponent {
     const quote = Resources.formatFlagQuote(flag);
     const name = flag.teammateId === this.activeResponderId() ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
     if (this.flags.answer(flag, this.text()))
-      this.fill(Resources.formatFlagAnswer(quote, name, this.text()));
+      this.fill(this.flagAnswerOf(quote, name));
     this.box().nativeElement.focus();
+  }
+
+  private flagAnswerOf(quote: string, name: string | undefined): string {
+    const lines = this.text().split(Resources.lineSeparator);
+    const start = lines.findIndex(t => t.trim().length > 0 && !t.startsWith(Resources.flagQuoteStart));
+    const quotes = (start < 0 ? lines : lines.slice(0, start)).filter(t => t.trim().length > 0);
+    const rest = start < 0 ? String.empty : lines.slice(start).join(Resources.lineSeparator);
+    const named = Object.isUndefined(name) || rest.split(/\s/).includes(Resources.formatMention(name)) ? undefined : name;
+    return Resources.formatFlagAnswer([...quotes, quote], named, rest);
   }
 
   protected cancelEditing(): void {

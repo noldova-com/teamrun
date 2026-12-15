@@ -1886,6 +1886,22 @@ describe("ComposerComponent", () => {
       expect(sent().map(t => t.text)).toEqual([`> ${branch.line}\n\n@Alice`, `> ${branch.line}\n\n@Bob`]);
     });
 
+    it("answers two flags from a teammate who doesn't answer the chat, each quote on its own line and the name once after them", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      SampleFlags.listIn(context, tests, price, branch);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await click(button("more"));
+      await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
+      await type(`${box().value}Main, after the tests.`);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1,f3"]));
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n@Alice Main, after the tests.`);
+    });
+
     it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {
       await prepare();
       await render();

@@ -36,6 +36,7 @@ export class Resources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
@@ -2253,11 +2254,11 @@ export class Resources {
   }
 
   public static formatFlagQuote(flag: PersonFlag): string {
-    return `> ${flag.line}`;
+    return `${Resources.flagQuoteStart}${flag.line}`;
   }
 
-  public static formatFlagAnswer(quote: string, name: string | undefined, text: string): string {
-    return `${quote}\n\n${Object.isUndefined(name) ? String.empty : `@${name} `}${text}`;
+  public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
+    return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)} `}${text}`;
   }
 
   public static formatMoreFlags(count: number): string {
