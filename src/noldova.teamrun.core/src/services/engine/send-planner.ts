@@ -207,7 +207,7 @@ export class SendPlanner {
     try {
       const now = new Date().toISOString();
       attachments = this.attachments.save(params.attachments);
-      const { message, pending, wake, opening, joined, joining } = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const { message, pending, wake, opening, joined, joining, flags } = await this.context.database.connection.runInTransactionAsync(async transaction => {
         await this.requireUnmovedAsync(chat, transaction);
         const busy = !Object.isNull(await this.messages.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
         const joining = Object.isNull(sender) ? null : this.findGroup(chat.id);
@@ -257,6 +257,8 @@ export class SendPlanner {
         await this.messages.insertAsync(message, transaction);
         for (const item of pending)
           await this.messages.insertAsync(item.message, transaction);
+        const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds, pending.map(t => t.message.teammateId),
+          transaction);
         if (!Object.isNull(wake))
           await this.wakes.addAsync(wake, transaction);
         if (!Object.isNull(opening))
@@ -265,7 +267,7 @@ export class SendPlanner {
           await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessage, [waitingId]));
         if (revoked?.aborted === true)
           throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
-        return new StoredSend(message, pending, wake, opening, joined, joining);
+        return new StoredSend(message, pending, wake, opening, joined, joining, flags);
       });
       sent = message;
       work = pending;
@@ -285,6 +287,8 @@ export class SendPlanner {
       this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
       for (const item of pending)
         this.events.publish(new Event(EventName.MessageCreated, item.message.toJson()));
+      if (!Object.isNull(flags))
+        this.events.publish(new Event(EventName.PersonFlagsChanged, flags.toJson()));
       if (joined || !Object.isNull(opening))
         this.events.publish(new Event(EventName.StateInvalidated, null));
       if (!Object.isNull(opening))

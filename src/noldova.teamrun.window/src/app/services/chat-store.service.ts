@@ -1561,13 +1561,13 @@ export class ChatStoreService {
 
   public async send(text: string, settings: ComposerSettings, conversationId: string | null = this.selectedConversationId(),
     attachments: readonly AttachmentInput[] = [], mentionedTeammateIds: readonly string[] = [],
-    responderTeammateId: string | null = null): Promise<boolean> {
+    responderTeammateId: string | null = null, answeredFlagIds: readonly string[] = []): Promise<boolean> {
     if (Object.isNull(conversationId))
       return false;
 
     const succeeded = await this.perform(async () => {
       await this.sendThrough(MethodName.MessageSend,
-        ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId).toJson());
+        ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson());
     }, (message, error) => this.notSent(conversationId, message, error));
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
@@ -1581,13 +1581,15 @@ export class ChatStoreService {
   }
 
   public async addWaiting(text: string, settings: ComposerSettings, conversationId: string, delivery: MessageDelivery,
-    attachments: readonly AttachmentInput[] = [], mentionedTeammateIds: readonly string[] = [], responderTeammateId: string | null = null): Promise<boolean> {
-    return !Object.isNull(await this.addWaitingMessage(text, settings, conversationId, delivery, attachments, mentionedTeammateIds, responderTeammateId));
+    attachments: readonly AttachmentInput[] = [], mentionedTeammateIds: readonly string[] = [], responderTeammateId: string | null = null,
+    answeredFlagIds: readonly string[] = []): Promise<boolean> {
+    return !Object.isNull(await this.addWaitingMessage(text, settings, conversationId, delivery, attachments, mentionedTeammateIds, responderTeammateId,
+      answeredFlagIds));
   }
 
   public async addWaitingMessage(text: string, settings: ComposerSettings, conversationId: string, delivery: MessageDelivery, attachments: readonly AttachmentInput[],
-    mentionedTeammateIds: readonly string[], responderTeammateId: string | null): Promise<WaitingMessage | null> {
-    const params = ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId);
+    mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<WaitingMessage | null> {
+    const params = ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds);
     let added: WaitingMessage | null = null;
     const succeeded = await this.perform(async () => {
       added = WaitingMessage.fromJson(await this.request(MethodName.WaitingMessageAdd, new WaitingMessageAddParams(params, delivery).toJson()));
@@ -1597,10 +1599,11 @@ export class ChatStoreService {
     return added;
   }
 
-  public editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[]): Promise<boolean> {
+  public editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
+    answeredFlagIds: readonly string[]): Promise<boolean> {
     const message = waiting.message;
     const params = new MessageSendParams(message.chatId, text, message.requested, message.providerId, attachments,
-      mentioned, message.responderTeammateId);
+      mentioned, message.responderTeammateId, null, false, answeredFlagIds);
     return this.perform(async () => {
       await this.request(MethodName.WaitingMessageEdit, new WaitingMessageEditParams(waiting.id, params).toJson());
     }, this.actionFailed(ChatAction.EditWaiting, waiting.id, waiting.chatId));
@@ -2417,10 +2420,10 @@ export class ChatStoreService {
   }
 
   private static sendParams(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[],
-    mentionedTeammateIds: readonly string[], responderTeammateId: string | null): MessageSendParams {
+    mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[]): MessageSendParams {
     const named = mentionedTeammateIds.length > 0 || !Object.isNull(responderTeammateId);
     return new MessageSendParams(conversationId, text, named ? null : settings.toRequested(),
-      named ? null : settings.providerId, attachments, mentionedTeammateIds, responderTeammateId);
+      named ? null : settings.providerId, attachments, mentionedTeammateIds, responderTeammateId, null, false, answeredFlagIds);
   }
 
   private async sendThrough(method: MethodName, parameters: JsonValue): Promise<MessageSendResult> {

@@ -289,7 +289,7 @@ describe("ChatStoreService", () => {
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated",
-      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
+      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
@@ -5459,10 +5459,10 @@ describe("ChatStoreService", () => {
       await store.initialize();
       await store.selectConversation("c1");
 
-      expect(await store.editWaiting(kept, "Changed", [], ["bob"])).toBe(true);
+      expect(await store.editWaiting(kept, "Changed", [], ["bob"], ["f1"])).toBe(true);
       const edited = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit));
-      expect([edited.id, edited.message.text, edited.message.providerId, edited.message.responderTeammateId, ...edited.message.mentionedTeammateIds])
-        .toEqual(["w1", "Changed", settings.providerId, "alice", "bob"]);
+      expect([edited.id, edited.message.text, edited.message.providerId, edited.message.responderTeammateId, ...edited.message.mentionedTeammateIds,
+        ...edited.message.answeredFlagIds]).toEqual(["w1", "Changed", settings.providerId, "alice", "bob", "f1"]);
       expect(await store.removeWaiting(kept)).toBe(true);
       expect(WaitingMessageIdParams.fromJson(context.parametersOf(MethodName.WaitingMessageRemove)).id).toBe("w1");
       expect(await store.sendWaitingNow(kept)).toBe(true);
@@ -5474,7 +5474,7 @@ describe("ChatStoreService", () => {
         return `${done}|${context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title}|${context.noticeText()}`;
       };
       expect([
-        await failed(MethodName.WaitingMessageEdit, () => store.editWaiting(kept, "Again", [], [])),
+        await failed(MethodName.WaitingMessageEdit, () => store.editWaiting(kept, "Again", [], [], [])),
         await failed(MethodName.WaitingMessageRemove, () => store.removeWaiting(kept)),
         await failed(MethodName.WaitingMessageSendNow, () => store.sendWaitingNow(kept))
       ]).toEqual([ChatAction.EditWaiting, ChatAction.RemoveWaiting, ChatAction.SendWaitingNow].map(t => `false|${Resources.chatActionTitles[t]}|It already went.`));

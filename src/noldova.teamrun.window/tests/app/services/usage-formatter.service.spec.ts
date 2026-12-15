@@ -220,6 +220,13 @@ describe("UsageFormatterService", () => {
       expect(twentyFour).toEqual(["Used up, resets 15:00", "Used up, resets Fri 08:00"]);
     });
 
+  it("gives the time a used-up plan has room again, and none without one, without a time or once it has passed", () => {
+    const usage = formatter();
+    const until = (time: string | null): PlanUsage => new PlanUsage("claude", "a1", [], at(22, 9, 0), null, true, time);
+
+    expect([until(at(22, 18, 0)), until(at(22, 9, 0)), until(null), null].map(t => usage.usedUpTimeOf(t))).toEqual(["6:00 PM", null, null, null]);
+  });
+
   it("names the limit a used-up plan used up and when it resets, from the plan's wait or else the window's reset, and nothing for a plan with room", () => {
     const usage = formatter();
     const usedUp = (until: string | null, ...windows: PlanWindow[]): PlanUsage => new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, until);
