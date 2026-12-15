@@ -21,6 +21,8 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { TypedDispatcher } from "./models/typed-dispatcher.js";
+import { TypedTool } from "./models/typed-tool.js";
 import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
 import { ApiKeyResources } from "./services/keys/api-key-resources.js";
 
@@ -2500,6 +2502,7 @@ export class Resources {
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
+  public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
@@ -2508,6 +2511,36 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly typedTerminalTool: TypedTool =
+    new TypedTool(Resources.terminalWriteTool, Resources.terminalIdKey, Resources.terminalKeysKey, ["explanation"], [], false);
+  public static readonly typedPageTool: TypedTool = new TypedTool(Resources.browserTypeTool, "reference", "text", ["tab"], ["submit"], true);
+  public static readonly typedToolNamePattern: RegExp =
+    /^(?:(?:[A-Za-z]+: )?(?:\S*[^A-Za-z0-9\s])?teamrun[^A-Za-z0-9]{1,3})?(?:terminal_write|browser_type)(?![A-Za-z0-9_])(?! \((?!teamrun)[^)]*\))/u;
+  public static readonly terminalKeysSent: string = "The keys were sent.";
+  public static readonly terminalKeysFailed: string = "The call failed, so the keys may not have been sent.";
+  public static readonly terminalKeysDenied: string = "The keys weren't sent: the call was denied.";
+  public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp> = new Map([
+    ["The keys weren't sent: the terminal waits for a password or another secret, which only the person types.",
+      /^[A-Za-z]+ \(terminal\.awaitingSecret\): Terminal \S+ waits for a password or another secret\. Only the person types it; ask them to\.$/u],
+    ["The keys weren't sent: the terminal's line wasn't empty.", new RegExp("^[A-Za-z]+ \\(terminal\\.lineInUse\\): Terminal \\S+ has text on its line, "
+      + "or the person just typed in it, so the keys would join their line and nothing was sent\\. Read it with terminal_read, and write once its line "
+      + "is empty\\.$", "u")],
+    ["The keys weren't sent: the terminal has ended.", /^[A-Za-z]+ \(terminal\.ended\): Terminal \S+ has ended\.$/u],
+    ["The keys weren't sent: there's no such terminal.",
+      /^[A-Za-z]+ \(terminal\.notFound\): No terminal \S+ that this session opened or that the person shared with it\. terminal_list lists them\.$/u],
+    ["The keys weren't sent: the terminal changed after the person allowed the call.",
+      /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
+  ]);
+  public static readonly typedCallDone: string = "Done.";
+  public static readonly typedCallFailed: string = "The call failed.";
+  public static readonly typedServer: string = ProtocolResources.mcpServerName;
+  public static readonly typedDispatchers: readonly TypedDispatcher[] = [
+    new TypedDispatcher(Resources.grokRoutedMcpTool, null, Resources.useToolNameField, Resources.useToolInputField),
+    new TypedDispatcher(Resources.antigravityMcpToolName, Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
+      Resources.antigravityMcpArgumentsField),
+    new TypedDispatcher("mcp", "server", "tool", "args")
+  ];
+  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";

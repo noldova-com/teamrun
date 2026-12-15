@@ -10,11 +10,13 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources, type Teammate, type TeammateMention
+  DetailKind, MentionResolver, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus,
+  Resources as ProtocolResources, type Teammate, TeammateMention
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
+import type { StepRoster } from "./step-roster";
 
 export class SentMessage {
   public readonly sequence: number;
@@ -39,6 +41,12 @@ export class SentMessage {
   public recipientsIn(teammates: readonly Teammate[]): readonly string[] {
     const reported = teammates.find(t => t.id === this.teammateId)?.name;
     return this.names.length > 0 || Object.isUndefined(reported) ? this.names : [reported];
+  }
+
+  public addressedIn(roster: StepRoster): readonly string[] {
+    const { teammates, senderId } = roster;
+    const addressed = MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId);
+    return addressed.length > 0 ? addressed.map(t => t.name) : teammates.filter(t => t.id === this.teammateId).map(t => t.name);
   }
 
   public static returnedBy(message: Message): SentMessage | null {
@@ -98,6 +106,9 @@ export class SentMessage {
   private static resultTextOf(entry: ActivityEntry): string {
     if (!Object.isNull(entry.result))
       return entry.result.text;
+    const output = SentMessage.readerOf(entry.detail.payload)?.toJson()[ProtocolResources.outputField];
+    if (Object.isString(output))
+      return output;
     const text = entry.detail.text;
     return text.slice(text.indexOf(Resources.lineSeparator) + 1);
   }

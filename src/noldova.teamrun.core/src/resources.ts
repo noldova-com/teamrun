@@ -837,6 +837,7 @@ export class Resources {
   public static readonly browserElementField: string = "element";
   public static readonly browserIsSecretField: string = "isSecret";
   public static readonly browserTextField: string = "text";
+  public static readonly browserReferenceField: string = "reference";
   public static readonly reasonParameterName: string = "reason";
   public static readonly fieldParameterName: string = "field";
   public static readonly attemptParameterName: string = "attempt";

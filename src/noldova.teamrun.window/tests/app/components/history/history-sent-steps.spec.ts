@@ -104,7 +104,7 @@ describe("HistoryComponent's steps that sent a message", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1));
     await feed.clickAsync(".run-toggle");
-    await Wait.until(() => expect(feed.shownTexts(".nol-tool-call-title")).toEqual(["First idea.", Resources.sendingStepTitle]));
+    await Wait.until(() => expect(feed.shownTexts(".nol-tool-call-title")).toEqual(["First idea.", "Sending a message"]));
     await feed.putAsync(1, "m0", [thought, ...sent], running, 0);
     await Wait.until(() => expect(feed.all(lines)).toHaveLength(1));
 

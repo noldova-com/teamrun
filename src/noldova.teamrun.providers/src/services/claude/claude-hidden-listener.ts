@@ -34,7 +34,7 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onDetailAsync(detail: TurnDetail): Promise<void> {
     return this.#listener.onDetailAsync(new TurnDetail(detail.kind, this.#diagnostics.hide(detail.text), this.#diagnostics.hideValue(detail.payload),
-      detail.providerItemId, detail.parentItemId));
+      detail.providerItemId, detail.parentItemId, detail.typed));
   }
 
   public onThinking(): void {

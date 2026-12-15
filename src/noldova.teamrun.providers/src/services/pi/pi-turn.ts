@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, Resources as CoreResources, TurnDetail,
+  TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, JsonDepth, type QuestionAnswer, QuestionOption,
   ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -16,11 +17,16 @@ import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ReadStep } from "../../models/read-step.js";
 import { RequestSummary } from "../../models/request-summary.js";
+import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import type { TypedCall } from "../../models/typed-call.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
+import { SendResultText } from "../send-result-text.js";
+import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
@@ -33,7 +39,7 @@ export class PiTurn {
   private readonly timer: ITimer;
   private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly approvals: Map<string, AbortController> = new Map();
-  private readonly toolInputs: Map<string, JsonValue> = new Map();
+  private readonly toolCalls: Map<string, TypedCall> = new Map();
   private messages: number = 0;
   private inputTokens: number = 0;
   private outputTokens: number = 0;
@@ -339,20 +345,40 @@ export class PiTurn {
   private toolDetail(event: JsonReader, isEnd: boolean, result: JsonValue): TurnDetail {
     const tool = PiTurn.text(event, Resources.piToolNameField);
     const toolCallId = event.readNonBlankString(Resources.piToolCallIdField);
-    const input = event.hasField(Resources.piArgsField) ? event.readValue(Resources.piArgsField) : this.toolInputs.get(toolCallId) ?? null;
+    const call = event.hasField(Resources.piArgsField) ? TypedCallReader.read(event.readValue(Resources.piArgsField), tool)
+      : this.toolCalls.get(toolCallId) ?? TypedCallReader.read(null, tool);
+    const input = call.input;
     if (isEnd)
-      this.toolInputs.delete(toolCallId);
+      this.toolCalls.delete(toolCallId);
     else
-      this.toolInputs.set(toolCallId, input);
+      this.toolCalls.set(toolCallId, call);
+    const isError = event.hasField(Resources.piIsErrorField) && event.readValue(Resources.piIsErrorField) === true;
+    const text = PiTurn.resultTextOf(result);
+    const isDenied = [CoreResources.piToolRefused, CoreResources.piReadOnlyDenied].includes(text);
+    const refused = isError && text === CoreResources.piToolRefused ? { [Resources.deniedField]: true } : {};
+    const served = PiTurn.servedToolOf(tool);
+    const fields = {
+      ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {} : { [ProtocolResources.servedToolField]: served }),
+      ...(Object.isNull(served) || Object.isNull(input) ? {} : { [ProtocolResources.servedInputField]: input }), ...refused
+    };
+    if (!Object.isNull(served) && TerminalToolReader.isStepTool(served))
+      return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, text, isError, isDenied) : null,
+        { toolUseId: toolCallId, ...fields }, toolCallId);
     const kind = PiTurn.classify(tool);
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
-    const ended = Object.isNull(result) ? {} : { output: PiTurn.outputOf(result), isError: event.hasField(Resources.piIsErrorField)
-      && event.readValue(Resources.piIsErrorField) === true };
+    const ended = Object.isNull(result) ? {}
+      : { output: TypedCallReader.outputOf(call, SendResultText.cut(served, text, Resources.maximumToolOutputLength), isError, isDenied), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input).text, { tool, input, toolUseId: toolCallId, ...ended,
       ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
-      ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}) }, toolCallId);
+      ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}),
+      ...fields }, toolCallId, null, call.text);
+  }
+
+  private static servedToolOf(tool: string): string | null {
+    const prefix = Resources.formatTeamRunToolName(String.empty);
+    return tool.startsWith(prefix) && Resources.teamRunToolNamePattern.test(tool.slice(prefix.length)) ? tool.slice(prefix.length) : null;
   }
 
   private static dialectOf(tool: string): ShellDialect {
@@ -394,11 +420,10 @@ export class PiTurn {
     return Object.isNull(value) ? { cancelled: true } : { value };
   }
 
-  private static outputOf(result: JsonValue): string {
+  private static resultTextOf(result: JsonValue): string {
     const content = UsageValues.fieldOf(result, Resources.contentField);
-    const text = Array.isArray(content) ? content.map(t => UsageValues.fieldOf(t, Resources.textField)).map(t => Object.isString(t) ? t : String.empty)
+    return Array.isArray(content) ? content.map(t => UsageValues.fieldOf(t, Resources.textField)).map(t => Object.isString(t) ? t : String.empty)
       .join(Resources.lineSeparator) : String.empty;
-    return text.slice(0, Resources.maximumToolOutputLength);
   }
 
   private static classify(tool: string): ApprovalKind {
