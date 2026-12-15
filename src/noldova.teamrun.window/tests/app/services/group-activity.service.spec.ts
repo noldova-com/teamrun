@@ -36,4 +36,24 @@ describe("GroupActivityService", () => {
     expect(kept).toEqual(["m1", "m1"]);
     expect([activity.openStats(), activity.lostFocus()]).toEqual([null, null]);
   });
+
+  it("forgets a group's untouched choice once none of its rows holds it, and keeps one someone made until the group dissolves", () => {
+    const activity = TestBed.configureTestingModule({ providers: [GroupActivityService] }).inject(GroupActivityService);
+    const shared = activity.of("m1", null);
+    const releases = [shared.hold(), shared.hold()];
+    const seen = [activity.of("m1", true) === shared];
+    releases.forEach(t => {
+      t();
+      seen.push(activity.of("m1", true) === shared);
+    });
+    const chosen = activity.of("m1", null);
+    const release = chosen.hold();
+    chosen.open.set(false);
+    release();
+    seen.push(activity.of("m1", true) === chosen);
+    activity.dissolve("m1");
+
+    expect(seen).toEqual([true, true, false, true]);
+    expect([chosen.open(), activity.of("m1", null).open()]).toEqual([false, null]);
+  });
 });

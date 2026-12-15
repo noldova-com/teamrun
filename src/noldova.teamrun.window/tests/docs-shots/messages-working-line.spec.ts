@@ -1,0 +1,61 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+
+import { DocsShot } from "../fixtures/docs-shot.fixture";
+import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { OtherChatsFeed } from "../fixtures/other-chats-feed.fixture";
+import { Required } from "../fixtures/required.fixture";
+import { SampleData } from "../fixtures/sample-data.fixture";
+import { Wait } from "../fixtures/wait.fixture";
+import { WorkingGroup } from "../fixtures/working-group.fixture";
+import { Resources } from "../../src/resources";
+
+describe("the messages page's docs shots of the working line of replies under one name", () => {
+  const checks = ["The style check passed.", "All 312 unit tests pass.", "The docs build has no broken links.", "The package is 4.2 MB, as before."];
+  let feed: OtherChatsFeed;
+
+  beforeEach(() => DocsShot.showColumn());
+
+  afterEach(() => {
+    DocsShot.hideColumn();
+    feed.release();
+  });
+
+  function group(last: MessageStatus): OtherChatsFeed {
+    const shown = new OtherChatsFeed("480px", "Release checks").set(Resources.showLastTextOnlySetting, true)
+      .own("Run the release checks in the background and tell me as each one ends.", 0);
+    checks.forEach((text, index) => shown.put(index + 1, index === 0 ? "m0" : "m1",
+      [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, text)], MessageStatus.Completed, index + 1));
+    const building = new MessageDetail(1, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "b5" }, SampleData.timestamp);
+    const ended = SampleData.detail(2, DetailKind.Text, "The build passed. Every check is done.");
+    const details = last === MessageStatus.Completed ? [WorkingGroup.woke, building, ended] : [WorkingGroup.woke, building];
+    shown.put(5, "m1", details, last, 5);
+    shown.view.element().style.zoom = "2";
+    return shown;
+  }
+
+  it("shows the line under every text before the newest reply while it runs, in light and dark", async () => {
+    feed = group(MessageStatus.Running);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(WorkingGroup.line)).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.scrollToEndAsync();
+
+    await DocsShot.takeAsync("messages-working-line", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows the line above the newest reply's text once every reply ended, in light and dark", async () => {
+    feed = group(MessageStatus.Completed);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(WorkingGroup.line)).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.scrollToEndAsync();
+
+    await DocsShot.takeAsync("messages-working-line-ended", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+});

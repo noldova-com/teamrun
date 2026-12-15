@@ -58,6 +58,7 @@ export class RecordingTurnListener implements ITurnListener {
   public heldAnswer: Promise<readonly QuestionAnswer[] | null> | null = null;
   public sharedFailureError: Error | null = null;
   public heldDetail: Promise<void> | null = null;
+  public heldDetailText: string | null = null;
   public refusedDetail: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
   private readonly textWaits: TextWait[] = [];
@@ -93,10 +94,11 @@ export class RecordingTurnListener implements ITurnListener {
     this.timeline.push(detail.text);
     for (const wait of this.textWaits.filter(t => t.text === detail.text))
       wait.resolve();
-    const held = this.heldDetail;
-    this.heldDetail = null;
-    if (!Object.isNull(held))
+    const held = Object.isNull(this.heldDetailText) || detail.text.includes(this.heldDetailText) ? this.heldDetail : null;
+    if (!Object.isNull(held)) {
+      this.heldDetail = null;
       await held;
+    }
     this.finishedDetails.push(detail);
   }
 
