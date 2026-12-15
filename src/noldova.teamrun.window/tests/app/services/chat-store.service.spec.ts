@@ -2186,7 +2186,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const source = Required.of(store.history());
-    for (let sequence = 1200; sequence < 2250; sequence++)
+    for (let sequence = 1300; sequence < 2300; sequence++)
       source.upsert(CutContent.finished(`m${String(sequence)}`, sequence, details, false));
 
     await source.readAsync(2300, 2302);
