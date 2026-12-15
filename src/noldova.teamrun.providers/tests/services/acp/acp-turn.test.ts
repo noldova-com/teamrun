@@ -1294,6 +1294,7 @@ export class AcpTurnTests {
   @TestData("teamrun-terminal_write: {\"keys\":\"hunter2\"}", "\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunt\\\\\\\"er2\\\"}\"")
   @TestData("use_tool", "{\"tool_name\":\"teamrun__terminal_write\",\"tool_input\":{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}}")
   @TestData("teamrun__terminal_write", "{\"terminal_id\":\"t1\",\"key\":\"hunter2\"}")
+  @TestData("Types hunter2", "{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}")
   public async keepsTypedKeysOutOfItsStepsAndOfEveryRefusalsNote(title: string, rawInput: string): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push(Resources.acpApprovePlanOption);
@@ -1308,6 +1309,7 @@ export class AcpTurnTests {
       sessionId: "s", toolCall, options: [{ optionId: "reject_once", kind: "reject_once", name: "Deny" }] }));
 
     await ask({ ...call, toolCallId: "first" });
+    await ask({ title, rawInput: call.rawInput });
     await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", ...call } }));
     await turn.onRequest("9", "x.ai/hooks/run", AcpTurnTests.hookOf("use", "teamrun__terminal_write"));
     await ask({ toolCallId: "use", title: "Types hunter2", kind: "other", status: "pending" });
@@ -1315,7 +1317,7 @@ export class AcpTurnTests {
       sessionUpdate: "tool_call_update", toolCallId: "use", status: "failed", rawOutput: "Bad input: hunter2" } }));
 
     const notes = listener.texts.filter(t => t.startsWith("TeamRun refused"));
-    Assert.areEqual(3, notes.length);
+    Assert.areEqual(4, notes.length);
     Assert.isTrue(notes.every(t => t.includes("terminal_write")), JSON.stringify(notes));
     Assert.isFalse(/hunt|er2/u.test(JSON.stringify(listener.details.map(t => [t.text, t.payload, t.typed]))), JSON.stringify(listener.details));
   }
@@ -1326,16 +1328,18 @@ export class AcpTurnTests {
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
     const updates: readonly JsonObject[] = [
-      { sessionUpdate: "tool_call", toolCallId: "a", title: "Type", rawInput: JSON.stringify({ terminal_id: "t1", keys: "hunter2".repeat(1000) }) },
+      { sessionUpdate: "tool_call", toolCallId: "a", title: "terminal_write", rawInput: JSON.stringify({ terminal_id: "t1", keys: "hunter2".repeat(1000) }) },
       { sessionUpdate: "tool_call", toolCallId: "b", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "Ada" } },
-      { sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", rawOutput: "Typed Ada." }
+      { sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", rawOutput: "Typed Ada." },
+      { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed", rawOutput: "Sent hunter2.", content: [] },
+      { sessionUpdate: "tool_call", toolCallId: "c", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "••••••••" } }
     ];
     for (const update of updates)
       await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
 
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
     const input = { reference: "e1", text: "••••••••" };
-    Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input]]),
+    Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input], [null, null], [null, input]]),
       JSON.stringify(listener.details.map(t => [t.typed, JsonReader.fromValue(t.payload).toJson()["servedInput"] ?? null])));
   }
 

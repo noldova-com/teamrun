@@ -351,7 +351,7 @@ export class PiTurn {
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const isError = event.hasField(Resources.piIsErrorField) && event.readValue(Resources.piIsErrorField) === true;
     const output = PiTurn.outputOf(result);
-    const ended = Object.isNull(result) ? {} : { output: isError && call.isTyped ? TypedCallReader.failureOf(output) : output, isError };
+    const ended = Object.isNull(result) ? {} : { output: TypedCallReader.outputOf(call, output, isError), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,

@@ -435,7 +435,10 @@ export class CodexItemReaderTests {
     const type = { id: "m9", type: "mcpToolCall", server: "teamrun", tool: "browser_type", status: "completed",
       result: { content: [{ type: "text", text: "Typed." }] } };
     const whole = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", text: "hunter2" } }));
-    const misnamed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", value: "hunter2" } }));
+    const misnamed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, arguments: { reference: "e9", value: "hunter2" },
+      result: { content: [{ type: "text", text: "Typed hunter2." }] } }));
+    const failed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, status: "failed", result: null,
+      arguments: { reference: "e9", text: "hunter2", also: 1 }, error: { message: "Bad input: hunter2" } }));
     const other = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...type, server: "playwright",
       arguments: { reference: "e9", text: "Ada" } }));
     const input = { reference: "e9", text: CoreResources.maskedSecret };
@@ -445,6 +448,9 @@ export class CodexItemReaderTests {
     Assert.areEqual("hunter2", whole?.typed);
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }),
       JSON.stringify(misnamed?.payload));
+    Assert.isTrue(misnamed?.text.endsWith("Done.") === true);
+    Assert.areEqual("hunter2", failed?.typed);
+    Assert.isFalse(JSON.stringify([misnamed, failed?.payload]).includes("hunter2"));
     Assert.areEqual("{\"reference\":\"e9\",\"text\":\"Ada\"}", JSON.stringify(UsageValues.fieldOf(other?.payload, "arguments")));
   }
 

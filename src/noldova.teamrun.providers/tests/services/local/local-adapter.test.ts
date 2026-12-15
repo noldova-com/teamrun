@@ -1177,11 +1177,24 @@ export class LocalAdapterTests {
     await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
 
     const steps = turn.listener.details.filter(t => t.kind === DetailKind.Note);
-    Assert.areEqual(JSON.stringify(["The call failed.", "The call failed.", "The call failed.", "The call failed."]),
+    const keys = "The call failed, so the keys may not have been sent.";
+    Assert.areEqual(JSON.stringify([keys, keys, "The call failed.", keys]),
       JSON.stringify(steps.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t))));
     Assert.isFalse(JSON.stringify(steps).includes("hunter2"));
     Assert.areEqual(JSON.stringify({ terminal_id: "t1", keys: "hunter2" }), host.inputs[0]);
     Assert.isTrue(JSON.stringify(turn.server.messages(1)).includes("Bad input"));
+  }
+
+  @TestMethod
+  public async keepsNothingOfWhatATerminalWriteThatRanAnswersAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const outputs = turn.listener.details.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t));
+    Assert.areEqual(JSON.stringify(["The keys were sent."]), JSON.stringify(outputs));
   }
 
   @TestMethod

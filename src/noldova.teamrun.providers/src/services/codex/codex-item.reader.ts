@@ -251,9 +251,10 @@ export class CodexItemReader {
     }
     this.terminalSecrets.note(report);
 
-    const shown = text.slice(0, Resources.maximumToolResultLength);
     const isServed = server === ProtocolResources.mcpServerName;
     const typed = isServed ? TypedCallReader.read(args, tool) : new TypedCall(null, args, null);
+    const output = Object.isNull(typed.text) ? TypedCallReader.outputOf(typed, text, status === Resources.failedItemStatus) : text;
+    const shown = output.slice(0, Resources.maximumToolResultLength);
     const input = typed.input;
     const isKept = !Object.isNull(input) && JSON.stringify(input).length <= Resources.maximumItemJsonLength;
     const call = Resources.formatMcpToolCall(server, tool);

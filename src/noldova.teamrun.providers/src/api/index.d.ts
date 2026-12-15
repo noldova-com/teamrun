@@ -6450,13 +6450,21 @@ export declare class Resources {
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
   public static readonly terminalAwaitingSecretMark: string;
-  /** TeamRun's tools that type text. */
-  public static readonly typedTools: readonly TypedTool[];
+  /** Terminal's tool that types keys, by its input's fields. */
+  public static readonly typedTerminalTool: TypedTool;
+  /** Browser's tool that types text into a page, by its input's fields. */
+  public static readonly typedPageTool: TypedTool;
   /** Matches one of those tools' names at a text's start, alone or as an MCP tool of the server `teamrun`. */
   public static readonly typedToolNamePattern: RegExp;
-  /** Matches a module's own refusal, other than of an invalid input, which may repeat the input. */
-  public static readonly typedToolRefusalPattern: RegExp;
-  /** What a failed typing call's step keeps when its error isn't a module's own refusal. */
+  /** What a step says when a `terminal_write` ended: its result itself isn't kept. */
+  public static readonly terminalKeysSent: string;
+  /** What a step says when a `terminal_write` failed for a reason Terminal doesn't give in one of `terminalKeysRefusals`. */
+  public static readonly terminalKeysFailed: string;
+  /** What a step says of each of Terminal's known reasons, with the pattern that matches the whole error. */
+  public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp>;
+  /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
+  public static readonly typedCallDone: string;
+  /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
@@ -12799,23 +12807,16 @@ export declare class TypedTool {
   public readonly target: string;
   /** The field that holds the typed text, such as `keys`. */
   public readonly typed: string;
-  /** The input's other fields, which hold no typed text. */
-  public readonly others: readonly string[];
+  /** The input's other fields that hold text, but no typed text. */
+  public readonly texts: readonly string[];
+  /** The input's other fields that are `true` or `false`. */
+  public readonly flags: readonly string[];
   /** Whether the typed text goes beside the step, in memory, so a step whose field turns out not to be secret can show it. */
   public readonly isRestorable: boolean;
 
-  public constructor(name: string, target: string, typed: string, others: readonly string[], isRestorable: boolean);
+  public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], isRestorable: boolean);
 
-  /** Whether an input has both of the tool's fields, whatever they hold. */
-  public isIn(input: JsonObject): boolean;
-
-  /** Whether a text that can't be read as JSON holds both fields' names. */
-  public isNamedIn(text: string): boolean;
-
-  /** Whether both fields hold text. */
-  public isReadable(input: JsonObject): boolean;
-
-  /** Whether both fields hold text and the input has no field the tool doesn't take. */
+  /** Whether both fields hold text and every other field is one the tool takes, of its type. */
   public isWhole(input: JsonObject): boolean;
 
   /** The input with `••••••••` in place of the typed text. */
@@ -12857,13 +12858,22 @@ export declare class TypedCallReader {
   public static nameIn(text: string): string | null;
 
   /**
-   * What to keep of a failed typing call's output: a tool's own refusal, such as `Refused (terminal.awaitingSecret): …`, or else only that
-   * the call failed.
+   * What to keep of a call's output. Any other call's stays as it came. A `terminal_write` keeps none of its result, only TeamRun's own words for
+   * whether the keys were sent. A `browser_type` keeps that it failed, or its output while its typed text is at hand to be hidden in it.
    */
-  public static failureOf(text: string): string;
+  public static outputOf(call: TypedCall, text: string, isError: boolean): string;
+
+  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
+  public static withoutCopies(value: JsonValue, name: string): JsonValue;
+
+  /** Whether a JSON value is an object, not an array. */
+  public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
-/** An ACP tool call without the text it types, split before its fields are cut, titled or noted. */
+/**
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
+ */
 export declare class AcpTypedCall {
   /** The call to keep: its tool's name as title, and its output only once it ended. */
   public readonly tool: JsonObject;
@@ -12890,6 +12900,12 @@ export declare class TerminalToolReader {
    * @returns Whether the tool is `terminal_run` or `terminal_write`.
    */
   public static isStepTool(tool: string): boolean;
+
+  /** Whether a tool is `terminal_write`, by its own name or with its server's before it. */
+  public static isWrite(tool: string): boolean;
+
+  /** What a step says of a failed `terminal_write`: one of Terminal's known reasons, matched as a whole, or that the call failed, in TeamRun's words. */
+  public static writeFailureOf(text: string): string;
 
   /**
    * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code and the output from Terminal's

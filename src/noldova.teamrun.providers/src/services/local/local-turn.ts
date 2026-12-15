@@ -181,7 +181,7 @@ export class LocalTurn {
       itemId, null, typed.text));
     const result = await this.resultAsync(call, input, own, kind, summary);
     const isOwn = [LocalResources.deniedOutput, LocalResources.formatNoTool(call.name)].includes(result.output);
-    const output = result.isError && typed.isTyped && !isOwn ? TypedCallReader.failureOf(result.output) : result.output;
+    const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError);
     await this.listener.onDetailAsync(new TurnDetail(detailKind, summary,
       { tool: call.name, input: shown, toolUseId: call.id, ...shell, output, isError: result.isError }, itemId, null, typed.text));
     this.history.push(LocalChatMessage.tool(call.id, result.output));
