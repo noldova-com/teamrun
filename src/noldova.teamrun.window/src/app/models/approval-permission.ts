@@ -65,6 +65,18 @@ export class ApprovalPermission {
     });
   }
 
+  public static lineOf(approval: Approval): string | null {
+    if (!Resources.answerLineKinds.includes(approval.kind) || !Object.isNull(ApprovalPermission.subAgentOf(approval))
+      || !Object.isNull(ApprovalPermission.payloadTextOf(approval, Resources.askReasonField)))
+      return null;
+    const line = ApprovalPermission.shownSummaryOf(approval);
+    return line.includes(Resources.lineBreak) || line.endsWith(Resources.ellipsis) || UnseenCharacters.escape(line) !== line ? null : line;
+  }
+
+  public static wordsOf(approval: Approval): string {
+    return UnseenCharacters.escape(approval.kind === ApprovalKind.Permission ? approval.summary : ApprovalPermission.shownSummaryOf(approval));
+  }
+
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
   }
@@ -168,6 +180,9 @@ export class ApprovalPermission {
   }
 
   private static state(answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
-    return Object.isNull(answer) ? {} : { status: answer.status, decision: new PermissionDecision(answer.optionId, Resources.approvalDecidedBy, answer.answeredAt) };
+    if (Object.isNull(answer))
+      return {};
+    return String.isNullOrEmpty(answer.optionId) ? { status: answer.status }
+      : { status: answer.status, decision: new PermissionDecision(answer.optionId, Resources.approvalDecidedBy, answer.answeredAt) };
   }
 }

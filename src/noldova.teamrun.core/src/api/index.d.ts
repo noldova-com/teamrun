@@ -2369,13 +2369,15 @@ export interface IApprovalsService {
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
 
   /**
-   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given.
+   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given;
+   * with a reply, every approval of that reply in the conversation, of any status, instead.
    * @param params The conversation id.
    * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
    * since deleted to list from the first.
+   * @param messageId The reply whose every approval is listed; `null` or left out to list the pending approvals and questions.
    * @returns The approvals.
    */
-  listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * Finds an approval by id.
@@ -5610,6 +5612,11 @@ export declare class Resources {
    * Selects the JSON of a chat's pending approvals and questions stored after an approval, in stored order: `chatId`, the approval id or an empty string.
    */
   public static readonly selectListedApprovalsByChat: string;
+  /**
+   * Selects the JSON of a reply's approvals of any status in a chat, stored after an approval,
+   * in stored order: `messageId`, `chatId`, the approval id or an empty string.
+   */
+  public static readonly selectApprovalsByReply: string;
   /**
    * Selects the JSON of a message's pending approvals: `messageId`.
    */
@@ -11309,7 +11316,7 @@ export declare class ApprovalsService implements IApprovalsService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  public listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * @inheritdoc

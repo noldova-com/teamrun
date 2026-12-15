@@ -47,7 +47,8 @@ describe("the organization messages page's docs shot of a manager's chat that sa
     [new MessageDetail(0, DetailKind.Note, "Bob waits for the person's answer.", { source: "wentAhead", chatId: "org-bob", messageId: "r1", teammateName: "Bob" }, at)],
     null, at, null, at);
   const ask = new Approval("ap1", "r1", ApprovalKind.Command, "exec", "npm run dev", null,
-    [new ApprovalOption("yes", "Approve", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null);
+    [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption("no", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null);
   const teammates = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t")];
   const clock = new FakeClock(Date.parse(at) + 12_000);
   let context: FakeWindowPartContext;
@@ -89,7 +90,7 @@ describe("the organization messages page's docs shot of a manager's chat that sa
     AppearanceFixture.reset();
   });
 
-  it("shows that Bob is waiting for the person's answer, with the chat to open, in light and dark", async () => {
+  it("shows that Bob is waiting for the person's answer, with the chat to open and the request to answer, in light and dark", async () => {
     const line = (): HTMLElement | null => {
       fixture.detectChanges();
       return element().querySelector<HTMLElement>("nol-teamrun-waiting-line");
@@ -100,6 +101,8 @@ describe("the organization messages page's docs shot of a manager's chat that sa
     await Wait.until(() => expect(store.selectedConversationId()).toBe("org-alice"));
     await Wait.until(() => expect(line()?.textContent).toContain("Bob is waiting for your answer in"));
     await Wait.until(() => expect(line()?.querySelector("button")?.textContent).toBe("Organization · Bob"));
+    await Wait.until(() => expect([...line()?.querySelectorAll(".nol-teamrun-answer-buttons button") ?? []].map(t => t.textContent.trim()))
+      .toEqual(["Allow", "Deny"]));
     await DocsShot.takeAsync("organization-teammate-waiting", DocsShot.rowOf(Required.of(line())));
   });
 });

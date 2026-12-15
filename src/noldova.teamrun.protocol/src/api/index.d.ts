@@ -11439,10 +11439,11 @@ export declare class BackgroundTasksClearedPayload {
 }
 
 /**
- * Parameters of `ApprovalList`: a chat, and the last approval id a reader got, after which it reads on.
+ * Parameters of `ApprovalList`: a chat, the last approval id a reader got, after which it reads on, and an optional reply.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape. A payload of `ChatIdParams`, with no `afterId`, reads from the first.
+ * Without a reply, the list holds the chat's pending requests and its questions; with one, every request of that reply, answered or not.
  */
 export declare class ApprovalListParams {
   /** The `Chat` id. */
@@ -11451,17 +11452,21 @@ export declare class ApprovalListParams {
   /** The last approval id the reader got, or `null` to read from the first. */
   public readonly afterId: string | null;
 
+  /** The reply whose every request the list holds, or `null` for the chat's pending requests and its questions. */
+  public readonly messageId: string | null;
+
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param afterId The last approval id the reader got; `null` by default.
-   * @throws ArgumentException when `chatId`, or a given `afterId`, is blank.
+   * @param messageId The reply whose every request the list holds; `null` by default.
+   * @throws ArgumentException when `chatId`, or a given `afterId` or `messageId`, is blank.
    */
-  public constructor(chatId: string, afterId?: string | null);
+  public constructor(chatId: string, afterId?: string | null, messageId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, with `chatId` and an optional `afterId`.
+   * @param value The untrusted value, with `chatId` and an optional `afterId` and `messageId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type.
@@ -11471,7 +11476,7 @@ export declare class ApprovalListParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId` and `afterId`.
+   * @returns The object with `chatId`, `afterId` and `messageId`.
    */
   public toJson(): JsonObject;
 }

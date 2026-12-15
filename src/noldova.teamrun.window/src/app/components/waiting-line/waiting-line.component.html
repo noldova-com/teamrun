@@ -16,3 +16,66 @@ LICENSE file in the root directory of this source tree.
     }
     {{ time() }}</span>
 </p>
+@for (row of rows(); track row.approval.id) {
+  <div class="nol-teamrun-answer-row" [class.nol-teamrun-answer-next]="isNext(row)" [attr.data-nol-teamrun-approval]="row.approval.id">
+    <button type="button" class="nol-teamrun-answer-toggle" [id]="toggleId(row)" [attr.aria-expanded]="isOpen(row)"
+      [attr.aria-controls]="isOpen(row) ? cardId(row) : null"
+      (click)="toggle(row)">
+      <span class="nol-teamrun-answer-chevron material-symbols-rounded"
+        aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
+      @if (isOpen(row)) {
+        <span class="nol-teamrun-answer-kind">{{ resources.answerLineHide }}</span>
+      } @else {
+        @if (headingOf(row); as heading) {
+          <span class="nol-teamrun-answer-kind">{{ heading }}</span>
+        }
+        <span class="nol-teamrun-answer-words" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
+        @if (row.risk; as risk) {
+          <span class="nol-teamrun-answer-risk" [class.nol-teamrun-answer-high]="row.isHighRisk">
+            <span class="nol-teamrun-answer-risk-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineRiskGlyphs[risk] }}</span>
+            {{ resources.formatAnswerLineRisk(risk) }}
+          </span>
+        }
+      }
+    </button>
+    @if (isRefused(row)) {
+      <span class="nol-teamrun-answer-refused" role="status">{{ resources.answerLineRefused }}</span>
+    } @else if (row === first() && !isOpen(row)) {
+      <span class="nol-teamrun-answer-buttons">
+        @if (row.isQuestion) {
+          <button type="button" nol-button [variant]="secondary" (click)="toggle(row)">{{ resources.answerLineAnswer }}</button>
+        } @else {
+          @if (allowsOnLine(row) && row.allow; as allowed) {
+            <button type="button" nol-button [variant]="secondary" [busy]="isSendingOf(row, allowed.id)" [attr.aria-disabled]="isSending(row) ? 'true' : null"
+              (click)="allow(row, $event)">{{ labelOf(allowed.label) }}</button>
+          } @else {
+            <button type="button" nol-button [variant]="secondary" (click)="toggle(row)">{{ resources.answerLineReview }}</button>
+          }
+          @if (row.deny; as denied) {
+            <button type="button" nol-button [variant]="secondary" [busy]="isSendingOf(row, denied.id)" [attr.aria-disabled]="isSending(row) ? 'true' : null"
+              (click)="deny(row, $event)">{{ labelOf(denied.label) }}</button>
+          }
+        }
+      </span>
+    }
+    @if (row.outcome; as outcome) {
+      <p class="nol-teamrun-answer-outcome" [class.nol-teamrun-answer-allowed]="row.isAllowed" [class.nol-teamrun-answer-denied]="row.isDenied">
+        <span class="nol-teamrun-answer-outcome-glyph material-symbols-rounded" aria-hidden="true">{{ row.outcomeGlyph }}</span>
+        <span class="nol-teamrun-answer-outcome-label">{{ outcome }}</span>
+        @if (decidedText(row); as decided) {
+          <span class="nol-teamrun-answer-decided-by">{{ decided }}</span>
+        }
+      </p>
+    }
+  </div>
+  @if (isOpen(row)) {
+    <div class="nol-teamrun-answer-card" [id]="cardId(row)">
+      @if (requestOf(row); as request) {
+        <nol-permission-card [request]="request" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
+      } @else {
+        <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [chatTitleOf]="chatTitleOf"
+          (answered)="answer(row, $event)" (skipped)="skip(row)" />
+      }
+    </div>
+  }
+}

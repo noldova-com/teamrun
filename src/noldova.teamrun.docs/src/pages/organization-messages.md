@@ -68,10 +68,21 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 ## When a teammate waits for you
 
 When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line, with who waits and the chat it waits in.
-Choose the chat in the line to open it and answer there.
-Once you've answered, or the request was withdrawn, the line says that the teammate waited.
+Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
-![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open](/screenshots/organization-teammate-waiting.png)
+- **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
+  They show only when the row shows everything the card would: one command, with its folder when it names one, or one file, with no warning, reason or sub-agent.
+- **Review** shows instead of **Allow** for anything the row can't show whole, such as a warning, a second line or a second file, a reason, or a command the row has to cut.
+  It opens the request's own card under the row, with every option it offers.
+- **Answer** opens a question's card.
+
+Only the oldest request has buttons; the ones after it say **Next:** and can be opened to read.
+Once you've answered, each row says how: **Allowed once** or **Denied** with when you answered, or **Withdrawn** when the reply ended first.
+If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
+Choose the chat in the line to open it and answer there instead.
+Once every request is answered, or withdrawn, the line says that the teammate waited.
+
+![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
 
 ## Organization chats
 

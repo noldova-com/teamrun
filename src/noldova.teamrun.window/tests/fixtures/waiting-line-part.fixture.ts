@@ -10,11 +10,12 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Approval, ApprovalStatus, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalDecideParams, ApprovalListParams, ApprovalStatus, EventName, MethodName } from "@noldova/teamrun.protocol";
 
 import { WaitingLineComponent } from "../../src/app/components/waiting-line/waiting-line.component";
 import type { WaitingNote } from "../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { TimeFormatService } from "../../src/app/services/time-format.service";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { OrganizationChats } from "./organization-chats.fixture";
 import { PartReads } from "./part-reads.fixture";
@@ -38,16 +39,55 @@ export class WaitingLinePart {
     return PartReads.elementOf(this.fixture.nativeElement);
   }
 
-  public static async createAsync(note: WaitingNote): Promise<WaitingLinePart> {
+  public static async createAsync(note: WaitingNote, approvals: readonly Approval[] = [SampleData.approval]): Promise<WaitingLinePart> {
     const context = SampleData.createContext();
     new TeammateFixture(context);
     OrganizationChats.answer(context);
-    context.answer(MethodName.ApprovalListPending, () => [SampleData.approval.toJson()]);
+    context.answer(MethodName.ApprovalListPending, () => approvals.filter(t => t.status === ApprovalStatus.Pending).map(t => t.toJson()));
+    context.answer(MethodName.ApprovalList, t => {
+      const params = ApprovalListParams.fromJson(t);
+      return Object.isNull(params.afterId) && params.messageId === note.messageId && params.chatId === note.chatId ? approvals.map(u => u.toJson()) : [];
+    });
+    context.answer(MethodName.ApprovalDecide, t => {
+      const { approvalId, optionId } = ApprovalDecideParams.fromJson(t);
+      const asked = approvals.find(u => u.id === approvalId) ?? SampleData.approval;
+      return asked.withDecision(optionId, SampleData.timestamp).toJson();
+    });
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     const part = new WaitingLinePart(context, note);
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await part.fixture.whenStable();
     return part;
+  }
+
+  public static decided(): string {
+    return TestBed.inject(TimeFormatService).dateTime(SampleData.timestamp);
+  }
+
+  public rows(): HTMLElement[] {
+    return [...this.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-row")];
+  }
+
+  public rowTexts(): string[] {
+    return this.rows().map(t => t.textContent.replaceAll(/\s+/gu, " ").trim());
+  }
+
+  public buttonsOf(index: number): string[] {
+    return [...this.rows()[index]?.querySelectorAll<HTMLElement>(".nol-teamrun-answer-buttons button") ?? []].map(t => t.textContent.trim());
+  }
+
+  public button(index: number, label: string): HTMLButtonElement {
+    const found = [...this.rows()[index]?.querySelectorAll<HTMLButtonElement>("button") ?? []].find(t => t.textContent.trim() === label);
+    return PartReads.buttonOf(found);
+  }
+
+  public async showAsync(count: number): Promise<void> {
+    await Wait.until(() => expect(this.rows()).toHaveLength(count));
+    await this.fixture.whenStable();
+  }
+
+  public emitApproval(approval: Approval): void {
+    this.context.emit(EventName.ApprovalUpdated, approval.toJson());
   }
 
   public glyph(): string | undefined {

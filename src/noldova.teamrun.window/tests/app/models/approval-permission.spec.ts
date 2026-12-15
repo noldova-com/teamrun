@@ -336,4 +336,27 @@ describe("ApprovalPermission", () => {
       [PermissionStatus.SendFailed, "yes", "You", "2026-09-10T08:30:00.000Z"]
     ]);
   });
+
+  it("puts on one line only a whole command, file change or tool with no sub-agent or reason, and reads a permission request by its title", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const asked = (kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval => new Approval("ap1", "m2", kind, "Bash", summary, payload,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const requests = [asked(ApprovalKind.Command, "npm test"), asked(ApprovalKind.FileChange, "src/a.ts"), asked(ApprovalKind.Tool, "Read notes"),
+      asked(ApprovalKind.Command, "npm run docs:build…", { command: "npm run docs:build" }), asked(ApprovalKind.Command, "npm run docs:build…"),
+      asked(ApprovalKind.Command, "npm test\nnpm run lint"), asked(ApprovalKind.Command, `npm ${flip}test`),
+      asked(ApprovalKind.Command, "npm test", { subAgent: "Explore the parser" }), asked(ApprovalKind.Command, "npm test", { askReason: "It removes files" }),
+      permission(RequestRisk.High, [])];
+
+    expect(requests.map(t => ApprovalPermission.lineOf(t)))
+      .toEqual(["npm test", "src/a.ts", "Read notes", "npm run docs:build", null, null, null, null, null, null]);
+    expect(requests.map(t => ApprovalPermission.wordsOf(t)).slice(3)).toEqual(["npm run docs:build", "npm run docs:build…", "npm test\nnpm run lint",
+      UnseenCharacters.escape(`npm ${flip}test`), "npm test", "npm test", "Delete the chat \"Old\""]);
+  });
+
+  it("shows a withdrawn request's status without a decision", () => {
+    const withdrawn = new ApprovalAnswer("", PermissionStatus.Withdrawn, new Date(SampleData.timestamp));
+    const shown = ApprovalPermission.toRequest(SampleData.approval, "Alice", withdrawn, "Codex");
+
+    expect([shown.status, shown.decision, shown.chosenOption]).toEqual([PermissionStatus.Withdrawn, null, null]);
+  });
 });

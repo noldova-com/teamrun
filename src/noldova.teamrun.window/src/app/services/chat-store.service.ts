@@ -333,6 +333,8 @@ export class ChatStoreService {
   private readonly whileReplyingSignal: WritableSignal<MessageDelivery> = signal(MessageDelivery.Steer);
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
+  private readonly readReplies: Set<string> = new Set();
+  private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
   private dataFolderRead: Promise<void> | null = null;
   private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
@@ -1175,6 +1177,20 @@ export class ChatStoreService {
 
   public answerOf(approvalId: string): ApprovalAnswer | null {
     return this.answersSignal().get(approvalId) ?? null;
+  }
+
+  public isAnswerRefused(approvalId: string): boolean {
+    return this.refusedAnswersSignal().has(approvalId);
+  }
+
+  public async readReplyApprovals(conversationId: string, messageId: string): Promise<void> {
+    if (this.readReplies.has(messageId))
+      return;
+    this.readReplies.add(messageId);
+    const isRead = await this.attempt(() => this.listReplyApprovals(conversationId, messageId),
+      this.actionFailed(ChatAction.ShowRequests, messageId, conversationId));
+    if (!isRead)
+      this.readReplies.delete(messageId);
   }
 
   public loadedCatalogOf(message: Message): ModelCatalog | undefined {
@@ -3631,10 +3647,27 @@ export class ChatStoreService {
       this.upsertApproval(Approval.fromJson(await this.request(MethodName.ApprovalDecide, new ApprovalDecideParams(approvalId, optionId, answers).toJson())));
     }
     catch (error) {
-      const withdrawn = this.approvalsSignal().find(t => t.id === approvalId && ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, t.messageId));
+      if (ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, approvalId))
+        this.refusedAnswersSignal.update(t => new Set([...t, approvalId]));
+      const withdrawn = this.approvalsSignal().find(t => t.id === approvalId && t.status === ApprovalStatus.Pending
+        && ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, t.messageId));
       if (Object.isUndefined(withdrawn))
         throw error;
       this.upsertApproval(withdrawn.withCancellation(new Date().toISOString()));
+    }
+  }
+
+  private async listReplyApprovals(conversationId: string, messageId: string): Promise<void> {
+    const events = this.beginSnapshot();
+    try {
+      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t, messageId).toJson(), []);
+      this.learnChats(new Map([[messageId, conversationId]]));
+      for (const approval of listed)
+        this.upsertApproval(approval);
+      this.replaySnapshot(events);
+    }
+    finally {
+      this.snapshots.delete(events);
     }
   }
 

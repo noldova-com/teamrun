@@ -26,9 +26,11 @@ export class ApprovalsService implements IApprovalsService {
     this.context = context;
   }
 
-  public async listAsync(params: ChatIdParams, afterId: string | null = null): Promise<readonly Approval[]> {
-    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectListedApprovalsByChat, [params.chatId, afterId ?? String.empty])))
-      .map(t => ApprovalsService.read(t));
+  public async listAsync(params: ChatIdParams, afterId: string | null = null, messageId: string | null = null): Promise<readonly Approval[]> {
+    const query = Object.isNull(messageId)
+      ? new SqlQuery(Resources.selectListedApprovalsByChat, [params.chatId, afterId ?? String.empty])
+      : new SqlQuery(Resources.selectApprovalsByReply, [messageId, params.chatId, afterId ?? String.empty]);
+    return (await this.context.database.connection.queryAsync(query)).map(t => ApprovalsService.read(t));
   }
 
   public async listPendingAllAsync(transaction?: SqlTransaction, afterId: string | null = null): Promise<readonly Approval[]> {

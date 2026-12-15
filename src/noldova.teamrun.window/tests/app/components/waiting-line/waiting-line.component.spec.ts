@@ -6,17 +6,57 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApprovalStatus } from "@noldova/teamrun.protocol";
+import { TestBed } from "@angular/core/testing";
 
+import type { JsonValue } from "@noldova/context.json";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, ErrorCode, MethodName, QuestionOption }
+  from "@noldova/teamrun.protocol";
+
+import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
 import { WaitingLinePart } from "../../../fixtures/waiting-line-part.fixture";
 
 describe("WaitingLineComponent", () => {
+  const at = SampleData.timestamp;
+  const later = new Date(Date.parse(at) + 1_000).toISOString();
+  const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
+    new ApprovalOption("session", "Allow for this session", ApprovalOutcome.Approved, ApprovalScope.Session),
+    new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)];
+  const ask = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null, offered: readonly ApprovalOption[] = options, createdAt: string = at,
+    nativeKind: string = "commandExecution"): Approval => new Approval(id, "m2", kind, nativeKind, summary, payload, offered,
+      ApprovalStatus.Pending, null, createdAt, null);
+  const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
+  const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
+  const note = new WaitingNote("org-bob", "m2", "Bob", at);
   let part: WaitingLinePart;
+
+  const wordsIn = (root: Element | null | undefined): string | undefined => {
+    if (Object.isNullOrUndefined(root))
+      return undefined;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const words: string[] = [];
+    for (let node = walker.nextNode(); !Object.isNull(node); node = walker.nextNode())
+      words.push(node.textContent?.trim() ?? "");
+    return words.filter(t => t.length > 0).join(" ");
+  };
+  const outcomeOf = (index: number): string | undefined => wordsIn(part.rows()[index]?.querySelector(".nol-teamrun-answer-outcome"));
+  const wordsOf = (index: number): string | undefined => wordsIn(part.rows()[index]?.querySelector(".nol-teamrun-answer-toggle"));
+  const widen = async (width: number): Promise<void> => {
+    part.root.style.width = `${width}px`;
+    await Wait.until(() => expect(part.root.clientWidth).toBe(width));
+    await part.fixture.whenStable();
+  };
 
   afterEach(() => part.release());
 
@@ -46,5 +86,234 @@ describe("WaitingLineComponent", () => {
 
     expect([named, part.text(), part.root.querySelector("button")]).toEqual([`Bob waited for your answer in Organization · Bob · ${SessionResets.time()}`,
       `A teammate waited for your answer in a deleted chat · ${SessionResets.time()}`, null]);
+  });
+
+  it("answers a short command from the line through the same path as the card, and then shows what happened", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    const shown = [wordsOf(0), part.buttonsOf(0)];
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect([...shown, part.context.parametersOf(MethodName.ApprovalDecide), part.buttonsOf(0), outcomeOf(0)])
+      .toEqual([`${Resources.answerLineClosedGlyph} Run a command npm run docs:build`, ["Allow", "Deny"], { approvalId: "a1", optionId: "allow" }, [],
+        `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`]);
+  });
+
+  it("shows only the time of a decision made today, as the card does", async () => {
+    TestBed.overrideProvider(ClockService, { useValue: new FakeClock(Date.parse(later)) });
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later)]);
+    await part.showAsync(1);
+
+    expect(outcomeOf(0)).toBe(`${Resources.answerLineAllowedGlyph} Allowed once You, ${TestBed.inject(TimeFormatService).time(later)}`);
+  });
+
+  it("denies from the line with the request's own words for its buttons", async () => {
+    const ownWords = ask("a6", ApprovalKind.Command, "npm run docs:build", null,
+      [new ApprovalOption("run", "Run once", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption("skip", "Don't run", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+    part = await WaitingLinePart.createAsync(note, [ownWords]);
+    await part.showAsync(1);
+    const shown = part.buttonsOf(0);
+    part.button(0, "Don't run").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect([shown, outcomeOf(0)]).toEqual([["Run once", "Don't run"], `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`]);
+  });
+
+  it.each([
+    ["a warning", ask("w", ApprovalKind.Permission, "Type into \"Card number\" on pay.example.com",
+      { module: "browser", subject: "pay.example.com", risk: "High", details: [] },
+      [options[0]!, options[2]!])],
+    ["a cut request", ask("c", ApprovalKind.Command, "node scripts/move-notes.ts --from notes/2025 --to archive…")],
+    ["a second line", ask("l", ApprovalKind.Command, "npm run build\n&& npm test")],
+    ["a reason", ask("r", ApprovalKind.Command, "npm run build", { [Resources.askReasonField]: "To check the docs" })],
+    ["a second file", ask("f", ApprovalKind.FileChange, "src/a.ts\nsrc/b.ts")],
+    ["a sub-agent", ask("s", ApprovalKind.Command, "npm run build", { [Resources.subAgentField]: "Explorer" })],
+    ["an unseen character", ask("u", ApprovalKind.Command, "npm run build‮")],
+    ["two ways to allow once", ask("t", ApprovalKind.Command, "npm run build", null, [options[0]!,
+      new ApprovalOption("allow2", "Allow here", ApprovalOutcome.Approved, ApprovalScope.Once),
+      options[2]!])]
+  ])("shows Review instead of Allow for %s, and Review opens the card", async (_name, approval) => {
+    part = await WaitingLinePart.createAsync(note, [approval]);
+    await part.showAsync(1);
+    const shown = part.buttonsOf(0);
+    part.button(0, Resources.answerLineReview).click();
+    await part.fixture.whenStable();
+    const toggle = PartReads.one(part.root, ".nol-teamrun-answer-toggle");
+
+    expect([shown, toggle.getAttribute("aria-expanded"), part.root.querySelectorAll(".nol-teamrun-answer-card nol-permission-card").length, wordsOf(0)])
+      .toEqual([[Resources.answerLineReview, "Deny"], "true", 1, `${Resources.answerLineOpenGlyph} ${Resources.answerLineHide}`]);
+  });
+
+  it("shows each warning's risk on the line with the card's icon for it, and stresses only a high one", async () => {
+    const risks = ["Low", "Medium", "High"];
+    part = await WaitingLinePart.createAsync(note, risks.map(t => ask(`w-${t}`, ApprovalKind.Permission, "Type into a field",
+      { module: "browser", subject: "pay.example.com", risk: t, details: [] }, [options[0]!, options[2]!])));
+    await part.showAsync(3);
+
+    expect([PartReads.texts(part.root, ".nol-teamrun-answer-risk").sort(), PartReads.texts(part.root, ".nol-teamrun-answer-high")])
+      .toEqual([["info Low risk", "report High risk", "warning Medium risk"], ["report High risk"]]);
+  });
+
+  it("keeps Allow for a command with its folder while the line shows them whole, and shows Review once the line cuts them", async () => {
+    const terminal = ask("t", ApprovalKind.Command, "npm run docs:build…", { command: "npm run docs:build", cwd: "/work/trail-notes" },
+      options, at, Resources.approvalTerminalNativeKind);
+    part = await WaitingLinePart.createAsync(note, [terminal]);
+    await widen(900);
+    await part.showAsync(1);
+    const wide = part.buttonsOf(0);
+    await widen(320);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
+    await widen(330);
+    const slightlyWider = part.buttonsOf(0);
+    await widen(900);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+
+    expect([wide, slightlyWider, wordsOf(0)]).toEqual([["Allow", "Deny"], [Resources.answerLineReview, "Deny"],
+      `${Resources.answerLineClosedGlyph} Run a command npm run docs:build in /work/trail-notes`]);
+  });
+
+  it("asks a question with Answer alone, which opens the question card, and answers through it", async () => {
+    const unit = new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false);
+    const question = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
+      [new ApprovalOption(Resources.answerOptionId, "Answer", ApprovalOutcome.Approved, ApprovalScope.Once),
+        new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null, [unit]);
+    part = await WaitingLinePart.createAsync(note, [question]);
+    await part.showAsync(1);
+    const shown = [wordsOf(0), part.buttonsOf(0)];
+    part.button(0, Resources.answerLineAnswer).click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-question-card-skip")).not.toBeNull());
+    PartReads.one(part.root, ".nol-teamrun-question-card-skip").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ApprovalDecide)).toBe(1));
+
+    expect([...shown, part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([`${Resources.answerLineClosedGlyph} Answer a question Which unit?`,
+      [Resources.answerLineAnswer], { approvalId: "q1", optionId: Resources.skipOptionId }]);
+  });
+
+  it("gives only the oldest request buttons, names the next one, and moves the buttons on once the first is answered", async () => {
+    part = await WaitingLinePart.createAsync(note, [file, command]);
+    await part.showAsync(2);
+    const before = [wordsOf(1), part.buttonsOf(0), part.buttonsOf(1), part.rows()[1]!.classList.contains("nol-teamrun-answer-next")];
+    part.emitApproval(command.withDecision("allow", later));
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual(["Allow", "Deny"]));
+
+    expect([...before, outcomeOf(0), wordsOf(1)]).toEqual([`${Resources.answerLineClosedGlyph} Next: Change files src/notes/trail-form.ts`,
+      ["Allow", "Deny"], [], true,
+      `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`,
+        `${Resources.answerLineClosedGlyph} Change files src/notes/trail-form.ts`]);
+  });
+
+  it("refuses an answer to a request answered elsewhere first and says so, then shows how it was answered", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    part.context.refuse(MethodName.ApprovalDecide, ErrorCode.Conflict, "Not pending", "a1");
+    await part.showAsync(1);
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(PartReads.text(part.root, ".nol-teamrun-answer-refused")).toBe(Resources.answerLineRefused));
+    const refused = part.buttonsOf(0);
+    part.emitApproval(command.withDecision("deny", later));
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect([refused, outcomeOf(0), PartReads.text(part.root, ".nol-teamrun-answer-refused")])
+      .toEqual([[], `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`, Resources.answerLineRefused]);
+  });
+
+  it("keeps the real outcome when the reply ended after the request was answered", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    part.context.answer(MethodName.ApprovalDecide, () => {
+      part.emitApproval(command.withDecision("allow", later));
+      throw new RefusedError("Not open", ErrorCode.Conflict, "m2");
+    });
+    await part.showAsync(1);
+    part.button(0, "Deny").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+    await part.fixture.whenStable();
+
+    expect([outcomeOf(0), ChatStoreService.of(part.context).approvalsOf("m2")[0]?.status])
+      .toEqual([`${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`, ApprovalStatus.Approved]);
+  });
+
+  it("says a request was withdrawn when its reply ended before the answer", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    part.context.refuse(MethodName.ApprovalDecide, ErrorCode.Conflict, "Not open", "m2");
+    await part.showAsync(1);
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect([outcomeOf(0), part.buttonsOf(0)]).toEqual([`${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`, []]);
+  });
+
+  it("shows what happened to every request of the reply after a restart, answered, denied for the session or withdrawn", async () => {
+    const question = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null, [new ApprovalOption(Resources.skipOptionId, "Skip",
+      ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Denied, Resources.skipOptionId, at, later,
+      [new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)]);
+    const session = ask("a3", ApprovalKind.Command, "npm test").withDecision("session", later);
+    const denied = ask("a4", ApprovalKind.Command, "npm run lint").withDecision("deny", later);
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later), session, denied, question]);
+    await part.showAsync(5);
+
+    expect([part.glyph(), part.rows().map((_t, i) => outcomeOf(i)), part.root.querySelectorAll(".nol-teamrun-answer-buttons").length])
+      .toEqual([Resources.usageStoppedGlyph, [
+      `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`,
+      `${Resources.answerLineAllowedGlyph} Allow for this session You, ${WaitingLinePart.decided()}`,
+      `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`, `${Resources.answerLineDeniedGlyph} Skipped`,
+      `${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`], 0]);
+  });
+
+  it("opens an answered request's card with its outcome and no buttons", async () => {
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later)]);
+    await part.showAsync(2);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+    PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle").click();
+    await part.fixture.whenStable();
+    const cards = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-card")];
+
+    expect([cards.length, cards.map(t => t.querySelectorAll("[data-nol-option]").length),
+      cards.map(t => PartReads.text(t, ".nol-permission-card-outcome-label"))])
+      .toEqual([1, [0], ["Withdrawn"]]);
+  });
+
+  it("answers from the opened card and moves the focus back to the line after a keyboard answer", async () => {
+    part = await WaitingLinePart.createAsync(note, [command, file]);
+    await part.showAsync(2);
+    part.button(0, "Deny").focus();
+    part.button(0, "Deny").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Wait.until(() => expect(document.activeElement?.classList.contains("nol-teamrun-answer-toggle")).toBe(true));
+    const focused = document.activeElement?.id;
+    PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle").click();
+    await part.fixture.whenStable();
+    PartReads.buttonOf(part.root.querySelector(".nol-teamrun-answer-card [data-nol-option='allow']")).click();
+    await Wait.until(() => expect(part.context.count(MethodName.ApprovalDecide)).toBe(2));
+
+    expect([focused?.endsWith("-a1"), part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([true, { approvalId: "a1", optionId: "deny" }]);
+  });
+
+  it("sends one answer for a double press and none for a request no longer pending", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    const answer = new DeferredResponse();
+    part.context.answer(MethodName.ApprovalDecide, () => answer.promise);
+    await part.showAsync(1);
+    const allow = part.button(0, "Allow");
+    allow.click();
+    await part.fixture.whenStable();
+    allow.click();
+    answer.resolve(command.withDecision("allow", later).toJson());
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+    allow.click();
+
+    expect(part.context.count(MethodName.ApprovalDecide)).toBe(1);
+  });
+
+  it("reads one reply's requests once and tells when they can't be read", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    const store = ChatStoreService.of(part.context);
+    await store.readReplyApprovals("org-bob", "m2");
+    part.context.fail(MethodName.ApprovalList, "Core stopped");
+    await store.readReplyApprovals("org-bob", "m9");
+    await store.readReplyApprovals("org-bob", "m9");
+
+    expect([part.context.count(MethodName.ApprovalList), part.context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title])
+      .toEqual([4, Resources.chatActionTitles[ChatAction.ShowRequests]]);
   });
 });

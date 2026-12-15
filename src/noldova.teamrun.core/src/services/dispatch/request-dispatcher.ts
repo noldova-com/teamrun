@@ -692,7 +692,7 @@ export class RequestDispatcher {
         return (await this.engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(payload))).toJson();
       case MethodName.ApprovalList: {
         const params = ApprovalListParams.fromJson(payload);
-        return (await this.approvals.listAsync(new ChatIdParams(params.chatId), params.afterId)).map(t => t.toJson());
+        return (await this.approvals.listAsync(new ChatIdParams(params.chatId), params.afterId, params.messageId)).map(t => t.toJson());
       }
       case MethodName.ApprovalListPending:
         return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
