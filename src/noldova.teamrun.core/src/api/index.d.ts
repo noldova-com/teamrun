@@ -4159,8 +4159,6 @@ export declare class Resources {
   public static readonly pathSeparator: string;
   /** Name of a command step's exit code field: `exitCode`. */
   public static readonly exitCodeField: string;
-  /** Name of the field of a command that goes on in the background: `run_in_background`. */
-  public static readonly runInBackgroundField: string;
   /** The tool that runs a command in a terminal: `terminal_run`. */
   public static readonly terminalRunTool: string;
   /** The statuses of a step that hasn't ended. */

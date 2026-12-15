@@ -349,7 +349,6 @@ export class Resources {
   public static readonly backslash: string = "\\";
   public static readonly pathSeparator: string = "/";
   public static readonly exitCodeField: string = "exitCode";
-  public static readonly runInBackgroundField: string = "run_in_background";
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly runningStepStatuses: readonly string[] = ["pending", "in_progress", "inProgress"];
   public static readonly personFlagsMigrationId: string = "20261214210000_PersonFlags";
