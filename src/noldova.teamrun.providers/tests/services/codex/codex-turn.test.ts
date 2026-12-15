@@ -7,7 +7,7 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyPlan } from "@noldova/teamrun.protocol";
