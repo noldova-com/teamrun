@@ -294,9 +294,10 @@ A tool's input shows in the card's summary as up to 4 `key: value` pairs, separa
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 When the teammate runs on Pi, a model server or an ACP agent, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
-Text a teammate types on the computer is always stored masked, on its own or among several steps at once.
+Text a teammate types on the computer is stored masked too, on its own or among several steps at once, except in the ACP agents' calls described next.
 An ACP agent may not name the tool it calls, so TeamRun recognizes its own typing calls by what they send, and hides any call that has the fields one of its typing tools needs until it knows whose call it is.
 When another server's call with those fields fails, it stays hidden too.
+A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
 After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
