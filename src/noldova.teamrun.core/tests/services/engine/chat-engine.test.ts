@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CaptureOutcome, ChangeStatus, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
-import { ApprovalAsk, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
+import { ApprovalAsk, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult, UsageLimit } from "@noldova/teamrun.core";
 import {
   Approval,
   AttachmentContent,
@@ -454,6 +454,26 @@ export class ChatEngineTests {
     Assert.areEqual(1, host.listener.count(EventName.ApprovalCreated));
     Assert.areEqual(1, host.listener.count(EventName.ApprovalUpdated));
     Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
+  }
+
+  @TestMethod
+  public async keepsAMessageStoppedBeforeItsProviderGotItWithACancelledReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked = Promise.withResolvers<void>();
+    host.adapter.runTurn = async (_request, _listener, signal) => {
+      const stopped = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      asked.resolve();
+      await stopped;
+      return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(null, null, null, null), null);
+    };
+    const chat = await host.createChatAsync();
+
+    const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Keep me"));
+    await asked.promise;
+    const cancelled = await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(result)));
+    const sent = await host.messages.findAsync(result.sent.id);
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, "Keep me"]), JSON.stringify([cancelled.status, sent?.details.map(t => t.text).join("")]));
   }
 
   @TestMethod
