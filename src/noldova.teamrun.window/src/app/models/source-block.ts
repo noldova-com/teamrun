@@ -28,10 +28,6 @@ export class SourceBlock {
     return this.held;
   }
 
-  public get last(): SourceRow {
-    return this.lastRow;
-  }
-
   public get isFoldable(): boolean {
     return this.first.isFoldable;
   }

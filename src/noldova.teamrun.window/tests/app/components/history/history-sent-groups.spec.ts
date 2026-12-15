@@ -13,6 +13,7 @@ import {
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { RegroupedMessageCase } from "../../../fixtures/regrouped-message-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
@@ -47,10 +48,10 @@ describe("HistoryComponent with messages sent to other chats", () => {
     expect([feed.all(groupToggle).length, feed.all(sentToggle).length]).toEqual([0, 3]);
   });
 
-  it.each<[string, readonly string[], string, number]>([
-    ["shows a message opened on its own after its group was folded", [sentToggle], "true", 1],
-    ["stays folded when that message was closed again", [sentToggle, sentToggle], "false", 0]
-  ])("%s, once the messages group again", async (_, clicks, expanded, texts) => {
+  it.each([
+    new RegroupedMessageCase("shows a message opened on its own after its group was folded", [sentToggle], "true", 1),
+    new RegroupedMessageCase("stays folded when that message was closed again", [sentToggle, sentToggle], "false", 0)
+  ])("$name, once the messages group again", async ({ clicks, expanded, texts }) => {
     feed = new OtherChatsFeed().own("Tell them.", 0).replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Alice")], 0);
     await feed.openAsync();
     await feed.clickAsync(groupToggle);
