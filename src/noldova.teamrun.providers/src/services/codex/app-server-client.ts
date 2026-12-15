@@ -78,6 +78,10 @@ export class AppServerClient {
     return !Object.isNull(this.child) && !this.exited && Object.isNull(this.stoppedFor);
   }
 
+  public get hasExited(): boolean {
+    return Object.isNull(this.child) || this.exited;
+  }
+
   public get stopReason(): string | null {
     return this.stoppedFor;
   }

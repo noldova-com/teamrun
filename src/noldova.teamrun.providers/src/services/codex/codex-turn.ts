@@ -27,6 +27,7 @@ import type { CodexItemReader } from "./codex-item.reader.js";
 
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly threadId: string;
+  public readonly keyLabel: string | null;
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
@@ -47,7 +48,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private interrupting: boolean = false;
   private followUps: number = 0;
 
-  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream) {
+  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
+    keyLabel: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
 
     this.threadId = threadId;
@@ -55,6 +57,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.currentObserved = observed;
     this.itemReader = itemReader;
     this.stream = stream;
+    this.keyLabel = keyLabel;
   }
 
   public get turnId(): string | null {
@@ -258,8 +261,13 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   private async handleErrorAsync(params: JsonReader): Promise<void> {
     const error = params.readObject(Resources.errorField);
+    if (!Object.isNull(this.keyLabel) && CodexTurn.isUnauthorized(error)) {
+      this.stopping = true;
+      this.settle(TurnOutcome.Failed, Resources.formatCodexKeyRefused(this.keyLabel));
+      return;
+    }
     this.full ||= CodexTurn.isContextFull(error);
-    const message = error.readString(Resources.messageField);
+    const message = Object.isNull(this.keyLabel) ? error.readString(Resources.messageField) : CodexTurn.keyedTextOf(error);
     const willRetry = params.readBoolean(Resources.willRetryField);
     this.limited ||= !willRetry && CodexTurn.isUsageLimit(error);
     const text = `${willRetry ? Resources.retryableErrorPrefix : Resources.errorPrefix}${message}`;
@@ -284,12 +292,45 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.limited ||= !Object.isNull(error) && CodexTurn.isUsageLimit(error);
     if (this.full || (!Object.isNull(error) && CodexTurn.isContextFull(error)))
       this.settle(TurnOutcome.Failed, Resources.formatContextFull(Resources.codexDisplayName));
+    else if (Object.isNull(error))
+      this.settle(TurnOutcome.Failed, Resources.formatTurnStatus(status));
+    else if (Object.isNull(this.keyLabel))
+      this.settle(TurnOutcome.Failed, error.readString(Resources.messageField));
     else
-      this.settle(TurnOutcome.Failed, Object.isNull(error) ? Resources.formatTurnStatus(status) : error.readString(Resources.messageField));
+      this.settle(TurnOutcome.Failed, CodexTurn.isUnauthorized(error) ? Resources.formatCodexKeyRefused(this.keyLabel) : CodexTurn.keyedTextOf(error));
+  }
+
+  private static keyedTextOf(error: JsonReader): string {
+    const info = error.hasField(Resources.codexErrorInfoField) ? error.readValue(Resources.codexErrorInfoField) : null;
+    if (Object.isString(info))
+      return Resources.formatCodexKeyedFailure(Resources.codexErrorInfoKinds.includes(info) ? info : null, null);
+    if (!Object.isPlainObject(info))
+      return Resources.formatCodexKeyedFailure(null, null);
+    const entries = Object.entries(JsonReader.fromValue(info).toJson());
+    const first = entries.at(0);
+    if (Object.isUndefined(first))
+      return Resources.formatCodexKeyedFailure(null, null);
+    const [kind, detail] = first;
+    if (!Resources.codexErrorInfoKinds.includes(kind))
+      return Resources.formatCodexKeyedFailure(null, null);
+    const status = Object.isPlainObject(detail) ? JsonReader.fromValue(detail).toJson()[Resources.httpStatusCodeField] : null;
+    return Resources.formatCodexKeyedFailure(kind, Object.isNumber(status) ? status : null);
   }
 
   private static isUsageLimit(error: JsonReader): boolean {
     return error.hasField(Resources.codexErrorInfoField) && error.readValue(Resources.codexErrorInfoField) === Resources.codexUsageLimitExceeded;
+  }
+
+  private static isUnauthorized(error: JsonReader): boolean {
+    const info = error.hasField(Resources.codexErrorInfoField) ? error.readValue(Resources.codexErrorInfoField) : null;
+    if (info === Resources.codexUnauthorized)
+      return true;
+    if (!Object.isPlainObject(info))
+      return false;
+    for (const failure of Object.values(JsonReader.fromValue(info).toJson()))
+      if (Object.isPlainObject(failure) && JsonReader.fromValue(failure).toJson()[Resources.httpStatusCodeField] === Resources.unauthorizedStatus)
+        return true;
+    return false;
   }
 
   private static isContextFull(error: JsonReader): boolean {

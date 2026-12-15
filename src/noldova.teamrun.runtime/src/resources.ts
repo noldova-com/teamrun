@@ -345,9 +345,11 @@ export class Resources {
   public static readonly providerIdDescription: string = "The id of the provider to check.";
   public static readonly readContentDescription: string = "Reads a string cut short in a message, such as a long command output, from a character offset, "
     + "and says the offset to read on from or that it reached the end. teamrun_list_messages and teamrun_read_cut name each string cut short as "
-    + "teamrun.readContent <message_id> '<path>' --detail <detail>.";
+    + "the command teamrun teamrun read-content <message_id> '<path>' --detail <detail>; pass its message id, path and detail here.";
   public static readonly readCutDescription: string = "Reads the entries of a list or the fields of an object cut from a message's detail, as JSON, from an entry offset, "
-    + "and says the offset to read on from or that it reached the end. teamrun_list_messages names each cut as teamrun.readCut <message_id> '<path>' --detail <detail>.";
+    + "and says the offset to read on from or that it reached the end. "
+    + "teamrun_list_messages names each cut as the command teamrun teamrun read-cut <message_id> '<path>' --detail <detail>; "
+    + "pass its message id, path and detail here.";
   public static readonly messageIdDescription: string = "The id of the message.";
   public static readonly contentPathDescription: string = "The string's path in the detail, such as $.\"payload\".\"output\".";
   public static readonly cutPathDescription: string = "The cut's path in the detail, such as $.\"payload\".\"cells\".";

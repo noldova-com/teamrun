@@ -17,14 +17,18 @@ export class ChosenAppServerProgram extends CodexAppServerProgram {
 
   public readonly refusals: string[] = [];
   public stops: number = 0;
+  public chooses: number = 0;
+  public holding: Promise<void> = Promise.resolve();
 
   public constructor(command: ProcessCommand, download: string) {
     super(new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), new StampedVersionReader(), new HeldAppServerDownload(), 1);
     this.chosen = new CodexServerChoice(command, download);
   }
 
-  public override choose(command: ProcessCommand): Promise<CodexServerChoice> {
-    return Promise.resolve(this.refusals.length === 0 ? this.chosen : new CodexServerChoice(CodexAppServerProgram.sharedOf(command), null));
+  public override async choose(command: ProcessCommand): Promise<CodexServerChoice> {
+    this.chooses++;
+    await this.holding;
+    return this.refusals.length === 0 ? this.chosen : new CodexServerChoice(CodexAppServerProgram.sharedOf(command), null);
   }
 
   public override stop(): void {
