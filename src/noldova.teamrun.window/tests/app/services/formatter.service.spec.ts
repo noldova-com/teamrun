@@ -45,6 +45,7 @@ import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
+import { ShownSteps } from "../../fixtures/shown-steps.fixture";
 import { ReplyActivity } from "../../../src/app/enums/reply-activity";
 import { SegmentKind } from "../../../src/app/enums/segment-kind";
 import { StepCategory } from "../../../src/app/enums/step-category";
@@ -583,6 +584,26 @@ describe("FormatterService", () => {
       .toEqual([ended, ended, command, "No tests found", ToolCallStatus.Failed]);
   });
 
+  it("says under a step's input or output, wherever it was, that a part nested too deeply to keep, and nothing for any other step", () => {
+    let deep: JsonValue = {};
+    for (let level = 1; level < 70; level++)
+      deep = { a: deep };
+    const note = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
+    const shownOf = (payload: JsonValue, result: JsonValue = null, kind: DetailKind = DetailKind.Note): (string | null | undefined)[] => {
+      const entry = new ActivityEntry(detail(0, kind, "save\nSaved", payload), Object.isNull(result) ? null : detail(1, DetailKind.Note, "Done", result));
+      const call = formatter().callOf(entry, false, null);
+      return [call.input?.text, call.output, formatter().stepOf(entry, null).body];
+    };
+
+    expect(shownOf({ tool: "save", input: deep })).toEqual([note, "Saved", `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", rawOutput: deep })).toEqual([undefined, `Saved\n${note}`, `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", input: deep, rawOutput: deep })).toEqual([note, `Saved\n${note}`, `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", input: {} }, { toolUseId: "t1", patch: deep })).toEqual([undefined, `Saved\nDone\n${note}`, `Saved\nDone\n${note}`]);
+    expect(shownOf({ shellCommand: "make", shellLanguage: "bash", input: deep, output: "built" }, null, DetailKind.Command)).toEqual([`make\n${note}`, "built", `make\nbuilt\n${note}`]);
+    expect(shownOf({ tool: "save", input: { a: 1 } })).toEqual([undefined, "Saved", "Saved"]);
+    expect(formatter().callOf(new ActivityEntry(detail(0, DetailKind.Note, "save", { tool: "save", rawOutput: deep }), null), false, null).output).toBe(note);
+  });
+
   it("shows only the output when an old command starts with a blank line", () => {
     const entry = new ActivityEntry(detail(0, DetailKind.Command, "\nStill here"), null);
     const call = formatter().callOf(entry, false, null);
@@ -827,7 +848,7 @@ describe("FormatterService", () => {
   });
 
   it("reads a sent message only from a send step that succeeded, keeping one whose result was cut, and none from a denied, failed or unanswered one", () => {
-    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const sendResult = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     const details = [
       SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Sent" }), SendSteps.answer(1, 0, sendResult),
       SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Cut" }), SendSteps.answer(3, 2, sendResult.slice(0, 40)),
@@ -842,6 +863,64 @@ describe("FormatterService", () => {
     const sent = statuses.map(t => formatter().sentOf(reply(details, t), formatter().activity(reply(details, t))).map(m => m.text));
 
     expect(sent).toEqual([["Sent", "Cut"], ["Sent", "Cut"], ["Sent", "Cut"]]);
+  });
+
+  it("leaves out of a run's steps only the sends that have their own line, whichever tool or provider sent them, and holds the list", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const message = reply([
+      detail(0, DetailKind.Command, "> ls", { tool: "Bash" }),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" }), SendSteps.answer(2, 1, sendResult),
+      SendSteps.call(3, "teamrun_message_report", { teammate_id: "bob", text: "Reported" }), SendSteps.answer(4, 3, sendResult),
+      SendSteps.codex(5, { chat_id: "c1", text: "From Codex" }, sendResult),
+      SendSteps.call(6, "teamrun_send_message", { chat_id: "c9", text: "Failed" }),
+      detail(7, DetailKind.Note, "No chat c9.", { toolUseId: "tu-6", isError: true }),
+      SendSteps.call(8, "teamrun_send_message", null), SendSteps.answer(9, 8, sendResult),
+      SendSteps.call(10, "teamrun_list_chats", { text: "Listed" }), SendSteps.answer(11, 10, "[]")
+    ], MessageStatus.Completed);
+    const [segment] = formatter().segments(message);
+    const steps = formatter().stepsIn(message, Required.of(segment));
+
+    expect(steps.map(t => t.detail.sequence)).toEqual([0, 6, 8, 10]);
+    expect(formatter().stepsIn(message, Required.of(segment))).toBe(steps);
+    expect(formatter().activity(message)).toHaveLength(7);
+  });
+
+  it("says in words that a step sends a message, sent it or couldn't, whichever tool or provider sends it", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const call = SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check it" });
+    const report = SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Check it" });
+    const failed = detail(1, DetailKind.Note, "No chat c1.", { toolUseId: "tu-0", isError: true });
+    const denied = detail(1, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-0", isError: true, denied: true });
+
+    expect([[call], [report]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles())).toEqual(["Sending a message", "Sending a message"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Cancelled, [call]).titles()).toEqual(["Sending a message"]);
+    expect([[call, SendSteps.answer(1, 0, sendResult)], [SendSteps.codex(0, { chat_id: "c1", text: "Check it" }, sendResult)]]
+      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message to Bob", "Sent a message to Bob"]);
+    expect([[call, failed], [call, denied], [report, failed]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles()))
+      .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
+  });
+
+  it("keeps a thought's first title once a send after it has its own line, while the reply still grows", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const thought = detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
+    const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
+    const titles = [[thought], [thought, call], [thought, call, SendSteps.answer(2, 1, sendResult)]]
+      .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).growingTitles());
+
+    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea."]]);
+  });
+
+  it("names no latest step while a send's line is the newest thing, but a step that still runs or came after it", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
+    const sent = [call, SendSteps.answer(3, 2, sendResult)];
+    const done = detail(0, DetailKind.Command, "> ls\nsrc", { tool: "Bash" });
+    const open = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" });
+    const later = detail(4, DetailKind.Command, "> pwd", { tool: "Bash" });
+
+    expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []]
+      .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).latest()))
+      .toEqual([2, null, null, 1, 4, null]);
   });
 
   it("leaves a Browser read out of the calls allowed without asking until its result comes, and a read that ended in an error", () => {
@@ -1513,6 +1592,15 @@ describe("FormatterService", () => {
       expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\n\nFinished the scan");
       expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed)
         .toBe(true);
+    });
+
+    it("says under its output that a part of its result was nested too deeply to keep", () => {
+      let patch: JsonValue = {};
+      for (let level = 1; level < 70; level++)
+        patch = { a: patch };
+      const shown = reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed)), detail(1, DetailKind.Note, "Found it", { toolUseId: "ta", patch })]);
+
+      expect(callOf(shown).output).toBe("claude-haiku-5\n\nFound it\n\nPart of this step is nested too deeply to keep, so TeamRun left it out.");
     });
 
     it("ends a reply's background work at the latest of its background agents' runs and their own steps, leaving out a foreground agent's", () => {

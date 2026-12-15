@@ -56,6 +56,18 @@ For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plai
 A line below the output tells you how much of the total you can see.
 If the output has a `clips` entry in the [command line's JSON listing](command-line.md#long-outputs), you can read the stored text in parts.
 
+### What TeamRun can't show whole
+
+A tool can be called with lists inside lists, many levels deep.
+TeamRun keeps the first 48 levels of such a step and says under its **Input** or **Output** that the rest was left out.
+The tool itself gets everything, and the reply goes on.
+
+A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
+A whole message it can't read shows a line of its own in the message's place.
+The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
+
+![A reply with a step whose input was cut where it nests too deeply, and a line for a step TeamRun can't read, above the reply's text](/screenshots/approving-deep-steps.png)
+
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
@@ -265,6 +277,11 @@ It shows:
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
 
+When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
+If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
+
+![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
+
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
 For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
 **Show all N lines** expands that preview.
@@ -276,6 +293,8 @@ A command cut short in a step's summary, ending in `…`, shows whole on the car
 A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
+When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password; so is all text that Pi or a model on a model server types into a page.
+When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal gave one TeamRun knows.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -390,6 +409,8 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 A working reply has **Stop** at the end of its footer.
 Stop ends the reply and its running sub-agents, and closes its open cards.
 On a line that several replies share, it ends each of them that runs.
+When another reply joins that line after you chose Stop, choose Stop again to end that one too.
+More on Stop is in [Messages](messages.md#stop).
 A stopped reply hands off to no one.
 
 A reply whose turn has ended keeps its Stop while one of its sub-agents still runs.

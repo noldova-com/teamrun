@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
 import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
@@ -353,7 +353,20 @@ export class PiTurnTests {
   }
 
   @TestMethod
-  public async refusesAnUnreadableApprovalAndIgnoresWhatNeedsNoAnswer(): Promise<void> {
+  public async asksForAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const input = `${"{\"a\":".repeat(100)}{}${"}".repeat(100)}`;
+
+    PiTurnTests.feed(turn, { type: "extension_ui_request", id: "a1", method: "confirm", title: Resources.piApprovalTitle, message: `{"toolName":"plan","input":${input}}` });
+    await turn.drainAsync();
+
+    Assert.areEqual(1, listener.asks.length);
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("levels deep, so TeamRun left the rest out."));
+  }
+
+  @TestMethod
+  public async refusesAnUnreadableApprovalWithANoteThatSaysWhyAndIgnoresWhatNeedsNoAnswer(): Promise<void> {
     const replies: JsonObject[] = [];
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, replies);
@@ -364,6 +377,7 @@ export class PiTurnTests {
 
     Assert.areEqual(JSON.stringify([{ type: "extension_ui_response", id: "c2", confirmed: false }]), JSON.stringify(replies));
     Assert.areEqual(0, listener.asks.length);
+    Assert.areEqual(1, listener.texts.filter(u => u.startsWith(Resources.formatPiApprovalFailed(""))).length);
     Assert.areEqual(0, listener.questionAsks.length);
   }
 
@@ -621,6 +635,28 @@ export class PiTurnTests {
 
     Assert.areEqual("[]", JSON.stringify(replies));
     Assert.areEqual(JSON.stringify(reason === "timeout" ? [Resources.formatPiDialogTimedOut("", "Name?")] : []), JSON.stringify(listener.texts));
+  }
+
+  @TestMethod
+  public async hidesTypedTextInEveryReportOfACall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const args = { tool: "teamrun_terminal_write", args: JSON.stringify({ terminal_id: "t1", keys: "hunter\"2" }) };
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp", args },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp", isError: true, result: { content: [{ type: "text", text: "Bad: hunter\\\"2" }] } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "terminal_write", args: { path: "hunter2" } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "terminal_write", isError: false,
+        result: { content: [{ type: "text", text: "Sent hunter2." }] } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "teamrun_browser_type", args: { reference: "e1", text: "hunter2" } });
+    await turn.drainAsync();
+
+    const input = { tool: "teamrun_terminal_write", args: JSON.stringify({ terminal_id: "t1", keys: CoreResources.maskedSecret }) };
+    Assert.areEqual(JSON.stringify([["mcp", input, null], ["mcp", input, "The call failed, so the keys may not have been sent."],
+      ["terminal_write", null, null], ["terminal_write", null, "The keys were sent."],
+      ["teamrun_browser_type", { reference: "e1", text: CoreResources.maskedSecret }, null]]),
+    JSON.stringify(listener.details.map(t => [t.text, UsageValues.fieldOf(t.payload, "input"), UsageValues.fieldOf(t.payload, "output") ?? null])));
+    Assert.areEqual("hunter2", listener.details.at(-1)?.typed);
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
   }
 
   private static turn(listener: RecordingTurnListener, replies: JsonObject[]): PiTurn {

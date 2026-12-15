@@ -2528,7 +2528,7 @@ export declare class SendTool implements IToolHandler {
    * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
-   * @param text The text, which may mention teammates as `@<name>`.
+   * @param text The text, which starts the teammates it addresses with `@<name>` at its start or at the start of a line.
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
@@ -3367,7 +3367,9 @@ export declare class EventForwarder implements IEventListener {
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
  * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its latest details, at least
  * one, while they fit, and sets `hasEarlierDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
- * every message even with no details. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
+ * every message even with no details. A message whose details it clips, shortens or leaves out comes with `files`, what its whole details changed;
+ * a `MessageDetailsPage` or `MessageDetailsAfter` reply, which holds only part of them, never does, and the first has its steps' strings cut to
+ * `Resources.contentShortPreviewLength` (protocol) when its params set `shortensSteps`. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
  * approval it holds. A chat's waiting list keeps as many from its first, at least one, and sets `hasLater`.
@@ -4367,9 +4369,15 @@ export interface IPagesHost {
 }
 
 /**
- * The waits Pages' ping takes between its rounds, so a test can run them on its own clock.
+ * The time and the waits of Pages' ping, so a test can run them on its own clock.
  */
 export interface IPagesClock {
+  /**
+   * Tells the time.
+   * @returns The time in milliseconds, which the ping compares only with other times of this clock.
+   */
+  now(): number;
+
   /**
    * Waits the given time.
    * @param milliseconds How long to wait.
@@ -4464,11 +4472,13 @@ export declare class Pages {
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
-   * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
+   * restore makes its next version, `pageStopped` when an open view of it misses its ping and `pageAnswered` when none of its views is
+   * missing its ping any more; registers the page methods, each taking a
    * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
    * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
    * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
-   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout, once its page has loaded or 10 seconds
+   * after it opened or began to load again. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

@@ -8,7 +8,7 @@
 
 import { request } from "node:http";
 
-import { QualifiedName, WebViewFailure, WebViewFailureKind, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
 import { EventChannel, type IMethodHandler, RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
 import "@noldova/context.core";
@@ -61,6 +61,11 @@ export class PagesServing implements IPagesServingContext {
       sent.on("error", reject);
       sent.end();
     });
+  }
+
+  public load(id: string, isLoading: boolean, address: string = "http://127.0.0.1:4000/pages/p1"): void {
+    this.webViews.raiseViewEvent(new WebViewEvent(this.moduleId, id, WebViewEventKind.State,
+      { address, title: "", isLoading, canGoBack: false, canGoForward: false }));
   }
 
   public registerMethod(name: string, handler: IMethodHandler): void {

@@ -2563,6 +2563,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public pairsAStepByTheTextItTypedAndShowsThatTextOnlyOnceItsRecordSaysItsFieldIsntSecret(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const typedInto = (reference: string): JsonObject => ({ input: { reference, text: Resources.maskedSecret }, servedTool: "browser_type",
+        servedInput: { reference, text: Resources.maskedSecret } });
+      const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
+        new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The page refused the text." }, "t0"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
+        () => tools.records[0]?.(recordOf("e2", "Ada", false)),
+        () => tools.records[0]?.(recordOf("e1", "pw", true)),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd again" }, "t1", null, "pw")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const mask = Resources.maskedSecret;
+      Assert.areEqual(JSON.stringify([
+        { tool: "browser_type", output: "The page refused the text." },
+        { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
+        { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
+          element: { name: "Field", isSecret: false } },
+        { ...typedInto("e3"), output: `Typed ${mask}` }
+      ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
   public keepsARecordWhoseStepHasntComeForItAndPairsAStepThatKeptNoInputByItsTool(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       host.adapter.steps = [

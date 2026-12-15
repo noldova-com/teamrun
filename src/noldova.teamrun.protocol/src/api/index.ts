@@ -301,6 +301,7 @@ export { InstructionKeyParams } from "../models/methods/instruction-key-params.j
 export { AcpAgentIdParams } from "../models/methods/acp-agent-id-params.js";
 export { AcpLocalCommandAddParams } from "../models/methods/acp-local-command-add-params.js";
 export { TeammateName } from "../services/teammate-name.js";
+export { JsonDepth } from "../services/json-depth.js";
 export { NameOrder } from "../services/name-order.js";
 export { TextCut } from "../services/text-cut.js";
 export { ProfileFolderName } from "../services/profile-folder-name.js";

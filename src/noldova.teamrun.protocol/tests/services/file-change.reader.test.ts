@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetailKind, FileChangeReader, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
@@ -228,6 +229,53 @@ export class FileChangeReaderTests {
 
     Assert.areEqual("a:add:2:1", some.map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join(","));
     Assert.areEqual(JSON.stringify(new FileChangeReader().editsOf(message)), JSON.stringify(new FileChangeReader().editsIn(message.details)));
+  }
+
+  @TestMethod
+  public countsWhatTheFilesCardListsWithTheFilesCommandsOnlyWroteTheirOutputToMarkedLast(): void {
+    const message = FileChangeReaderTests.message([
+      { source: "workingTree", changes: [{ path: "build.log", kind: "add", diff: "@@ -0,0 +1,2 @@\n+a\n+b\n", commandOutput: true },
+        { path: "a.ts", kind: "update", diff: "@@ -1 +1 @@\n-x\n+y\n" }] },
+      { changes: [{ path: "b.ts", kind: "delete", diff: "one\ntwo\n" }] }
+    ]);
+
+    const files = new FileChangeReader().summariesIn(message.details);
+
+    Assert.areEqual("a.ts:update:1:1:true:false,b.ts:delete:0:2:true:false,build.log:add:2:0:true:true",
+      files.map(t => [t.path, t.kind, t.additions, t.deletions, t.hasDiff, t.commandOutput].join(":")).join(","));
+  }
+
+  @TestMethod
+  public findsTheStepsThatChangedAFileAndTheResultsThatHoldTheirPatches(): void {
+    const { details } = FileChangeReaderTests.message([
+      { tool: "Edit", toolUseId: "e1", input: { file_path: "C:\\repo\\a.ts", old_string: "x", new_string: "y" } },
+      { tool: "Read", toolUseId: "r1", input: { file_path: "a.ts" } },
+      { toolUseId: "e1", patch: "@@ -1 +1 @@\n-x\n+y" },
+      { toolUseId: "r1", patch: "@@ -1 +1 @@" },
+      { changes: [{ path: "c:/Repo/A.ts", diff: "+z" }, { path: "b.ts", diff: "+z" }] },
+      { toolUseId: "e1" },
+      { changes: [{ path: "b.ts", diff: "+w" }] },
+      "junk"
+    ]);
+    const reader = new FileChangeReader();
+
+    Assert.areEqual("0,2,4,6", reader.sequencesOf(details).join(","));
+    Assert.areEqual("0,2,4", reader.sequencesOf(details, "c:/repo/a.ts").join(","));
+    Assert.areEqual("4,6", reader.sequencesOf(details, "b.ts").join(","));
+    Assert.areEqual(String.empty, reader.sequencesOf(details, "none.ts").join(","));
+  }
+
+  @TestMethod
+  public tellsByItsPayloadWhetherADetailMayChangeAFile(): void {
+    const reader = new FileChangeReader();
+
+    const some = [{ changes: [] }, { toolUseId: "e1", patch: "@@ -1 +1 @@" }, { tool: "Edit", input: { file_path: "a.ts" } },
+      { tool: "NotebookEdit", input: { notebook_path: "a.ipynb" } }].map(t => reader.mayChangeFiles(t));
+    const none = [null, "junk", { command: "npm test", output: "ok" }, { tool: "Bash", input: { command: "npm test" } }, { tool: "Bash", input: "npm test" }]
+      .map(t => reader.mayChangeFiles(t));
+
+    Assert.areEqual("true,true,true,true", some.join(","));
+    Assert.areEqual("false,false,false,false,false", none.join(","));
   }
 
   private static message(payloads: readonly JsonValue[]): Message {

@@ -383,6 +383,23 @@ export class AppServerClientTests {
   }
 
   @TestMethod
+  public async handsOnAnItemThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
+    await using host = new CodexTestHost();
+    const client = host.createClient();
+    const items: string[] = [];
+    client.subscribe(AppServerClientTests.createHandler((method, params) => items.push(`${method} ${JSON.stringify(params.toJson())}`)));
+    await client.start();
+
+    const threadId = await AppServerClientTests.startThread(client);
+    await client.request("turn/start", { threadId, input: [{ type: "text", text: "deep" }] }, 1000);
+    await Wait.until(() => items.some(t => t.startsWith("turn/completed")), "The client did not get turn/completed.");
+    await client.stop();
+
+    Assert.areEqual(0, client.droppedLineCount);
+    Assert.isTrue(items.some(t => t.startsWith("item/completed") && t.includes("Nested more than 64 levels deep, so TeamRun left the rest out.")));
+  }
+
+  @TestMethod
   public async ignoresLinesItCannotRead(): Promise<void> {
     await using host = new CodexTestHost();
     const client = host.createClient();

@@ -86,6 +86,7 @@ import { ComposerComponent } from "../../../../src/app/components/composer/compo
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { SendKey } from "../../../../src/app/enums/send-key";
+import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ComposerAttachment } from "../../../../src/app/models/composer-attachment";
 import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
@@ -463,6 +464,21 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect([store.teammate("alice")?.providerId, store.teammate("alice")?.model]).toEqual(["a3", null]));
     expect([context.count(MethodName.TeammateUpdate), context.parametersOf(MethodName.TeammateUpdate)])
       .toEqual([1, { teammateId: "alice", providerId: "a3", model: null, effort: null, expectedProviderId: "a1" }]);
+  });
+
+  it("lets go of both its members' and its own model lists when it closes before they come", async () => {
+    const followed = vi.spyOn(CatalogReads.prototype, "follow");
+    const released = vi.spyOn(CatalogReads.prototype, "release");
+    new TeammateFixture(context);
+    context.answer(MethodName.ProviderModelCatalog, () => new DeferredResponse().promise);
+    await prepare();
+    await render();
+    await Wait.until(() => expect(new Set(followed.mock.contexts).size).toBe(2));
+    released.mockClear();
+
+    fixture.destroy();
+
+    expect(followed.mock.contexts.filter(t => !released.mock.contexts.includes(t))).toEqual([]);
   });
 
   it("saves a named teammate's move once its new provider's models load, even when the person picks another responder meanwhile", async () => {

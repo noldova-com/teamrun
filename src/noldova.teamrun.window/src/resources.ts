@@ -30,6 +30,7 @@ import { LowRiskReadWords } from "./app/models/low-risk-read-words";
 import { PanStep } from "./app/models/pan-step";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
+import { ToolStepWords } from "./app/models/tool-step-words";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
@@ -41,6 +42,8 @@ export class Resources {
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
+  public static readonly historyReadsAtOnce: number = 1;
+  public static readonly historyReadPatienceMilliseconds: number = 200;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
@@ -865,6 +868,103 @@ export class Resources {
   public static readonly sentTextField: string = "text";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
+  public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
+    ["teamrun_list_projects", new ToolStepWords("Listing the projects", "Listed the projects", "list the projects")],
+    ["teamrun_list_chats", new ToolStepWords("Listing the chats", "Listed the chats", "list the chats")],
+    ["teamrun_list_messages", new ToolStepWords("Reading a chat's messages", "Read a chat's messages", "read a chat's messages")],
+    ["teamrun_read_content", new ToolStepWords("Reading the rest of a long text", "Read the rest of a long text", "read the rest of a long text")],
+    ["teamrun_read_cut", new ToolStepWords("Reading the rest of a list", "Read the rest of a list", "read the rest of a list")],
+    ["teamrun_list_approvals", new ToolStepWords("Listing the approvals", "Listed the approvals", "list the approvals")],
+    ["teamrun_list_providers", new ToolStepWords("Listing the providers", "Listed the providers", "list the providers")],
+    ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
+    ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
+    ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
+    ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
+    ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],
+    ["teamrun_forget_project", new ToolStepWords("Removing a project", "Removed a project", "remove a project")],
+    ["teamrun_create_chat", new ToolStepWords("Starting a chat", "Started a chat", "start a chat")],
+    ["teamrun_rename_chat", new ToolStepWords("Renaming a chat", "Renamed a chat", "rename a chat")],
+    ["teamrun_move_chat", new ToolStepWords("Moving a chat", "Moved a chat", "move a chat")],
+    ["teamrun_delete_chat", new ToolStepWords("Deleting a chat", "Deleted a chat", "delete a chat")],
+    ["teamrun_add_teammate_to_chat", new ToolStepWords("Adding a teammate to a chat", "Added a teammate to a chat", "add a teammate to a chat")],
+    ["teamrun_remove_teammate_from_chat", new ToolStepWords("Removing a teammate from a chat", "Removed a teammate from a chat",
+      "remove a teammate from a chat")],
+    ["teamrun_attach_chat_folder", new ToolStepWords("Attaching a folder to a chat", "Attached a folder to a chat", "attach a folder to a chat")],
+    ["teamrun_add_chat_folder", new ToolStepWords("Adding a folder to a chat", "Added a folder to a chat", "add a folder to a chat")],
+    ["teamrun_remove_chat_folder", new ToolStepWords("Removing a folder from a chat", "Removed a folder from a chat", "remove a folder from a chat")],
+    ["teamrun_send_message", new ToolStepWords("Sending a message", "Sent a message", "send a message")],
+    ["teamrun_message_report", new ToolStepWords("Sending a message", "Sent a message", "send a message")],
+    ["teamrun_reset_session", new ToolStepWords("Resetting a session", "Reset a session", "reset a session")],
+    ["teamrun_move_command_to_background", new ToolStepWords("Moving a command to the background", "Moved a command to the background",
+      "move a command to the background")],
+    ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
+    ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
+    ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
+      "change a teammate's settings in a chat")],
+    ["teamrun_organization_place", new ToolStepWords("Reading its place in the organization", "Read its place in the organization",
+      "read its place in the organization")],
+    ["teamrun_read_organization", new ToolStepWords("Reading the organization", "Read the organization", "read the organization")],
+    ["teamrun_start_sub_agent", new ToolStepWords("Starting a sub-agent", "Started a sub-agent", "start a sub-agent")],
+    ["teamrun_wait_sub_agents", new ToolStepWords("Waiting for sub-agents", "Waited for sub-agents", "wait for sub-agents")],
+    ["teamrun_stop_sub_agent", new ToolStepWords("Stopping a sub-agent", "Stopped a sub-agent", "stop a sub-agent")],
+    ["teamrun_run_in_background", new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
+    ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
+    ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
+    ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
+    ["teamrun_delete_teammate", new ToolStepWords("Deleting a teammate", "Deleted a teammate", "delete a teammate")],
+    ["teamrun_create_organization", new ToolStepWords("Creating an organization", "Created an organization", "create an organization")],
+    ["teamrun_rename_organization", new ToolStepWords("Renaming an organization", "Renamed an organization", "rename an organization")],
+    ["teamrun_move_organization", new ToolStepWords("Moving an organization", "Moved an organization", "move an organization")],
+    ["teamrun_delete_organization", new ToolStepWords("Deleting an organization", "Deleted an organization", "delete an organization")],
+    ["teamrun_create_unit_type", new ToolStepWords("Creating a unit type", "Created a unit type", "create a unit type")],
+    ["teamrun_rename_unit_type", new ToolStepWords("Renaming a unit type", "Renamed a unit type", "rename a unit type")],
+    ["teamrun_delete_unit_type", new ToolStepWords("Deleting a unit type", "Deleted a unit type", "delete a unit type")],
+    ["teamrun_create_unit", new ToolStepWords("Creating a unit", "Created a unit", "create a unit")],
+    ["teamrun_update_unit", new ToolStepWords("Changing a unit", "Changed a unit", "change a unit")],
+    ["teamrun_move_unit", new ToolStepWords("Moving a unit", "Moved a unit", "move a unit")],
+    ["teamrun_delete_unit", new ToolStepWords("Deleting a unit", "Deleted a unit", "delete a unit")],
+    ["teamrun_place_teammate", new ToolStepWords("Placing a teammate in an organization", "Placed a teammate in an organization",
+      "place a teammate in an organization")],
+    ["teamrun_remove_teammate_from_organization", new ToolStepWords("Removing a teammate from an organization", "Removed a teammate from an organization",
+      "remove a teammate from an organization")],
+    ["git_status", new ToolStepWords("Checking the Git status", "Checked the Git status", "check the Git status")],
+    ["git_diff", new ToolStepWords("Reading the changes", "Read the changes", "read the changes")],
+    ["git_log", new ToolStepWords("Reading the commits", "Read the commits", "read the commits")],
+    ["git_branches", new ToolStepWords("Listing the branches", "Listed the branches", "list the branches")],
+    ["git_stage", new ToolStepWords("Staging changes", "Staged changes", "stage changes")],
+    ["git_unstage", new ToolStepWords("Unstaging changes", "Unstaged changes", "unstage changes")],
+    ["git_create_branch", new ToolStepWords("Creating a branch", "Created a branch", "create a branch")],
+    ["git_switch_branch", new ToolStepWords("Switching the branch", "Switched the branch", "switch the branch")],
+    ["git_commit", new ToolStepWords("Committing changes", "Committed changes", "commit changes")],
+    ["git_push", new ToolStepWords("Pushing commits", "Pushed commits", "push commits")],
+    ["git_pull", new ToolStepWords("Pulling commits", "Pulled commits", "pull commits")],
+    ["git_github_read", new ToolStepWords("Reading from GitHub", "Read from GitHub", "read from GitHub")],
+    ["git_github_pr_checks", new ToolStepWords("Reading a pull request's checks", "Read a pull request's checks", "read a pull request's checks")],
+    ["git_github_pr_create", new ToolStepWords("Opening a pull request", "Opened a pull request", "open a pull request")],
+    ["terminal_list", new ToolStepWords("Listing the terminals", "Listed the terminals", "list the terminals")],
+    ["terminal_read", new ToolStepWords("Reading a terminal", "Read a terminal", "read a terminal")],
+    ["terminal_open", new ToolStepWords("Opening a terminal", "Opened a terminal", "open a terminal")],
+    ["terminal_run", new ToolStepWords("Running a command in a terminal", "Ran a command in a terminal", "run a command in a terminal")],
+    ["terminal_write", new ToolStepWords("Sending keys to a terminal", "Sent keys to a terminal", "send keys to a terminal")],
+    ["terminal_interrupt", new ToolStepWords("Interrupting a terminal", "Interrupted a terminal", "interrupt a terminal")],
+    ["terminal_close", new ToolStepWords("Closing a terminal", "Closed a terminal", "close a terminal")],
+    ["computer_list_displays", new ToolStepWords("Listing the displays", "Listed the displays", "list the displays")],
+    ["computer_list_apps", new ToolStepWords("Listing the apps", "Listed the apps", "list the apps")],
+    ["computer_request_apps", new ToolStepWords("Asking to use apps", "Asked to use apps", "ask to use apps")],
+    ["computer_screenshot", new ToolStepWords("Taking a screenshot", "Took a screenshot", "take a screenshot")],
+    ["computer_zoom", new ToolStepWords("Zooming in on the screen", "Zoomed in on the screen", "zoom in on the screen")],
+    ["computer_read_window", new ToolStepWords("Reading a window", "Read a window", "read a window")],
+    ["computer_click", new ToolStepWords("Clicking on the screen", "Clicked on the screen", "click on the screen")],
+    ["computer_scroll", new ToolStepWords("Scrolling on the screen", "Scrolled on the screen", "scroll on the screen")],
+    ["computer_move", new ToolStepWords("Moving the pointer", "Moved the pointer", "move the pointer")],
+    ["computer_drag", new ToolStepWords("Dragging on the screen", "Dragged on the screen", "drag on the screen")],
+    ["computer_type", new ToolStepWords("Typing on the computer", "Typed on the computer", "type on the computer")],
+    ["computer_key", new ToolStepWords("Pressing keys", "Pressed keys", "press keys")],
+    ["computer_batch", new ToolStepWords("Doing several steps on the screen", "Did several steps on the screen", "do several steps on the screen")]
+  ]);
+  public static readonly ownToolPattern: RegExp = /^mcp__teamrun__([a-z_]+)$/;
+  public static readonly mcpServerField: string = "server";
+  public static readonly namedRecipients: number = 3;
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
@@ -926,6 +1026,10 @@ export class Resources {
   public static readonly subAgentTeammateField: string = "subAgentTeammate";
   public static readonly subAgentModeField: string = "subAgentMode";
   public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
+  public static readonly approvalCutNote: string = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
+  public static readonly stepCutNote: string = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
+  public static readonly stepOutputFields: readonly string[] = ["output", "rawOutput"];
+  public static readonly unreadableStepGlyph: IconName = "info";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -2576,6 +2680,15 @@ export class Resources {
 
   public static formatSentNames(names: readonly string[], reply: boolean = false): string {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static formatSendStep(title: string, names: readonly string[]): string {
+    if (names.length === 0)
+      return title;
+    const others = names.length - Resources.namedRecipients;
+    const last = others > 0 ? `${others} ${others === 1 ? "other" : "others"}` : names.at(-1);
+    const first = names.slice(0, others > 0 ? Resources.namedRecipients : -1);
+    return `${title} to ${first.length === 0 ? last : `${first.join(", ")} and ${last}`}`;
   }
 
   public static formatSentGroup(count: number, names: readonly string[]): string {

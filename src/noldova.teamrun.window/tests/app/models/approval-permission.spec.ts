@@ -11,11 +11,12 @@ import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, PermissionDetail, PermissionDetailKind, PermissionPayload,
   PermissionRisk as RequestRisk, QuestionOption
 } from "@noldova/teamrun.protocol";
-import { PermissionEffect, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
+import { PermissionEffect, type PermissionRequest, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
 
 import { ApprovalAnswer } from "../../../src/app/models/approval-answer";
 import { ApprovalPermission } from "../../../src/app/models/approval-permission";
 import { UnseenCharacters } from "../../../src/app/models/unseen-characters";
+import { Resources } from "../../../src/resources";
 import { ProviderAsk } from "../../fixtures/provider-ask.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
@@ -120,6 +121,18 @@ describe("ApprovalPermission", () => {
     expect(asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
       .toEqual(["Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files\nKind: Bash",
         ...Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash")]);
+  });
+
+  it("says above a request's text that it is nested too deeply to show whole, before a sub-agent's line, and nothing of it for any other", () => {
+    let input: JsonValue = {};
+    for (let level = 1; level < 62; level++)
+      input = { a: input };
+    const ask = (payload: JsonValue): PermissionRequest => ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Tool, "Deep", "Deep", payload,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null), "Alice", null, "Codex");
+    const note = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
+
+    expect([ask({ input }), ask({ input: { a: 1 } }), ask({ input, subAgent: "Explore" })].map(t => [t.description, t.details])).toEqual([
+      [note, "Deep\nKind: Deep"], [null, "Deep\nKind: Deep"], [`${note} ${Resources.formatSubAgentAsks("Explore")}`, "Deep\nKind: Deep"]]);
   });
 
   it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {

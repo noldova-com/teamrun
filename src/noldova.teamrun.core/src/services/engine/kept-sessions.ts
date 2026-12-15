@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
+import { ChatIdParams, ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
   ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, type Project } from "@noldova/teamrun.protocol";
 
 import { TimeoutException } from "../../exceptions/timeout.exception.js";
@@ -75,7 +75,7 @@ export class KeptSessions {
     const projectLease = this.context.projectActivity.enter(folder.path);
     try {
       const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
-      const firstReply = going.find(t => t.author === MessageAuthor.Provider);
+      const firstReply = await this.firstReplyAsync(going);
       const restored = params.restoreFiles && !Object.isUndefined(firstReply) ? await this.restoreAsync(folder, firstReply, going) : null;
       const rewound = await this.removeFromAsync(chat.id, target.sequence, folder.path, going).catch((error: unknown) => {
         throw Object.isNullOrUndefined(restored?.files) ? error
@@ -109,7 +109,7 @@ export class KeptSessions {
     const folder = await this.requireWorkFolderAsync(chat, false);
     const target = await this.requireTargetAsync(chat, params.messageId);
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
-    const firstReply = going.find(t => t.author === MessageAuthor.Provider);
+    const firstReply = await this.firstReplyAsync(going);
     if (!params.restoreFiles || Object.isUndefined(firstReply) || Object.isNull(this.checkpoints))
       return new ChatRewindScope(null);
     const plan = await this.planRestoreAsync(folder, firstReply, going);
@@ -253,7 +253,7 @@ export class KeptSessions {
     if (Object.isNull(checkpoint))
       return CheckpointRestore.refused(Resources.noCheckpointRefusal);
     const replies: Message[] = [];
-    let wholeFolderReason: string | null = null;
+    let wholeFolderReason = going.some(t => KeptSessions.isUnreadable(t)) ? Resources.wholeFolderPartialEvidenceReason : null;
     for (const t of going.filter(u => u.author === MessageAuthor.Provider)) {
       const message = await this.requireMessageAsync(t.id);
       if (Object.isNull(message.startedAt) || !KeptSessions.ranIn(folder, await this.messages.findCheckpointFolderAsync(t.id)))
@@ -267,7 +267,19 @@ export class KeptSessions {
   private async wholeFolderReasonAsync(reply: Message): Promise<string | null> {
     if (Object.isNull(await this.messages.findCheckpointAsync(reply.id)))
       return Resources.wholeFolderNoCheckpointReason;
-    return ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
+    return KeptSessions.isUnreadable(reply) || ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
+  }
+
+  private async firstReplyAsync(going: readonly Message[]): Promise<Message | undefined> {
+    for (const message of going)
+      if (message.author === MessageAuthor.Provider
+        || (KeptSessions.isUnreadable(message) && !Object.isNull(await this.messages.findCheckpointAsync(message.id))))
+        return message;
+    return undefined;
+  }
+
+  private static isUnreadable(message: Message): boolean {
+    return message.details.some(t => t.isUnreadable);
   }
 
   private static ranIn(folder: WorkFolder, folderId: string | null): boolean {
@@ -280,7 +292,9 @@ export class KeptSessions {
     const forked = await this.tryForkAsync(workingDirectory, kept[kept.length - 1],
       going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
-      for (const teammateId of new Set(going.map(t => t.teammateId).filter((id): id is string => !Object.isNull(id)))) {
+      const members = going.some(t => KeptSessions.isUnreadable(t))
+        ? (await this.chats.listMembersAsync(new ChatIdParams(chatId), transaction)).map(t => t.teammateId) : going.map(t => t.teammateId);
+      for (const teammateId of new Set(members.filter((id): id is string => !Object.isNull(id)))) {
         const member = new ChatMemberParams(chatId, teammateId);
         if (!Object.isNull(await this.chats.findMemberAsync(member, transaction)))
           await this.chats.setMemberSessionAsync(member, null, false, undefined, transaction);

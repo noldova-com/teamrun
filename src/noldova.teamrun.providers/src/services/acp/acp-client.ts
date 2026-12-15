@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { type ITimer, NodeTimer, TimeoutException } from "@noldova/teamrun.core";
+import { JsonDepth } from "@noldova/teamrun.protocol";
 
 import { MessageFraming } from "../../enums/message-framing.js";
 import { AcpConnectionException } from "../../exceptions/acp-connection.exception.js";
@@ -238,7 +239,7 @@ export class AcpClient {
 
   private dispatch(text: string): boolean {
     try {
-      this.handle(JsonReader.parse(text));
+      this.handle(JsonDepth.parse(text));
       return true;
     }
     catch (error) {

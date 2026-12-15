@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
+import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, type Teammate } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
   type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
@@ -30,6 +30,7 @@ import type { ActivityStep } from "../../models/activity-step";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import type { StepRoster } from "../../models/step-roster";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatDetails } from "../../services/chat-details";
@@ -46,7 +47,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
     ToolCallOutputDirective],
   host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
-  styleUrl: "./activity-block.component.css"
+  styleUrls: ["../note-line.css", "./activity-block.component.css"]
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
@@ -60,8 +61,10 @@ export class ActivityBlockComponent implements OnInit {
   private readonly frame: WritableSignal<number> = signal(0);
   private readonly titleReveal: TitleReveal = new TitleReveal(() => this.frame.update(t => t + 1));
   private readonly titles: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.formatter.callsOf(this.message(),
-    this.entries().filter(t => t.detail.kind !== DetailKind.Text && t.detail.kind !== DetailKind.Reasoning), this.rootPath())
+    this.entries().filter(t => t.detail.kind !== DetailKind.Text && t.detail.kind !== DetailKind.Reasoning), this.rootPath(),
+    false, false, null, undefined, [], null, this.roster())
     .flatMap(t => ActivityBlockComponent.treeOf(t)).map(t => [t.id, t.title] as const)));
+  private readonly roster: Signal<StepRoster> = computed(() => this.formatter.rosterOf(this.message(), this.teammates()));
   private initial: ReadonlySet<number> = new Set();
   private initialTitles: ReadonlySet<string> = new Set();
   private sizing: ResizeObserver | null = null;
@@ -85,6 +88,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly revealStep: InputSignal<number | null> = input<number | null>(null);
   public readonly revealStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
+  public readonly teammates: InputSignal<readonly Teammate[]> = input<readonly Teammate[]>([]);
   public readonly references: InputSignal<ILinkReferenceSource | null> = input<ILinkReferenceSource | null>(null);
   public readonly shellRuns: InputSignal<boolean> = input<boolean>(false);
   public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input<(chatId: string) => string | null>(() => null);
@@ -112,9 +116,10 @@ export class ActivityBlockComponent implements OnInit {
     return this.entries().map(t => this.shown(t));
   });
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
-    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text);
+    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text && !t.detail.isUnreadable);
     const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
-    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped);
+    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped,
+      this.roster());
   });
   protected readonly shownTitles: Signal<ReadonlyMap<string, string>> = computed(() => {
     this.frame();
@@ -141,9 +146,10 @@ export class ActivityBlockComponent implements OnInit {
   });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
     const calls = new Map(this.calls().map(t => [t.id, t]));
-    return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text));
+    return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text, t.detail.isUnreadable));
   });
-  protected readonly steps: Signal<readonly ActivityStep[]> = computed(() => this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath())));
+  protected readonly steps: Signal<readonly ActivityStep[]> = computed(() =>
+    this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath(), this.roster())));
 
   public constructor() {
     effect(() => this.follow(this.entries(), this.streaming(), !this.motion.reduced()));

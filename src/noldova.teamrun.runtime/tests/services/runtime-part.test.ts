@@ -8,8 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
-import { createServer } from "node:net";
+import { createServer, request } from "node:http";
 import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -182,6 +181,7 @@ import { CheckpointsModule } from "../fixtures/checkpoints-module.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 import { FakeComputerUseApps } from "../fixtures/fake-computer-use-apps.fixture.js";
+import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
 import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture.js";
@@ -386,20 +386,31 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const settings = new DeclaredSettings();
-    const port = await RuntimePartTests.freePortAsync();
-    settings.write("teamrun.outsidePort", port);
-    settings.write("teamrun.outsideSessions", true);
-    context.settings = settings;
-    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const server = await HeldPortServer.holdAsync();
+    const servers = [createServer(), server];
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3", undefined, t => new McpHttpEndpoint(t, servers.shift()));
+    try {
+      settings.write("teamrun.outsidePort", server.port);
+      settings.write("teamrun.outsideSessions", true);
+      context.settings = settings;
 
-    await part.activateAsync(context);
-    const outside = OutsideConnection.fromJson(await RuntimePartTests.callAsync(context, "teamrun.outsideConnectionRead", null));
-    const refused = await RuntimePartTests.statusOfAsync(outside.url);
-    await part.deactivateAsync();
+      await part.activateAsync(context);
+      try {
+        const outside = OutsideConnection.fromJson(await RuntimePartTests.callAsync(context, "teamrun.outsideConnectionRead", null));
+        const refused = await RuntimePartTests.statusOfAsync(outside.url);
 
-    Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
-    Assert.isTrue(outside.url.includes(`:${port}`));
-    Assert.areEqual(401, refused);
+        Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
+        Assert.isTrue(outside.url.includes(`:${server.port}`));
+        Assert.areEqual(401, refused);
+      }
+      finally {
+        await part.deactivateAsync();
+      }
+      Assert.isFalse(server.listening);
+    }
+    finally {
+      await server.releaseAsync();
+    }
   }
 
   @TestMethod
@@ -3137,18 +3148,6 @@ export class RuntimePartTests {
 
   private static grantsOf(value: unknown): readonly ComputerUseGrant[] {
     return JsonReader.fromValue({ grants: value }).readObjectArray("grants").map(t => ComputerUseGrant.fromJson(t.toJson()));
-  }
-
-  private static freePortAsync(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      const server = createServer();
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        const port = typeof address === "object" && address !== null ? address.port : 0;
-        server.close(() => resolve(port));
-      });
-    });
   }
 
   private static statusOfAsync(url: string): Promise<number> {

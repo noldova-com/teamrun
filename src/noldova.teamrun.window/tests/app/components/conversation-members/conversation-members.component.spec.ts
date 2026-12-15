@@ -21,6 +21,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { page, userEvent } from "vitest/browser";
 
 import { ConversationMembersComponent } from "../../../../src/app/components/conversation-members/conversation-members.component";
+import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
@@ -105,6 +106,7 @@ describe("ConversationMembersComponent", () => {
   };
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     park?.remove();
     park = null;
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -126,6 +128,18 @@ describe("ConversationMembersComponent", () => {
     expect(addButton().getAttribute("aria-label")).toBe(Resources.addMemberLabel);
     expect(addButton().nextElementSibling).toBe(folders.button());
     expect(element().lastElementChild).toBe(folders.button());
+  });
+
+  it("lets go of its members' model lists when it closes before they come", async () => {
+    const followed = vi.spyOn(CatalogReads.prototype, "follow");
+    const released = vi.spyOn(CatalogReads.prototype, "release");
+    await create(t => t.answer(MethodName.ProviderModelCatalog, () => new DeferredResponse().promise));
+    await Wait.until(() => expect(new Set(followed.mock.contexts).size).toBe(1));
+    released.mockClear();
+
+    fixture.destroy();
+
+    expect(followed.mock.contexts.filter(t => !released.mock.contexts.includes(t))).toEqual([]);
   });
 
   it("sorts the members and Add's menu by name, ignoring case with an accented name beside its letter", async () => {

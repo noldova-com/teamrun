@@ -338,8 +338,9 @@ When the folder can't be written, the runtime's log says so, and the instruction
 `send` run from that process during the turn sends as that teammate: TeamRun reads the teammate and its chat from the token, never from ids the caller gives, marks the message with them, never as the person's, and starts the target chat's teammate at once, or after the reply running there.
 A token that TeamRun didn't issue, or whose turn has ended, is refused; without the variable, `send` sends as the person, as it always has.
 A default teammate's message shows under its provider's name, such as "Codex", as its replies do, and reaches the other chat as `From the default teammate (Codex) in chat "<title>" (<id>):`, which a teammate named Codex can't be mistaken for; the instructions say to answer it with no `--teammate`.
-In such a message, a name inside quotation marks or code names no one, and the teammate's own name starts no one.
-When it names no one else, the teammate given with `--teammate` answers, or else the responder chosen in that chat's composer: a teammate, or in a chat with no teammates the default teammate, with its kind, provider, model and effort.
+Such a message starts only the teammates it addresses, by the rule of a reply's hand-off: `@` and the name at the start of the message or of a line, as in `@Alice and @Bob, please check this`.
+A name inside a sentence only mentions its teammate, a name inside quotation marks or code names no one, and the teammate's own name starts no one.
+When it addresses no one else, the teammate given with `--teammate` answers, or else the responder chosen in that chat's composer: a teammate, or in a chat with no teammates the default teammate, with its kind, provider, model and effort.
 When that choice is the sender, or none is chosen, the message is posted and no one starts.
 The composer keeps a chat's choice when it opens the chat, so a chat from an earlier version, not opened since, has none chosen.
 The teammate reads such a message as from the sender in that chat, named by the chat's current title and its id, and its instructions say to name a chat to the person by its title and keep the id for the command.
@@ -540,6 +541,9 @@ So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest pr
 A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
 One that ends while its page is asked is logged as slow, not stuck.
 It only reports: it ends no test and adds no time limit.
+
+The spec files that run in one browser session share its page's pointer, which stays where the last test left it, and whatever the next test draws under it shows its hover colours (#1501).
+So `src/noldova.teamrun.window/tests/pointer-away.setup.ts` moves the pointer off the page before every test, and `pointer-away.setup.spec.ts` beside it fails when a test starts with the pointer over the page.
 
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
 `DailyPathsTests` starts TeamRun on a small database, opens, scrolls, searches, sends, streams and deletes, records each SQL statement those steps run, and asks SQLite for its plan with `EXPLAIN QUERY PLAN`.

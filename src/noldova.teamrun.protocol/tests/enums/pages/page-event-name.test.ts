@@ -14,6 +14,6 @@ import { PageEventName } from "@noldova/teamrun.protocol";
 export class PageEventNameTests {
   @TestMethod
   public namesEachMemberByItsNameInOrder(): void {
-    Assert.areEqual("PageShown,PageUpdated,PageStopped", Object.values(PageEventName).join(","));
+    Assert.areEqual("PageShown,PageUpdated,PageStopped,PageAnswered", Object.values(PageEventName).join(","));
   }
 }

@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 
 import { DetailKind } from "../enums/detail-kind.js";
 import { Resources } from "../resources.js";
+import { JsonDepth } from "../services/json-depth.js";
 import { ContentClip } from "./content-clip.js";
 
 export class MessageDetail {
@@ -37,7 +38,7 @@ export class MessageDetail {
     this.sequence = sequence;
     this.kind = kind;
     this.text = text;
-    this.payload = payload;
+    this.payload = JsonDepth.limit(payload, Resources.payloadMaximumDepth);
     this.createdAt = createdAt;
     this.parentSequence = parentSequence;
     this.clips = [...clips];
@@ -50,6 +51,10 @@ export class MessageDetail {
 
   public get isPartial(): boolean {
     return this.clips.length > 0 || this.cuts.length > 0;
+  }
+
+  public get isUnreadable(): boolean {
+    return this.kind === DetailKind.Note && MessageDetail.isJsonObject(this.payload) && Object.isString(this.payload[Resources.storedJsonField]);
   }
 
   public static repeatsCommand(title: string, command: string): boolean {
