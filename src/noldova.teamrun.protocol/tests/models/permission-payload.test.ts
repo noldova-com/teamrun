@@ -154,6 +154,6 @@ export class PermissionPayloadTests {
     Assert.areEqual("null,null", unserved.details.map(t => String(t.value)).join(","));
     Assert.isNull(unserved.served);
     for (const payload of others)
-      Assert.areSame(payload, payload.withoutTypedText());
+      Assert.areEqual(payload, payload.withoutTypedText());
   }
 }

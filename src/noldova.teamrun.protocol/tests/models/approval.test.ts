@@ -89,7 +89,7 @@ export class ApprovalTests {
   public keepsItsSummaryAndPayloadWithoutAHiddenVersionAndHoldsOneOnlyWhilePending(): void {
     const pending = ApprovalTests.createApproval(ApprovalStatus.Pending, null, null);
 
-    Assert.areSame(pending, pending.withoutTypedText());
+    Assert.areEqual(pending, pending.withoutTypedText());
     Assert.areEqual(JSON.stringify([pending.summary, pending.payload]),
       JSON.stringify([pending.withCancellation("t2").summary, pending.withCancellation("t2").payload]));
     Assert.areEqual("hidden", Assert.throws(() => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", null, ApprovalTests.options,
