@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Page } from "@noldova/teamrun.protocol";
 
+import { PagePingRounds } from "../../fixtures/page-ping-rounds.fixture.js";
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
 import { PagesServing } from "../../fixtures/pages-serving.fixture.js";
 
@@ -33,8 +33,8 @@ export class PagePingTests {
     try {
       timer.advance(4_999);
       const early = serving.webViews.relay.callsOf("sendAsync").length;
-      await PagePingTests.roundAsync(timer);
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
       Assert.areEqual(0, early);
       Assert.areEqual(JSON.stringify([["v1", "Runtime.evaluate", { expression: "1" }, 3000], ["v3", "Runtime.evaluate", { expression: "1" }, 3000]]),
@@ -62,7 +62,7 @@ export class PagePingTests {
     try {
       const stopped: number[] = [];
       for (let round = 0; round < 4; round++) {
-        await PagePingTests.roundAsync(timer);
+        await PagePingRounds.roundAsync(timer);
         stopped.push(serving.publishedOf("teamrun.pageStopped").length);
       }
 
@@ -85,7 +85,7 @@ export class PagePingTests {
     await harness.pages.serveAsync(serving, timer);
     serving.load("v1", false);
     try {
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
       Assert.areEqual(`${canvas}:Canvas`, serving.publishedOf("teamrun.pageStopped").map(t => Page.fromJson(t)).map(t => `${t.id}:${t.kind}`).join(","));
     }
@@ -107,14 +107,14 @@ export class PagePingTests {
     await harness.pages.serveAsync(serving, timer);
     serving.load("v1", false);
     try {
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
       const afterCrash = serving.publishedOf("teamrun.pageStopped").length;
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
       serving.views = [];
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
       Assert.areEqual(0, afterCrash);
       Assert.areEqual(2, serving.publishedOf("teamrun.pageStopped").length);
@@ -136,8 +136,8 @@ export class PagePingTests {
     await harness.pages.serveAsync(serving, timer);
     serving.load("v1", false);
     try {
-      await PagePingTests.roundAsync(timer);
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
       Assert.isTrue(serving.webViews.relay.callsOf("sendAsync").length > 0);
       Assert.areEqual("0,0", [serving.publishedOf("teamrun.pageStopped").length, serving.publishedOf("teamrun.pageAnswered").length].join(","));
@@ -166,9 +166,9 @@ export class PagePingTests {
     serving.load("v1", false);
     serving.load("v2", false);
     try {
-      await PagePingTests.roundAsync(timer);
-      await PagePingTests.roundAsync(timer);
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
       Assert.areEqual(["The page views could not be listed to ping them (RangeError).", "The page views could not be listed to ping them (string).",
         "A page view missed its ping 15 s after it opened; its page had loaded.", "A page view missed its ping 15 s after it opened; its page had loaded.",
@@ -181,40 +181,15 @@ export class PagePingTests {
   }
 
   @TestMethod
-  public async leavesAViewThatIsStillOpeningAloneForTenSecondsAndThenReportsItWhenItsPageNeverLoads(): Promise<void> {
-    using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
-    try {
-      serving.views = [PagesServing.viewOf("v1", id)];
-      serving.webViews.raiseViewEvent(PagePingTests.openedOf("v1", id));
-      serving.load("v1", true);
-      serving.load("v1", false, "about:blank");
-      serving.load("v1", false, "");
-      serving.load("v1", true);
-      serving.webViews.relay.answer("sendAsync", () => Promise.reject(PagesServing.timedOut()));
-      await PagePingTests.roundAsync(timer);
-      const early = serving.webViews.relay.callsOf("sendAsync").length;
-      await PagePingTests.roundAsync(timer);
-
-      Assert.areEqual(0, early);
-      Assert.areEqual(1, serving.publishedOf("teamrun.pageStopped").length);
-      Assert.areEqual("A page view missed its ping 10 s after it opened; its page hadn't loaded.", harness.lines.join(" "));
-    }
-    finally {
-      await harness.pages.closeAsync();
-    }
-  }
-
-  @TestMethod
   public async pingsAViewThatWasOpenBeforeTheRuntimeStartedTenSecondsAfterItFirstSeesIt(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
+    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.webViews.relay.answer("sendAsync", () => Promise.resolve(1));
       const pings: number[] = [];
       for (let round = 0; round < 3; round++) {
-        await PagePingTests.roundAsync(timer);
+        await PagePingRounds.roundAsync(timer);
         pings.push(serving.webViews.relay.callsOf("sendAsync").length);
       }
 
@@ -226,34 +201,9 @@ export class PagePingTests {
   }
 
   @TestMethod
-  public async startsAgainWhenThePageLoadsAgainOrMovesToAnotherAddressAndNotForAFragment(): Promise<void> {
-    using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
-    try {
-      serving.views = [PagesServing.viewOf("v1", id)];
-      serving.webViews.relay.answer("sendAsync", () => Promise.resolve(1));
-      const pings: number[] = [];
-      const address = "http://127.0.0.1:4000/pages/p1";
-      const loads = [(): void => serving.load("v1", false, address), (): void => serving.load("v1", true, address),
-        (): void => serving.load("v1", true, `${address}?v=2`), (): void => serving.load("v1", true, `${address}?v=2#costs`),
-        (): void => serving.load("v1", false, `${address}?v=2#costs`)];
-      for (const load of loads) {
-        load();
-        await PagePingTests.roundAsync(timer);
-        pings.push(serving.webViews.relay.callsOf("sendAsync").length);
-      }
-
-      Assert.areEqual("1,1,1,2,3", pings.join(","));
-    }
-    finally {
-      await harness.pages.closeAsync();
-    }
-  }
-
-  @TestMethod
   public async ignoresAMissedAnswerWhenThePageBeganToLoadAgainMeanwhile(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
+    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
@@ -261,7 +211,7 @@ export class PagePingTests {
         serving.load("v1", true);
         return Promise.reject(PagesServing.timedOut());
       });
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
       Assert.areEqual(1, serving.webViews.relay.callsOf("sendAsync").length);
       Assert.areEqual(0, serving.publishedOf("teamrun.pageStopped").length);
@@ -275,7 +225,7 @@ export class PagePingTests {
   @TestMethod
   public async sendsPageAnsweredOnceAStoppedPageAnswersAndLogsHowLongItTook(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
+    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
@@ -283,8 +233,8 @@ export class PagePingTests {
       serving.webViews.relay.answer("sendAsync", () => answers.shift() === true ? Promise.resolve(1) : Promise.reject(PagesServing.timedOut()));
       const sent: string[] = [];
       for (let round = 0; round < 5; round++) {
-        await PagePingTests.roundAsync(timer);
-        sent.push(PagePingTests.sentOf(serving));
+        await PagePingRounds.roundAsync(timer);
+        sent.push(PagePingRounds.sentOf(serving));
       }
 
       Assert.areEqual("0/0,1/0,1/0,1/1,1/1", sent.join(","));
@@ -298,19 +248,44 @@ export class PagePingTests {
   }
 
   @TestMethod
+  public async sendsPageAnsweredOnTheNextAnswerWhenTheFirstCouldNotBeSent(): Promise<void> {
+    using harness = new PagesHarness();
+    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    try {
+      serving.views = [PagesServing.viewOf("v1", id)];
+      serving.load("v1", false);
+      const answers = [false, true, true, true];
+      serving.webViews.relay.answer("sendAsync", () => answers.shift() === true ? Promise.resolve(1) : Promise.reject(PagesServing.timedOut()));
+      const sent: string[] = [];
+      for (let round = 0; round < 4; round++) {
+        serving.failingEvent = round === 1 ? "teamrun.pageAnswered" : null;
+        await PagePingRounds.roundAsync(timer);
+        sent.push(PagePingRounds.sentOf(serving));
+      }
+
+      Assert.areEqual("1/0,1/0,1/1,1/1", sent.join(","));
+      Assert.areEqual(id, Page.fromJson(serving.publishedOf("teamrun.pageAnswered")[0]).id);
+      Assert.areEqual("The PageAnswered event could not be sent (Error).", harness.lines[2]);
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
   public async reportsAStoppedPageAgainWhenItHangsAfterItLoadedAgain(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
+    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
       serving.webViews.relay.answer("sendAsync", () => Promise.reject(PagesServing.timedOut()));
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
       serving.load("v1", true);
       serving.load("v1", false);
-      await PagePingTests.roundAsync(timer);
+      await PagePingRounds.roundAsync(timer);
 
-      Assert.areEqual("2/0", PagePingTests.sentOf(serving));
+      Assert.areEqual("2/0", PagePingRounds.sentOf(serving));
     }
     finally {
       await harness.pages.closeAsync();
@@ -320,7 +295,7 @@ export class PagePingTests {
   @TestMethod
   public async sendsPageAnsweredOnlyWhenNoneOfThePagesViewsIsStuckAnyMore(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingTests.serveAsync(harness);
+    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
     try {
       const stuck = new Set<string>(["v1", "v2"]);
       serving.views = [PagesServing.viewOf("v1", id), PagesServing.viewOf("v2", id), PagesServing.viewOf("v3", "other")];
@@ -330,8 +305,8 @@ export class PagePingTests {
       const sent: string[] = [];
       for (const freed of ["", "v2", "v1"]) {
         stuck.delete(freed);
-        await PagePingTests.roundAsync(timer);
-        sent.push(PagePingTests.sentOf(serving));
+        await PagePingRounds.roundAsync(timer);
+        sent.push(PagePingRounds.sentOf(serving));
       }
 
       Assert.areEqual("2/0,2/0,2/1", sent.join(","));
@@ -345,7 +320,7 @@ export class PagePingTests {
   public async sendsPageAnsweredWhenTheStuckViewClosesOrCrashesAndThePagesOtherViewAnswers(): Promise<void> {
     for (const ending of ["closes", "crashes"]) {
       using harness = new PagesHarness();
-      const [serving, timer, id] = await PagePingTests.serveAsync(harness);
+      const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
       try {
         const working = PagesServing.viewOf("v2", id);
         serving.views = [PagesServing.viewOf("v1", id), working];
@@ -353,16 +328,16 @@ export class PagePingTests {
           serving.load(view.id, false);
         let failure = PagesServing.timedOut();
         serving.webViews.relay.answer("sendAsync", view => view === "v1" ? Promise.reject(failure) : Promise.resolve(1));
-        await PagePingTests.roundAsync(timer);
-        const before = PagePingTests.sentOf(serving);
+        await PagePingRounds.roundAsync(timer);
+        const before = PagePingRounds.sentOf(serving);
         if (ending === "closes")
           serving.views = [working];
         else
           failure = PagesServing.crashed();
-        await PagePingTests.roundAsync(timer);
-        await PagePingTests.roundAsync(timer);
+        await PagePingRounds.roundAsync(timer);
+        await PagePingRounds.roundAsync(timer);
 
-        Assert.areEqual("1/0,1/1", [before, PagePingTests.sentOf(serving)].join(","), ending);
+        Assert.areEqual("1/0,1/1", [before, PagePingRounds.sentOf(serving)].join(","), ending);
       }
       finally {
         await harness.pages.closeAsync();
@@ -385,29 +360,5 @@ export class PagePingTests {
 
     Assert.areEqual(0, timer.pending);
     Assert.areEqual(0, serving.webViews.relay.callsOf("sendAsync").length);
-  }
-
-  private static async serveAsync(harness: PagesHarness): Promise<readonly [PagesServing, ManualTimer, string]> {
-    harness.file("a.html", "<p>a</p>");
-    const id = await harness.showAsync();
-    const serving = new PagesServing();
-    const timer = new ManualTimer();
-    await harness.pages.serveAsync(serving, timer);
-    return [serving, timer, id];
-  }
-
-  private static openedOf(id: string, instance: string): WebViewEvent {
-    const view = PagesServing.viewOf(id, instance);
-    return new WebViewEvent("teamrun", id, WebViewEventKind.Opened, { pane: view.pane.toJson(), profileKey: view.profileKey });
-  }
-
-  private static sentOf(serving: PagesServing): string {
-    return [serving.publishedOf("teamrun.pageStopped"), serving.publishedOf("teamrun.pageAnswered")].map(t => t.length).join("/");
-  }
-
-  private static async roundAsync(timer: ManualTimer): Promise<void> {
-    const next = timer.delayed;
-    timer.advance(5_000);
-    await next;
   }
 }

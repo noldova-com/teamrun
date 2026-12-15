@@ -121,24 +121,26 @@ export class Pages {
     }
   }
 
-  private async publishViewedAsync(event: PageEventName, pageId: string): Promise<void> {
+  private async publishViewedAsync(event: PageEventName, pageId: string): Promise<boolean> {
     let page: Page;
     try {
       page = await this.store.findShownAsync(pageId);
     }
     catch (error) {
       this.log.write(PagesResources.formatEventNotSent(event, PagesResources.formatFailureKind(error)));
-      return;
+      return false;
     }
-    this.publish(event, page);
+    return this.publish(event, page);
   }
 
-  private publish(event: PageEventName, page: Page): void {
+  private publish(event: PageEventName, page: Page): boolean {
     try {
       this.channels.get(event)?.publish(page.toJson());
+      return true;
     }
     catch (error) {
       this.log.write(PagesResources.formatEventNotSent(event, PagesResources.formatFailureKind(error)));
+      return false;
     }
   }
 }

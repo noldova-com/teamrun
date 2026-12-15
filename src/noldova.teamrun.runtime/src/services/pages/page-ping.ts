@@ -20,7 +20,7 @@ export class PagePing {
   private readonly views: () => IRuntimeWebViews;
   private readonly documents: readonly string[];
   private readonly clock: IPagesClock;
-  private readonly sendAsync: (event: PageEventName, pageId: string) => Promise<void>;
+  private readonly sendAsync: (event: PageEventName, pageId: string) => Promise<boolean>;
   private readonly log: IModuleLog;
   private readonly checks: Map<string, PageCheck> = new Map<string, PageCheck>();
   private readonly stopped: Set<string> = new Set<string>();
@@ -29,7 +29,7 @@ export class PagePing {
   private running: Promise<void> | null = null;
 
   public constructor(views: () => IRuntimeWebViews, documents: readonly string[], clock: IPagesClock,
-    sendAsync: (event: PageEventName, pageId: string) => Promise<void>, log: IModuleLog) {
+    sendAsync: (event: PageEventName, pageId: string) => Promise<boolean>, log: IModuleLog) {
     this.views = views;
     this.documents = documents;
     this.clock = clock;
@@ -128,6 +128,7 @@ export class PagePing {
     if (Object.isNull(pageId) || !this.stopped.has(pageId) || views.some(t => t.pane.instance === pageId && this.checkOf(t.id).isStuck))
       return;
     this.stopped.delete(pageId);
-    await this.sendAsync(PageEventName.PageAnswered, pageId);
+    if (!await this.sendAsync(PageEventName.PageAnswered, pageId))
+      this.stopped.add(pageId);
   }
 }
