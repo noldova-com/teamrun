@@ -79,6 +79,9 @@ It also reads the pushes of your earlier chats, in the background.
 It can miss a push that a script makes without showing it, one from a clone that is gone, and one to a fork.
 Your own pushes don't count.
 
+TeamRun asks GitHub for these pull requests right after a push, and again after replies, at most every 5 minutes for each repository.
+For a repository with 100 or more open pull requests, it asks at most every 30 minutes after replies, so one opened later on an earlier push can take that long to show.
+
 The **Changes** view in the right dock lists the shown chat's pull requests with their checks, review and lines added and removed; choose one to open it.
 Under them, each of the chat's repositories shows its uncommitted files and lines.
 Without the Git or GitHub module, or signed out of GitHub, the view says so.

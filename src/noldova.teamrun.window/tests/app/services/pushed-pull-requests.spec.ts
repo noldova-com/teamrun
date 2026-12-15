@@ -80,7 +80,7 @@ describe("PushedPullRequests", () => {
     expect(context.requestCount(branch)).toBe(0);
   });
 
-  it("asks by branch for the pushes left when the host has more than it listed, and sends only the open ones, then waits half an hour after a reply", async () => {
+  it("asks by branch for the pushes left when the host has more than it listed, and sends only the open ones, then waits half an hour after a reply but not after a push", async () => {
     answer = new HostPullRequestHeads(Array.from({ length: 100 }, (_, index) => headOf(index + 1, `b${index + 1}`)), true);
 
     await pushed.startAsync();
@@ -92,6 +92,10 @@ describe("PushedPullRequests", () => {
       context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
       expect(timer.waits).toEqual([1_800_000]);
     });
+    context.emit(EventName.BranchPushed, app.toJson());
+    expect(timer.pending).toBe(0);
+    await Wait.until(() => expect(sent.length).toBe(4));
+    expect([context.requestCount(heads), timer.waits]).toEqual([2, [1_800_000]]);
   });
 
   it("asks once more when pushes come while it asks, no sooner than five minutes after a reply, and at once after a push", async () => {
