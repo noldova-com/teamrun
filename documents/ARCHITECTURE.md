@@ -1231,7 +1231,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An earlier TeamRun refuses a database with this table, as any with a migration it doesn't know, and changes nothing in it.
 - No step a provider sends makes its chat unreadable.
   TeamRun reads JSON up to 64 levels deep, `JsonReader.maximumDepth`, and a message adds levels around its steps, so a `MessageDetail` and an `Approval` keep their payload to 48 levels, `Resources.payloadMaximumDepth`; `JsonDepth` replaces what nests deeper with a short text that says so, and the rest of the step stays.
-  The window then says that a part was left out, under the step's Input or Output, wherever that part was, and an approval's card says above the request's text, where no fold hides it, that the tool gets all of it once the person approves.
+  The window then says that a part was left out, under the step's Input or Output, wherever that part was, and an approval's card says above the request's text, where no fold hides it, that the tool gets all of it once the person allows it.
   The Claude, Codex, Pi and ACP adapters read what their provider sends through `JsonDepth` too, so a line or a tool's input nested deeper than 64 levels loses only what is beyond them, not the step, the turn or the connection; Claude still runs a tool the person allowed with its whole input.
 - A saved message that can't be read never takes its chat, the search, a rewind, a delete or the start with it.
   `MessageTable` hands its rows to `StoredMessageReader`, as `ApprovalsService` does.

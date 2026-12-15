@@ -129,7 +129,7 @@ describe("ApprovalPermission", () => {
       input = { a: input };
     const ask = (payload: JsonValue): PermissionRequest => ApprovalPermission.toRequest(new Approval("ap1", "m2", ApprovalKind.Tool, "Deep", "Deep", payload,
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null), "Alice", null, "Codex");
-    const note = "Part of this request is nested too deeply to show. If you approve, the tool gets all of it.";
+    const note = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
 
     expect([ask({ input }), ask({ input: { a: 1 } }), ask({ input, subAgent: "Explore" })].map(t => [t.description, t.details])).toEqual([
       [note, "Deep\nKind: Deep"], [null, "Deep\nKind: Deep"], [`${note} ${Resources.formatSubAgentAsks("Explore")}`, "Deep\nKind: Deep"]]);

@@ -13,6 +13,9 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
   ApprovalKind,
+  ApprovalOption,
+  ApprovalOutcome,
+  ApprovalScope,
   ApprovalStatus,
   Chat,
   ChatListParams,
@@ -130,13 +133,16 @@ describe("Steps and requests TeamRun can't show whole, on the Following and appr
   it("shows above a request's folded text that part of it is nested too deeply to show", async () => {
     const waiting = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.AwaitingApproval, [], SampleData.provenance, at, at, null, [], "builder", "Builder");
     const lines = ["Save the release plan:", ...Array.from({ length: 20 }, (_, index) => `${String(index + 1)}. Step ${String(index + 1)} of the release`)];
-    const approval = new Approval("ap1", "m2", ApprovalKind.Tool, "mcp__plans__save_tree", lines.join("\n"), { input: deep() }, SampleData.approval.options,
+    const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)];
+    const approval = new Approval("ap1", "m2", ApprovalKind.Tool, "mcp__plans__save_tree", lines.join("\n"), { input: deep() }, options,
       ApprovalStatus.Pending, null, at, null);
     await render([user("Save the release plan."), waiting], [approval], "nol-permission-card");
 
     const framed = rowWith("nol-permission-card");
     expect(framed.querySelector(".nol-permission-card-description")?.textContent).toContain("nested too deeply to show");
     expect(framed.querySelector(".nol-permission-card-more")).not.toBeNull();
+    expect(Array.from(framed.querySelectorAll("button"), t => t.textContent.trim())).toContain("Allow");
     await DocsShot.takeAsync("approving-deep-request", framed, true);
   });
 });
