@@ -315,6 +315,7 @@ describe("ComposerComponent", () => {
     SampleData.abilities({ [ProviderAbility.ChooseEffort]: AbilityCell.cannot("its models each have one fixed setting"),
       [ProviderAbility.ChooseSpeed]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet"), [ProviderAbility.PlanMode]: AbilityCell.cannot("it has no plan mode") }));
   const tooltip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cdk-overlay-container nol-tooltip");
+  const tooltipParts = (): (string | undefined)[] => [".nol-tooltip-title", ".nol-tooltip-description"].map(t => tooltip()?.querySelector(t)?.textContent?.trim());
   const shownTooltip = (): HTMLElement => {
     const found = tooltip();
     if (Object.isNull(found))
@@ -2209,7 +2210,7 @@ describe("ComposerComponent", () => {
 
       expect([row.getAttribute("aria-disabled"), row.getAttribute("aria-checked")]).toEqual(["true", "false"]);
       await userEvent.hover(row);
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       await click(row);
       expect([plansFirst(), modeLabel()]).toEqual([[], "Default"]);
       await userEvent.unhover(row);
@@ -2221,7 +2222,7 @@ describe("ComposerComponent", () => {
       await userEvent.keyboard("{Enter}");
       await reach(shownPlanFirstRow);
 
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       await closeMenu();
     });
 
@@ -6487,7 +6488,7 @@ describe("ComposerComponent", () => {
       const row = shownPlanFirstRow();
 
       await userEvent.hover(row);
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       expectAbove(row);
       await userEvent.unhover(row);
     });

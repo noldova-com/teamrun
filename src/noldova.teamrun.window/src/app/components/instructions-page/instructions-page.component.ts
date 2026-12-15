@@ -7,22 +7,25 @@
  */
 
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
+import { Component, createEnvironmentInjector, DestroyRef, EnvironmentInjector, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
+import { KeyChord } from "@noldova/desktop.protocol";
 import type { Instruction, InstructionKey } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
   ConfigurationTableActionDirective,
   ConfigurationTableComponent,
+  ConfigurationTableDetailsDirective,
   ConfigurationTableDirective,
   ConfigurationTableFillDirective,
   DialogService,
   TextFieldComponent,
   TooltipDirective
 } from "@noldova/ui.components.angular";
-import { MarkdownCompareComponent, MarkdownDocumentComponent, MarkdownEditorComponent } from "@noldova/ui.components.angular/markdown";
+import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
+import { MarkdownCompareComponent, MarkdownDocumentComponent, MarkdownEditorComponent, provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { InstructionMatch } from "../../models/instruction-match";
@@ -34,8 +37,8 @@ import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.compone
 
 @Component({
   selector: "nol-teamrun-instructions-page",
-  imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective,
-    MarkdownCompareComponent, MarkdownDocumentComponent, MarkdownEditorComponent, NgTemplateOutlet, TextFieldComponent, TooltipDirective],
+  imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDetailsDirective, ConfigurationTableDirective,
+    ConfigurationTableFillDirective, MarkdownCompareComponent, MarkdownDocumentComponent, MarkdownEditorComponent, NgTemplateOutlet, TextFieldComponent, TooltipDirective],
   providers: [ChatStoreService.provider],
   templateUrl: "./instructions-page.component.html",
   styleUrls: ["../failure-row.css", "./instructions-page.component.css"]
@@ -45,6 +48,10 @@ export class InstructionsPageComponent {
   protected readonly modes: typeof InstructionMode = InstructionMode;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly saveKeys: string = KeyChord.parse(Resources.instructionSaveKey)
+    .label(navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macPlatform : Resources.windowsPlatform);
+  protected readonly environment: EnvironmentInjector = createEnvironmentInjector([provideMarkdown(), provideCodeHighlighting({ preload: Resources.instructionCodeLanguages })],
+    inject(EnvironmentInjector));
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly query: WritableSignal<string> = signal(String.empty);
   protected readonly open: WritableSignal<string | null> = signal(null);
@@ -66,6 +73,7 @@ export class InstructionsPageComponent {
   private opened: string = String.empty;
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.environment.destroy());
     void this.list();
   }
 

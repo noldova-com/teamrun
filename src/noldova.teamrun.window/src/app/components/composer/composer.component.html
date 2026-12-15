@@ -277,7 +277,7 @@ LICENSE file in the root directory of this source tree.
     @if (planFirstRefusal(); as reason) {
       <nol-menu-separator />
       <button type="button" nol-menu-item class="nol-teamrun-plan-first" [label]="resources.planFirstLabel" [description]="resources.planFirstDescription"
-        [checkbox]="true" [checked]="false" [disabled]="true" [nolTooltip]="reason"></button>
+        [checkbox]="true" [checked]="false" [disabled]="true" [nolTooltip]="reason" [nolTooltipDescription]="resources.planFirstDescription"></button>
     } @else if (planFirstOffered()) {
       <nol-menu-separator />
       <button type="button" nol-menu-item class="nol-teamrun-plan-first" [label]="resources.planFirstLabel" [description]="resources.planFirstDescription"
