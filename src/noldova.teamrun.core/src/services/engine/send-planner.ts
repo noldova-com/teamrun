@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Chat, ChatMemberParams, type Department, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment,
+import { type Chat, ChatMemberParams, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
   MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
   type Provider, type RequestedSettings, type Teammate, TeammateFallback, TeammateMention } from "@noldova/teamrun.protocol";
 
@@ -277,7 +277,8 @@ export class SendPlanner {
       const into = Object.isNull(joining) ? null : this.findGroup(chat.id);
       if (!Object.isNull(into))
         this.state.join(into, pending);
-      origin?.recordSend([...used.mentions, ...used.participants].map(t => t.id));
+      origin?.recordSend(used.participants.map(t => t.id));
+      const addressed = Object.isNull(origin) ? null : used.called.map(t => t.id);
       if (Object.isNull(into) && pending.length > 0) {
         this.state.groups.set(message.id, pending);
         this.completions.set(message.id, completion.promise);
@@ -296,7 +297,7 @@ export class SendPlanner {
       if (pending.length === 0 || !Object.isNull(into)) {
         this.titles.end(chat.id);
         this.context.projectActivity.leave(projectLease);
-        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null);
+        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed);
       }
       const execution = this.executeRepliesAsync(pending, folder).finally(async () => {
         for (const item of pending) {
@@ -313,7 +314,7 @@ export class SendPlanner {
         await this.settleWakesAsync(message.chatId, pending);
       });
       void execution.then(() => completion.resolve(), error => completion.reject(error));
-      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null);
+      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed);
     }
     catch (error) {
       const chatId = sent?.chatId ?? null;
@@ -375,7 +376,9 @@ export class SendPlanner {
       : MentionCheck.matches(params.text, mentions.map(t => t.id), available, !Object.isNull(sender)));
     if (!matches)
       throw new ServiceException(ErrorCode.Conflict, Resources.mentionsChanged, []);
-    const called = Object.isNull(sender) ? mentions : mentions.filter(t => t.id !== sender.teammateId);
+    const addressed = new Set(Object.isNull(sender) ? params.mentionedTeammateIds
+      : MentionResolver.resolveAddressed(params.text, available).map(t => t.teammateId));
+    const called = mentions.filter(t => addressed.has(t.id) && t.id !== sender?.teammateId);
     const responderId = params.responderTeammateId ?? fixedTo;
     const responder = called.length > 0 || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId, transaction);
     const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;

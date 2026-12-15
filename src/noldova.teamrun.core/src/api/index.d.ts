@@ -1725,7 +1725,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that mentions no one, a
+   * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that addresses no one, a
    * teammate or the default teammate's settings, and logs the update; the chat's update time stays, so it keeps its
    * place in the newest-first list. A choice the person made marks the chat edited.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
@@ -2801,8 +2801,9 @@ export interface IChatEngine {
   /**
    * Stores the user message and all pending replies atomically, then executes replies in responder order.
    * Mentions override the selected responder and join non-members; unavailable named responders are skipped. A teammate's send
-   * keeps its sender's own name among its mentions but never starts or joins that teammate, and a responder that is its sender starts
-   * no one. When it names no one else and gives no responder or settings, the target chat's chosen responder answers: a chosen teammate
+   * keeps every name among its mentions, but starts and joins only the teammates it addresses, as `MentionResolver.resolveAddressed` reads
+   * them for a reply's hand-off, and never its sender, and a responder that is its sender starts no one. When it addresses no one else and
+   * gives no responder or settings, the target chat's chosen responder answers: a chosen teammate
    * when it still exists, is a member and isn't the sender; a chosen default teammate, with its provider, model, effort and provider,
    * when the provider is registered, the chosen provider still exists on that provider, and the sender isn't that chat's own default
    * teammate; a chosen default teammate with no provider starts no one.
@@ -16957,7 +16958,7 @@ export declare class ReplyWork {
   public get ended(): Promise<void>;
 
   /**
-   * The teammates this reply's turn has sent a message to with its sender token, in any chat: those the message named or that answer it.
+   * The teammates this reply's turn has sent a message to with its sender token, in any chat: those the message starts.
    * A mention of one of them in the reply hands nothing off, since the reply reports the send.
    */
   public get sentTo(): ReadonlySet<string>;
@@ -16986,7 +16987,7 @@ export declare class ReplyWork {
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
-   * @param teammateIds The teammates the send named or started.
+   * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
 

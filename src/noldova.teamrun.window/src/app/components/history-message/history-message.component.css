@@ -499,18 +499,47 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation {
-  anchor-scope: --nol-teamrun-first-text;
+  anchor-scope: --nol-teamrun-first-text, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-run:not(.nol-message-part-run ~ *) {
   anchor-name: --nol-teamrun-first-text;
 }
 
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-footer > :is(.nol-message-actions, .nol-message-footer-end) > * {
+  anchor-name: --nol-teamrun-footer-tool;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-footer > .nol-message-footer-end > [data-nol-placement="End"] {
+  anchor-name: --nol-teamrun-footer-stop;
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
   position-anchor: --nol-teamrun-first-text;
+  position-try-fallbacks: --nol-teamrun-time-in-footer, --nol-teamrun-time-hidden;
   top: anchor(top, var(--nol-message-block-gap));
+  inset-inline: calc(0px - var(--nol-teamrun-column-side)) calc(100% + var(--nol-space-3));
+  justify-self: end;
   justify-content: flex-end;
+  width: max-content;
   height: 1cap;
+  container-type: anchored;
+}
+
+@position-try --nol-teamrun-time-in-footer {
+  position-anchor: --nol-teamrun-footer-tool;
+  top: anchor(top, 0);
+  bottom: anchor(bottom, 0);
+  inset-inline: calc(anchor(end, 100%) + var(--nol-space-2)) anchor(--nol-teamrun-footer-stop start, 0);
+  align-self: center;
+  justify-self: start;
+  height: max-content;
+}
+
+@position-try --nol-teamrun-time-hidden {
+  inset: 0;
+  width: 0;
+  height: 0;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
@@ -520,6 +549,21 @@ span.sender-place {
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
   opacity: 1;
+}
+
+@container anchored(fallback: --nol-teamrun-time-in-footer) {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
+    color: var(--nol-text-faint);
+    font-size: var(--nol-text-label);
+    line-height: var(--nol-line-label);
+    text-box: normal;
+  }
+}
+
+@container anchored(fallback: --nol-teamrun-time-hidden) {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
+    visibility: hidden;
+  }
 }
 
 :host(.nol-teamrun-column:is(.after-source, .empty-reply-shown)) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {

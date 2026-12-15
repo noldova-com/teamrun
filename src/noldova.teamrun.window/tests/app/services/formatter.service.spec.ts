@@ -848,7 +848,7 @@ describe("FormatterService", () => {
   });
 
   it("reads a sent message only from a send step that succeeded, keeping one whose result was cut, and none from a denied, failed or unanswered one", () => {
-    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const sendResult = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     const details = [
       SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Sent" }), SendSteps.answer(1, 0, sendResult),
       SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Cut" }), SendSteps.answer(3, 2, sendResult.slice(0, 40)),

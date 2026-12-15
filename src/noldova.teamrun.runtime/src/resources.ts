@@ -595,7 +595,9 @@ export class Resources {
   public static readonly placedTeammateIdDescription: string = "The id of the teammate to place.";
   public static readonly reportOrganizationIdDescription: string = "The id of the organization, when the teammate reports to you in more than one; "
     + "the first such organization when left out.";
-  public static readonly messageTextDescription: string = "The message, which may mention teammates as @<name>.";
+  public static readonly messageTextDescription: string = "The message. "
+    + "Each teammate it addresses with @<name> at its start or at the start of a line answers it; "
+    + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
   public static readonly teammateNameDescription: string = "The teammate's name.";

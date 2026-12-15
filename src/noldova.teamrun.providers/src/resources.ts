@@ -984,6 +984,7 @@ export class Resources {
   public static readonly claudeKindId: string = "claude";
   public static readonly claudeFastSpeed: string = "fast";
   public static readonly claudeFastSpeedName: string = "Fast";
+  public static readonly claudeOnlyTip: string = "TeamRun";
   public static readonly claudeStandardSpeed: string = "standard";
   public static readonly claudeStandardSpeedName: string = "Standard";
   public static readonly claudeFastModeOn: string = "on";
