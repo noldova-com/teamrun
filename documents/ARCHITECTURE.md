@@ -350,6 +350,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
   A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
   That step first ends each waiting message's edit that holds changed words and adds those words to the draft, so they are saved like it and an open edit never stops the close; the waiting message stays as it was.
+  It first waits, within that step's second, for an edit whose save is under way, and adds its words the same way when that save fails.
   It fails at once, so the window stays open, while typed text waits for its chat's draft to be read.
   It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too.
   Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
