@@ -288,6 +288,12 @@ A reply with its own name line, such as one after a note, has its own footer.
 
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
 
+A reply without its own name line shows its time only while something in it has the focus, such as **Copy** right after you click it.
+The time is to the left of the reply's text wherever it fits there.
+In a window too narrow for that, it's after **Copy** and **Show stats**, and it isn't shown when the footer has no room for it or the reply has no footer.
+
+![Two replies from Builder under one name in a narrow window, the second one's footer with how long it worked, Copy with the focus, Show stats and the time](/screenshots/messages-footer-time.png)
+
 ## Attach files
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
