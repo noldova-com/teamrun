@@ -1094,7 +1094,7 @@ export class Resources {
     [PermissionRisk.High]: "report"
   };
   public static readonly answerLineCut: string = "Part of it can't be shown";
-  public static readonly answerLineRefused: string = "It was answered before yours arrived, so yours wasn't sent.";
+  public static readonly answerLineRefused: string = "Answered before yours arrived";
   public static readonly answerLineAllowedGlyph: IconName = "check_circle";
   public static readonly answerLineDeniedGlyph: IconName = "block";
   public static readonly answerLineWithdrawnGlyph: IconName = "undo";
