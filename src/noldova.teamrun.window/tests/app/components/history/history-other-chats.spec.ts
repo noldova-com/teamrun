@@ -5,6 +5,8 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { DatePattern } from "@noldova/desktop.protocol";
+import { DefaultTheme, ThemeMode, TimeFormats } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
@@ -369,6 +371,38 @@ describe("HistoryComponent with messages from other chats", () => {
     AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(Required.of(after.querySelector("nol-message"))).paddingTop),
       AppearanceFixture.measureLook("message-sender-gap"));
     AppearanceFixture.expectPixels(time.bottom, probe.getBoundingClientRect().bottom);
+  });
+
+  it.each([12, 13, 18])("keeps a continued row's widest time, 12:55 PM, whole in the history and clear of its text where the column has its least side, at %i",
+    async size => {
+      const clock = new TimeFormats(t => DatePattern.format(t, Resources.defaultTimeFormat));
+      feed = new OtherChatsFeed("600px", "Second", false, clock).own("Go.", 55).reply("First.", 55).reply("Second.", 55);
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
+      const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
+      const label = Required.of(continued.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+      const time = label.getBoundingClientRect();
+      const text = Required.of(continued.querySelector<HTMLElement>(".nol-message-part-run")).getBoundingClientRect();
+      const history = feed.view.element().getBoundingClientRect();
+
+      expect(label.textContent?.trim()).toBe("12:55 PM");
+      expect(time.width).toBeGreaterThan(0);
+      expect(time.left).toBeGreaterThanOrEqual(history.left);
+      expect(time.right).toBeLessThanOrEqual(text.left);
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    });
+
+  it("ends a continued row's time a space-3 before its text where the time fits beside it", async () => {
+    feed = new OtherChatsFeed().own("Go.", 5).reply("First.", 5).reply("Second.", 5);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
+    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
+    const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time")).getBoundingClientRect();
+    const text = Required.of(continued.querySelector<HTMLElement>(".nol-message-part-run")).getBoundingClientRect();
+
+    expect(time.width).toBeGreaterThan(0);
+    AppearanceFixture.expectPixels(text.left - time.right, AppearanceFixture.measureLook("space-3"));
   });
 
   it("keeps one column of times and one of checks for every From line, in groups too, wherever its sender's name ends", async () => {

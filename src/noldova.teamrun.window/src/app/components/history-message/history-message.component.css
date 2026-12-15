@@ -519,12 +519,19 @@ span.sender-place {
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
   position-anchor: --nol-teamrun-first-text;
   top: anchor(top, var(--nol-message-block-gap));
+  inset-inline-start: calc(0px - var(--nol-teamrun-column-side));
+  align-items: safe flex-end;
   justify-content: flex-end;
+  width: auto;
   height: 1cap;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  text-align: end;
   text-box: trim-both cap alphabetic;
 }
 
