@@ -1365,6 +1365,9 @@ export class Resources {
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
+  public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
+  public static readonly foldedStepsLength: number = 16_384;
+  public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
@@ -3446,9 +3449,10 @@ export class Resources {
 
   public static formatMessagePageQuery(condition: string, direction: string): string {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
-    return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
-      + `FROM (SELECT sequence, min(octet_length(json), ${ProtocolResources.messagePageLength}) AS size ${page} ?)) `
-      + `WHERE held < ${Resources.messageReadLength})`;
+    return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT size, `
+      + `sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
+      + `FROM (SELECT sequence, min(octet_length(json), ?) AS size ${page} ?)) `
+      + "WHERE total = size OR total <= ?)";
   }
 
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
@@ -3783,8 +3787,8 @@ export class Resources {
         return ["`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` "
           + "list the projects, a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.",
         "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
-          + "which comes back to this chat as a new message: each teammate its text names as `@<name>` answers it, "
-          + "and when it names none, that chat's chosen teammate does.",
+          + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
+          + "answers it, and when it addresses none, that chat's chosen teammate does; a name inside a sentence only mentions the teammate and starts no one.",
         "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, "
           + "so end your turn instead of waiting for them."].join("\n");
       case InstructionKey.Organization:
@@ -3809,7 +3813,7 @@ export class Resources {
           + "answer it the same way, with `teamrun_send_message` to `<chatId>` and a text that starts with `@<name>`, when it asks for an answer.";
       case InstructionKey.FromDefault:
         return `A message that begins \`${defaultPrefix}\` comes from that chat's default teammate: `
-          + "answer it with `teamrun_send_message` to `<chatId>` and a text that names no teammate, and the chat's chosen responder answers.";
+          + "answer it with `teamrun_send_message` to `<chatId>` and a text that addresses no teammate, and the chat's chosen responder answers.";
       case InstructionKey.ReadOnly:
         return "A read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.";
       case InstructionKey.SentTo:
@@ -3828,7 +3832,8 @@ export class Resources {
         return `\`${command} list-messages <chatId>\` ${messages}`;
       case InstructionKey.CommandSend:
         return `\`${command} send <chatId> - --teammate <name>\` sends the text it reads from standard input to a teammate in another chat, `
-          + "marked as from you and this chat, and doesn't wait for the answer, which comes back to this chat as a new message.";
+          + "marked as from you and this chat, and doesn't wait for the answer, which comes back to this chat as a new message. "
+          + "A text that has `@<name>` at its start or at the start of a line goes to that teammate instead, and a name inside a sentence starts no one.";
       case InstructionKey.CommandSendInput:
         return `Pipe the text in from a quoted here-document in Bash and sh (\`${command} send <chatId> - --teammate <name> <<'EOF'\`, the text, then \`EOF\`) `
           + `or a quoted here-string in PowerShell (\`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\`, the text, `

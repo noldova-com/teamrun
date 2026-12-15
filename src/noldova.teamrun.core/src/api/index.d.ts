@@ -1725,7 +1725,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that mentions no one, a
+   * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that addresses no one, a
    * teammate or the default teammate's settings, and logs the update; the chat's update time stays, so it keeps its
    * place in the newest-first list. A choice the person made marks the chat edited.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
@@ -1949,8 +1949,9 @@ export interface IMessagesService {
 
   /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
-   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its limit
-   * and says there are earlier or later ones.
+   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its
+   * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
+   * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
@@ -2803,8 +2804,9 @@ export interface IChatEngine {
   /**
    * Stores the user message and all pending replies atomically, then executes replies in responder order.
    * Mentions override the selected responder and join non-members; unavailable named responders are skipped. A teammate's send
-   * keeps its sender's own name among its mentions but never starts or joins that teammate, and a responder that is its sender starts
-   * no one. When it names no one else and gives no responder or settings, the target chat's chosen responder answers: a chosen teammate
+   * keeps every name among its mentions, but starts and joins only the teammates it addresses, as `MentionResolver.resolveAddressed` reads
+   * them for a reply's hand-off, and never its sender, and a responder that is its sender starts no one. When it addresses no one else and
+   * gives no responder or settings, the target chat's chosen responder answers: a chosen teammate
    * when it still exists, is a member and isn't the sender; a chosen default teammate, with its provider, model, effort and provider,
    * when the provider is registered, the chosen provider still exists on that provider, and the sender isn't that chat's own default
    * teammate; a chosen default teammate with no provider starts no one.
@@ -3352,6 +3354,18 @@ export declare class Resources {
    * carries, since cutting long strings makes some messages shorter. A page reads on from the message that reaches it.
    */
   public static readonly messageReadLength: number;
+  /**
+   * The bytes of stored messages one page with `shortensSteps` is read from, as its steps' long strings are shortened before it's sent.
+   */
+  public static readonly shortenedReadLength: number;
+  /**
+   * The characters of a reply's newest steps that a page with `shortensSteps` reads of each message past `shortenedReadLength`.
+   */
+  public static readonly foldedStepsLength: number;
+  /**
+   * The bytes of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
+   */
+  public static readonly foldedReadLength: number;
   /**
    * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
@@ -7516,10 +7530,10 @@ export declare class Resources {
 
   /**
    * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
-   * the messages, and reads only those before `messageReadLength` is reached.
+   * the messages, and reads only those before a length is reached.
    * @param condition Which messages to page, with its values as parameters.
    * @param direction `ASC` to start at the oldest message, or `DESC` at the newest.
-   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit.
+   * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit, then the length in bytes.
    */
   public static formatMessagePageQuery(condition: string, direction: string): string;
 
@@ -16043,6 +16057,15 @@ export declare class SavedReply {
   public stepTo(next: SavedReply, updatedAt: string): OpenReplyStep | null;
 }
 
+/**
+ * A message as a page past `Resources.shortenedReadLength` brings it: with its texts, its last detail and its newest steps up to
+ * `Resources.foldedStepsLength`, and, when steps are left out, with `hasEarlierDetails` and the files the whole reply changed.
+ */
+export declare class FoldedReply {
+  public readonly message: Message;
+  public constructor(message: Message);
+}
+
 /** An open reply that may have rows in `openReplySteps`, kept in memory so a read that meets none needs no transaction. */
 export declare class SteppedReply {
   public readonly messageId: string;
@@ -16073,13 +16096,17 @@ export declare class MessageQuery {
   public readonly reach: MessageReach;
   public constructor(statement: string, parameters: readonly DataValue[], reach: MessageReach);
   /**
-   * A statement of `Resources.formatMessagePageQuery`, which takes its parameters twice and then the limit.
+   * A statement of `Resources.formatMessagePageQuery`, which takes its parameters, the most bytes a message counts for, its parameters again, then the
+   * limit and then the length.
    * @param statement The statement.
    * @param chatId The chat.
    * @param sequence The sequence the page starts after or ends before, or null when the statement takes none.
    * @param limit The most messages, or -1 for no limit.
+   * @param readLength The bytes of stored messages to read; `Resources.messageReadLength` by default. The first message is read however long it is.
+   * @param messageLength The most bytes one message counts for; the protocol's `messagePageLength`, which a reply cuts a message to, by default.
    */
-  public static ofPage(statement: string, chatId: string, sequence: number | null, limit: number): MessageQuery;
+  public static ofPage(statement: string, chatId: string, sequence: number | null, limit: number, readLength?: number,
+    messageLength?: number): MessageQuery;
 }
 
 /**
@@ -16971,7 +16998,7 @@ export declare class ReplyWork {
   public get ended(): Promise<void>;
 
   /**
-   * The teammates this reply's turn has sent a message to with its sender token, in any chat: those the message named or that answer it.
+   * The teammates this reply's turn has sent a message to with its sender token, in any chat: those the message starts.
    * A mention of one of them in the reply hands nothing off, since the reply reports the send.
    */
   public get sentTo(): ReadonlySet<string>;
@@ -17000,7 +17027,7 @@ export declare class ReplyWork {
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
-   * @param teammateIds The teammates the send named or started.
+   * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
 

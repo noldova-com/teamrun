@@ -1011,7 +1011,7 @@ export declare enum MethodName {
   ChatTouch = "ChatTouch",
   /**
    * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
-   * answer a teammate's message that mentions no one, keeping the chat's update time. With `start`, it sets the responder
+   * answer a teammate's message that addresses no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
@@ -1714,6 +1714,10 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly mentionedTeammateIdsField: string;
+  /**
+   * Name of a send result's addressed teammates field: `addressedTeammateIds`.
+   */
+  public static readonly addressedTeammateIdsField: string;
   /**
    * Participant send protocol literal.
    */
@@ -3390,6 +3394,7 @@ export declare class Resources {
    * Name of a search's limit: `limit`.
    */
   public static readonly limitField: string;
+  public static readonly shortensStepsField: string;
   /**
    * Name of a search result's hits: `hits`.
    */
@@ -5242,7 +5247,7 @@ export declare class Chat {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * The responder chosen in the chat's composer to answer a teammate's message that mentions no one: a teammate, or
+   * The responder chosen in the chat's composer to answer a teammate's message that addresses no one: a teammate, or
    * the default teammate's provider, model, effort and provider. `null` when none is chosen. It may name a teammate
    * that has since been deleted or left the chat, or a provider since removed; a send then treats it as none.
    * Rows stored before it existed read as `null`.
@@ -5316,7 +5321,7 @@ export declare class Chat {
    * @param forkedSession The forked session a rewind left, or `null` (the default).
    * @param sessionReset Whether the next reply must start a fresh provider session fed with the transcript (set by a
    * rewind, cleared by the next send); `false` by default.
-   * @param responder The responder chosen to answer a message that mentions no one, or `null` (the default).
+   * @param responder The responder chosen to answer a message that addresses no one, or `null` (the default).
    * @param edited Whether the chat was changed; `false` by default.
    * @param folder The chat's own folder, or `null` (the default).
    * @param planFirst Whether the chat plans first; `false` by default.
@@ -5389,7 +5394,7 @@ export declare class Chat {
   /**
    * Returns a copy with another chosen responder, keeping the update time, so choosing one doesn't move the chat in
    * the newest-first list.
-   * @param responder The responder chosen to answer a message that mentions no one, or `null` for none.
+   * @param responder The responder chosen to answer a message that addresses no one, or `null` for none.
    * @returns The copy.
    */
   public withResponder(responder: ChatResponder | null): Chat;
@@ -5598,6 +5603,11 @@ export declare class Message {
    */
   public readonly hasEarlierDetails: boolean;
   /**
+   * The files the whole reply changed, each with the lines it added and removed, on a message the runtime shortened or cut by its details,
+   * whose own details then no longer give them; `null` on every other message, and then omitted from JSON.
+   */
+  public readonly files: readonly FileChangeSummary[] | null;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5665,6 +5675,7 @@ export declare class Message {
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
+   * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5691,7 +5702,8 @@ export declare class Message {
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
-    hasEarlierDetails?: boolean);
+    hasEarlierDetails?: boolean,
+    files?: readonly FileChangeSummary[] | null);
 
   /**
    * Reads a message from untrusted JSON.
@@ -5750,12 +5762,19 @@ export declare class Message {
   public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message;
 
   /**
-   * A copy with these details in place of the message's own.
+   * A copy with these details in place of the message's own, without `files`, which were those of the details it had.
    * @param details The details.
    * @param hasEarlierDetails Whether details before these were cut off; false by default.
    * @returns The copy.
    */
   public withDetails(details: readonly MessageDetail[], hasEarlierDetails?: boolean): Message;
+
+  /**
+   * A copy that carries the files the whole reply changed.
+   * @param files The files; `null` when the message's own details give them.
+   * @returns The copy.
+   */
+  public withFiles(files: readonly FileChangeSummary[] | null): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -9884,7 +9903,7 @@ export declare class ReadingPositionSaveParams {
 }
 
 /**
- * The responder a chat's composer chose to answer a teammate's message that mentions no one: either a teammate, or
+ * The responder a chat's composer chose to answer a teammate's message that addresses no one: either a teammate, or
  * the default teammate's settings with the provider it runs on.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10065,7 +10084,7 @@ export declare class ComposerDefaultSaveParams {
 
 /**
  * The parameters of `ChatResponderSet`: a chat and the responder its composer chose to answer a teammate's
- * message that mentions no one.
+ * message that addresses no one.
  */
 export declare class ChatResponderParams {
   /**
@@ -11641,17 +11660,23 @@ export declare class MessageDetailsPageParams {
   public readonly beforeSequence: number | null;
 
   /**
+   * Whether the steps' long strings are shortened, each named in its detail's `clips`, so one page carries more steps; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
+
+  /**
    * Initializes the parameters.
    * @param messageId The `Message` id.
    * @param beforeSequence The first detail sequence the reader holds, or `null`.
+   * @param shortensSteps Whether the steps' long strings are shortened.
    * @throws ArgumentException when `messageId` is blank.
    * @throws ArgumentOutOfRangeException when `beforeSequence` is not null and not a non-negative integer.
    */
-  public constructor(messageId: string, beforeSequence: number | null);
+  public constructor(messageId: string, beforeSequence: number | null, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `messageId` and `beforeSequence`.
+   * @param value The untrusted value, expected to carry `messageId`, `beforeSequence`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type; the exception names the
@@ -12121,6 +12146,11 @@ export declare class MessagePageParams {
    * How many messages at most; 1 through 500.
    */
   public readonly limit: number;
+  /**
+   * Whether a page over the frame's share is made to fit by shortening the long strings of its steps, each named in its detail's `clips`,
+   * before any message is left out; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
 
   /**
    * Initializes the parameters.
@@ -12128,16 +12158,17 @@ export declare class MessagePageParams {
    * @param beforeSequence Return the messages before this sequence, or `null`.
    * @param afterSequence Return the messages after this sequence, or `null`.
    * @param limit How many messages at most; 1 through 500.
+   * @param shortensSteps Whether a page that doesn't fit has its steps' long strings shortened first.
    * @throws ArgumentException when `chatId` is blank or both cursors are given;
    * `ArgumentOutOfRangeException` when a cursor is negative or not an integer, or the limit is
    * out of range.
    */
-  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number);
+  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `chatId`, the nullable
-   * `beforeSequence` and `afterSequence`, `limit`.
+   * `beforeSequence` and `afterSequence`, `limit`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12178,7 +12209,8 @@ export declare class MessageSendParams {
   /**
    * The teammates `text` names, in the order they first appear there: exactly what `MentionResolver.resolve` finds in `text`
    * among the current teammates, or `MentionResolver.resolveTeammateText` for a send with a sender token; a repeated identity runs once.
-   * Core refuses any other list with `Conflict`.
+   * Core refuses any other list with `Conflict`. Each of them answers the person's message; a send with a sender token starts only those that
+   * `MentionResolver.resolveAddressed` finds.
    */
   public readonly mentionedTeammateIds: readonly string[];
   /**
@@ -12224,7 +12256,7 @@ export declare class MessageSendParams {
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
-   * comes with `senderToken`; a send with `senderToken` may name none, and its chat's chosen responder answers it.
+   * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
@@ -12275,15 +12307,21 @@ export declare class MessageSendResult {
    * `null`.
    */
   public readonly wakeId: string | null;
+  /**
+   * The teammates a teammate's message addresses, as Core read them against every teammate when it was sent, without its sender, or
+   * `null` for a person's or an outside agent's message and for a result from before this field. Omitted from JSON when `null`.
+   */
+  public readonly addressedTeammateIds: readonly string[] | null;
 
   /**
    * Initializes the result.
    * @param sent The user's message as stored.
    * @param replies The pending replies in responder order, empty when all responders are unavailable.
    * @param wakeId The recorded wake's id, or `null`; defaults to `null`.
+   * @param addressedTeammateIds The teammates a teammate's message addresses, or `null`; defaults to `null`.
    * @throws ArgumentException when `wakeId` is present but blank.
    */
-  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null);
+  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null);
 
   /**
    * Reads the result from untrusted JSON.
@@ -13456,6 +13494,25 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
+  /**
+   * Counts the changes a reply's edited-files card lists.
+   * @param details The reply's whole recorded details, in order.
+   * @returns The files `editedFilesOf` gives, then those `commandOutputsOf` gives, which are marked as command output.
+   */
+  public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[];
+  /**
+   * Finds the details a reply's changes are read from: the steps that changed a file, and the results that hold their patches.
+   * @param details The recorded details, in order.
+   * @param path The file whose changes to find; `null`, the default, for every file.
+   * @returns The details' sequence numbers, in order.
+   */
+  public sequencesOf(details: readonly MessageDetail[], path?: string | null): readonly number[];
+  /**
+   * Tells the details a reply's changes can be read from by their payload's fields alone, so the others needn't be read.
+   * @param payload A recorded detail's payload.
+   * @returns Whether it lists changes, holds a patch, or is a tool's call on a file.
+   */
+  public mayChangeFiles(payload: JsonValue): boolean;
 }
 
 /**

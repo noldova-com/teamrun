@@ -278,7 +278,7 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
-If you approve, the tool gets all of it, so deny it when you want to know first what the hidden part says.
+If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
 
 ![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 
@@ -408,6 +408,8 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 A working reply has **Stop** at the end of its footer.
 Stop ends the reply and its running sub-agents, and closes its open cards.
 On a line that several replies share, it ends each of them that runs.
+When another reply joins that line after you chose Stop, choose Stop again to end that one too.
+More on Stop is in [Messages](messages.md#stop).
 A stopped reply hands off to no one.
 
 A reply whose turn has ended keeps its Stop while one of its sub-agents still runs.

@@ -1815,6 +1815,19 @@ describe("HistoryComponent", () => {
       expect(feed.store().waitingControls.draftOf("q1")).toBeNull();
     });
 
+  it("keeps a far jump on its row when a message the page doesn't hold changes before the list has drawn the jump", { timeout: 2 * HistoryView.revealLimit }, async () => {
+    await feed.openAsync("c1");
+    await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
+    const apart = Required.of(all.find(t => t.id === "m4700"));
+    expect(feed.store().history()?.heldAt(apart.sequence)).toBeNull();
+
+    feed.list().reveal(4_000, VirtualListAlign.Start);
+    context.emit(EventName.MessageUpdated, apart.toJson());
+    fixture.detectChanges();
+
+    await Wait.until(() => feed.expectAtTop(4_000), { timeout: HistoryView.revealLimit });
+  });
+
   it("keeps the pick and typed text of a question that arrives after a far jump and back, through the next far jump and back", { timeout: 4 * HistoryView.revealLimit }, async () => {
     const asking = new Approval("q1", "m5000", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options, ApprovalStatus.Pending, null,
       SampleData.timestamp, null, [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false),
@@ -2328,7 +2341,7 @@ describe("HistoryComponent", () => {
         const sentOn = (id: string, sequence: number, asked: string): Message => new Message(id, "c3", sequence, MessageAuthor.Provider, asked,
           MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Sending it on."),
             SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "@Bob check it" }),
-            SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", ["Bob"], []).toJson()))], SampleData.provenance, at, at, at);
+            SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], ["Bob"]).toJson()))], SampleData.provenance, at, at, at);
         const asked = (id: string, sequence: number): Message => new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
           [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at);
         const messages = [asked("q0", 0), sentOn("r1", 1, "q0"),
@@ -2441,7 +2454,7 @@ describe("HistoryComponent", () => {
         [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at);
       const messages = [asked("q0", 0), new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Sending it on."),
         SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "@Bob check it" }),
-        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", ["Bob"], []).toJson()))], SampleData.provenance, at, at, at),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], ["Bob"]).toJson()))], SampleData.provenance, at, at, at),
         new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed,
           [new MessageDetail(0, DetailKind.Note, "Went ahead.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, at)], null, at, null, at), asked("q3", 3)];
       context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
@@ -2876,6 +2889,50 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("The tests are running.")?.querySelector("nol-teamrun-activity-block")).not.toBeNull());
       expect(rows.replyOf("Started the build.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
     });
+
+    it.each([
+      { name: "default fold", isLastTextOnly: false, stopsChat: false },
+      { name: "last text only", isLastTextOnly: true, stopsChat: false },
+      { name: "default fold, the whole chat stopped", isLastTextOnly: false, stopsChat: true },
+      { name: "last text only, the whole chat stopped", isLastTextOnly: true, stopsChat: true }
+    ])(
+      "$name: says a stopped reply is stopping until it ends, and offers Stop for the turn Claude Code runs before it", async group => {
+        context.changeSetting(Resources.showLastTextOnlySetting, group.isLastTextOnly);
+        const asked = WakeChat.asked("q0", 0, "Carry on.", 0);
+        const waiting = WakeChat.reply("r1", 1, "q0", "Reading the notes.", 0, null, []);
+        const own = WakeChat.woken([new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, WakeChat.at(1))]);
+        const cancels: string[] = [];
+        const held = new DeferredResponse();
+        context
+          .answer(MethodName.MessageCancel, t => {
+            cancels.push(MessageIdParams.fromJson(t).messageId);
+            return held.promise;
+          })
+          .answer(MethodName.ChatCancel, () => held.promise)
+          .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage([asked, waiting], false, false, 2).toJson() : listed.pageOf(t));
+        const stops = (): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(".cancel")];
+        const labels = (): readonly (string | undefined)[] => [...feed.element().querySelectorAll(".activity-label")].map(t => t.textContent.trim());
+
+        fixture.componentRef.setInput("chatId", "c3");
+        await feed.openAsync("c3");
+        await Wait.until(() => expect(stops()).toHaveLength(1));
+        if (group.stopsChat)
+          void TestBed.inject(ChatStoreService).stop("c3");
+        else
+          Required.of(stops()[0]).click();
+        await Wait.until(() => expect([labels(), stops().map(t => t.getAttribute("aria-disabled"))]).toEqual([[Resources.stoppingLabel], ["true"]]));
+        Required.of(stops()[0]).click();
+        const asksOfOne = [...cancels];
+        context.emit(EventName.MessageCreated, own.toJson());
+
+        await Wait.until(() => expect(stops().some(t => Object.isNull(t.getAttribute("aria-disabled")))).toBe(true));
+        const labelsWithOwnTurn = labels();
+        stops().find(t => Object.isNull(t.getAttribute("aria-disabled")))?.click();
+        await Wait.until(() => expect(stops().every(t => t.getAttribute("aria-disabled") === "true")).toBe(true));
+
+        expect([asksOfOne, cancels, labelsWithOwnTurn]).toEqual(group.stopsChat ? [[], [own.id], [Resources.stoppingLabel]]
+          : [["r1"], ["r1", own.id], [Resources.stoppingLabel]]);
+      });
 
     it.each([
       { name: "default fold, a finished wake joined", isLastTextOnly: false, running: "r1" },
