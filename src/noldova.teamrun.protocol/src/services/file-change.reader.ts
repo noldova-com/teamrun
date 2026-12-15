@@ -70,10 +70,10 @@ export class FileChangeReader {
   }
 
   public isInFolder(path: string, folder: string): boolean {
-    if (Resources.parentSegmentPattern.test(FileChangeReader.keyOf(path)))
-      return false;
-    return !Resources.absolutePathPattern.test(path)
-      || FileChangeReader.isUnder(FileChangeReader.keyOf(folder).replace(Resources.trailingSlashesPattern, String.empty), path);
+    const root = FileChangeReader.keyOf(folder);
+    const full = Resources.absolutePathPattern.test(path) ? path : [root, FileChangeReader.keyOf(path)].join(Resources.slash);
+    const segments = FileChangeReader.segmentsOf(FileChangeReader.keyOf(full));
+    return FileChangeReader.segmentsOf(root).every((t, index) => segments[index] === t);
   }
 
   public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[] {
@@ -277,6 +277,16 @@ export class FileChangeReader {
   private static isUnder(folderKey: string, path: string): boolean {
     const key = FileChangeReader.keyOf(path);
     return key === folderKey || key.startsWith(`${folderKey}${Resources.slash}`);
+  }
+
+  private static segmentsOf(key: string): readonly string[] {
+    const segments: string[] = [];
+    for (const segment of key.split(Resources.slash))
+      if (segment === Resources.parentSegment)
+        segments.pop();
+      else if (segment.length > 0 && segment !== Resources.currentSegment)
+        segments.push(segment);
+    return segments;
   }
 
   private static isCommandOutput(change: JsonValue): boolean {

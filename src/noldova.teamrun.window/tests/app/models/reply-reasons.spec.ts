@@ -57,8 +57,8 @@ describe("ReplyReasons", () => {
     new ChangedReplyCase("isn't held whole", t => t.withDetails(t.details, true)),
     new ChangedReplyCase("has a sub-agent that still runs", t => t.withDetail(new MessageDetail(2, DetailKind.SubAgent, "Explore",
       new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson(), at))),
-    new ChangedReplyCase("couldn't send one of its messages", t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))
-      .withDetail(new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, at))),
+    new ChangedReplyCase("still sends one of its messages", t => SampleData.withStatus(
+      t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." })), MessageStatus.Running)),
     new ChangedReplyCase("only wrote a command's output", t => t.withFiles([new FileChangeSummary("out.txt", "create", 1, 0, false, true)])),
     new ChangedReplyCase("notes a move to another provider that can still be taken back", t => SampleData.withStatus(
       t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at)), MessageStatus.Running)),
@@ -111,6 +111,13 @@ describe("ReplyReasons", () => {
       .withFiles([new FileChangeSummary("a.ts", "update", 1, 1, true)])),
     new ChangedReplyCase("changed a file inside the chat's folder and one outside it", t => t.withFiles([
       new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true), new FileChangeSummary("d:/Repo/src/a.ts", "update", 1, 1, true)])),
+    new ChangedReplyCase("couldn't send one of its messages", t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))
+      .withDetail(new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, at))),
+    new ChangedReplyCase("couldn't send a message before it sent it again", t => SampleData.withStatus(t.withDetails([
+      SendSteps.call(0, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
+      new MessageDetail(1, DetailKind.Note, "No chat c9.", { toolUseId: "tu-0", isError: true }, at), ...SendSteps.sent(2, "Bob")]), MessageStatus.Running)),
+    new ChangedReplyCase("ended before one of its messages was sent",
+      t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))),
     new ChangedReplyCase("shows an error", t => t.withDetail(SampleData.detail(2, DetailKind.Error, "The limit is reached."))),
     new ChangedReplyCase("made an image", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Image", { itemType: "imageGeneration" }, at))),
     new ChangedReplyCase("showed a page", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
@@ -124,7 +131,7 @@ describe("ReplyReasons", () => {
   it("gives a reply rows of its own with a question or a permission, also an answered one, and with a message steered into it", () => {
     const sending = SendSteps.reply(SendSteps.sent(0, "Bob"));
     const read: boolean[] = [];
-    const ask = vi.spyOn(store, "hasAsked").mockImplementation(t => t === sending.id);
+    const ask = vi.spyOn(store, "hasAsked").mockImplementation(t => t === sending);
     read.push(reasons.leaves(sending));
     ask.mockReturnValue(false);
     read.push(reasons.leaves(sending));

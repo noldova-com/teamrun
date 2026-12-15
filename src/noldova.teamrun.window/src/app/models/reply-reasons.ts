@@ -29,7 +29,7 @@ export class ReplyReasons {
   public leaves(reply: Message): boolean {
     const facts = this.factsOf(reply);
     return facts.showsSomething || facts.files.some(t => this.isInOwnFolder(reply, t)) || !facts.answersChat && ReplyReasons.saysSomething(facts)
-      || this.store.hasAsked(reply.id) || this.store.steersOf(reply.id).length > 0;
+      || this.store.hasAsked(reply) || this.store.steersOf(reply.id).length > 0;
   }
 
   private isInOwnFolder(reply: Message, path: string): boolean {
@@ -58,6 +58,7 @@ export class ReplyReasons {
   private showsSomething(reply: Message, segments: readonly ReplySegment[]): boolean {
     return !ReplyReasons.quietStatuses.has(reply.status) || reply.attachments.length > 0 || this.hasNote(reply)
       || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
+      || this.formatter.hasUnsent(reply, segments.flatMap(t => t.entries))
       || segments.some(t => t.kind === SegmentKind.Image || t.kind === SegmentKind.Text && !ReplyReasons.isText(t))
       || segments.some(t => t.entries.some(u =>
         !Object.isNull(PageCardComponent.stepTitleOf(u.detail.payload, u.detail.text, u.result?.text ?? null, false, false))));

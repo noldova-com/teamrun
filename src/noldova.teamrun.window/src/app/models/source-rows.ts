@@ -318,9 +318,10 @@ export class SourceRows {
     if (reply.author !== MessageAuthor.Provider || Object.isNull(reply.inReplyTo))
       return null;
     const origin = this.originOf(reply);
-    const isStartHeld = passed.has(origin ?? reply.inReplyTo);
-    const isStartedElsewhere = isStartHeld ? !Object.isNull(origin) || sources.has(reply.inReplyTo) : this.store.isChatStarted(reply.id);
-    return isStartedElsewhere && !this.reasons.leaves(reply) ? new LineClaim(origin, isStartHeld) : null;
+    const startId = origin ?? reply.inReplyTo;
+    const isStartHeld = passed.has(startId);
+    const isStartedElsewhere = isStartHeld ? !Object.isNull(origin) || sources.has(startId) : reply.isChatStarted;
+    return isStartedElsewhere && !this.reasons.leaves(reply) ? new LineClaim(startId, isStartHeld) : null;
   }
 
   private originOf(reply: Message): string | null {
@@ -333,7 +334,7 @@ export class SourceRows {
   }
 
   private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: Message | null): Message | null {
-    const hasMore = this.store.approvalsOf(reply.id).length > 0 || this.store.steersOf(reply.id).length > 0;
+    const hasMore = this.store.hasAsked(reply) || this.store.steersOf(reply.id).length > 0;
     const isStarting = !hasMore && this.startsQuiet(reply, shown);
     if (!isStarting && !this.reader.saysNothing(reply, ChatDetails.emptyReplies(), hasMore))
       return null;

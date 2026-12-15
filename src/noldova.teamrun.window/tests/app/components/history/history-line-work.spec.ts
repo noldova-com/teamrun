@@ -43,12 +43,14 @@ describe("HistoryComponent with the work of replies to other chats on their line
     for (let minute = 0; minute < 6; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
     feed.from("Bob", "Message 0.", 10);
-    await feed.openAsync();
+    await feed.openWithComposerAsync();
     await feed.scrollToEndAsync();
-    const parts = [new WatchedPart("line", () => feed.all(".sent-line").at(-1)), new WatchedPart("end", () => feed.all(".nol-virtual-list-rows")[0], true),
-      new WatchedPart("answer", () => feed.all("[data-message-id=m11] .nol-markdown-view")[0])];
+    const parts = [new WatchedPart("line", () => feed.all(".sent-line").at(-1)), new WatchedPart("last row", () => feed.all(".nol-virtual-list-rows")[0], true),
+      new WatchedPart("answer", () => feed.all("[data-message-id=m11] .nol-markdown-view")[0]),
+      new WatchedPart("composer", () => feed.all("nol-teamrun-composer")[0]),
+      new WatchedPart("composer's end", () => feed.all("nol-teamrun-composer")[0], true)];
     const shown: string[] = [];
-    const shifts = await PartShifts.duringAsync(feed.view, parts, async () => {
+    const shifts = await PartShifts.inWindowAsync(parts, async () => {
       for (let index = 0; index < 10; index++) {
         if (index > 0) {
           feed.from(index % 2 === 0 ? "Bob" : "Carol", `Message ${index}.`, 10 + index);
@@ -59,7 +61,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
       }
     });
 
-    expect(shifts).toEqual(["line 0 px", "end 0 px", "answer 0 px"]);
+    expect(shifts).toEqual(["line 0 px", "last row 0 px", "answer 0 px", "composer 0 px", "composer's end 0 px"]);
     expect([shown[0], shown[1], shown[9]]).toEqual(["From Bob | 12:10 PM", "2 messages from Bob, Carol · 2 sent · 12:10–12:11 PM",
       "10 messages from Bob, Carol · 10 sent · 12:10–12:19 PM"]);
   });
@@ -187,6 +189,27 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect([...rows, feed.messageIds()]).toEqual([[], ["m1"], ["m1"], ["m1"]]);
   });
 
+  it("gives a reply that only thought and wrote a listed text rows of its own when the page says it asked", async () => {
+    feed.from("Bob", "First.", 1).thought("ok", 1).from("Alice", "Second.", 2).thought("ok", 2).askedBefore("m1");
+    await feed.openAsync();
+
+    expect(feed.messageIds()).toEqual(["m1"]);
+  });
+
+  it("gives a finished task's reply rows of its own once the person wrote after its group, and leaves it out of the next group's Stop", async () => {
+    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1).own("Go on.", 2).reply("Going on.", 2)
+      .from("Alice", "Second.", 3).replyWith(LineSteps.ran.slice(0, 2), 3, MessageStatus.Running);
+    await feed.openAsync();
+    const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
+    await feed.putAsync(6, "m1", [woke, LineSteps.command], MessageStatus.Running, 4);
+    feed.context.answer(MethodName.MessageCancel, () => new Promise(() => undefined));
+    const shown = [feed.messageIds(), feed.shownTexts(words)];
+    await feed.clickAsync(stop);
+
+    expect(shown).toEqual([["m2", "m3", "m6"], ["Running a command…"]]);
+    expect(feed.context.allParametersOf(MethodName.MessageCancel)).toEqual([{ messageId: "m5" }]);
+  });
+
   it("keeps a reply on the line while its text can still become a listed one", async () => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith([], 2, MessageStatus.Running);
     await feed.openAsync();
@@ -267,6 +290,23 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
     expect([before.includes(`m${Resources.messagePageSize + 1}`), before.includes(reply), feed.messageIds().includes(reply)]).toEqual([true, false, false]);
     expect(feed.outline()).toContain("From Bob | 12:01 PM");
+  });
+
+  it("gives a task's reply rows of its own when the one that started the task isn't loaded and a newer group stands before it, also once that one is", async () => {
+    feed.holdEarlier().from("Bob", "First.", 1).replyWith(LineSteps.all, 1);
+    for (let index = 0; index < Resources.messagePageSize; index++)
+      feed.own("Go on.", 2);
+    feed.from("Carol", "Last.", 4).replyWith(LineSteps.all, 4);
+    feed.view.element().style.height = "12000px";
+    await feed.openAsync();
+    const sequence = 4 + Resources.messagePageSize;
+    const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
+    await feed.putAsync(sequence, "m1", [woke, LineSteps.command], MessageStatus.Running, 5);
+    const shown = [[feed.messageIds().at(-1), feed.all(words).length]];
+    await feed.readEarlierAsync();
+    shown.push([feed.messageIds().at(-1), feed.all(words).length]);
+
+    expect(shown).toEqual([[`m${sequence}`, 0], [`m${sequence}`, 0]]);
   });
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7])("shows the same replies before and after an earlier page comes, cut %s rows into the group", async cut => {

@@ -167,7 +167,7 @@ export class WakeTurns {
       const created = new Message(Guid.createVersion7().toString(), source.chatId, await this.messages.nextSequenceAsync(source.chatId, transaction),
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
-        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
+        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false, source.isChatStarted);
       let isAwaited = false;
       if (!wake.precedesReply)
         isAwaited = await this.followLeadsAsync(source, created, now, transaction);

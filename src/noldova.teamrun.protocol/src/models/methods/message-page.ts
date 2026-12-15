@@ -18,10 +18,8 @@ export class MessagePage {
   public readonly hasLater: boolean;
   public readonly count: number;
   public readonly askedReplyIds: readonly string[];
-  public readonly chatStartedReplyIds: readonly string[];
 
-  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds: readonly string[] = [],
-    chatStartedReplyIds: readonly string[] = []) {
+  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds: readonly string[] = []) {
     if (!Number.isInteger(count) || count < messages.length)
       throw new ArgumentOutOfRangeException(Resources.countField, count);
 
@@ -30,14 +28,13 @@ export class MessagePage {
     this.hasLater = hasLater;
     this.count = count;
     this.askedReplyIds = [...askedReplyIds];
-    this.chatStartedReplyIds = [...chatStartedReplyIds];
   }
 
   public static fromJson(value: unknown, path?: string): MessagePage {
     const reader = JsonReader.fromValue(value, path);
     return new MessagePage(reader.readObjectArray(Resources.messagesField).map(t => Message.fromReader(t)),
       reader.readBoolean(Resources.hasEarlierField), reader.readBoolean(Resources.hasLaterField), reader.readInteger(Resources.countField),
-      MessagePage.readIds(reader, Resources.askedReplyIdsField), MessagePage.readIds(reader, Resources.chatStartedReplyIdsField));
+      MessagePage.readIds(reader, Resources.askedReplyIdsField));
   }
 
   public toJson(): JsonObject {
@@ -46,8 +43,7 @@ export class MessagePage {
       [Resources.hasEarlierField]: this.hasEarlier,
       [Resources.hasLaterField]: this.hasLater,
       [Resources.countField]: this.count,
-      ...this.askedReplyIds.length === 0 ? {} : { [Resources.askedReplyIdsField]: [...this.askedReplyIds] },
-      ...this.chatStartedReplyIds.length === 0 ? {} : { [Resources.chatStartedReplyIdsField]: [...this.chatStartedReplyIds] }
+      ...this.askedReplyIds.length === 0 ? {} : { [Resources.askedReplyIdsField]: [...this.askedReplyIds] }
     };
   }
 

@@ -112,34 +112,23 @@ export class SourceArrangement {
 
   private static chainsOf(blocks: readonly SourceBlock[]): readonly SourceChain[] {
     const chains: SourceChain[] = [];
-    const joined = new Set<string>();
     let chain: SourceChain | null = null;
     for (const block of blocks) {
       const { claim } = block.first;
-      const isHeld = SourceArrangement.holds(claim, joined);
       const startsPage = Object.isNull(block.before);
-      if (startsPage || !block.isFoldable && !isHeld)
+      if (startsPage || !block.isFoldable && !SourceArrangement.isHeldBy(chain, claim))
         chain = null;
       if (Object.isNull(chain) && (block.isFoldable || startsPage && claim?.isStartHeld === false)) {
-        chain = new SourceChain();
+        chain = new SourceChain(startsPage);
         chains.push(chain);
       }
-      if (Object.isNull(chain))
-        continue;
-      chain.add(block);
-      if (isHeld)
-        joined.add(block.first.message.id);
-      for (const row of block.passed)
-        if (SourceArrangement.holds(row.claim, joined)) {
-          chain.addPassed(row);
-          joined.add(row.message.id);
-        }
+      chain?.add(block);
     }
     return chains;
   }
 
-  private static holds(claim: LineClaim | null, joined: ReadonlySet<string>): boolean {
-    return !Object.isNull(claim) && (!claim.isStartHeld || Object.isNull(claim.originId) || joined.has(claim.originId));
+  private static isHeldBy(chain: SourceChain | null, claim: LineClaim | null): boolean {
+    return !Object.isNull(chain) && chain.holds(claim);
   }
 
   private static runOf(chain: SourceChain): SourceRun {

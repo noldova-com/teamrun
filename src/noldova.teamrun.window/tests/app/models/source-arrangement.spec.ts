@@ -10,6 +10,7 @@ import { LineClaim } from "../../../src/app/models/line-claim";
 import { SourceArrangement } from "../../../src/app/models/source-arrangement";
 import { SourcePlace } from "../../../src/app/models/source-place";
 import { SourceRow } from "../../../src/app/models/source-row";
+import { ChainRows } from "../../fixtures/chain-rows.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("SourceArrangement", () => {
@@ -28,5 +29,20 @@ describe("SourceArrangement", () => {
       new SourceRow(next, null, false, null, 0, null)]);
 
     expect([arrangement.runs, arrangement.placeOf(reply.id), arrangement.placeOf("m1")]).toEqual([[], new SourcePlace(0, null), new SourcePlace(0, reply)]);
+  });
+
+  it("gives a group only the replies whose start is in it, also once another message came between two groups", () => {
+    const rows = [ChainRows.from("m0", 0), ChainRows.reply("m1", 1, "m0"), ChainRows.reply("m2", 2, null), ChainRows.from("m3", 3),
+      ChainRows.reply("m4", 4, "m3"), ChainRows.reply("m5", 5, "m1")];
+    const arrangement = new SourceArrangement(rows);
+
+    expect(["m1", "m4", "m5"].map(t => arrangement.lineOf(t)?.workers.map(u => u.id) ?? null)).toEqual([["m1"], ["m4"], null]);
+  });
+
+  it("takes a reply whose start isn't loaded only into a group at the page's start", () => {
+    const atStart = new SourceArrangement([ChainRows.reply("m1", 1, "m0", false), ChainRows.from("m2", 2), ChainRows.reply("m3", 3, "m0", false)]);
+    const later = new SourceArrangement([ChainRows.reply("m1", 1, null), ChainRows.from("m2", 2), ChainRows.reply("m3", 3, "m0", false)]);
+
+    expect([atStart, later].map(t => t.lineOf("m3")?.workers.map(u => u.id) ?? null)).toEqual([["m1", "m3"], null]);
   });
 });

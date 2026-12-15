@@ -26,6 +26,7 @@ import {
   ChatIdParams,
   ChatMemberParams,
   ChatRewindParams,
+  CommandStartParams,
   DetailKind,
   EventName,
   Harness,
@@ -115,8 +116,47 @@ export class ChatWakesTests {
     const created = host.listener.events.filter(t => t.name === EventName.MessageCreated).map(t => Message.fromJson(t.payload)).filter(t => t.isAwaited);
     Assert.areEqual(bobReply.id, created.map(t => t.id).join(","));
     Assert.areEqual("false,false,false,true", [asked, carolReply, woken, returned].map(t => String(t?.isAwaited)).join(","));
+    Assert.areEqual("false,false,true,true", [asked, carolReply, woken, returned].map(t => String(t?.isChatStarted)).join(","));
     Assert.areEqual(4, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async marksTheRepliesThatAnotherChatsMessageStartedAlsoThroughTheCommandsTheyStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    host.adapter.turnTexts = [["Asked."], ["Started."], ["Started again."], ["Passed."]];
+    const started: Promise<unknown>[] = [];
+    host.adapter.afterDetails = async () => {
+      const turn = host.adapter.requests.length;
+      const request = Listed.at(host.adapter.requests, turn - 1);
+      const token = SenderEnvironment.read(request.environment);
+      Assert.isNotNull(token);
+      if (turn === 1)
+        started.push(host.engine.sendAsync(ChatWakesTests.from(request, second.id, "@Bob run the tests", [bob], false)));
+      else if (turn < 4)
+        started.push(host.engine.startCommandAsync(new CommandStartParams(token, "npm test", `Run ${turn}`)));
+      await Promise.allSettled(started);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    for (const index of [0, 1]) {
+      Listed.at(host.commands.started, index).end(0);
+      await host.adapter.requested(index + 3);
+      await host.engine.waitForIdle();
+    }
+
+    await Promise.all(started);
+    Assert.areEqual("false", (await ChatWakesTests.repliesAsync(host, first.id)).map(t => String(t.isChatStarted)).join(","));
+    Assert.areEqual("true,true,true", (await ChatWakesTests.repliesAsync(host, second.id)).map(t => String(t.isChatStarted)).join(","));
   }
 
   @TestMethod
@@ -165,6 +205,7 @@ export class ChatWakesTests {
     Assert.areEqual(JSON.stringify([bob.id, MessageStatus.Completed]), JSON.stringify([followUp.teammateId, followUp.status]));
     Assert.areEqual(text, Listed.at(await ChatWakesTests.chatAsync(host, first.id), 2).details[0]?.text);
     Assert.isTrue(followUp.isAwaited);
+    Assert.isTrue(followUp.isChatStarted);
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }

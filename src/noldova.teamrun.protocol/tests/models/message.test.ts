@@ -146,6 +146,23 @@ export class MessageTests {
   }
 
   @TestMethod
+  public keepsThatAnotherChatStartedItAcrossCopies(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null);
+    const started = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null, [], "dan",
+      "Dan", [], null, false, null, false, true);
+
+    for (const copy of [started, started.withStart("t"), started.withStatus(MessageStatus.Cancelled, "end"), started.withMentions([]), started.withFiles(null),
+      started.withDetails([]), started.withDetail(MessageTests.text), started.withProvenance(provenance), started.withAwaited(),
+      Message.fromJson(started.toJson())])
+      Assert.isTrue(copy.isChatStarted);
+    Assert.isTrue(started.toJson()["chatStarted"] === true);
+    Assert.isFalse(whole.isChatStarted);
+    Assert.isFalse("chatStarted" in whole.toJson());
+    Assert.isFalse(Message.fromJson(whole.toJson()).isChatStarted);
+  }
+
+  @TestMethod
   public refusesASenderOnAReplyOrATeamRunNote(): void {
     const sender = new MessageSender("c2", "alice", "Alice");
 

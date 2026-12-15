@@ -147,6 +147,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([chat.id, null, "TeamRun", text]),
       JSON.stringify([wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text]));
     Assert.areEqual(JSON.stringify([wake.id, MessageStatus.Completed]), JSON.stringify([woken.inReplyTo, woken.status]));
+    Assert.isFalse(woken.isChatStarted);
     const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"));
     Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: reply.id,
       wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 1", text: `…${lines.slice(-20).join("\n").slice(-2000)}` }, wakeReplyId: woken.id }),

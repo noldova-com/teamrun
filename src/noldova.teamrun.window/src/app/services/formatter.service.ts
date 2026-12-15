@@ -42,6 +42,7 @@ import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
+  private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
@@ -599,6 +600,11 @@ export class FormatterService {
     });
   }
 
+  public hasUnsent(message: Message, entries: readonly ActivityEntry[]): boolean {
+    const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
+    return this.callsOf(message, sending, null).some(t => FormatterService.unsentStatuses.has(t.status));
+  }
+
   public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
     const held = this.stepsHeld.get(segment);
     if (!Object.isUndefined(held))
@@ -779,7 +785,11 @@ export class FormatterService {
 
   public liveIn(members: readonly Message[]): Message | null {
     return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
-      ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+      ?? this.newestActiveIn(members);
+  }
+
+  public newestActiveIn(members: readonly Message[]): Message | null {
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],

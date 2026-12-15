@@ -34,7 +34,7 @@ export class LineWorkComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly working: TeammateStatus = TeammateStatus.Working;
-  protected readonly live: Signal<Message | null> = computed(() => this.formatter.liveIn(this.replies()));
+  protected readonly live: Signal<Message | null> = computed(() => this.formatter.newestActiveIn(this.replies()));
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.replies()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.stoppable().every(t => this.store.isCancelling(t.id)));

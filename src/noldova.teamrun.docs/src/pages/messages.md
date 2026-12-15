@@ -161,7 +161,7 @@ Once a reply ended and its background task still runs, the line says so, such as
 ![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
 
 Once the reply has something for you, it gets rows of its own under the message it answers, and stays there.
-That is a text that doesn't count as empty, a question or a permission, a file it changed in the chat's folder, a page, an image, a note such as why it failed or was stopped, or a message you send into it.
+That is a text that doesn't count as empty, a question or a permission, a file it changed in the chat's folder, a page, an image, a note such as why it failed or was stopped, a message to another chat that wasn't sent, or a message you send into it.
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
 A file it changed outside the chat's folder keeps it there too, and so does a note about a folder, a checkpoint or a compacted context.
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.

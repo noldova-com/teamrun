@@ -545,8 +545,8 @@ export class Resources {
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";
+  public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
-  public static readonly chatStartedReplyIdsField: string = "chatStartedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";

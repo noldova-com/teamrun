@@ -46,7 +46,6 @@ import {
   MessageListParams,
   type MessagePage,
   MessagePageParams,
-  MessageSender,
   Resources as ProtocolResources,
   MessageStatus,
   ObservedSettings,
@@ -238,33 +237,26 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async namesThePagesRepliesThatAskedAndTheOnesAnotherChatStartedAlsoWhenThatMessageLiesBeforeThePage(): Promise<void> {
+  public async namesThePagesRepliesThatAskedForAPermissionAlsoAnAnsweredOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const sender = new MessageSender("c2", null, "Bob");
     const option = new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once);
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    const asked = [new Message("m0", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t", [], null, null, [], sender),
-      new Message("m2", chat.id, 2, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"),
-      new Message("m4", chat.id, 4, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "A task ended.",
-        { source: "chatWake", wakeSourceMessageId: "r1", wakeReplyId: "r5", wakeTask: { kind: "command", name: "npm test" } }, "t")], null, "t", null, "t")];
-    const sources = new Map([[1, "m0"], [3, "m2"], [5, "m4"], [6, "r5"], [7, "r3"], [8, "gone"]]);
-    for (const message of asked)
-      await host.messages.insertAsync(message);
-    for (const [sequence, source] of sources)
+    for (const sequence of [0, 2]) {
       await host.messages.insertAsync(
-        new Message(`r${sequence}`, chat.id, sequence, MessageAuthor.Provider, source, MessageStatus.Completed, [], provenance, "t", "t", "t"));
-    const permission = new Approval("a1", "r3", ApprovalKind.Tool, "Bash", "Run", null, [option], ApprovalStatus.Pending, null, "t", null);
+        new Message(`m${sequence}`, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+      await host.messages.insertAsync(new Message(`r${sequence + 1}`, chat.id, sequence + 1, MessageAuthor.Provider, `m${sequence}`,
+        MessageStatus.Completed, [], provenance, "t", "t", "t"));
+    }
+    const permission = new Approval("a1", "r1", ApprovalKind.Tool, "Bash", "Run", null, [option], ApprovalStatus.Pending, null, "t", null);
     await host.approvals.insertAsync(permission);
     await host.approvals.updateAsync(permission.withDecision("ok", "t2"));
 
     const read: string[] = [];
-    for (const limit of [50, 6, 3, 1]) {
-      const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, limit));
-      read.push(`${page.askedReplyIds.join()} ${page.chatStartedReplyIds.join()}`);
-    }
+    for (const limit of [50, 3, 1])
+      read.push((await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, limit))).askedReplyIds.join());
 
-    Assert.areEqual("r3 r1,r5,r6|r3 r5,r6| r6| ", read.join("|"));
+    Assert.areEqual("r1|r1|", read.join("|"));
   }
 
   @TestMethod

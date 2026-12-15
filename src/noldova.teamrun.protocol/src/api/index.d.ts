@@ -2063,6 +2063,10 @@ export declare class Resources {
    */
   public static readonly awaitedField: string;
   /**
+   * The chatStartedField protocol value.
+   */
+  public static readonly chatStartedField: string;
+  /**
    * The filesField protocol value.
    */
   public static readonly filesField: string;
@@ -5722,6 +5726,11 @@ export declare class Message {
    */
   public readonly isAwaited: boolean;
   /**
+   * Whether another chat's message started this reply, also through background tasks that replies to it started; false for a reply stored
+   * before this was kept.
+   */
+  public readonly isChatStarted: boolean;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5791,6 +5800,7 @@ export declare class Message {
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @param isAwaited Whether another chat waits for this reply's answer; false by default.
+   * @param isChatStarted Whether another chat's message started this reply; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5819,7 +5829,8 @@ export declare class Message {
     sender?: MessageSender | null,
     hasEarlierDetails?: boolean,
     files?: readonly FileChangeSummary[] | null,
-    isAwaited?: boolean);
+    isAwaited?: boolean,
+    isChatStarted?: boolean);
 
   /**
    * Reads a message from untrusted JSON.
@@ -12244,10 +12255,6 @@ export declare class MessagePage {
    * The ids of the page's replies that asked a question or for a permission, answered or not.
    */
   public readonly askedReplyIds: readonly string[];
-  /**
-   * The ids of the page's replies that another chat's message started, also through a background task, wherever that message lies.
-   */
-  public readonly chatStartedReplyIds: readonly string[];
 
   /**
    * Initializes the page.
@@ -12256,17 +12263,15 @@ export declare class MessagePage {
    * @param hasLater Whether messages lie after the last one.
    * @param count How many messages the whole chat holds.
    * @param askedReplyIds The ids of the page's replies that asked a question or for a permission; none by default.
-   * @param chatStartedReplyIds The ids of the page's replies that another chat's message started; none by default.
    * @throws ArgumentOutOfRangeException when `count` is not an integer or is less than the page's
    * messages.
    */
-  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds?: readonly string[],
-    chatStartedReplyIds?: readonly string[]);
+  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds?: readonly string[]);
 
   /**
    * Reads the page from untrusted JSON.
    * @param value The untrusted value, expected to carry `messages`, `hasEarlier`, `hasLater`,
-   * `count` and, optionally, `askedReplyIds` and `chatStartedReplyIds`.
+   * `count` and, optionally, `askedReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The page.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12276,7 +12281,7 @@ export declare class MessagePage {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`, and each list of ids that isn't empty.
+   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`, and `askedReplyIds` when there are any.
    */
   public toJson(): JsonObject;
 }
@@ -13720,8 +13725,8 @@ export declare class FileChangeReader {
    * Tells whether a changed file is inside a folder.
    * @param path The changed file's path, absolute or relative to the folder.
    * @param folder The folder's absolute path, with or without a slash at its end.
-   * @returns Whether the file is the folder or anything under it, where a Windows path matches in any case and with either separator; a path with
-   * a `..` segment is never inside.
+   * @returns Whether the file is the folder or anything under it, where a Windows path matches in any case and with either separator, and
+   * `.` and `..` segments are followed first.
    */
   public isInFolder(path: string, folder: string): boolean;
   /**

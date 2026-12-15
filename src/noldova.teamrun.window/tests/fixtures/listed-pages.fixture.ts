@@ -8,10 +8,9 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Message, MessageAuthor, MessagePage, MessagePageParams, ReplyStartReader } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, MessagePage, MessagePageParams } from "@noldova/teamrun.protocol";
 
 export class ListedPages {
-  private static readonly starts: ReplyStartReader = new ReplyStartReader();
   private readonly messages: () => readonly Message[];
   private readonly asked: ReadonlySet<string>;
 
@@ -30,16 +29,7 @@ export class ListedPages {
     const first = slice[0];
     const last = slice.at(-1);
 
-    const byId = new Map(listed.map(t => [t.id, t]));
-    const replies = slice.filter(t => t.author === MessageAuthor.Provider);
     return new MessagePage(slice, !Object.isUndefined(first) && first.sequence > 0, !Object.isUndefined(last) && last.sequence < listed.length - 1,
-      listed.length, replies.filter(t => this.asked.has(t.id)).map(t => t.id),
-      replies.filter(t => ListedPages.isChatStarted(t, byId)).map(t => t.id)).toJson();
-  }
-
-  private static isChatStarted(reply: Message, byId: ReadonlyMap<string, Message>): boolean {
-    const id = ListedPages.starts.sourceIdOf(reply);
-    const source = Object.isNull(id) ? undefined : byId.get(id);
-    return !Object.isUndefined(source) && (ListedPages.starts.isFromAnotherChat(source) || ListedPages.isChatStarted(source, byId));
+      listed.length, slice.filter(t => t.author === MessageAuthor.Provider && this.asked.has(t.id)).map(t => t.id)).toJson();
   }
 }

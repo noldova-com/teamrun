@@ -7,6 +7,6 @@
  */
 
 export class LineClaim {
-  public constructor(public readonly originId: string | null, public readonly isStartHeld: boolean) {
+  public constructor(public readonly startId: string, public readonly isStartHeld: boolean) {
   }
 }
