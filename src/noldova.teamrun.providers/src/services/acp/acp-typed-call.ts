@@ -31,7 +31,7 @@ export class AcpTypedCall {
 
   public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false,
     readsFields: boolean = true): AcpTypedCall {
-    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) 
+    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {})
       ?? (readsFields ? AcpTypedCall.nameByFieldsOf(tool) : null)
       : mcp.server === ProtocolResources.mcpServerName ? mcp.tool : null;
     const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, named));
