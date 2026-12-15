@@ -144,6 +144,7 @@ export { MessageDetail } from "../models/message-detail.js";
 export { MessageDetailsAfterParams } from "../models/methods/message-details-after-params.js";
 export { MessageDetailsPageParams } from "../models/methods/message-details-page-params.js";
 export { ApprovalListParams } from "../models/methods/approval-list-params.js";
+export { ApprovalContentReadParams } from "../models/methods/approval-content-read-params.js";
 export { ApprovalPendingParams } from "../models/methods/approval-pending-params.js";
 export { MessageContentReadParams } from "../models/methods/message-content-read-params.js";
 export { ContentClip } from "../models/content-clip.js";

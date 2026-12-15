@@ -230,11 +230,16 @@ export class BranchPushStoreTests {
 
     await recorder.recordAsync(PushRecording.movedTo(older, at(-1001), at(-999)));
     await recorder.recordAsync(PushRecording.movedTo(newer, at(-501), at(-499)));
-    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "reused", "bbbbbbbbbb"),
+    const heads = [PushRecording.openedOf(1, "reused", "bbbbbbbbbb"), PushRecording.openedOf(2, "grown", "bbbbbbbbbb")];
+    const first = await PushRecording.matchAsync(host, "noldova-com/app", ...heads);
+    await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.wholeOf(1, "reused", "bbbbbbbbbb"),
       PushRecording.wholeOf(2, "grown", "aaaaaaaaaa", "bbbbbbbbbb"));
+    const second = await PushRecording.matchAsync(host, "noldova-com/app", ...heads);
     const before = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).sort().join();
     await recorder.recordAsync(PushRecording.movedTo(late, at(-501), at(-499)));
 
+    Assert.areEqual("https://github.com/pull/1,https://github.com/pull/2", first.undecided.join());
+    Assert.areEqual("https://github.com/pull/1", second.undecided.join());
     Assert.areEqual("1,2", before);
     Assert.areEqual("2", (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).join());
     Assert.areEqual("2,", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));

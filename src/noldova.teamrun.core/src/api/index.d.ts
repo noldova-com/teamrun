@@ -29,6 +29,7 @@ import type {
   ApiKeyRenameParams,
   ApiKeyVendor,
   Approval,
+  ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -2405,6 +2406,14 @@ export interface IApprovalsService {
   findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
 
   /**
+   * Reads ranges of strings in an approval, such as inputs a window got cut short, and loads the approval once for all of them.
+   * @param params The approval, the strings' paths in it and where to read the first from.
+   * @returns A range for each path in turn, as many as fit in `Resources.contentRangeLength` characters together.
+   * @throws ServiceException with `NotFound` when the approval doesn't exist or holds no text at a path it gets to.
+   */
+  readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
+
+  /**
    * Lists a message's pending approvals, oldest first.
    * @param messageId The message id.
    * @param transaction The transaction to read in; the connection when left out.
@@ -4102,6 +4111,8 @@ export declare class Resources {
   public static readonly selectBranchPushers: string;
   /** Reads the pushed branches of a repository. */
   public static readonly selectPushedBranches: string;
+  /** Finds a push to a branch that isn't kept as having given the pull request with the given page. */
+  public static readonly selectUntiedPush: string;
   /** Keeps that a push gave a pull request, by the pull request's page, until the push is forgotten. */
   public static readonly insertPullRequestPush: string;
   /** Reads a chat's pull requests found on one branch that none of its pushes gives any more. */
@@ -7800,6 +7811,10 @@ export declare class Resources {
    */
   public static formatRemoveJsonField(table: string, column: string, path: string, filters: Readonly<Record<string, string>>): string;
   /**
+   * Composes the message for a path in an approval that holds no text.
+   */
+  public static formatApprovalContentNotFound(approvalId: string, path: string): string;
+  /**
    * Composes the not-found message for an approval.
    */
   public static formatApprovalNotFound(approvalId: string): string;
@@ -8915,7 +8930,7 @@ export declare class ApprovalAsk {
   public readonly options: readonly ApprovalOption[];
   /**
    * Whether the summary holds the whole request, character for character: every input, line break, space and hidden character, and no
-   * reason, folder or sub-agent beside it. `false` whenever the adapter can't tell.
+   * reason or sub-agent beside it. The folder of a Codex command is in the payload alone. `false` whenever the adapter can't tell.
    */
   public readonly isSummaryWhole: boolean;
 
@@ -11700,6 +11715,11 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
 
   /**
    * @inheritdoc
@@ -16670,7 +16690,7 @@ export declare class BranchPush {
 export declare class PullRequestClaims {
   /** The pull requests new to a chat. */
   public readonly created: readonly CreatedPullRequest[];
-  /** The pages of the pull requests that need all their commits to decide about a pusher. */
+  /** The pages of the pull requests that need all their commits to decide about a push. */
   public readonly undecided: readonly string[];
   public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
 }

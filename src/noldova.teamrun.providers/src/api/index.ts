@@ -246,6 +246,7 @@ export { ClaudeInstaller } from "../services/claude/claude-installer.js";
 export { CodexInstaller } from "../services/codex/codex-installer.js";
 export { CodexAppServerDownload } from "../services/codex/codex-app-server-download.js";
 export { CodexAppServerProgram } from "../services/codex/codex-app-server-program.js";
+export { CodexFileChange } from "../models/codex-file-change.js";
 export { CodexServerChoice } from "../models/codex-server-choice.js";
 export { CodexServerReading } from "../models/codex-server-reading.js";
 export { CodexKeyTicket } from "../models/codex-key-ticket.js";
