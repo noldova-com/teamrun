@@ -2524,7 +2524,6 @@ export class Resources {
     ["The keys weren't sent: the terminal changed after the person allowed the call.",
       /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
   ]);
-  public static readonly typedPageDenied: string = "The text wasn't typed: the call was denied.";
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;
