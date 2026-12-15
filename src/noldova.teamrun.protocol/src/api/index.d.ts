@@ -3919,8 +3919,8 @@ export declare class Resources {
   /** Computer use's tools that type text, whose steps hide it. */
   public static readonly computerTypingTools: readonly string[];
   /**
-   * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `computer_type`
-   * and of the actions of `computer_batch`.
+   * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `browser_type`,
+   * of `computer_type` and of the actions of `computer_batch`.
    */
   public static readonly hiddenInputFields: ReadonlyMap<string, string>;
   /** The field of a typing tool's input in which the agent says what it does, by the tool: `explanation` of `terminal_write`, else `summary`. */

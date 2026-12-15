@@ -441,7 +441,7 @@ export class AcpTurnTests {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
     const ask = async (title: string, rawInput: JsonObject): Promise<void> => {
-      await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: title, title, rawInput },
+      await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title, rawInput },
         options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
     };
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
