@@ -9604,6 +9604,12 @@ export declare class TurnRequest {
   public withoutImages(): TurnRequest;
 
   /**
+   * This request for a fresh session, for when the one it names can't be resumed.
+   * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
+   */
+  public withoutSession(): TurnRequest;
+
+  /**
    * This request with other settings.
    * @param requested The settings to ask for.
    * @returns A new request, the same in all else.

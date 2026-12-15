@@ -5515,6 +5515,10 @@ export declare class Resources {
    */
   public static readonly threadForkMethod: string;
   /**
+   * The field of `thread/resume` and `thread/fork` that leaves the thread's past turns out of the answer: `excludeTurns`.
+   */
+  public static readonly excludeTurnsField: string;
+  /**
    * Name of a fork request's last turn: `lastTurnId`.
    */
   public static readonly lastTurnIdField: string;

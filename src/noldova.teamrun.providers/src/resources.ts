@@ -2089,6 +2089,7 @@ export class Resources {
   public static readonly threadUnarchiveMethod: string = "thread/unarchive";
   public static readonly threadUnsubscribeMethod: string = "thread/unsubscribe";
   public static readonly threadForkMethod: string = "thread/fork";
+  public static readonly excludeTurnsField: string = "excludeTurns";
   public static readonly lastTurnIdField: string = "lastTurnId";
   public static readonly threadNameSetMethod: string = "thread/name/set";
   public static readonly threadNotFoundMarker: string = "thread not found";
