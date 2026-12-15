@@ -298,6 +298,38 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async withTheSwitchOnEndsAMessageStoppedWhileANewClaudeCodeAppliesItsSettings(answers: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([SdkMessages.init("s-stalled", "none", null, []), new WaitForCloseStep()]);
+    const answer = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    query.applyFlagSettings = () => {
+      asked.resolve();
+      return answer.promise;
+    };
+    host.factory.next = query;
+    const stop = new AbortController();
+
+    try {
+      const running = adapter.runTurn(new TurnRequest(host.createProvider().withOwnMcpServers(true), host.directory.path, "Hi",
+        new RequestedSettings("claude", null, null), null, [], null, null, { [ProtocolResources.senderTokenVariable]: "sender-1" }), new RecordingTurnListener(), stop.signal);
+      await asked.promise;
+      stop.abort();
+      if (answers)
+        answer.resolve();
+
+      Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
+    }
+    finally {
+      answer.resolve();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async withTheSwitchOnWaitsForTheServersClaudeStartsItselfBeforeSettingTheFirstTurnsSenderToken(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

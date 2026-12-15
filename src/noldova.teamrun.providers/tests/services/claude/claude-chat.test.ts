@@ -1781,6 +1781,44 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsAMessageStoppedWhileAnOpenClaudeCodeAppliesItsSettings(answers: boolean): Promise<void> {
+    const answer = Promise.withResolvers<void>();
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
+      new StampedStep(SdkMessages.success("s-1496", "First answer")),
+      SdkMessages.sessionState("s-1496", "idle"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const stop = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), new RecordingTurnListener(), new AbortController().signal);
+      const asked = Promise.withResolvers<void>();
+      query.applyFlagSettings = () => {
+        asked.resolve();
+        return answer.promise;
+      };
+      const next = adapter.runTurn(host.createRequest("Second", null, "s-1496"), new RecordingTurnListener(), stop.signal);
+      await asked.promise;
+      stop.abort();
+      if (answers)
+        answer.resolve();
+
+      Assert.areEqual(TurnOutcome.Interrupted, (await next).outcome);
+    }
+    finally {
+      answer.resolve();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async failsAMessageAnEmptyTurnAlreadyRunningWhenItCameEndsWhenClaudeCodeDoesNotSayWhatItTook(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
