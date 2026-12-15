@@ -1182,10 +1182,15 @@ export class ClaudeTurnTests {
       await turn.decide(tool, input, signal, "tu-1", subAgent, null, reason);
       return listener.asks.at(-1)!.isSummaryWhole;
     };
-    const whole = [await wholeOf("Bash", { command: "npm test" }), await wholeOf("Bash", { command: "npm test\nnpm run lint" }),
+    const described = { command: "npm test", description: "Runs the tests" };
+    const whole = [await wholeOf("Bash", { command: "npm test" }), await wholeOf("Bash", described),
+      await wholeOf("Bash", { command: "npm test\nnpm run lint" }),
       await wholeOf("Read", { file_path: "a.ts" }), await wholeOf("mcp__x__list", {}),
       await wholeOf("WebFetch", { url: "https://example.com/x", prompt: "Sum it up" })];
-    const short = [await wholeOf("Bash", { command: "npm test", description: "Runs the tests" }),
+    const short = [await wholeOf("Bash", { ...described, timeout: 600000 }), await wholeOf("Bash", { ...described, run_in_background: true }),
+      await wholeOf("Bash", { ...described, dangerouslyDisableSandbox: true }), await wholeOf("Bash", { ...described, shell: "zsh" }),
+      await wholeOf("Bash", { ...described, description: { note: "x" } }), await wholeOf("PowerShell", described), await wholeOf("mcp__x__run", described),
+      await wholeOf("Read", { file_path: "a.ts", description: "Reads it" }),
       await wholeOf("Bash", { command: "npm test", timeout: 600000 }),
       await wholeOf("Bash", { command: "npm test" }, "Explore"), await wholeOf("Bash", { command: "npm test" }, null, "It writes files"),
       await wholeOf("Bash", { command: "x".repeat(600) }), await wholeOf("Edit", { file_path: "a.ts", old_string: "a", new_string: "b" }),

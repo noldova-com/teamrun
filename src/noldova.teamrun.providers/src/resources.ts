@@ -2479,6 +2479,7 @@ export class Resources {
 
   public static readonly claudeAllowDecision: string = "allow";
   public static readonly claudeDenyDecision: string = "deny";
+  public static readonly claudeBashTool: string = "Bash";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
   public static readonly claudeReadTool: string = "Read";

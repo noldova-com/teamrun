@@ -701,7 +701,7 @@ export class ClaudeTurn {
     const reader = JsonReader.fromValue(input, Resources.toolInputPath);
     const command = reader.hasField(Resources.claudeInputCommandKey) ? reader.readValue(Resources.claudeInputCommandKey) : null;
     if (Object.isString(command))
-      return RequestSummary.ofTarget(toolName, command, input);
+      return RequestSummary.ofTarget(toolName, command, ClaudeTurn.withoutNote(toolName, input));
 
     for (const key of Resources.claudeInputPathKeys) {
       const path = reader.hasField(key) ? reader.readValue(key) : null;
@@ -710,6 +710,11 @@ export class ClaudeTurn {
     }
 
     return RequestSummary.ofInputs(toolName, reader, SummaryText.isSecretTool(toolName));
+  }
+
+  private static withoutNote(toolName: string, input: JsonObject): JsonObject {
+    const { [Resources.claudeInputDescriptionKey]: note, ...rest } = input;
+    return toolName === Resources.claudeBashTool && Object.isString(note) ? rest : input;
   }
 
   private static readQuestions(payload: JsonValue): readonly ApprovalQuestion[] | null {
