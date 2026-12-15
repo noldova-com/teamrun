@@ -5428,6 +5428,50 @@ describe("ComposerComponent", () => {
       expect(saves().map(t => [t.text, t.revision, t.attachments.map(u => u.path)])).toEqual([["a long unsent message\n\nok", 3, [notes.path]]]);
     });
 
+    it("keeps the unsent message a save's read finds after a failed read when that save fails and what was typed is cleared before the box shows it", async () => {
+      let readable = false;
+      context.answer(MethodName.DraftRead, () => readable
+        ? drafted("c1", "hello", [], [], 3) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+      await prepare();
+      await render();
+      await type("typed");
+      readable = true;
+      context.fail(MethodName.DraftSave, "disk full");
+      box().dispatchEvent(new CompositionEvent("compositionstart"));
+
+      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], ["disk full"]));
+      await type("");
+      context.answer(MethodName.DraftSave, t => SampleData.savedDraft(DraftSaveParams.fromJson(t), 4).toJson());
+      const tries = saves().length;
+      box().dispatchEvent(new CompositionEvent("compositionend"));
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      await saveStep()();
+
+      expect([context.count(MethodName.DraftDiscard), saves().slice(tries).every(t => t.text === "hello")]).toEqual([0, true]);
+    });
+
+    it("puts what is typed while a save's read finds the unsent message after a failed read and its save runs, after that message as one text", async () => {
+      let readable = false;
+      let revision = 5;
+      const held = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => readable
+        ? drafted("c1", "hello", [], [], 5) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+      await prepare();
+      await render();
+      await type("a");
+      readable = true;
+      context.answer(MethodName.DraftSave, t => held.promise.then(() => SampleData.savedDraft(DraftSaveParams.fromJson(t), ++revision).toJson()));
+
+      const saving = saveStep()();
+      await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+      await type(`${box().value}b`);
+      held.resolve(null);
+      await saving;
+      await saveStep()();
+
+      expect([box().value, saves().map(t => [t.text, t.revision])]).toEqual(["hello\n\nab", [["hello\n\na", 5], ["hello\n\nab", 6]]]);
+    });
+
     it("keeps an edit of a waiting message as it is when a save's read finds the unsent message after a failed read", async () => {
       let readable = false;
       const held = new DeferredResponse();

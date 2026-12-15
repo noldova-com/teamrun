@@ -201,6 +201,22 @@ describe("ComposerDraftService", () => {
     expect([unsaved, drafts.count, stored.textOf("c1")]).toEqual([[1, null], 0, "typed"]);
   });
 
+  it("keeps every file of a draft two windows' files take over the limit in a tab still open, and saves it once a file is removed", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    const theirs = Array.from({ length: ProtocolResources.maximumAttachments }, (_, i) => `theirs-${i}.txt`);
+    stored.store("c1", "theirs", theirs.map(t => new AttachmentInput(t, "text/plain", null, `D:/data/${t}`)));
+    box.type("mine", [new PickedAttachment(new File(["a"], "mine.txt", { type: "text/plain" }))]);
+
+    await expect(drafts.save()).rejects.toThrow(refusal(Resources.attachmentLimitExceeded));
+    await Wait.until(() => expect(box.attachments.map(t => t.name)).toEqual([...theirs, "mine.txt"]));
+    box.type(box.text, box.attachments.slice(1));
+    await drafts.save();
+
+    expect([box.text, stored.textOf("c1"), stored.filesOf("c1")]).toEqual(["theirs\n\nmine", "theirs\n\nmine", [...theirs.slice(1), "mine.txt"]]);
+  });
+
   it("keeps every file of a draft two windows' files take over the limit, says why it isn't saved, and refuses the close until files are removed", async () => {
     const drafts = provide();
     const box = new DraftBox(drafts);
