@@ -15,11 +15,13 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ReadStep } from "../../models/read-step.js";
+import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
 import { SummaryText } from "../summary-text.js";
+import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
@@ -343,15 +345,26 @@ export class PiTurn {
       this.toolInputs.delete(toolCallId);
     else
       this.toolInputs.set(toolCallId, input);
+    const isError = event.hasField(Resources.piIsErrorField) && event.readValue(Resources.piIsErrorField) === true;
+    const served = PiTurn.servedToolOf(tool);
+    if (!Object.isNull(served) && TerminalToolReader.isStepTool(served))
+      return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, PiTurn.resultTextOf(result), isError) : null,
+        { toolUseId: toolCallId }, toolCallId);
     const kind = PiTurn.classify(tool);
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
-    const ended = Object.isNull(result) ? {} : { output: PiTurn.outputOf(result), isError: event.hasField(Resources.piIsErrorField)
-      && event.readValue(Resources.piIsErrorField) === true };
+    const ended = Object.isNull(result) ? {} : { output: PiTurn.resultTextOf(result).slice(0, Resources.maximumToolOutputLength), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
       ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
-      ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}) }, toolCallId);
+      ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}),
+      ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served }),
+      ...(Object.isNull(served) || Object.isNull(input) ? {} : { [ProtocolResources.servedInputField]: input }) }, toolCallId);
+  }
+
+  private static servedToolOf(tool: string): string | null {
+    const prefix = Resources.formatTeamRunToolName(String.empty);
+    return tool.startsWith(prefix) && Resources.teamRunToolNamePattern.test(tool.slice(prefix.length)) ? tool.slice(prefix.length) : null;
   }
 
   private static dialectOf(tool: string): ShellDialect {
@@ -393,11 +406,10 @@ export class PiTurn {
     return Object.isNull(value) ? { cancelled: true } : { value };
   }
 
-  private static outputOf(result: JsonValue): string {
+  private static resultTextOf(result: JsonValue): string {
     const content = UsageValues.fieldOf(result, Resources.contentField);
-    const text = Array.isArray(content) ? content.map(t => UsageValues.fieldOf(t, Resources.textField)).map(t => Object.isString(t) ? t : String.empty)
+    return Array.isArray(content) ? content.map(t => UsageValues.fieldOf(t, Resources.textField)).map(t => Object.isString(t) ? t : String.empty)
       .join(Resources.lineSeparator) : String.empty;
-    return text.slice(0, Resources.maximumToolOutputLength);
   }
 
   private static classify(tool: string): ApprovalKind {

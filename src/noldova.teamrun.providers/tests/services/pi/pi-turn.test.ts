@@ -278,6 +278,60 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  public async namesTheTeamRunToolAStepServedAndItsInputFromItsFirstReportOn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const input = { ref: "e9", text: "Ada" };
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp__teamrun__browser_type", args: input },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp__teamrun__browser_type", result: { content: [{ type: "text", text: "Typed" }] } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "mcp__teamrun__teamrun_list_chats" },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "mcp__other__browser_type", args: input },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "browser_type", args: input },
+      { type: "tool_execution_start", toolCallId: "c5", toolName: "mcp__teamrun__", args: input });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([["browser_type", input, null], ["browser_type", input, "Typed"], ["teamrun_list_chats", null, null],
+      [null, null, null], [null, null, null], [null, null, null]]),
+      JSON.stringify(listener.details.map(t => ["servedTool", "servedInput", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
+  public async showsATerminalToolsCallAsACommandStepWithItsWholeResult(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const toolName = "mcp__teamrun__terminal_run";
+    const output = `${"x".repeat(Resources.maximumToolOutputLength)} end`;
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: { terminal_id: "t1", command: "npm test" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError: false, result: { content: [{ type: "text", text: output }] } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([[DetailKind.Command, "c1", "terminal_run", "npm test", "t1", "inProgress"],
+      [DetailKind.Command, "c1", "terminal_run", "npm test", "t1", "completed"]]), JSON.stringify(listener.details.map(t =>
+      [t.kind, t.providerItemId, ...["tool", "command", "terminalId", "status"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
+    Assert.isTrue(listener.details[1]!.text.includes(" end"));
+  }
+
+  @TestMethod
+  public async keepsKeysTerminalRefusedAtAPasswordPromptOutOfEveryReport(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const toolName = "mcp__teamrun__terminal_write";
+    const refusal = `Terminal t1 waits for a password. ${Resources.terminalAwaitingSecretMark}`;
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: { terminal_id: "t1", keys: "hunter2" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError: true, result: { content: [{ type: "text", text: refusal }] } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName, args: { terminal_id: "t1", keys: "yes" } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName, isError: false, result: { content: [{ type: "text", text: "Sent." }] } });
+    await turn.drainAsync();
+
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
+    Assert.areEqual(JSON.stringify(["••••••••", "••••••••", "••••••••", "yes"]),
+      JSON.stringify(listener.details.map(t => UsageValues.fieldOf(t.payload, "command"))));
+  }
+
+  @TestMethod
   public async namesTheLanguageOfTheFileItsReadToolReadsAsUnnumberedOutput(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
