@@ -3916,6 +3916,8 @@ export declare class Resources {
   public static readonly computerTypeTool: string;
   /** Computer use's tool that takes several actions, some of which may type text, `computer_batch`. */
   public static readonly computerBatchTool: string;
+  /** Computer use's tools that type text, whose steps hide it. */
+  public static readonly computerTypingTools: readonly string[];
   /**
    * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `computer_type`
    * and of the actions of `computer_batch`.
