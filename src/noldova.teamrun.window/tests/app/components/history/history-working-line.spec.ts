@@ -8,6 +8,7 @@
 
 import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { GroupStateCase } from "../../../fixtures/group-state-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { NewestReplyCase } from "../../../fixtures/newest-reply-case.fixture";
@@ -163,15 +164,41 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(feed.context.parametersOf(MethodName.MessageCommandMove)).toEqual(new CommandMoveParams("m2", 1).toJson());
     });
 
+    it("moves a newer reply's command while an earlier reply's move of a step with the same number is still pending", async () => {
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      const moved = new DeferredResponse();
+      feed.context.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.MessageCommandMove, () => moved.promise);
+      feed.put(1, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0).put(2, "m1", WorkingGroup.runningCommand("Check the style"), running, 0);
+      await feed.openAsync();
+      feed.context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(feed.all(".step-move-live")).toHaveLength(1));
+      await feed.clickAsync(".step-move-live");
+      const pending = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
+      await feed.putAsync(3, "m1", WorkingGroup.runningCommand("Build the app"), running, 0);
+      await Wait.until(() => expect(feed.shownTexts(".activity-step-title")).toEqual(["Build the app"]));
+      const newer = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
+      await feed.clickAsync(".step-move-live");
+      const moves = [feed.context.count(MethodName.MessageCommandMove), feed.context.parametersOf(MethodName.MessageCommandMove)];
+      moved.resolve(feed.messageAt(2).toJson());
+
+      expect([pending, newer]).toEqual(["true", null]);
+      expect(moves).toEqual([2, new CommandMoveParams("m3", 1).toJson()]);
+    });
+
     it("keeps no shared choice for replies on their own as they scroll by", async () => {
       const shared = vi.spyOn(GroupActivityService.prototype, "of");
-      for (let minute = 0; minute < 12; minute++)
-        feed.replyWithStep("A long answer. ".repeat(60), 0).own("Go.", 0);
-      await feed.openAsync();
-      for (let page = 0; page < 6; page++)
-        await feed.scrollByAsync(-500);
+      try {
+        for (let minute = 0; minute < 12; minute++)
+          feed.replyWithStep("A long answer. ".repeat(60), 0).own("Go.", 0);
+        await feed.openAsync();
+        for (let page = 0; page < 6; page++)
+          await feed.scrollByAsync(-500);
 
-      expect(shared).not.toHaveBeenCalled();
+        expect(shared).not.toHaveBeenCalled();
+      }
+      finally {
+        shared.mockRestore();
+      }
     });
 
     it("keeps the steps open, and closed again, once the chat is left and shown again, when the group's first reply has scrolled out of the list", async () => {

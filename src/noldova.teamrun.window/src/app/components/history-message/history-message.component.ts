@@ -98,6 +98,7 @@ import { FolderShowLabel } from "../../models/folder-show-label";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
+import { PendingMoves } from "../../models/pending-moves";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { ChatIds } from "../../models/chat-ids";
 import { ChatLinks } from "../../models/chat-links";
@@ -477,7 +478,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly awaitsPlanApproval: Signal<boolean> = computed(() => this.store.awaitsPlanApproval(this.message()));
   protected readonly approvingPlan: WritableSignal<boolean> = signal(false);
   protected readonly movesCommands: Signal<boolean> = computed(() => this.isActive() && this.movesCommandsOf(this.message()));
-  protected readonly movingSteps: WritableSignal<ReadonlySet<number>> = signal(new Set());
+  protected readonly pendingMoves: WritableSignal<PendingMoves> = signal(new PendingMoves());
+  protected readonly movingSteps: Signal<ReadonlySet<number>> = computed(() => this.pendingMoves().sequencesOf(this.message().id));
   protected readonly folderLinks: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly generatedImageEntries: Signal<readonly KeyedImage[]> = computed(() => {
     const entries: KeyedImage[] = [];
@@ -1099,14 +1101,14 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected async moveCommand(sequence: number, message: Message = this.message()): Promise<void> {
-    if (this.movingSteps().has(sequence))
+    if (this.pendingMoves().has(message.id, sequence))
       return;
-    this.movingSteps.update(t => new Set([...t, sequence]));
+    this.pendingMoves.update(t => t.with(message.id, sequence));
     try {
       await this.store.moveCommand(message, sequence);
     }
     finally {
-      this.movingSteps.update(t => new Set([...t].filter(u => u !== sequence)));
+      this.pendingMoves.update(t => t.without(message.id, sequence));
     }
   }
 
