@@ -297,6 +297,10 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.sustainSource;
   }
 
+  public isCompactionNote(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && Object.isBoolean(FormatterService.payloadOf(detail)?.[ProtocolResources.compactionField]);
+  }
+
   public wakeNoteOf(message: Message): readonly string[] | null {
     const note = message.details.find(t => this.isWakeNote(t));
     if (Object.isUndefined(note))

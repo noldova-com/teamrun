@@ -69,6 +69,13 @@ export class FileChangeReader {
     return FileChangeReader.keyOf(path) === FileChangeReader.keyOf(other);
   }
 
+  public isInFolder(path: string, folder: string): boolean {
+    if (Resources.parentSegmentPattern.test(FileChangeReader.keyOf(path)))
+      return false;
+    return !Resources.absolutePathPattern.test(path)
+      || FileChangeReader.isUnder(FileChangeReader.keyOf(folder).replace(Resources.trailingSlashesPattern, String.empty), path);
+  }
+
   public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[] {
     const files = new Map<string, T[]>();
     for (const edit of edits) {
@@ -264,10 +271,12 @@ export class FileChangeReader {
   }
 
   private static isInScratch(scratch: string | null, path: string): boolean {
-    if (Object.isNull(scratch))
-      return false;
+    return !Object.isNull(scratch) && FileChangeReader.isUnder(scratch, path);
+  }
+
+  private static isUnder(folderKey: string, path: string): boolean {
     const key = FileChangeReader.keyOf(path);
-    return key === scratch || key.startsWith(`${scratch}${Resources.slash}`);
+    return key === folderKey || key.startsWith(`${folderKey}${Resources.slash}`);
   }
 
   private static isCommandOutput(change: JsonValue): boolean {

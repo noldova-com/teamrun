@@ -2283,6 +2283,11 @@ export declare class Resources {
    */
   public static readonly scratchRootField: string;
   /**
+   * The compactionField protocol value: the payload field of a provider's note that it compacted the session's context, `true` when a Sustain
+   * handover can follow the summary it made and `false` when it can't.
+   */
+  public static readonly compactionField: string;
+  /**
    * The writesField protocol value: the payload field of a command step that lists the files its command names as written, as the command
    * gives them, relative to the folder it ran in or absolute.
    */
@@ -13711,6 +13716,14 @@ export declare class FileChangeReader {
    * @returns Whether they are the same file as in `editsOf`, so a Windows path matches in any case and with either separator.
    */
   public isSameFile(path: string, other: string): boolean;
+  /**
+   * Tells whether a changed file is inside a folder.
+   * @param path The changed file's path, absolute or relative to the folder.
+   * @param folder The folder's absolute path, with or without a slash at its end.
+   * @returns Whether the file is the folder or anything under it, where a Windows path matches in any case and with either separator; a path with
+   * a `..` segment is never inside.
+   */
+  public isInFolder(path: string, folder: string): boolean;
   /**
    * Counts the changes a reply's edited-files card lists.
    * @param details The reply's whole recorded details, in order.

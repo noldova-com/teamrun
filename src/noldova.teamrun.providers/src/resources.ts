@@ -622,6 +622,7 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static readonly unsummarizedCompactionPayload: JsonObject = { [CoreResources.compactionField]: false };
   public static formatClaudeStoredKeyUnreadable(reason: string): string {
     return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
   }

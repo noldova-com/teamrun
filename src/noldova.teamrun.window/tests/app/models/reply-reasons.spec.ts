@@ -36,6 +36,7 @@ describe("ReplyReasons", () => {
     ChatDetails.register(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     store = ChatStoreService.of(context);
+    vi.spyOn(store, "folderOf").mockReturnValue(SampleData.project.rootPath);
     reasons = new ReplyReasons(store, TestBed.inject(FormatterService));
   });
 
@@ -65,6 +66,20 @@ describe("ReplyReasons", () => {
       { replyTo: new MessageSender("c2", null, "Alice").toJson() }, at))),
     new ChangedReplyCase("writes an answer another chat waits for", t => SampleData.withStatus(
       t.withDetail(SampleData.detail(2, DetailKind.Text, "Both know")), MessageStatus.Running).withAwaited()),
+    new ChangedReplyCase("says its changes aren't all known", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "The checkpoint wasn't taken.",
+      { source: "workingTree", changesNote: true }, at))),
+    new ChangedReplyCase("says its folder is too large for a checkpoint", t => t.withDetail(new MessageDetail(2, DetailKind.Note,
+      TooLargeNoteCase.tooLargeText, { source: "workingTree", changesNote: true, checkpointReason: "TooLarge" }, at))),
+    new ChangedReplyCase("says its checkpoint started late", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "The checkpoint started late.",
+      { source: "workingTree", changesNote: true, partialEvidence: true }, at))),
+    new ChangedReplyCase("compacted its context", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Claude compacted its context.",
+      { compaction: true }, at))),
+    new ChangedReplyCase("compacted its context without a summary", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Pi compacted its context.",
+      { compaction: false }, at))),
+    new ChangedReplyCase("changed a file outside the chat's folder", t => t.withDetail(new MessageDetail(2, DetailKind.FileChange, "Edit: notes.md",
+      { tool: "Edit", title: "Edited notes.md", input: { file_path: "D:\\other\\notes.md", old_string: "a", new_string: "b" } }, at))),
+    new ChangedReplyCase("changed a file outside the chat's folder before the steps held", t => t.withDetails(t.details, true)
+      .withFiles([new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true)])),
     new ChangedReplyCase("ended with an answer another chat waits for", t => t.withAwaited().withDetail(SampleData.detail(2, DetailKind.Text, "Both know.")))
   ])("keeps a reply in the line that $name", ({ change }) => {
     expect(reasons.leaves(change(SendSteps.reply(SendSteps.sent(0, "Bob"))))).toBe(false);
@@ -94,10 +109,8 @@ describe("ReplyReasons", () => {
       { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, at))),
     new ChangedReplyCase("changed a file before the steps held", t => t.withDetails(t.details, true)
       .withFiles([new FileChangeSummary("a.ts", "update", 1, 1, true)])),
-    new ChangedReplyCase("says its changes aren't all known", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "The checkpoint wasn't taken.",
-      { source: "workingTree", changesNote: true }, at))),
-    new ChangedReplyCase("says its folder is too large for a checkpoint", t => t.withDetail(new MessageDetail(2, DetailKind.Note,
-      TooLargeNoteCase.tooLargeText, { source: "workingTree", changesNote: true, checkpointReason: "TooLarge" }, at))),
+    new ChangedReplyCase("changed a file inside the chat's folder and one outside it", t => t.withFiles([
+      new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true), new FileChangeSummary("d:/Repo/src/a.ts", "update", 1, 1, true)])),
     new ChangedReplyCase("shows an error", t => t.withDetail(SampleData.detail(2, DetailKind.Error, "The limit is reached."))),
     new ChangedReplyCase("made an image", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Image", { itemType: "imageGeneration" }, at))),
     new ChangedReplyCase("showed a page", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
@@ -120,6 +133,15 @@ describe("ReplyReasons", () => {
     steers.mockReturnValue([] satisfies readonly Message[]);
 
     expect([...read, reasons.leaves(sending)]).toEqual([true, false, true, false]);
+  });
+
+  it("counts every changed file while the chat's folder isn't known, and only those inside it once it is", () => {
+    const reply = SendSteps.reply([]).withFiles([new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true)]);
+    const folder = vi.spyOn(store, "folderOf").mockReturnValue(null);
+    const before = reasons.leaves(reply);
+    folder.mockReturnValue(SampleData.project.rootPath);
+
+    expect([before, reasons.leaves(reply)]).toEqual([true, false]);
   });
 
   it("reads the listed texts again when the setting changes", () => {
