@@ -52,6 +52,8 @@ export class DocsShot {
       document.getAnimations().filter(t => DocsShot.isEndless(t)).forEach(t => t.cancel());
       return [!Object.isNull(jump), document.getAnimations().some(t => t.playState === "running")];
     }, { message: "the list's button to its latest message shows, and something still moves" }).toEqual([false, false]);
+    if (isAtEnd && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
   }
 
   public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false): Promise<void> {

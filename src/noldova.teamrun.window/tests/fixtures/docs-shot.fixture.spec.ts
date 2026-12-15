@@ -36,13 +36,15 @@ describe("DocsShot", () => {
       AppearanceFixture.reset();
     });
 
-    it("goes to the list's end by its button to the latest message right before each look's picture, so a list that grew since shows its end without the button", async () => {
+    it("goes to the list's end by its button to the latest message right before each look's picture, so a list that grew since shows its end without the button or a focus ring", async () => {
+      view.tabIndex = 0;
       const list = document.createElement("div");
       list.style.height = "100px";
       const jump = document.createElement("button");
       view.append(list, jump);
       jump.addEventListener("click", () => {
         view.scrollTop = view.scrollHeight;
+        view.focus();
         jump.classList.remove("nol-virtual-list-jump-shown");
       });
       const growths: string[] = [];
@@ -59,6 +61,7 @@ describe("DocsShot", () => {
 
       expect(growths).toEqual(["light", "dark"]);
       expect([jump.className, Math.round(view.scrollHeight - view.scrollTop - view.clientHeight)]).toEqual(["", 0]);
+      expect(document.activeElement).toBe(document.body);
     });
   });
 

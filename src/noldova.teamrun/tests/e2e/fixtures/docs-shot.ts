@@ -11,6 +11,8 @@ import path from "node:path";
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { DocsWords } from "./docs-words.ts";
+
 export class DocsShot {
   public static readonly FOLDER_VARIABLE: string = "TEAMRUN_DOCS_SHOTS";
   public static readonly DARK_SUFFIX: string = "-dark";
@@ -79,7 +81,9 @@ export class DocsShot {
         await document.fonts.ready;
         await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
       });
+      const words = await DocsWords.holdAsync(page);
       const shot = await shootAsync();
+      await DocsWords.releaseAsync(words);
       expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
       if (!Object.isNull(folder)) {
         mkdirSync(folder, { recursive: true });
