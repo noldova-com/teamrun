@@ -13,11 +13,12 @@ import { AcpHeldCall } from "@noldova/teamrun.providers";
 @TestClass
 export class AcpHeldCallTests {
   @TestMethod
-  public keepsTheStepsIdAndItsUpdates(): void {
+  public keepsTheStepsIdItsUpdatesAndTheToolItFits(): void {
     const tool = { title: "Types" };
-    const held = new AcpHeldCall("a", tool);
+    const held = new AcpHeldCall("a", tool, "browser_type");
 
     Assert.areEqual("a", held.id);
     Assert.areEqual(tool, held.tool);
+    Assert.areEqual("browser_type", held.name);
   }
 }

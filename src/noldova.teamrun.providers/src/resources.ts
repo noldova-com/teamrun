@@ -733,6 +733,8 @@ export class Resources {
   public static readonly keepPlanningLabel: string = "Keep planning";
   public static readonly acpJsonRpcVersion: string = "2.0";
   public static readonly acpMaximumPending: number = 128;
+  public static readonly acpLateStepTitle: string = "An earlier step";
+  public static readonly acpLateStepFields: readonly string[] = ["sessionUpdate", "toolCallId", "status", "kind"];
   public static readonly acpMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly rpcMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly acpKillWait: number = 5000;

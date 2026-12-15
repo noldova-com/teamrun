@@ -51,6 +51,12 @@ export class AcpTypedCall {
     }, call.text, TypedCallReader.isUnreadPage(call), true);
   }
 
+  public static late(tool: JsonObject): AcpTypedCall {
+    const kept = Object.entries(tool).filter(([field]) => Resources.acpLateStepFields.includes(field));
+    const output = tool[Resources.statusField] === Resources.acpFailedStatus ? { [Resources.acpRawOutputField]: Resources.typedCallFailed } : {};
+    return new AcpTypedCall({ ...Object.fromEntries(kept), [Resources.titleField]: Resources.acpLateStepTitle, ...output }, null, false, true);
+  }
+
   private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {
     if (!Object.isNull(mcp))
       return Object.isNull(mcp.input) ? null : Resources.antigravityMcpToolName;
