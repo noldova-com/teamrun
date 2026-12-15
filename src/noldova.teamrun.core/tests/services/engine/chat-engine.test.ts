@@ -72,6 +72,7 @@ import {
   SubAgentStatus,
   type Teammate,
   TeammateCreateParams,
+  TeammateIdParams,
   TeammatePlaceParams,
   WrittenImageReader,
   WrittenImageReadParams
@@ -217,7 +218,8 @@ export class ChatEngineTests {
   private static readonly ask: ApprovalAsk =
     new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run npm test", { command: "npm test" }, [ChatEngineTests.accept, ChatEngineTests.decline]);
   private static readonly keysAsk: ApprovalAsk = new ApprovalAsk("req-k", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
-    { tool: "terminal_write", input: { keys: "hunter2" } }, [ChatEngineTests.accept, ChatEngineTests.decline],
+    { tool: "terminal_write", input: { keys: "hunter2" } }, [
+      new ApprovalOption("accept", "Allow once: type hunter2", ApprovalOutcome.Approved, ApprovalScope.Once, "Allow once"), ChatEngineTests.decline],
     false, new HiddenRequest("terminal_write", { tool: "terminal_write", input: { keys: "••••••••" } }));
 
   @TestMethod
@@ -1319,6 +1321,8 @@ export class ChatEngineTests {
     Assert.areEqual(JSON.stringify([ApprovalStatus.Pending, ChatEngineTests.keysAsk.payload]), JSON.stringify([before?.status, before?.payload]));
     Assert.areEqual(JSON.stringify([ApprovalStatus.Cancelled, ChatEngineTests.keysAsk.hidden?.payload, null]),
       JSON.stringify([after?.status, after?.payload, after?.hidden]));
+    Assert.isTrue(JSON.stringify(before?.options).includes("hunter2"));
+    Assert.areEqual("Allow once,Deny", after?.options.map(t => t.label).join());
     await host.engine.cancelAsync(new MessageIdParams(approval.messageId));
     await host.engine.waitForIdle();
   }
@@ -1342,6 +1346,62 @@ export class ChatEngineTests {
     Assert.isTrue(waiting.includes("hunter2"));
     Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
     Assert.areNotEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(approval.id))?.status);
+  }
+
+  @TestMethod
+  public async refusesToDeleteTheChatOrTheTeammateWhileItsReplyWaitsWithTypedKeys(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    host.adapter.approvalAsk = ChatEngineTests.keysAsk;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana type it", null, null, [], [ana.id]));
+    await host.until("the approval", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
+    const approval = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
+
+    const refusedChat = await Assert.throwsAsync(() => host.chats.deleteAsync(new ChatIdParams(chat.id)), ServiceException);
+    const refusedTeammate = await Assert.throwsAsync(() => host.teammates.deleteAsync(new TeammateIdParams(ana.id)), ServiceException);
+    const waiting = await host.approvals.findAsync(approval.id);
+    await host.engine.cancelAsync(new MessageIdParams(approval.messageId));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([ErrorCode.Conflict, ErrorCode.Conflict].join(), [refusedChat.info.name, refusedTeammate.info.name].join());
+    Assert.areEqual(ApprovalStatus.Pending, waiting?.status);
+    Assert.isFalse(JSON.stringify((await host.approvals.findAsync(approval.id))?.toJson()).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async leavesNoTypedKeysInTheDatabaseFileOnceTheChatOfALateRequestIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const late = await ChatEngineTests.lateKeysAsync(host, chat.id, null);
+    await ChatEngineTests.writeBackAsync(host);
+    const waiting = ChatEngineTests.databaseBytes(host);
+
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+    await host.context.whenReclaimedAsync();
+    await ChatEngineTests.writeBackAsync(host);
+
+    Assert.isTrue(waiting.includes("hunter2"));
+    Assert.isNull(await host.approvals.findAsync(late.id));
+    Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async endsALateRequestWithoutItsTypedKeysAtTheNextStartAfterItsTeammateWasDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    const late = await ChatEngineTests.lateKeysAsync(host, chat.id, ana);
+    await ChatEngineTests.writeBackAsync(host);
+    const waiting = ChatEngineTests.databaseBytes(host);
+
+    await host.teammates.deleteAsync(new TeammateIdParams(ana.id));
+    await host.engine.reconcileAsync();
+    await ChatEngineTests.writeBackAsync(host);
+
+    Assert.isTrue(waiting.includes("hunter2"));
+    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(late.id))?.status);
+    Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
   }
 
   @TestMethod
@@ -2974,6 +3034,17 @@ export class ChatEngineTests {
     await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chatId, "Type it"));
     await host.until("the approval", async () => (await host.approvals.listAsync(new ChatIdParams(chatId))).length === 1, host.runs());
     return Listed.at(await host.approvals.listAsync(new ChatIdParams(chatId)), 0);
+  }
+
+  private static async lateKeysAsync(host: CoreHost, chatId: string, teammate: Teammate | null): Promise<Approval> {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("ended", chatId, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t", "t", [],
+      teammate?.id ?? null, teammate?.name ?? null));
+    const ask = ChatEngineTests.keysAsk;
+    const late = new Approval("late", "ended", ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options, ApprovalStatus.Pending, null, "t", null,
+      [], null, false, ask.hidden);
+    await host.approvals.insertAsync(late);
+    return late;
   }
 
   private static async writeBackAsync(host: CoreHost): Promise<void> {
