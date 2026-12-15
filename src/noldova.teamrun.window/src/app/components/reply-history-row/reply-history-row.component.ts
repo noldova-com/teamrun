@@ -10,7 +10,9 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { DetailKind, type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
+import {
+  type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary
+} from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonSize,
@@ -99,7 +101,7 @@ export class ReplyHistoryRowComponent {
     return Object.isNull(details) ? null : new FileChangeReader().editsOf(this.message());
   });
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() => Object.isNull(this.details()) ? []
-    : this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
+    : this.clipped.changesLeftOf(this.message()));
   protected readonly isClippedFailed: Signal<boolean> = computed(() => this.clipped.stateOf(this.message().id, this.clippedChanges()) === ToolCallOutputState.Failed);
   protected readonly author: Signal<string> = computed(() => this.formatter.authorLabel(this.summary().preview, this.store.kinds(), this.store.providers()));
   protected readonly replyAuthor: Signal<Author> = computed(() =>

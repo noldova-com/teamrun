@@ -7,7 +7,7 @@
  */
 
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -141,6 +141,14 @@ export class Resources {
   public static readonly wireMessageField: string = "message";
   public static readonly wirePayloadField: string = "payload";
   public static readonly wirePathField: string = "path";
+  public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
+    ProtocolResources.contentShortPreviewLength, 0];
+  public static readonly wireStepWholeLength: number = ProtocolResources.contentShortPreviewLength;
+  public static readonly wireWholeStepFields: readonly string[] = [ProtocolResources.titleField, ProtocolResources.commandField,
+    ProtocolResources.shellCommandField,
+    ProtocolResources.dataField, ProtocolResources.pathField, ProtocolResources.kindField, ProtocolResources.filePathField, ProtocolResources.notebookPathField,
+    ProtocolResources.scratchRootField, ProtocolResources.toolUseIdField];
+  public static readonly wireOwnToolPrefix: string = "teamrun_";
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly frameMargin: number = 65_536;
