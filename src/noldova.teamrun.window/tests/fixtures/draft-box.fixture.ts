@@ -24,7 +24,6 @@ export class DraftBox implements IDraftView {
   public missing: readonly string[] | null = null;
   public isHeld: boolean = false;
   public edited: string | null = null;
-  public editSave: Promise<unknown> | null = null;
 
   public constructor(drafts: IComposerDrafts, conversationId: string = "c1") {
     this.conversationId = conversationId;
@@ -36,10 +35,6 @@ export class DraftBox implements IDraftView {
     this.text = text;
     this.attachments = attachments;
     this.draft.edit(new ComposerDraft(this.conversationId, text, attachments));
-  }
-
-  public savingEdit(): Promise<unknown> | null {
-    return this.editSave;
   }
 
   public leaveEdit(): void {

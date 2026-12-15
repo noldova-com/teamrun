@@ -342,15 +342,17 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window drops a chat's unsaved draft before its tab closes, so the draft isn't saved to a chat that is gone.
   A draft save that Core refuses because the chat is gone drops the chat, with no error and no second save.
   Each draft save names the revision it replaces, the one the window read or saved last, or 0 when it read no draft; Core refuses a save whose revision is no longer the draft's with `Conflict`, before it writes a file, so another window's newer draft and its files stay, and the window reads the draft again and merges what changed here since its own last save into it, with no error.
-  The merge compares whole lines: lines changed here replace the same lines in the newer draft, and go below it when it no longer has them, so a line both sides changed stays in both versions.
-  A save that Core stored but whose answer was lost is recognized by its text at the next read, so nothing is added twice.
+  The merge compares whole lines: lines changed here replace the same lines in the newer draft, found by the unchanged lines just above and below them, and go below it when the newer draft no longer has them or has them more than once, so a line both sides changed stays in both versions.
+  Files are matched by the path they were saved under, so a saved file removed here stays removed after the merge although the newer draft is read again.
+  A save that Core stored but whose answer was lost is recognized at the next read when both its text and its files match, so nothing is added twice and another window's files are never taken for its own.
   The message box takes text as soon as its tab shows, before the chat and its draft have loaded.
   When the draft arrives it goes first, then an empty line, then what was typed meanwhile, with the caret, the scroll and an open list of teammates kept at the typed text; an input method's unfinished word holds the draft back until the word ends.
   Each chat's unsent message has one owner in the window, a `ChatDraft` that `ComposerDraftService` keeps until nothing of it is unsaved and no tab shows it; a tab only attaches to it, so closing a tab and opening it again gives the same one back.
   It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
   A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
   That step first ends each waiting message's edit that holds changed words and adds those words to the draft, so they are saved like it and an open edit never stops the close; the waiting message stays as it was.
-  It first waits, within that step's second, for an edit whose save is under way, and adds its words the same way when that save fails.
+  It first waits, within that step's second, for an edit whose save is under way, also one whose tab has closed, and adds its words the same way when that save fails.
+  It then waits for a save or a discard already under way, so text that came back during a slow discard is saved after it.
   It fails at once, so the window stays open, while typed text waits for its chat's draft to be read.
   It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too.
   Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.

@@ -58,13 +58,13 @@ describe("PickedAttachment", () => {
 
   it("sends a picked file by its stored path once it is saved", async () => {
     const attachment = new PickedAttachment(new File(["a"], "notes.txt", { type: "text/plain" }));
-    expect(attachment.isSaved).toBe(false);
+    expect([attachment.isSaved, attachment.savedPath]).toEqual([false, null]);
 
     attachment.markSaved(new MessageAttachment("notes.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/notes.txt"));
     const grant = vi.fn<(file: File) => Promise<string>>();
     const input = await attachment.toInput(grant);
 
-    expect(attachment.isSaved).toBe(true);
+    expect([attachment.isSaved, attachment.savedPath]).toEqual([true, "D:/data/attachments/drafts/c1/notes.txt"]);
     expect(input.path).toBe("D:/data/attachments/drafts/c1/notes.txt");
     expect([input.data, input.grant]).toEqual([null, null]);
     expect(grant).not.toHaveBeenCalled();

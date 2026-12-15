@@ -3771,6 +3771,29 @@ describe("ComposerComponent", () => {
       expect([editingNote(), box().value, stored.textOf("c1")]).toEqual([undefined, "first, changed", "first, changed"]);
     });
 
+    it.each([new DraftCase("fails", "first, changed"), new DraftCase("succeeds", null)])("keeps the words of an edit whose tab closed while it was saved and the window began to close once, when that save $when", async ({ when, kept }) => {
+      const stored = new StoredDrafts(context);
+      const saving = new DeferredResponse();
+      await running();
+      await listed(waiting("w1", "first"));
+      context.answer(MethodName.WaitingMessageEdit, () => saving.promise.then(() => {
+        if (when === "fails")
+          throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+        return null;
+      }));
+      await key("ArrowUp");
+      await type("first, changed");
+      await key("Enter");
+      await Wait.until(() => expect(edited()).toHaveLength(1));
+
+      fixture.destroy();
+      const closing = Promise.all([...context.saves].map(t => t()));
+      saving.resolve(null);
+      await closing;
+
+      expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual([kept, Object.isNull(kept) ? 0 : 1]);
+    });
+
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {
       await running();
       await listed(waiting("w1", "first"));

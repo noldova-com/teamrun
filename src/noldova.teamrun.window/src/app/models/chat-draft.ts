@@ -26,6 +26,7 @@ export class ChatDraft {
   private readonly saveInterval: number;
   private readonly settled: () => void;
   private readonly tabs: Set<DraftTab> = new Set();
+  private readonly edits: Set<Promise<void>> = new Set();
   private content: ComposerDraft;
   private stored: ComposerDraft;
   private unanswered: ComposerDraft | null = null;
@@ -35,6 +36,7 @@ export class ChatDraft {
   private isRead: boolean = false;
   private reads: number = 0;
   private steps: number = 0;
+  private writes: number = 0;
   private closings: number = 0;
   private work: Promise<void> = Promise.resolve();
   private queuedWrite: Promise<void> | null = null;
@@ -64,7 +66,7 @@ export class ChatDraft {
   }
 
   public get holdsUnsaved(): boolean {
-    return this.isUnsaved && !this.full.isEmpty || this.views.some(t => !Object.isNull(t.savingEdit()));
+    return this.isUnsaved && !this.full.isEmpty || this.edits.size > 0 || this.writes > 0;
   }
 
   private get views(): readonly IDraftView[] {
@@ -162,10 +164,22 @@ export class ChatDraft {
     this.closings++;
   }
 
+  public watchEdit(edited: ComposerDraft, saving: Promise<boolean>, isLeft: () => boolean): void {
+    const watched = saving.then(saved => {
+      this.edits.delete(watched);
+      if (!saved && isLeft())
+        this.append(edited);
+      this.settle();
+    });
+    this.edits.add(watched);
+  }
+
   public async close(): Promise<boolean> {
-    for (const view of this.views.filter(t => Object.isNull(t.savingEdit())))
+    for (const view of this.views)
       view.leaveEdit();
-    await Promise.allSettled(this.views.map(t => t.savingEdit()));
+    await Promise.all(this.edits);
+    if (this.writes > 0)
+      await this.work;
     for (const view of this.views)
       view.leaveEdit();
     return this.save();
@@ -239,7 +253,7 @@ export class ChatDraft {
     this.revision = draft?.revision ?? null;
     for (const tab of this.tabs)
       tab.missing = draft?.missing ?? [];
-    if (!Object.isNull(unanswered) && draft?.text === unanswered.text) {
+    if (!Object.isNull(unanswered) && ChatDraft.isSameSave(unanswered, draft)) {
       this.keep(unanswered, draft);
       return;
     }
@@ -265,7 +279,14 @@ export class ChatDraft {
       return;
     this.cancel();
     const draft = this.full;
-    const isSaved = draft.isEmpty ? await this.discardAsync() : await this.storeAsync(draft);
+    let isSaved: boolean;
+    this.writes++;
+    try {
+      isSaved = draft.isEmpty ? await this.discardAsync() : await this.storeAsync(draft);
+    }
+    finally {
+      this.writes--;
+    }
     const isRefused = !this.isRead;
     if (isRefused)
       await this.findAsync();
@@ -395,7 +416,7 @@ export class ChatDraft {
   }
 
   private settle(): void {
-    if (this.steps === 0 && this.tabs.size === 0 && !this.isUnsaved)
+    if (this.steps === 0 && this.tabs.size === 0 && this.edits.size === 0 && !this.isUnsaved)
       this.settled();
   }
 
@@ -410,5 +431,9 @@ export class ChatDraft {
 
   private empty(): ComposerDraft {
     return new ComposerDraft(this.conversationId, String.empty, []);
+  }
+
+  private static isSameSave(draft: ComposerDraft, found: Draft | null): found is Draft {
+    return JSON.stringify([draft.text, draft.attachments.map(t => t.savedPath)]) === JSON.stringify([found?.text, found?.attachments.map(t => t.path)]);
   }
 }

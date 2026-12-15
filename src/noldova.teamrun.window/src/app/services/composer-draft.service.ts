@@ -68,6 +68,10 @@ export class ComposerDraftService implements IComposerDrafts {
     this.draftOf(draft.conversationId).append(draft);
   }
 
+  public watchEdit(edited: ComposerDraft, saving: Promise<boolean>, isLeft: () => boolean): void {
+    this.draftOf(edited.conversationId).watchEdit(edited, saving, isLeft);
+  }
+
   public async save(): Promise<void> {
     const told = new Set([...this.drafts.values()].filter(t => t.isTold));
     for (const draft of this.drafts.values())

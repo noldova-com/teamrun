@@ -85,7 +85,7 @@ describe("SavedAttachment", () => {
     const input = await attachment.toInput();
     await attachment.loadPreview(read);
 
-    expect([input.path, attachment.sharedPath]).toEqual([saved.path, saved.path]);
+    expect([input.path, attachment.sharedPath, attachment.savedPath]).toEqual([saved.path, saved.path, saved.path]);
     expect(read).toHaveBeenCalledWith(saved.path);
     attachment.dispose();
   });

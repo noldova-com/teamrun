@@ -7,5 +7,6 @@
   Close again to quit without it.
 - **Two windows can change the same unsent message:** when another window saved a newer one, yours no longer loses what you typed.
   Lines only you changed stay changed, and the rest of what you typed goes below the other window's text.
+  Files you removed stay removed, and the other window's files are never taken for yours.
 - **A changed waiting message isn't lost with its tab:** when you close the tab or the window, or open another chat, while you edit a waiting message, your changed text goes into the chat's message box as an unsent message.
   Escape and Cancel still drop the change.

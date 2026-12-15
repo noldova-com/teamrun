@@ -8,6 +8,5 @@
 
 export interface IDraftView {
   leaveEdit(): void;
-  savingEdit(): Promise<unknown> | null;
   show(): void;
 }

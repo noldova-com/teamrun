@@ -30,6 +30,10 @@ export class PickedAttachment extends ComposerAttachment {
     return null;
   }
 
+  public override get savedPath(): string | null {
+    return Object.isNull(this.savedFile) ? null : this.savedFile.path;
+  }
+
   public override markSaved(file: MessageAttachment): void {
     this.savedFile = file;
   }

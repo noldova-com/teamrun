@@ -53,11 +53,9 @@ export class ComposerDraft {
     let end = 0;
     while (end < shared - start && old.at(-1 - end) === now.at(-1 - end))
       end++;
-    const removed = old.slice(start, old.length - end);
-    const added = now.slice(start, now.length - end);
-    const attachments = [...this.attachments.filter(t => !before.attachments.includes(t) || after.attachments.includes(t)),
-      ...after.attachments.filter(t => !before.attachments.includes(t) && !this.attachments.includes(t))];
-    return new ComposerDraft(this.conversationId, this.replaced(removed, added), attachments);
+    const attachments = [...this.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) || ComposerDraft.holds(after.attachments, t)),
+      ...after.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) && !ComposerDraft.holds(this.attachments, t))];
+    return new ComposerDraft(this.conversationId, this.replaced(old, start, end, now.slice(start, now.length - end)), attachments);
   }
 
   public isSame(other: ComposerDraft): boolean {
@@ -65,16 +63,21 @@ export class ComposerDraft {
       || (this.text === other.text && this.attachments.length === other.attachments.length && this.attachments.every((t, i) => t === other.attachments[i]));
   }
 
-  private replaced(removed: readonly string[], added: readonly string[]): string {
+  private replaced(old: readonly string[], start: number, end: number, added: readonly string[]): string {
     const lines = this.text.split(Resources.lineSeparator);
-    let index = removed.every(t => String.isNullOrWhitespace(t)) ? -1 : lines.length - removed.length;
-    while (index >= 0 && removed.some((t, i) => t.trimEnd() !== lines[index + i]?.trimEnd()))
-      index--;
-    if (index < 0)
-      return ComposerDraft.join(this.text, added.join(Resources.lineSeparator).replace(Resources.leadingLineSeparators, String.empty));
-    lines.splice(index, removed.length, ...added);
-    const text = lines.join(Resources.lineSeparator);
-    return added.every(t => String.isNullOrWhitespace(t)) ? text.trimEnd() : text;
+    const removed = old.slice(start, old.length - end);
+    const above = old.slice(Math.max(0, start - 1), start);
+    const below = old.slice(old.length - end, old.length - end + 1);
+    const tries = [[...above, ...removed, ...below], [...removed, ...below], [...above, ...removed], removed];
+    for (const [attempt, pattern] of tries.entries()) {
+      const place = ComposerDraft.placeOf(lines, pattern);
+      if (place < 0)
+        continue;
+      lines.splice(place + above.length * (1 - attempt % 2), removed.length, ...added);
+      const text = lines.join(Resources.lineSeparator);
+      return added.every(t => String.isNullOrWhitespace(t)) ? text.trimEnd() : text;
+    }
+    return ComposerDraft.join(this.text, added.join(Resources.lineSeparator).replace(Resources.leadingLineSeparators, String.empty));
   }
 
   public emptied(): ComposerDraft {
@@ -93,5 +96,21 @@ export class ComposerDraft {
     for (const attachment of this.attachments)
       inputs.push(await input(attachment));
     return new DraftSaveParams(this.conversationId, this.text, inputs, revision);
+  }
+
+  private static placeOf(lines: readonly string[], pattern: readonly string[]): number {
+    const wanted = pattern.map(t => t.trimEnd()).join(Resources.lineSeparator);
+    let place = -1;
+    let count = 0;
+    for (let index = 0; index + pattern.length <= lines.length; index++)
+      if (lines.slice(index, index + pattern.length).map(t => t.trimEnd()).join(Resources.lineSeparator) === wanted) {
+        place = index;
+        count++;
+      }
+    return count === 1 ? place : -1;
+  }
+
+  private static holds(attachments: readonly ComposerAttachment[], attachment: ComposerAttachment): boolean {
+    return attachments.some(t => t === attachment || !Object.isNull(t.savedPath) && t.savedPath === attachment.savedPath);
   }
 }

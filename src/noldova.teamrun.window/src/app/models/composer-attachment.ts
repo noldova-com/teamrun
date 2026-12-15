@@ -43,6 +43,8 @@ export abstract class ComposerAttachment {
 
   public abstract get sharedPath(): string | null;
 
+  public abstract get savedPath(): string | null;
+
   protected get isShared(): boolean {
     return !Object.isNull(this.share);
   }

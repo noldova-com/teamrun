@@ -21,6 +21,7 @@ export class StoredDrafts {
   private readonly drafts: Map<string, Draft> = new Map();
   private readonly heldReads: DeferredResponse[] = [];
   private readonly heldSaves: DeferredResponse[] = [];
+  private readonly heldDiscards: DeferredResponse[] = [];
   private revision: number = 0;
 
   public refusesReads: boolean = false;
@@ -61,6 +62,12 @@ export class StoredDrafts {
     return held;
   }
 
+  public holdDiscard(): DeferredResponse {
+    const held = new DeferredResponse();
+    this.heldDiscards.push(held);
+    return held;
+  }
+
   private async read(chatId: string): Promise<JsonValue> {
     const refused = this.refusesReads;
     const draft = this.drafts.get(chatId)?.toJson() ?? null;
@@ -82,7 +89,8 @@ export class StoredDrafts {
     return kept;
   }
 
-  private discard(params: DraftDiscardParams): JsonValue {
+  private async discard(params: DraftDiscardParams): Promise<JsonValue> {
+    await this.heldDiscards.shift()?.promise;
     if (params.revision === this.drafts.get(params.chatId)?.revision)
       this.drafts.delete(params.chatId);
     return null;

@@ -48,6 +48,27 @@ describe("ComposerDraft", () => {
     expect(merged.text).toBe("hello\n\nfirst\nB\nend");
   });
 
+  it("puts a change where the lines around it are, though the same lines come again and another window changed others, and keeps both texts where it can't tell", () => {
+    const merged = (content: string, shown: string, typed: string): string =>
+      new ComposerDraft("c1", content, []).merged(new ComposerDraft("c1", shown, []), new ComposerDraft("c1", typed, [])).text;
+
+    expect([
+      merged("C\npending\nB\npending", "A\npending\nB\npending", "A\ndone\nB\npending"),
+      merged("X\nA\nB", "A\nB", "A\nnew\nB"),
+      merged("pending\npending", "pending", "done")
+    ]).toEqual(["C\ndone\nB\npending", "X\nA\nnew\nB", "pending\npending\n\ndone"]);
+  });
+
+  it("knows a saved file read again as the one the box showed, so a file removed there stays removed", () => {
+    const saved = (name: string): SavedAttachment => new SavedAttachment(new MessageAttachment(name, "text/plain", 1, `D:/data/${name}`));
+    const shown = new ComposerDraft("c1", "text", [saved("a.txt"), saved("b.txt")]);
+    const read = new ComposerDraft("c1", "text, more", [saved("a.txt"), saved("b.txt")]);
+
+    const merged = read.merged(shown, new ComposerDraft("c1", "text", shown.attachments.slice(1)));
+
+    expect([merged.text, merged.attachments.map(t => t.name)]).toEqual(["text, more", ["b.txt"]]);
+  });
+
   it("lets its files go, and empties for the same chat", () => {
     const attachment = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/other.txt"));
     const dispose = vi.spyOn(attachment, "dispose");
