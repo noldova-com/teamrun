@@ -11,8 +11,8 @@ import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Chat, ChatMemberParams, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
-  MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
+import { type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
+  MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent, type PersonFlag,
   type Provider, type RequestedSettings, type Teammate, TeammateFallback, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -379,13 +379,14 @@ export class SendPlanner {
     const addressed = new Set(Object.isNull(sender) ? params.mentionedTeammateIds
       : MentionResolver.resolveAddressed(params.text, available).map(t => t.teammateId));
     const called = mentions.filter(t => addressed.has(t.id) && t.id !== sender?.teammateId);
-    const askers = Object.isNull(sender)
-      ? new Set((await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction)).map(t => t.teammateId)) : new Set<string | null>();
-    for (const id of askers)
-      if (!Object.isNull(id) && !called.some(t => t.id === id))
-        called.push(await this.requireTeammateAsync(id, transaction));
+    const answered = Object.isNull(sender) ? await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction) : [];
+    for (const { teammateId } of answered)
+      if (!Object.isNull(teammateId) && !called.some(t => t.id === teammateId))
+        called.push(await this.requireTeammateAsync(teammateId, transaction));
     const responderId = params.responderTeammateId ?? fixedTo;
-    const answersDefault = askers.has(null) && !Object.isNull(params.requested);
+    const defaultAsk = answered.findLast(t => Object.isNull(t.teammateId));
+    const asker = Object.isUndefined(defaultAsk) ? null : await this.askerOfAsync(defaultAsk, chat, params, transaction);
+    const answersDefault = !Object.isNull(asker);
     const responder = called.length > 0 || answersDefault || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId, transaction);
     const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;
     if (called.length === 0 && !Object.isNull(responder) && !answersItself
@@ -393,7 +394,7 @@ export class SendPlanner {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, responder.id), [chat.id, responder.id]);
     const byChoice = called.length === 0 && !Object.isNull(sender) && Object.isNull(responder) && Object.isNull(params.requested);
     const usable = byChoice ? await this.usableResponderOfAsync(chat, sender, transaction) : null;
-    const choice = usable?.responder ?? null;
+    const choice = usable?.responder ?? asker;
     const replier = called.length > 0 || answersItself ? null : byChoice ? usable?.teammate ?? null : responder;
     const participants: readonly Teammate[] = called.length > 0 ? called : Object.isNull(replier) ? [] : [replier];
     const defaultReplies = answersDefault
@@ -470,6 +471,15 @@ export class SendPlanner {
 
   private static digestOf(text: string): string {
     return createHash("sha256").update(text).digest("hex");
+  }
+
+  private async askerOfAsync(flag: PersonFlag, chat: Chat, params: MessageSendParams, transaction?: SqlTransaction): Promise<ChatResponder | null> {
+    if (!Object.isNull(params.requested))
+      return new ChatResponder(null, params.requested, params.providerId);
+    if (!Object.isNull(chat.responder) && Object.isNull(chat.responder.teammateId))
+      return chat.responder;
+    const provenance = (await this.messages.findAsync(flag.messageId, transaction))?.provenance ?? null;
+    return Object.isNull(provenance) ? null : new ChatResponder(null, provenance.requested, provenance.providerId);
   }
 
   private async usableResponderOfAsync(chat: Chat, sender: MessageSender, transaction?: SqlTransaction): Promise<UsableResponder | null> {

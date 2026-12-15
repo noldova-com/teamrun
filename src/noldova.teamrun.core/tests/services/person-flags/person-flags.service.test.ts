@@ -11,9 +11,10 @@ import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, MethodName,
-  PersonFlag, PersonFlagAddParams, PersonFlagIdParams, PersonFlagList, PersonFlagRemoveParams, Request, RequestedSettings, type Response, SenderEnvironment,
-  type Teammate, TeammateCreateParams, TeammateIdParams, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams
+  type Chat, ChatIdParams, ChatResponder, ChatResponderParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams,
+  MessageSendParams, MethodName, PersonFlag, PersonFlagAddParams, PersonFlagIdParams, PersonFlagList, PersonFlagRemoveParams, Request, RequestedSettings,
+  type Response, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams,
+  WaitingMessageIdParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -314,6 +315,69 @@ export class PersonFlagsServiceTests {
 
     Assert.areEqual("default|Alice|default|Alice,default|Alice", await PersonFlagsServiceTests.repliersAsync(host, chat, alice));
     Assert.areEqual("Second,Third|Third|Third", open.join("|"));
+  }
+
+  @TestMethod
+  public async givesTheWindowsAnswerToTheDefaultTeammatesFlagWhichHasNoSettingsToThatTeammateAndTheNamedOneSentQueuedOrEdited(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const [alice, bob] = [await PersonFlagsServiceTests.teammateAsync(host, "Alice"), await PersonFlagsServiceTests.teammateAsync(host, "Bob")];
+    const providerId = (await host.providerOfAsync()).id;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", new RequestedSettings("fake", "fake-small", null), providerId));
+    await host.engine.waitForIdle();
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Alice look", alice);
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(alice.id)));
+    const reply = await PersonFlagsServiceTests.replyAsync(host, chat, 0);
+    const payloadOf = (flag: PersonFlag): JsonObject => ({
+      chatId: chat.id, text: `> ${flag.line}\n\n@Bob can do it.`, requested: null, providerId: null, mentionedTeammateIds: [bob.id],
+      responderTeammateId: alice.id, answeredFlagIds: [flag.id]
+    });
+    const [sent, queued, chosen] = [await host.personFlags.addAsync(reply, "Sent"), await host.personFlags.addAsync(reply, "Queued"),
+      await host.personFlags.addAsync(reply, "Chosen")];
+    const open: string[] = [];
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = request => request.prompt.includes("@Alice work") ? held.promise : Promise.resolve();
+
+    const answers = [await PersonFlagsServiceTests.dispatchAsync(host, MethodName.MessageSend, payloadOf(sent))];
+    await host.engine.waitForIdle();
+    open.push(await PersonFlagsServiceTests.linesAsync(host));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice work", null, null, [], [alice.id]));
+    const added = await PersonFlagsServiceTests.dispatchAsync(host, MethodName.WaitingMessageAdd, { message: payloadOf(queued), delivery: MessageDelivery.Queue });
+    answers.push(added, await PersonFlagsServiceTests.dispatchAsync(host, MethodName.WaitingMessageEdit,
+      { id: WaitingMessage.fromJson(added.payload).id, message: payloadOf(queued) }));
+    held.resolve();
+    await host.engine.waitForIdle();
+    open.push(await PersonFlagsServiceTests.linesAsync(host));
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", "fake-large", null), providerId)));
+    answers.push(await PersonFlagsServiceTests.dispatchAsync(host, MethodName.MessageSend, payloadOf(chosen)));
+    await host.engine.waitForIdle();
+    open.push(await PersonFlagsServiceTests.linesAsync(host));
+
+    Assert.areEqual(String.empty, answers.map(t => t.info?.message ?? String.empty).join(String.empty));
+    Assert.areEqual("default|Alice|Bob,default|Alice|Bob,default|Bob,default", await PersonFlagsServiceTests.repliersAsync(host, chat, alice, bob));
+    Assert.areEqual("Queued,Chosen|Chosen|", open.join("|"));
+    Assert.areEqual("fake-small,fake-small,fake-small,fake-large", (await host.messages.listAsync(new MessageListParams(chat.id, null)))
+      .filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)).map(t => t.provenance?.requested.model).join());
+  }
+
+  @TestMethod
+  public async keepsADefaultTeammatesFlagOpenWhenNoReplyTellsItsSettingsAndTheChatsTeammateAnswers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await PersonFlagsServiceTests.teammateAsync(host, "Alice");
+    await PersonFlagsServiceTests.askAsync(host, chat, "@Alice look", alice);
+    const asked = Listed.at(await host.messages.listAsync(new MessageListParams(chat.id, null)), 0);
+    const unanswered = await host.personFlags.addAsync(asked, "Unanswered");
+    const gone = new PersonFlag("gone", chat.id, null, "gone", 1, "Gone", asked.createdAt);
+    await host.context.database.connection.runInTransactionAsync(t => host.context.personFlags.addAsync(gone, t));
+
+    for (const flag of [unanswered, gone]) {
+      await host.engine.sendAsync(PersonFlagsServiceTests.answerOf(chat, alice, "Yes", flag));
+      await host.engine.waitForIdle();
+    }
+
+    Assert.areEqual("Alice|Alice|Alice", await PersonFlagsServiceTests.repliersAsync(host, chat, alice));
+    Assert.areEqual("Unanswered,Gone", await PersonFlagsServiceTests.linesAsync(host));
   }
 
   @TestMethod

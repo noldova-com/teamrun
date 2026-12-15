@@ -2161,7 +2161,8 @@ describe("ComposerComponent", () => {
         await send();
 
         await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
-        expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
+        expect(sent()[1]?.toJson()).toEqual({ chatId: "c1", text: "> Release today?\n\n@Bob can do it.", requested: null, providerId: null,
+          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
       });
 
       it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {

@@ -137,6 +137,33 @@ describe("PersonFlagStoreService", () => {
     expect(store.answeredIn("c9", quote)).toEqual([]);
   });
 
+  it("keeps no draft of a chat where no flag is answered, and lets go of one once it's sent or the chat's flags have ended", async () => {
+    const quote = `> ${branch.line}`;
+    const store = await listen(branch, price, other);
+    const kept = (): unknown => {
+      const texts: unknown = Reflect.get(store, "texts");
+      return texts instanceof Map ? [...texts.keys()] : texts;
+    };
+    store.keepAnswered("c1", "A long draft");
+    store.takeUp("c2", "Another long draft");
+    const untracked = kept();
+    store.answer(branch, "");
+    store.keepAnswered("c1", quote);
+    store.answer(other, "");
+    const tracked = kept();
+    store.forgetAnswered("c1");
+    const sent = kept();
+    store.answer(branch, "");
+    store.keepAnswered("c1", quote);
+    SampleFlags.emitIn(context, "c1", price);
+    const open = [kept(), ids(store.answeredIn("c1", quote))];
+    SampleFlags.emitIn(context, "c1");
+    await store.endAsync(other);
+
+    expect([untracked, tracked, sent, open, kept(), ids(store.answeredIn("c1", quote))])
+      .toEqual([[], ["c1", "c2"], ["c2"], [["c2", "c1"], ["f1"]], [], []]);
+  });
+
   it("gives a teammate's flags over all chats and a chat's flags of all teammates, and none without a chat", async () => {
     const store = await listen(branch, price, other);
 

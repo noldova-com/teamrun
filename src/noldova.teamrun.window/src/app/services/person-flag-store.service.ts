@@ -14,6 +14,7 @@ import { type IWindowPartContext, RuntimeRequestException } from "@noldova/deskt
 import { EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList, PersonFlagsPayload } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { TakenOutFlag } from "../models/taken-out-flag";
 import { EngineResync } from "./engine-resync";
 
 export class PersonFlagStoreService {
@@ -23,9 +24,8 @@ export class PersonFlagStoreService {
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
   private readonly releases: readonly (() => void)[];
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
-  private readonly takenOut: Map<string, readonly PersonFlag[]> = new Map();
+  private readonly takenOut: Map<string, readonly TakenOutFlag[]> = new Map();
   private readonly texts: Map<string, string> = new Map();
-  private readonly earlierTexts: Map<string, string> = new Map();
   private version: number = 0;
   private reading: boolean = false;
 
@@ -71,6 +71,7 @@ export class PersonFlagStoreService {
     const kept = this.answeredIn(flag.chatId, text);
     const isNew = !kept.some(t => t.id === flag.id);
     this.answered.set(flag.chatId, isNew ? [...kept, flag] : kept);
+    this.texts.set(flag.chatId, text);
     return isNew;
   }
 
@@ -83,27 +84,27 @@ export class PersonFlagStoreService {
   }
 
   public keepAnswered(chatId: string, text: string): void {
-    const last = this.texts.get(chatId) ?? String.empty;
-    if (last !== text) {
-      this.earlierTexts.set(chatId, last);
-      this.texts.set(chatId, text);
-    }
-    const answered = this.answered.get(chatId);
-    if (Object.isUndefined(answered))
+    const answered = this.answered.get(chatId) ?? [];
+    const takenOut = this.takenOut.get(chatId) ?? [];
+    if (answered.length === 0 && takenOut.length === 0)
       return;
+    const last = this.texts.get(chatId) ?? String.empty;
     const kept = PersonFlagStoreService.quotedIn(answered, text);
-    const out = answered.filter(t => !kept.includes(t));
-    this.takenOut.set(chatId, [...out, ...(this.takenOut.get(chatId) ?? []).filter(t => !answered.some(u => u.id === t.id))]);
+    const earlier = takenOut.filter(t => !answered.some(u => u.id === t.flag.id));
+    this.takenOut.set(chatId, [
+      ...answered.filter(t => !kept.includes(t)).map(t => new TakenOutFlag(t, PersonFlagStoreService.countQuotes(t, last))),
+      ...last === text ? earlier : earlier.map(t => new TakenOutFlag(t.flag, PersonFlagStoreService.countQuotes(t.flag, last)))
+    ]);
+    this.texts.set(chatId, text);
     this.keep(chatId, kept);
   }
 
   public takeUp(chatId: string, text: string): void {
     this.keepAnswered(chatId, text);
-    const before = this.earlierTexts.get(chatId) ?? String.empty;
     let answered = this.answeredIn(chatId, text);
     const open = this.ofChat(chatId).map(t => t.id);
-    for (const flag of (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.id)
-      && PersonFlagStoreService.countQuotes(t, text) > PersonFlagStoreService.countQuotes(t, before))) {
+    for (const { flag } of (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.flag.id)
+      && PersonFlagStoreService.countQuotes(t.flag, text) > t.quotesBefore)) {
       const more = [...answered, flag];
       if (PersonFlagStoreService.quotedIn(more, text).length === more.length)
         answered = more;
@@ -114,12 +115,13 @@ export class PersonFlagStoreService {
   public forgetAnswered(chatId: string): void {
     this.answered.delete(chatId);
     this.takenOut.delete(chatId);
+    this.texts.delete(chatId);
   }
 
   public async endAsync(flag: PersonFlag): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
     this.version++;
-    this.flagsSignal.update(t => t.filter(u => u.id !== flag.id));
+    this.show(this.flags().filter(t => t.id !== flag.id));
   }
 
   private static quotedIn(flags: readonly PersonFlag[], text: string): readonly PersonFlag[] {
@@ -139,7 +141,13 @@ export class PersonFlagStoreService {
 
   private onChanged(payload: PersonFlagsPayload): void {
     this.version++;
-    this.flagsSignal.update(t => [...t.filter(u => u.chatId !== payload.chatId), ...payload.flags]);
+    this.show([...this.flags().filter(t => t.chatId !== payload.chatId), ...payload.flags]);
+  }
+
+  private show(flags: readonly PersonFlag[]): void {
+    this.flagsSignal.set(flags);
+    for (const chatId of [...this.texts.keys()].filter(t => !flags.some(u => u.chatId === t)))
+      this.forgetAnswered(chatId);
   }
 
   private read(): void {
@@ -155,7 +163,7 @@ export class PersonFlagStoreService {
         read = this.version;
         const flags = await this.listAsync();
         if (read === this.version && !Object.isNull(flags))
-          this.flagsSignal.set(flags);
+          this.show(flags);
       }
     }
     finally {
