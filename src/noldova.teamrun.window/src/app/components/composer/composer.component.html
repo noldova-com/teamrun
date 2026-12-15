@@ -8,6 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <form #form class="nol-teamrun-composer" [class.nol-teamrun-composer-tight]="fold() >= folds.tight" [class.nol-teamrun-composer-panel]="inPanel()" [attr.aria-label]="resources.composerLabel"
   (submit)="submit($event)" (paste)="paste($event)" (dragover)="dragOver($event)" (dragleave)="dragLeave()" (drop)="drop($event)">
+  <nol-teamrun-person-flags [chatId]="isFanOut() ? null : conversationId()" (answer)="answerFlag($event)" (ended)="box.focus()" />
   <nol-teamrun-waiting-messages [chatId]="conversationId()" [editable]="text().length === 0 && attachments().length === 0" (edit)="editWaiting($event)" />
   <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="!canCompose()">
     <input #filePicker type="file" multiple hidden (change)="pickFiles(filePicker)">
@@ -276,7 +277,7 @@ LICENSE file in the root directory of this source tree.
     @if (planFirstRefusal(); as reason) {
       <nol-menu-separator />
       <button type="button" nol-menu-item class="nol-teamrun-plan-first" [label]="resources.planFirstLabel" [description]="resources.planFirstDescription"
-        [checkbox]="true" [checked]="false" [disabled]="true" [nolTooltip]="reason"></button>
+        [checkbox]="true" [checked]="false" [disabled]="true" [nolTooltip]="reason" [nolTooltipDescription]="resources.planFirstDescription"></button>
     } @else if (planFirstOffered()) {
       <nol-menu-separator />
       <button type="button" nol-menu-item class="nol-teamrun-plan-first" [label]="resources.planFirstLabel" [description]="resources.planFirstDescription"

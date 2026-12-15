@@ -410,6 +410,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
+    await this.context.personFlags.removeChatAsync(chat.id, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
     await this.context.oweReclaimAsync(transaction);
@@ -443,8 +444,10 @@ export class ChatsService implements IChatsService {
       await this.context.recordDeletionAsync(ChangeEntity.Message, message.id, transaction);
       removed.push(message);
     }
-    for (const message of removed)
+    for (const message of removed) {
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageRunOutputs, [message.id]));
+      await this.context.personFlags.removeMessageAsync(message.id, transaction);
+    }
     await this.table.executeAsync(new MessageQuery(Resources.deleteApprovalsFromSequence, [chat.id, fromSequence], MessageReach.none), transaction);
     await this.table.deleteFromSequenceAsync(chat.id, fromSequence, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionFromSequence, [chat.id, fromSequence]));

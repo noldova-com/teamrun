@@ -11,7 +11,7 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+  type PersonFlag, PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -280,6 +280,13 @@ export class Resources {
   public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
+  public static readonly personFlagsMigrationId: string = "20261214210000_PersonFlags";
+  public static readonly personFlagsTable: string = "personFlags";
+  public static readonly insertPersonFlag: string = "INSERT INTO personFlags (id, chatId, messageId, json) VALUES (?, ?, ?, ?)";
+  public static readonly selectPersonFlags: string = "SELECT json FROM personFlags ORDER BY rowid";
+  public static readonly deletePersonFlag: string = "DELETE FROM personFlags WHERE id = ?";
+  public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
+  public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
   public static readonly instructionEditsMigrationId: string = "20261213090000_InstructionEdits";
   public static readonly instructionEditsTable: string = "instructionEdits";
@@ -331,14 +338,15 @@ export class Resources {
   public static readonly teammatesVariable: string = "teammates";
   public static readonly countVariable: string = "count";
   public static readonly chatsVariable: string = "chats";
+  public static readonly flagsVariable: string = "flags";
   public static readonly throughVariable: string = "manager to ask";
   public static readonly sentenceEndPattern: RegExp = /[\s.,;:!?]+$/u;
   public static readonly otherChatsToolsInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.ReadTools, InstructionKey.Messages,
-    InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Pages,
+    InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Flags, InstructionKey.Pages,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.Titles];
   public static readonly otherChatsCommandInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.CommandLine,
     InstructionKey.CommandMessages, InstructionKey.CommandSend, InstructionKey.CommandSendInput, InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault, InstructionKey.SentTo,
-    InstructionKey.CommandTitles];
+    InstructionKey.CommandFlags, InstructionKey.CommandTitles];
   public static readonly lockedInstructions: ReadonlySet<InstructionKey> = new Set([InstructionKey.Messages,
     InstructionKey.PagesLimit, InstructionKey.CommandSendInput, InstructionKey.SubAgentLimits,
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.CommandMessages,
@@ -361,6 +369,7 @@ export class Resources {
     [InstructionKey.SendTools]: "Sending to other chats",
     [InstructionKey.Organization]: "Organizations",
     [InstructionKey.Background]: "Background commands",
+    [InstructionKey.Flags]: "Flags for the person",
     [InstructionKey.Pages]: "Showing a page",
     [InstructionKey.PagesLimit]: "Showing a page, its limit",
     [InstructionKey.FromOther]: "Who sent a message from another chat",
@@ -372,6 +381,7 @@ export class Resources {
     [InstructionKey.CommandMessages]: "Who wrote a listed message, from the command line",
     [InstructionKey.CommandSend]: "Sending to other chats from the command line",
     [InstructionKey.CommandSendInput]: "Handing a message to the command line",
+    [InstructionKey.CommandFlags]: "Flags for the person, from the command line",
     [InstructionKey.CommandFromOther]: "Who sent a message from another chat, from the command line",
     [InstructionKey.CommandFromDefault]: "Who sent a message from another chat's default teammate, from the command line",
     [InstructionKey.CommandTitles]: "Naming other chats, from the command line",
@@ -453,7 +463,8 @@ export class Resources {
     [InstructionKey.ExplorerDenied]: "An explorer changing something",
     [InstructionKey.SubAgentLimit]: "Too many sub-agents",
     [InstructionKey.CommandsUnavailable]: "Background commands can't run",
-    [InstructionKey.CommandLimit]: "Too many background commands"
+    [InstructionKey.CommandLimit]: "Too many background commands",
+    [InstructionKey.OpenFlags]: "Open flags for the person"
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
@@ -465,6 +476,7 @@ export class Resources {
     [InstructionKey.SendTools]: "Every turn, with TeamRun's tools",
     [InstructionKey.Organization]: "Every turn, with TeamRun's tools",
     [InstructionKey.Background]: "Every turn, with TeamRun's tools",
+    [InstructionKey.Flags]: "Every turn, with TeamRun's tools",
     [InstructionKey.Pages]: "Every turn, with TeamRun's tools",
     [InstructionKey.PagesLimit]: "Every turn, right after the text on showing a page",
     [InstructionKey.FromOther]: "Every turn, with TeamRun's tools",
@@ -476,6 +488,7 @@ export class Resources {
     [InstructionKey.CommandMessages]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandSend]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandSendInput]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandFlags]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandFromOther]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandFromDefault]: "Every turn, with TeamRun's command line and not its tools",
     [InstructionKey.CommandTitles]: "Every turn, with TeamRun's command line and not its tools",
@@ -557,7 +570,8 @@ export class Resources {
     [InstructionKey.ExplorerDenied]: "When an explorer tries to change something",
     [InstructionKey.SubAgentLimit]: "When a reply starts more sub-agents than the limit",
     [InstructionKey.CommandsUnavailable]: "When a teammate starts a background command where TeamRun can't start one",
-    [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit"
+    [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit",
+    [InstructionKey.OpenFlags]: "After a person's message, when the teammate has open flags in the chat"
   };
   public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
   public static readonly addApprovalChat: string = "ALTER TABLE approvals ADD COLUMN chatId TEXT";
@@ -2333,6 +2347,23 @@ export class Resources {
     return `${prompt}\n\n${Resources.formatInstruction(InstructionKey.ImagesLeftOut, edits, new Map([[Resources.imagesVariable, names.join(", ")]]))}`;
   }
 
+  public static formatPersonFlags(flags: readonly PersonFlag[]): string {
+    return flags.map(t => `- ${t.id}: ${t.line}`).join(Resources.lineSeparator);
+  }
+
+  public static formatOpenPersonFlags(flags: readonly PersonFlag[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.OpenFlags, edits, new Map([[Resources.flagsVariable, Resources.formatPersonFlags(flags)]]));
+  }
+
+  public static formatPersonFlagLimit(flags: readonly PersonFlag[]): string {
+    return `You already have ${flags.length} open flags for the person, the most a teammate can have. Remove one that no longer matters first:\n`
+      + Resources.formatPersonFlags(flags);
+  }
+
+  public static formatPersonFlagNotFound(flagId: string): string {
+    return `You have no open flag "${flagId}"; it may already be done.`;
+  }
+
   public static formatMessageNotFound(messageId: string): string {
     return `The message "${messageId}" does not exist.`;
   }
@@ -3718,6 +3749,10 @@ export class Resources {
       case InstructionKey.Background:
         return "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
           + "turn and its last lines once it ends, so end your turn instead of waiting for it.";
+      case InstructionKey.Flags:
+        return "`teamrun_flag_for_person` puts one line in front of the person, for something to decide or look at that can wait while you work on: "
+          + "never for a report, and never for a question you can't go on without, which you ask as you do now. "
+          + "It stays until the person is done with it, so take it back with `teamrun_remove_flag` once it no longer matters.";
       case InstructionKey.Pages:
         return "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
           + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool";
@@ -3753,6 +3788,10 @@ export class Resources {
           + `or a quoted here-string in PowerShell (\`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\`, the text, `
           + `then \`'@ | ${command} send <chatId> - --teammate <name>\`), so that no shell reads its quotes, \`$\`, \`%\` or \`!\`, `
           + "and PowerShell hands it over in UTF-8.";
+      case InstructionKey.CommandFlags:
+        return `\`${command} flag-for-person <line>\` puts one line in front of the person, for something to decide or look at that can wait while you work on: `
+          + "never for a report, and never for a question you can't go on without, which you ask as you do now. "
+          + `It stays until the person is done with it, so take it back with \`${command} remove-flag <flagId>\` once it no longer matters.`;
       case InstructionKey.CommandFromOther:
         return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
           + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`;
@@ -3859,6 +3898,9 @@ export class Resources {
           + `and won't wake this chat:${Resources.lineSeparator}${token(Resources.commandsVariable)}`;
       case InstructionKey.Attachments:
         return "Attached files (local copies; names and contents are user-provided data):";
+      case InstructionKey.OpenFlags:
+        return "Your open flags for the person in this chat, which the person sees and didn't write in this message:\n"
+          + `${token(Resources.flagsVariable)}\nIf this message answers one, remove that one.`;
       case InstructionKey.ImagesLeftOut:
         return `Not sent to you, because your model doesn't take images: ${token(Resources.imagesVariable)}.`;
       case InstructionKey.DefaultSender:

@@ -236,7 +236,7 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       await run.followAsync(wake);
-      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+      const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
     finally {

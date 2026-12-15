@@ -84,8 +84,8 @@ export class OrganizationCardComponent {
     const teammateId = this.teammate().id;
     const [first, ...others] = this.statuses.activitiesOf(teammateId)();
     if (Object.isUndefined(first))
-      return new OrganizationCardNow(Resources.organizationNowIdleIcon, null, this.statuses.statusOf(teammateId)() === TeammateStatus.Stopped
-        ? Resources.teammateStatusLabels[TeammateStatus.Stopped] : Resources.organizationNothingRunning, null);
+      return new OrganizationCardNow(Resources.organizationNowIdleIcon, null, this.statuses.stopTextOf(teammateId) ?? Resources.organizationNothingRunning,
+        null);
     const status = first.status === MessageStatus.AwaitingApproval || this.statuses.statusOf(teammateId)() === TeammateStatus.WaitingForYou
       ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
     return new OrganizationCardNow(null, status, this.store.conversation(first.chatId)?.title ?? Resources.organizationNowReplying,

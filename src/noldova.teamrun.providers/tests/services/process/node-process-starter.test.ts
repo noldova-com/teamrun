@@ -121,6 +121,23 @@ export class NodeProcessStarterTests {
   }
 
   @TestMethod
+  public async keepsTheErrorOutputOfAProgramThatEndsBeforeItsSecretIsWritten(): Promise<void> {
+    const script = "process.stderr.write('The program could not start.\\n'); require('node:fs').closeSync(3); process.exitCode = 2;";
+    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(new ProcessSecret("k".repeat(8_000_000))),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    let errors = "";
+    child.stdout.resume();
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => errors += chunk);
+    const ended = await NodeProcessStarterTests.endOfAsync(child);
+
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, ended);
+    Assert.areEqual("The program could not start.\n", errors);
+  }
+
+  @TestMethod
   public async stopsAProgramWhoseStartIsAbortedWhileItsSecretIsStillBeingWrittenAndReportsTheFailureBeforeTheClose(): Promise<void> {
     const script = "setTimeout(() => undefined, 30000);";
     const terminator = new ControlledProcessTerminator(process.platform, 200);

@@ -66,11 +66,13 @@ Each teammate's card shows its name, its role if it has one, and what's happenin
 |---|---|
 | **Working** | One of its replies is running. Its dot fades in and out. |
 | **Waiting for you** | It waits for your approval or your answer to a question. |
+| **For you, no rush** | It has something for you to decide or look at that can wait. A blue dot marks it, and fades in and out while the teammate works. |
 | **Idle** | Nothing is running. |
-| **Usage limit** | Its provider's plan is used up, and [Sustain](sustain.md) can't move it elsewhere. |
-| **Stopped** | It can't run until you fix something, such as a provider that was removed, turned off or signed out. |
+| **Can't work** | It can't run until you fix something, such as a provider that was removed, turned off or signed out. A red ring marks it, and the card says what to fix. |
+| **Usage limit** | Its provider's plan is used up, and [Sustain](sustain.md) can't move it elsewhere. A red ring marks it, with when the limit ends if the provider says so. |
 
-A reply that failed doesn't make a teammate Stopped: it goes back to Idle.
+A reply that failed doesn't change that: the teammate goes back to Idle.
+What a teammate flags for you is on [Write to your teammates](messages.md#flags-for-you).
 
 ### Choose what cards show
 

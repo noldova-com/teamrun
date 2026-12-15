@@ -13380,7 +13380,8 @@ export declare class SharedMcpCommand {
 
 /**
  * A program an `IProcessStarter` started, shaped like a child process and like the Agent SDK's `SpawnedProcess`.
- * Its streams take and give data before the program has started, and pass it on once it has.
+ * Its input takes data before the program has started and passes it on once it has. Its output arrives as soon as it is connected, which
+ * can be before `spawn`.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
  * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
  */
@@ -13428,7 +13429,8 @@ export declare class StartedProcess extends EventEmitter {
   public get hasExited(): boolean;
 
   /**
-   * Connects the started program, emitting `spawn`; a stop asked for before it started happens now.
+   * Connects the started program, emitting `spawn`; a stop asked for before it started happens now. It is {@link StartedProcess.listen}
+   * and then {@link StartedProcess.attachInput}, for a starter that has nothing to do between them.
    * @param processId The program's process id.
    * @param input The program's input.
    * @param output The program's output.
@@ -13436,6 +13438,24 @@ export declare class StartedProcess extends EventEmitter {
    * @param stop Stops the program.
    */
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void;
+
+  /**
+   * Connects the program's output, without emitting `spawn`, so that what it writes is kept also when it ends before its input is connected.
+   * Call it once, as soon as the program runs and before {@link StartedProcess.attachInput}; its output can then arrive before `spawn`.
+   * When the input is never connected, call {@link StartedProcess.end} only once both streams have ended.
+   * @param output The program's output.
+   * @param errors The program's error output.
+   */
+  public listen(output: Readable, errors: Readable): void;
+
+  /**
+   * Connects the program's input, emitting `spawn`; a stop asked for before it started happens now. Call it once, after
+   * {@link StartedProcess.listen}, when the program may read its input.
+   * @param processId The program's process id.
+   * @param input The program's input.
+   * @param stop Stops the program.
+   */
+  public attachInput(processId: number, input: Writable, stop: () => Promise<void>): void;
 
   /**
    * Reports that the program could not start, or failed after it did, emitting `error`; a start that failed is ended

@@ -225,6 +225,32 @@ While the disk is too full to save what happened to a message, TeamRun refuses a
 
 ![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
 
+## Flags for you
+
+A teammate can put one line in front of you, for something to decide or look at that can wait while it works on.
+A question it can't go on without still comes as a [question card](approving.md), and shows **Waiting for you**.
+
+A blue dot, **For you, no rush**, marks the teammate and the chat's row.
+It's still once the teammate has finished, and fades in and out while it works on.
+If the teammate also can't work or is at its usage limit, the blue dot stays until the running reply ends, and then the red ring takes its place.
+Click the dot in the Projects view, or choose **Show what's for you** in the row's menu, to open that chat at the message the line came with.
+
+![The Projects view: Ada with a still blue dot, Leo with a blue dot halfway through its fade, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
+
+The line shows above the message box:
+
+![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
+
+- Click the line to go to the message it came with.
+- **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
+  That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
+  While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
+- **Done** ends the flag without a message.
+- With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
+
+You can also answer in your own words: with each message, the teammate gets its open flags in that chat, and removes those you answered.
+A teammate has at most five open flags, and can take one back once it no longer matters.
+
 ## Stop
 
 **Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
