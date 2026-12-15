@@ -64,21 +64,70 @@ export class SessionTokensTests {
   }
 
   @TestMethod
-  public expiresAtItsLifetimeEvenWhileItsSessionIsOpenAndInUse(): void {
+  public holdsThroughASessionLongerThanItsLifetimeAndEndsAnUnkeptTokenAsThatSessionCloses(): void {
     let now = 0;
     const tokens = new SessionTokens(() => now);
-    tokens.open("session-1", "c1/t1");
-    const token = tokens.issue("session-1");
+    tokens.open("turn", "c1/t1");
+    const plain = tokens.issue("turn");
+    const kept = tokens.issueKept("turn");
 
-    now = Resources.sessionTokenLifetime - 1;
-    const lastMoment = tokens.find(token);
-    now = Resources.sessionTokenLifetime;
-    const expired = tokens.find(token);
-    now = 0;
+    now = Resources.sessionTokenLifetime * 3;
+    tokens.issue("turn");
+    const during = [tokens.find(plain), tokens.find(kept), tokens.ownerOf(plain), tokens.ownerOf(kept)];
+    tokens.close("turn");
+    const after = [tokens.ownerOf(plain), tokens.ownerOf(kept)];
 
-    Assert.areEqual("session-1", lastMoment);
-    Assert.isNull(expired);
-    Assert.isNull(tokens.find(token));
+    Assert.areEqual("turn,turn,c1/t1,c1/t1", during.join(","));
+    Assert.areEqual("null,c1/t1", after.map(t => t ?? "null").join(","));
+  }
+
+  @TestMethod
+  public startsAKeptTokensLifetimeAgainAsEachSessionThatUsedItCloses(): void {
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    tokens.open("turn", "c1/t1");
+    const kept = tokens.issueKept("turn");
+    tokens.close("turn");
+    const adopted: boolean[] = [];
+
+    for (const wake of ["wake-1", "wake-2", "wake-3"]) {
+      now += Resources.sessionTokenLifetime - 1;
+      tokens.open(wake, "c1/t1");
+      adopted.push(tokens.adopt(kept, wake));
+      tokens.close(wake);
+    }
+    now += Resources.sessionTokenLifetime - 1;
+    tokens.open("other", "c1/t1");
+    tokens.close("other");
+    const lastMoment = tokens.ownerOf(kept);
+    now += 1;
+    tokens.open("late", "c1/t1");
+
+    Assert.areEqual("true,true,true", adopted.join(","));
+    Assert.areEqual("c1/t1", lastMoment);
+    Assert.isNull(tokens.ownerOf(kept));
+    Assert.isFalse(tokens.adopt(kept, "late"));
+    Assert.isNull(tokens.find(kept));
+  }
+
+  @TestMethod
+  public refusesARenewedTokenOnceItIsRevokedWhileASessionUsesItAndAfterARestart(): void {
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    tokens.open("turn", "c1/t1");
+    const kept = tokens.issueKept("turn");
+    now = Resources.sessionTokenLifetime * 2;
+    const before = tokens.find(kept);
+
+    const restarted = new SessionTokens(() => now);
+    restarted.open("turn", "c1/t1");
+    const afterRestart = [restarted.find(kept), restarted.ownerOf(kept), restarted.adopt(kept, "turn")];
+    tokens.revoke(kept);
+    const revoked = [tokens.find(kept), tokens.ownerOf(kept), tokens.adopt(kept, "turn")];
+
+    Assert.areEqual("turn", before);
+    Assert.areEqual(JSON.stringify([null, null, false]), JSON.stringify(afterRestart));
+    Assert.areEqual(JSON.stringify([null, null, false]), JSON.stringify(revoked));
   }
 
   @TestMethod
@@ -177,8 +226,10 @@ export class SessionTokensTests {
     tokens.revoke(revoked);
     const unownedAdopted = tokens.adopt(unowned, "turn-1");
     const revokedAdopted = tokens.adopt(revoked, "turn-1");
+    tokens.close("turn-1");
     now = Resources.sessionTokenLifetime;
-    const expiredAdopted = tokens.adopt(expiring, "turn-1");
+    tokens.open("turn-2", "c1/t1");
+    const expiredAdopted = tokens.adopt(expiring, "turn-2");
     const expired = tokens.find(expiring);
     now = 0;
 

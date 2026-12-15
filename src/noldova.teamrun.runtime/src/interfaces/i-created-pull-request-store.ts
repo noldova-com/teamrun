@@ -9,5 +9,5 @@
 import type { CreatedPullRequest } from "@noldova/teamrun.protocol";
 
 export interface ICreatedPullRequestStore {
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 }

@@ -1,0 +1,30 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { PushedRepository } from "@noldova/teamrun.protocol";
+
+import type { KnownCommits } from "./known-commits";
+
+export class PushedRepositoryReads {
+  public readonly repository: PushedRepository;
+  public cancel: (() => void) | null = null;
+  public isReading: boolean = false;
+  public isOwed: boolean = false;
+  public isLarge: boolean = false;
+  public isForgotten: boolean = false;
+  public push: number = 0;
+  public askedBranch: string | null = null;
+  public readAt: number = 0;
+  public commits: Map<string, KnownCommits> = new Map();
+  public commitReads: number = 0;
+  public failures: number = 0;
+
+  public constructor(repository: PushedRepository) {
+    this.repository = repository;
+  }
+}

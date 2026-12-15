@@ -69,6 +69,11 @@ import type {
   ChatSearchResult,
   CreatedPullRequest,
   CreatedPullRequestList,
+  PullRequestsMatch,
+  PullRequestsMatchParams,
+  PushedRepository,
+  PushedRepositoryList,
+  TeammatePullRequest,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
@@ -1687,9 +1692,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Keeps a pull request a teammate opened in a chat through the GitHub module's tool, once per chat and page.
    * @param pullRequest The pull request.
+   * @param teammateId The teammate whose tool call opened it, which keeps it too, or `null` for the default teammate.
    * @returns `true` when it is new, `false` when the chat already kept it.
    */
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 
   /**
    * Lists every chat's kept pull requests, the newest first.
@@ -3320,13 +3326,14 @@ export interface ITurnToolSessions {
    * Opens a session.
    * @param scope What the session acts for: `<chat id>/<teammate id>`, or `<chat id>/default` for the default teammate.
    * @param chatId The chat whose turn the session serves.
+   * @param teammateId The teammate the turn runs as, or null for the default teammate.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null for a chat outside projects.
    * @param agentName The name of the teammate the turn runs as, which a module may show while the agent acts.
    * @param record Takes what a call kept for the person and not for the agent, such as a Browser call's page and screenshot, for its step.
    * @returns The open session.
    */
-  open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -3537,7 +3544,7 @@ export declare class Resources {
   public static readonly mcpTokenBytes: number;
   /** The refusal of an MCP token that names no member: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted. */
   public static readonly mcpTokenRefused: string;
-  /** How long a provider session's MCP token lasts at most from its issue, in milliseconds: 12 hours. */
+  /** How long a provider session's kept MCP token lasts while no turn or wake uses it, in milliseconds: 12 hours. */
   public static readonly sessionTokenLifetime: number;
   /** The refusal of a tool call for a member with no running turn. */
   public static readonly mcpNoRunningTurn: string;
@@ -4057,12 +4064,238 @@ export declare class Resources {
   public static readonly createdPullRequestsMigrationId: string;
   /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
   public static readonly createdPullRequestsTable: string;
-  /** Keeps a created pull request once per chat and page, leaving a kept one as it is. */
+  /** Keeps a created pull request once per chat and page. A kept one stays as it is, but one a teammate's tool opened replaces one found by its branch. */
   public static readonly insertCreatedPullRequest: string;
   /** Reads every chat's created pull requests, the newest first. */
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The branch pushes migration's fixed id: `20261215100000_BranchPushes`. */
+  public static readonly branchPushesMigrationId: string;
+  /** The table of the pushes teammates made: one row per push, teammate and chat. */
+  public static readonly branchPushesTable: string;
+  /** The table of the teammates' pull requests: one row per teammate and page, with its `TeammatePullRequest` JSON. */
+  public static readonly teammatePullRequestsTable: string;
+  /** The table that holds the id of the last reply read for earlier pushes, with no row once they are all read. */
+  public static readonly earlierPushesTable: string;
+  /** The table of the replies whose pushes are still to be recorded: `owedPushes`. */
+  public static readonly owedPushesTable: string;
+  /** Indexes the pushes by repository and branch, marks the created pull requests found by their branch, adds `pullRequestPushes` with the pushes that gave each pull request, and starts the reading of earlier pushes. */
+  public static readonly createBranchPushes: readonly string[];
+  /** Keeps a push once, unless its chat or its teammate is gone. */
+  public static readonly insertBranchPush: string;
+  /** Reads the rows of one push. */
+  public static readonly selectSamePushes: string;
+  /** Marks the rows of one push that commands of more than one teammate match equally. */
+  public static readonly sharePushes: string;
+  /** Forgets the rows of one push whose chat has another main folder. */
+  public static readonly deleteOtherPushes: string;
+  /** Reads the pushed repositories, the one with the latest push first. */
+  public static readonly selectPushedRepositories: string;
+  /** Reads each push of a repository with its branch, who made it and its commit. */
+  public static readonly selectBranchPushers: string;
+  /** Reads the pushed branches of a repository. */
+  public static readonly selectPushedBranches: string;
+  /** Keeps that a push gave a pull request, by the pull request's page, until the push is forgotten. */
+  public static readonly insertPullRequestPush: string;
+  /** Reads a chat's pull requests found on one branch that none of its pushes gives any more. */
+  public static readonly selectLostChatPullRequests: string;
+  /** Forgets one created pull request of a chat. */
+  public static readonly deleteCreatedPullRequest: string;
+  /** Forgets a teammate's pull requests found on one branch that none of its pushes gives any more. */
+  public static readonly deleteLostTeammatePullRequests: string;
+  /** Keeps a teammate's pull request once, unless the teammate is gone. One its tool opened stays its own when it was found by its branch before. */
+  public static readonly insertTeammatePullRequest: string;
+  /** Reads a teammate's pull requests, the newest first. */
+  public static readonly selectTeammatePullRequests: string;
+  /** Lets a deleted chat go from the pushes of named teammates. */
+  public static readonly releaseChatPushes: string;
+  /** Forgets a deleted chat's other pushes. */
+  public static readonly deleteChatPushes: string;
+  /** Forgets a deleted teammate's pushes. */
+  public static readonly deleteTeammatePushes: string;
+  /** Forgets a deleted teammate's pull requests. */
+  public static readonly deleteTeammatePullRequests: string;
+  /** Reads a chat's folder, or its project's, and its extra folders. */
+  public static readonly selectChatWorkFolders: string;
+  /** Reads where the reading of earlier pushes stands. */
+  public static readonly selectEarlierPushes: string;
+  /** Reads the next messages by id, with whether each may hold a push. */
+  public static readonly selectEarlierReplies: string;
+  /** Saves where the reading of earlier pushes stands. */
+  public static readonly advanceEarlierPushes: string;
+  /** Ends the reading of earlier pushes. */
+  public static readonly forgetEarlierPushes: string;
+  /** How many messages one step of the reading of earlier pushes takes: 5. */
+  public static readonly earlierRepliesStep: number;
+  /** How long the reading of pushes waits for the Git module before it looks again: 10 seconds. */
+  public static readonly pushRemotesWait: number;
+  /** How long the replies whose pushes are still owed wait for the next try: 30 minutes. */
+  public static readonly owedPushesWait: number;
+  /** How long after its start a reply stays owed only because the push log of a clone can't be read: one day. */
+  public static readonly unreadPushLogLimit: number;
+  /** Notes that a reply's pushes are still to be recorded. */
+  public static readonly owePushes: string;
+  /** Notes that a reply's pushes are recorded. */
+  public static readonly settlePushes: string;
+  /** Reads the replies whose pushes are still to be recorded. */
+  public static readonly selectOwedPushes: string;
+  /** The most unmatched branches a match names: 20. */
+  public static readonly unmatchedBranchLimit: number;
+  /** The host column: `host`. */
+  public static readonly hostColumn: string;
+  /** The branch column: `branch`. */
+  public static readonly branchColumn: string;
+  /** The column saying a push came from its chat's main folder: `isHome`. */
+  public static readonly isHomeColumn: string;
+  /** Column: `commitId`. */
+  public static readonly commitIdColumn: string;
+  /** The column saying commands of more than one teammate match a push equally: `isShared`. */
+  public static readonly isSharedColumn: string;
+  /** The column saying a pull request was found by its pushed branch: `isMatched`. */
+  public static readonly isMatchedColumn: string;
+  /** The column of a message another table names: `messageId`. */
+  public static readonly messageIdColumn: string;
+  /** The column saying a message may hold a push: `mayPush`. */
+  public static readonly mayPushColumn: string;
+  /** The error codes of a path that isn't there. */
+  public static readonly missingPathCodes: readonly string[];
+  /** Where a Git folder logs its remote branches. */
+  public static readonly remoteLogsPath: string;
+  /** Where a Git folder keeps its remote branches. */
+  public static readonly remoteRefsPath: string;
+  /** The file of a worktree's Git folder naming the shared one: `commondir`. */
+  public static readonly gitCommonFolderFileName: string;
+  /** Matches the `.git` file of a worktree and captures its Git folder. */
+  public static readonly gitLinkPattern: RegExp;
+  /** The most bytes read of a small Git file: 16 KB. */
+  public static readonly gitMetadataLimit: number;
+  /** The usual names of a default branch: `main` and `master`. */
+  public static readonly usualBranchNames: readonly string[];
+  /** Where a Git folder logs its own HEAD. */
+  public static readonly headLogPath: string;
+  /** Matches the log of a HEAD that began with a clone. */
+  public static readonly clonedLogPattern: RegExp;
+  /** Matches the first line of the log of a remote branch that is whole, and captures its time in seconds and its reason. */
+  public static readonly firstLogPattern: RegExp;
+  /** The reason Git logs for a push: `update by push`. */
+  public static readonly pushLogReason: string;
+  /** Matches a push in a remote branch's log and captures its commit and its time in seconds. */
+  public static readonly pushLogPattern: RegExp;
+  /** The quotes of a command. */
+  public static readonly quoteMarks: readonly string[];
+  /** What a backslash in a command stands before to mean the character itself. */
+  public static readonly escapableMarks: readonly string[];
+  /** What ends one command of several. */
+  public static readonly commandEnds: readonly string[];
+  /** What redirects a command. */
+  public static readonly redirectMarks: readonly string[];
+  /** Matches the number of a redirected stream. */
+  public static readonly descriptorPattern: RegExp;
+  /** What starts a group of commands: `(`. */
+  public static readonly groupStart: string;
+  /** What ends a group of commands: `)`. */
+  public static readonly groupEnd: string;
+  /** What starts a block: `{`. */
+  public static readonly blockStart: string;
+  /** What ends a block: `}`. */
+  public static readonly blockEnd: string;
+  /** What starts a comment: `#`. */
+  public static readonly commentMark: string;
+  /** What a command inside another one stands between: a backtick. */
+  public static readonly substitutionMark: string;
+  /** What starts a variable: `$`. `CommandText` puts it where only the shell knows the text. */
+  public static readonly variableMark: string;
+  /** What leaves a command running: `&`. */
+  public static readonly backgroundMark: string;
+  /** What redirects an input: `<`. */
+  public static readonly inputMark: string;
+  /** What redirects an output: `>`. */
+  public static readonly outputMark: string;
+  /** What starts and ends PowerShell's text of several lines, with a quote: `@`. */
+  public static readonly hereStringMark: string;
+  /** What stands between an option and its value: `=`. */
+  public static readonly optionValueMark: string;
+  /** The most commands inside one another that are read: 32. */
+  public static readonly commandDepthLimit: number;
+  /** Matches a character that ends a line. */
+  public static readonly lineBreakPattern: RegExp;
+  /** Matches a space or a tab. */
+  public static readonly spacePattern: RegExp;
+  /** Matches a character of the word that ends a shell's here-document. */
+  public static readonly heredocWordPattern: RegExp;
+  /** Matches the tabs at the start of a line. */
+  public static readonly leadingTabsPattern: RegExp;
+  /** Matches the end of a program's name on Windows: `.exe`. */
+  public static readonly programSuffixPattern: RegExp;
+  /** Matches a word that sets a variable for a command. */
+  public static readonly assignmentPattern: RegExp;
+  /** The words a shell allows before a command. */
+  public static readonly commandLeads: readonly string[];
+  /** The programs that run the command after them, with the options they may have before it. */
+  public static readonly commandLaunchers: readonly CommandLauncher[];
+  /** The shells. */
+  public static readonly shellPrograms: readonly string[];
+  /** The shells that take a command as several words too. */
+  public static readonly wordShellPrograms: readonly string[];
+  /** The shell command that runs its words: `eval`. */
+  public static readonly evaluateCommand: string;
+  /** Matches a shell's option before a command, in lower case. */
+  public static readonly nestedCommandPattern: RegExp;
+  /** Matches a shell's option. */
+  public static readonly shellOptionPattern: RegExp;
+  /** Matches a shell's option that takes the next word as its value, in lower case. */
+  public static readonly shellValueOptionPattern: RegExp;
+  /** The commands that enter a folder. */
+  public static readonly folderCommands: readonly string[];
+  /** Git's name and the options it may have before its command. */
+  public static readonly gitLauncher: CommandLauncher;
+  /** Git's command that pushes: `push`. */
+  public static readonly gitPushCommand: string;
+  /** The options with which `git push` pushes no branch. */
+  public static readonly gitPushTrialOptions: readonly string[];
+  /** Matches the name of the tool that pushes a branch. */
+  public static readonly pushToolPattern: RegExp;
+  /** Matches the output of a command whose push Git refused or found nothing to push for. */
+  public static readonly notPushedPattern: RegExp;
+  /** Matches the output of a command that printed nothing, also as Claude Code says it. */
+  public static readonly noOutputPattern: RegExp;
+  /** The options of `git push` that take the next word as their value. */
+  public static readonly pushValueOptions: readonly string[];
+  /** Matches a word whose value only the shell knows. */
+  public static readonly unknownBranchPattern: RegExp;
+  /** Matches what may stand before a pushed branch's name. */
+  public static readonly pushedRefPrefixPattern: RegExp;
+  /** Matches the line with which Git starts the branches it fetched. */
+  public static readonly fetchSourcePattern: RegExp;
+  /** Matches the line with which Git starts the branches it pushed. */
+  public static readonly pushTargetPattern: RegExp;
+  /** Matches a blank. */
+  public static readonly blankPattern: RegExp;
+  /** Matches a run of blanks. */
+  public static readonly blanksPattern: RegExp;
+  /** What Git shows before a branch pushed by force or a new one. */
+  public static readonly pushMarks: readonly string[];
+  /** What Git shows instead of the commits of a new branch, word by word. */
+  public static readonly newBranchWords: readonly string[];
+  /** Matches the two commits of a pushed branch and captures the new one. */
+  public static readonly commitRangePattern: RegExp;
+  /** What Git shows between the local branch and the pushed one: `->`. */
+  public static readonly pushArrow: string;
+  /** What an option starts with: `-`. */
+  public static readonly optionMark: string;
+  /** What separates the two sides of a pushed reference: `:`. */
+  public static readonly referenceSeparator: string;
+  /** A backslash. */
+  public static readonly backslash: string;
+  /** The separator of a branch's parts: `/`. */
+  public static readonly pathSeparator: string;
+  /** Name of a command step's exit code field: `exitCode`. */
+  public static readonly exitCodeField: string;
+  /** The tool that runs a command in a terminal: `terminal_run`. */
+  public static readonly terminalRunTool: string;
+  /** The statuses of a step that hasn't ended. */
+  public static readonly runningStepStatuses: readonly string[];
   /** The person flags migration's fixed id: `20261214210000_PersonFlags`. */
   public static readonly personFlagsMigrationId: string;
   /** The table of the open flags for the person: one row per flag, with its `PersonFlag` JSON. */
@@ -7774,6 +8007,14 @@ export declare class Resources {
    * rolled it back itself on a full disk, is named by the failure it suppressed.
    */
   public static formatDatabaseFailure(error: unknown): string;
+  /** What a remote's `HEAD` file holds before the name of the default branch. */
+  public static formatRemoteHead(remote: string): string;
+  /** Says a clone's push log couldn't be read. */
+  public static formatPushLogUnread(folder: string): string;
+  /** Says a reply's pushes weren't recorded, and why. */
+  public static formatPushesNotRecorded(messageId: string, reason: string): string;
+  /** Says the reading of earlier pushes stopped, and why. */
+  public static formatEarlierPushesNotRead(reason: string): string;
 
   /**
    * Names a provider for a log line by its id's last `loggedIdLength` characters, or `noLoggedProvider` without
@@ -10388,6 +10629,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly personFlags: PersonFlagStore;
   /**
+   * The pushes teammates made and their pull requests.
+   */
+  public readonly branchPushes: BranchPushStore;
+  /**
    * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
    */
   public readonly messageTable: MessageTable;
@@ -11032,7 +11277,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  public recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 
   /**
    * @inheritdoc
@@ -12597,10 +12842,11 @@ export declare class MemberTokens {
 
 /**
  * The bearer tokens of provider sessions for TeamRun's MCP endpoint, kept only in memory as their SHA-256 hashes: each names the
- * turn's tool session it was issued for, and lasts until it is revoked, that tool session closes, or `Resources.sessionTokenLifetime`
- * after its issue. A kept token, for a provider session that outlives its turn, outlives its tool session's close too, reaching nothing
- * until a later tool session of the same member adopts it; it keeps every session that adopted it and reaches the latest still open, so a
- * wake that runs beside its turn hands the token back to the turn as it closes.
+ * turn's tool session it was issued for, and lasts until it is revoked or that tool session closes. A kept token, for a provider session
+ * that outlives its turn, outlives its tool session's close too, reaching nothing until a later tool session of the same member adopts
+ * it; it keeps every session that adopted it and reaches the latest still open, so a wake that runs beside its turn hands the token back
+ * to the turn as it closes. It never expires while one of those sessions is open, and expires `Resources.sessionTokenLifetime` after the
+ * last of them closed.
  */
 export declare class SessionTokens {
   /**
@@ -12630,7 +12876,8 @@ export declare class SessionTokens {
   public issue(session: string): string;
 
   /**
-   * Issues a kept token for a tool session, as `issue` does: it outlives that session's close, until it's revoked or expires.
+   * Issues a kept token for a tool session, as `issue` does: it outlives that session's close, until it's revoked or no session uses it for
+   * `Resources.sessionTokenLifetime`.
    * @param session The tool session's id.
    * @returns The token: `Resources.mcpTokenBytes` random bytes as base64url.
    */
@@ -14187,6 +14434,7 @@ export declare class RequestDispatcher {
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
+   * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -14211,7 +14459,8 @@ export declare class RequestDispatcher {
     log?: ILog | null,
     apiKeys?: IApiKeysService | null,
     instructions?: IInstructionsService | null,
-    personFlags?: IPersonFlagsService | null);
+    personFlags?: IPersonFlagsService | null,
+    branchPushes?: IBranchPushesService | null);
 
   /**
    * Answers one request; never throws.
@@ -16237,6 +16486,346 @@ export declare class PersonFlagStore {
    * @param answeredIds The flags that message answers, which the text leaves out; defaults to empty.
    */
   public promptOfAsync(chatId: string, teammateId: string | null, edits: ReadonlyMap<string, string>, answeredIds?: readonly string[]): Promise<string>;
+}
+
+/**
+ * Creates the `branchPushes` table, with who pushed which commit to which branch, and the `teammatePullRequests` table, and starts the
+ * reading of the pushes of earlier replies.
+ */
+export declare class BranchPushesMigration extends SqlMigration {
+  public constructor();
+  /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** A repository's address on its host. */
+export declare class PushRemote {
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path, as `owner/repository`. */
+  public readonly path: string;
+  public constructor(host: string, path: string);
+}
+
+/** Where the pushes of teammates get the address of a clone's remote; the runtime asks the Git module. */
+export interface IPushRemotes {
+  /** Whether addresses can be read yet. */
+  readonly isReady: boolean;
+  /** Reads a remote's address, or `null` when the clone has no such remote or its address names no repository. */
+  readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+}
+
+/** A checkout and its shared Git folder, which every worktree of one clone has in common. */
+export declare class GitPlace {
+  /** The checkout's folder. */
+  public readonly folder: string;
+  /** The clone's shared Git folder. */
+  public readonly gitFolder: string;
+  public constructor(folder: string, gitFolder: string);
+}
+
+/** One push from Git's own log of a remote branch. */
+export declare class PushLogEntry {
+  /** The clone's shared Git folder. */
+  public readonly gitFolder: string;
+  /** A checkout of the clone. */
+  public readonly folder: string;
+  /** The remote's name, such as `origin`. */
+  public readonly remote: string;
+  /** The pushed branch. */
+  public readonly branch: string;
+  /** The commit the branch got. */
+  public readonly commit: string;
+  /** When Git logged it, in seconds since 1970. */
+  public readonly seconds: number;
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
+  /** When Git logged it, as an ISO 8601 timestamp. */
+  public get pushedAt(): string;
+}
+
+/** The pushes read from the logs of some clones. */
+export declare class PushLog {
+  /** The pushes. */
+  public readonly entries: readonly PushLogEntry[];
+  /** The checkouts whose log couldn't be read. */
+  public readonly unread: readonly string[];
+  public constructor(entries: readonly PushLogEntry[], unread: readonly string[]);
+}
+
+/** A push a command's output shows. */
+export declare class ShownPush {
+  /** The branch. */
+  public readonly branch: string;
+  /** The start of the commit, or `null` when the output shows none, as for a new branch. */
+  public readonly commit: string | null;
+  public constructor(branch: string, commit: string | null);
+  /** Whether a logged push is the shown one. */
+  public shows(entry: PushLogEntry): boolean;
+}
+
+/** A command or tool call of a reply that names a push or shows one in its output. */
+export declare class PushStep {
+  /** When it started, in milliseconds since 1970. */
+  public readonly startedAt: number;
+  /** When it ended, in milliseconds since 1970, or when its reply ended when its own end isn't known. */
+  public readonly endedAt: number;
+  /** The branches it names: none unless it is known to have ended well. */
+  public readonly branches: readonly string[];
+  /** How many pushes it has that name no branch and may be of any: none unless it is known to have ended well and printed nothing. */
+  public readonly unnamed: number;
+  /** The pushes its output shows. */
+  public readonly shown: readonly ShownPush[];
+  public constructor(startedAt: number, endedAt: number, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]);
+  /**
+   * Gives the logged pushes that are this step's, of those Git logged while it ran: the ones its output shows, and for a branch it names without
+   * showing it, or a push that names none, the ones it must have made. When Git logged more than it made, nothing tells which are its own, so it has none.
+   */
+  public matchesOf(entries: readonly PushLogEntry[]): readonly PushLogEntry[];
+}
+
+/** The pushes a reply's steps name or show, and the folders its commands ran in or entered. */
+export declare class ReplyPushes {
+  /** The steps. */
+  public readonly steps: readonly PushStep[];
+  /** The folders. */
+  public readonly folders: readonly string[];
+  public constructor(steps: readonly PushStep[], folders: readonly string[]);
+  /** When the first step started, in milliseconds since 1970. */
+  public get since(): number;
+}
+
+/** A push as the `branchPushes` table keeps it. */
+export declare class BranchPush {
+  /** What makes it one: its teammate, chat, clone, branch, commit and time. */
+  public readonly id: string;
+  /** The chat whose reply pushed. */
+  public readonly chatId: string;
+  /** The teammate that pushed, or `null` for the chat's default teammate. */
+  public readonly teammateId: string | null;
+  /** The host's name. */
+  public readonly host: string;
+  /** The repository's path. */
+  public readonly path: string;
+  /** The branch. */
+  public readonly branch: string;
+  /** The commit. */
+  public readonly commitId: string;
+  /** The clone's shared Git folder. */
+  public readonly gitFolder: string;
+  /** A checkout of the clone. */
+  public readonly folder: string;
+  /** When it was pushed, as an ISO 8601 timestamp. */
+  public readonly pushedAt: string;
+  /** Whether the clone is the chat's main folder. */
+  public readonly isHome: boolean;
+  public constructor(chatId: string, teammateId: string | null, remote: PushRemote, entry: PushLogEntry, isHome: boolean);
+}
+
+/** What open pull requests gave the teammates and chats that pushed to their branches. */
+export declare class PullRequestClaims {
+  /** The pull requests new to a chat. */
+  public readonly created: readonly CreatedPullRequest[];
+  /** The pages of the pull requests that need all their commits to decide about a pusher. */
+  public readonly undecided: readonly string[];
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
+}
+
+/** A push a chat has now, and what the chats that had it before lost. */
+export declare class PushClaim {
+  /** The push. */
+  public readonly push: BranchPush;
+  /** The pull requests other chats no longer have, since they had them only for this push. */
+  public readonly released: readonly CreatedPullRequest[];
+  public constructor(push: BranchPush, released: readonly CreatedPullRequest[]);
+}
+
+/**
+ * Walks a shell command's text once and gives the words of each command in it, those that run inside another one before it. Comments and
+ * here-documents are left out. What comes after a quote or a group that never ends isn't read.
+ */
+export declare class CommandText {
+  public constructor(text: string);
+  /** The words of each command, without quotes and redirections. */
+  public get commands(): readonly (readonly string[])[];
+  /** How many characters it read. */
+  public get reads(): number;
+}
+
+/** The words of the commands of a shell's text while `CommandText` reads them. */
+export declare class CommandWords {
+  public constructor();
+  /** The commands that have ended. */
+  public get commands(): readonly (readonly string[])[];
+  /** The word being read. */
+  public get word(): string;
+  /** Whether nothing of the command is read yet. */
+  public get isAtStart(): boolean;
+  /** Adds text to the word. */
+  public add(text: string): void;
+  /** Adds the commands that run inside this one. */
+  public include(commands: readonly (readonly string[])[]): void;
+  /** Ends the word and drops the next one, the target of a redirection. */
+  public redirect(): void;
+  /** Ends the word. */
+  public endWord(): void;
+  /** Ends the command. */
+  public endCommand(): void;
+}
+
+/** A shell's here-document whose text is still to come. */
+export declare class CommandHeredoc {
+  /** The line that ends it. */
+  public readonly end: string;
+  /** Whether that line may start with tabs. */
+  public readonly isIndented: boolean;
+  public constructor(end: string, isIndented: boolean);
+}
+
+/** A program that runs the command after it, such as `sudo`. */
+export declare class CommandLauncher {
+  /** Its name. */
+  public readonly name: string;
+  /** The options without a value it may have before the command. */
+  public readonly flags: readonly string[];
+  /** The options with a value it may have before the command. */
+  public readonly valueOptions: readonly string[];
+  /** How many words it takes itself between its options and the command. */
+  public readonly operands: number;
+  public constructor(name: string, flags?: readonly string[], valueOptions?: readonly string[], operands?: number);
+}
+
+/**
+ * The folders and the pushes of a shell command, with those of a command a shell is given as one text. Git counts only where a command starts: first, after
+ * a separator, or after a launcher whose options it knows. Where it can't tell, it finds nothing.
+ */
+export declare class CommandScan {
+  public constructor(command: string);
+  /** How many characters and words it read. */
+  public get reads(): number;
+  /** The folders it enters or gives to `git -C`. */
+  public get folders(): readonly string[];
+  /** The words after each `git push`, without quotes and redirections. */
+  public get pushes(): readonly (readonly string[])[];
+}
+
+/** Reads the pushes a reply's steps name or show. */
+export declare class PushStepReader {
+  /**
+   * Reads a reply's pushes. A step whose end isn't known while the reply runs is left out.
+   * @param chatFolder The chat's main folder, against which a command's own folder is resolved.
+   */
+  public static pushesOf(reply: Message, chatFolder: string): ReplyPushes;
+  /** The id of the call a step gives the result of, or `null` when it isn't such a step. */
+  public static resultIdOf(detail: MessageDetail): string | null;
+  /** The id of the call a step starts when it names a push, or `null`. */
+  public static startedIdOf(detail: MessageDetail): string | null;
+  /** Whether a step names a push or shows one in its output. */
+  public static showsPush(detail: MessageDetail): boolean;
+  /** The branches a command pushes by name. */
+  public static branchesIn(command: string): readonly string[];
+  /** How many pushes of a command name no branch. */
+  public static unnamedIn(command: string): number;
+  /** The pushes an output shows, without the branches Git fetched. */
+  public static shownIn(output: string): readonly ShownPush[];
+}
+
+/** Finds clones and reads their logs of pushed branches. One reader looks at each folder once. */
+export declare class PushLogReader {
+  public constructor();
+  /** Finds the checkout a folder is in, or `null`. */
+  public placeOfAsync(folder: string): Promise<GitPlace | null>;
+  /** Finds the checkout a folder is in and, unless the folder is its top, those directly in the folder. */
+  public placesUnderAsync(folder: string): Promise<readonly GitPlace[]>;
+  /**
+   * Reads the pushes of each clone once, without its default branch. When the clone doesn't know the remote's, that is the one of `main` and `master`
+   * it has, or else the one branch first pushed from a repository that wasn't cloned. When that isn't clear, no branch is left out.
+   * @param since The time, in milliseconds since 1970, before which a log last written is left unread.
+   */
+  public readAsync(places: readonly GitPlace[], since: number): Promise<PushLog>;
+}
+
+/** Reads and writes the pushes and the teammates' pull requests. */
+export declare class BranchPushStore {
+  public constructor(context: DatabaseContext);
+  /**
+   * Keeps a push once. When two chats match one push, the chat whose main folder is the clone has it. When that
+   * ties between two teammates, or the default teammates of two chats, neither has it. The chats and the teammates that had it before
+   * lose the pull requests found by its branch, unless another push or a tool call of theirs gives them.
+   * @returns The push and what was lost, or `null` when it isn't new.
+   */
+  public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
+  /** Lists the pushed repositories, the one with the latest push first. */
+  public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
+  /**
+   * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
+   * be used again for other work.
+   * @returns Those new to a chat, and those that need all their commits to decide about a pusher.
+   */
+  public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
+  /** Lists the pushed branches of a repository. */
+  public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
+  /** Gives a teammate a pull request its tool call opened. */
+  public giveCreatedAsync(teammateId: string, created: CreatedPullRequest, transaction: SqlTransaction): Promise<void>;
+  /** Lists a teammate's pull requests, the newest first. */
+  public listOfTeammateAsync(teammateId: string): Promise<readonly TeammatePullRequest[]>;
+  /** Lets a deleted chat go: a named teammate keeps its pushes, and the default teammate's are forgotten. */
+  public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
+  /** Forgets a deleted teammate's pushes and pull requests. */
+  public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** The repositories teammates pushed to, and the matching of their open pull requests. */
+export interface IBranchPushesService {
+  /** Lists the pushed repositories. */
+  listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  /** Keeps open pull requests for the teammates and chats that pushed their branches. */
+  matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+}
+
+/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat. */
+export declare class BranchPushesService implements IBranchPushesService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+}
+
+/**
+ * Records the branches teammates push. A push is a teammate's when Git's own log shows it in that clone and one of the teammate's commands of
+ * that time names the push or shows it. The log is read only when such a command ends and when its reply does. From the command's start until the
+ * ended reply is recorded, `owedPushes` names the reply, so a quit, a crash or a failure loses nothing.
+ */
+export declare class PushRecorder implements IEventListener {
+  /**
+   * @param remotes Where a remote's address comes from.
+   * @param events Where `BranchPushed` and `PullRequestReleased` go.
+   * @param log Where a log that can't be read and a failure are written.
+   */
+  public constructor(context: DatabaseContext, messages: MessagesService, remotes: IPushRemotes, events: IEventSink, log: ILog);
+  public onEvent(event: Event): void;
+  /** Waits for the replies whose steps have ended to be read. */
+  public whenIdleAsync(): Promise<void>;
+  /**
+   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with
+   * a new push.
+   * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
+   */
+  public recordAsync(reply: Message): Promise<boolean>;
+  /** Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log. */
+  public settleAsync(messageId: string): Promise<void>;
+}
+
+/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. */
+export declare class EarlierPushes {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
+  public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** Records the pushes of the replies in `owedPushes`: at the start, when the Git module is ready, and every 30 minutes after that. */
+export declare class OwedPushes {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** Runs until the signal stops it. */
+  public runAsync(signal: AbortSignal): Promise<void>;
 }
 
 /** The teammates' flags for the person: something to decide or look at that can wait. */
