@@ -7,14 +7,14 @@
  */
 
 import "@noldova/context.core";
-import { FileChangeReader, FileEdit, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { FileChangeReader, FileChangeSummary, FileEdit, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 export class JoinedFileEdit extends FileEdit {
   public readonly laterStarts: ReadonlySet<number>;
 
   public constructor(first: FileEdit, later: readonly FileEdit[]) {
     const last = later.at(-1) ?? first;
-    super(first.path, [first.kind, last.kind].includes(ProtocolResources.deleteKind) ? last.kind : first.kind,
+    super(first.path, JoinedFileEdit.kindOf(first.kind, last.kind),
       [first, ...later].flatMap(t => t.lines), last.movePath ?? first.movePath);
     const starts = new Set<number>();
     let length = first.lines.length;
@@ -26,7 +26,24 @@ export class JoinedFileEdit extends FileEdit {
     this.laterStarts = starts;
   }
 
-  public static of(edits: readonly FileEdit[]): readonly JoinedFileEdit[] {
-    return new FileChangeReader().byFile(edits).flatMap(t => t.slice(0, 1).map(first => new JoinedFileEdit(first, t.slice(1))));
+  public static of(changes: readonly (FileEdit | FileChangeSummary)[]): readonly (JoinedFileEdit | FileChangeSummary)[] {
+    return new FileChangeReader().byFile(changes).flatMap<JoinedFileEdit | FileChangeSummary>(t => {
+      const edits = t.filter(u => u instanceof FileEdit);
+      return edits.length < t.length ? JoinedFileEdit.countsOf(t) : JoinedFileEdit.joined(edits);
+    });
+  }
+
+  public static joined(edits: readonly FileEdit[]): readonly JoinedFileEdit[] {
+    return edits.slice(0, 1).map(t => new JoinedFileEdit(t, edits.slice(1)));
+  }
+
+  private static countsOf(changes: readonly (FileEdit | FileChangeSummary)[]): readonly FileChangeSummary[] {
+    const kind = changes.map(t => t.kind).reduce((first, last) => JoinedFileEdit.kindOf(first, last));
+    return changes.slice(0, 1).map(t => new FileChangeSummary(t.path, kind, changes.reduce((sum, u) => sum + u.additions, 0),
+      changes.reduce((sum, u) => sum + u.deletions, 0), changes.some(u => u.hasDiff)));
+  }
+
+  private static kindOf(first: string, last: string): string {
+    return [first, last].includes(ProtocolResources.deleteKind) ? last : first;
   }
 }

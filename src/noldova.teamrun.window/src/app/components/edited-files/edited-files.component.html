@@ -43,10 +43,10 @@ LICENSE file in the root directory of this source tree.
               [nolTooltip]="isOpen(edit.path) ? resources.collapseDiffLabel : resources.expandDiffLabel" (click)="toggle(edit.path)"></button>
           }
         </div>
-        @if (isOpen(edit.path)) {
+        @if (isOpen(edit.path) && linesOf(edit.path).length > 0) {
           <div class="diff" [class.wrapped]="isWrapped(edit.path)">
             @for (line of linesOf(edit.path); track $index) {
-              <div [class.reply-start]="startsReply(edit, $index)" [class.added-line]="line.kind === added"
+              <div [class.reply-start]="startsReply(edit.path, $index)" [class.added-line]="line.kind === added"
                 [class.removed-line]="line.kind === removed" [class.meta-line]="line.kind === meta">{{ prefixOf(line.kind) }}{{ line.text }}</div>
             }
           </div>

@@ -21,6 +21,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ClearedPlan } from "../../models/cleared-plan.js";
+import { FoldedReply } from "../../models/folded-reply.js";
 import { HeldContent } from "../../models/held-content.js";
 import { CutEntry } from "../../models/cut-entry.js";
 import { HeldCut } from "../../models/held-cut.js";
@@ -70,14 +71,16 @@ export class MessagesService implements IMessagesService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.pageAsync(params, t));
     const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
-    const messages = !Object.isNull(params.afterSequence)
+    const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
+    const read = !Object.isNull(params.afterSequence)
       ? await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, params.chatId, params.afterSequence, params.limit,
-        length), transaction)
+        length, most), transaction)
       : (Object.isNull(params.beforeSequence)
-        ? await this.listInAsync(MessageQuery.ofPage(Resources.selectNewestMessagesByChat, params.chatId, null, params.limit, length), transaction)
+        ? await this.listInAsync(MessageQuery.ofPage(Resources.selectNewestMessagesByChat, params.chatId, null, params.limit, length, most), transaction)
         : await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesBeforeSequence, params.chatId, params.beforeSequence, params.limit,
-          length), transaction))
-        .toReversed();
+          length, most), transaction));
+    const found = params.shortensSteps ? [...read, ...await this.listFoldedAsync(params, read, transaction)] : read;
+    const messages = Object.isNull(params.afterSequence) ? found.toReversed() : found;
     const first = messages[0];
     const last = messages.at(-1);
     const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(new MessageQuery(Resources.selectEarlierMessageExists, [params.chatId, first.sequence], MessageReach.none), transaction);
@@ -103,7 +106,8 @@ export class MessagesService implements IMessagesService {
   public async readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null> {
     const before = params.beforeSequence ?? Number.MAX_SAFE_INTEGER;
     const records = await this.table.queryAsync(new MessageQuery(Resources.selectMessageDetailsBefore,
-      [before, ProtocolResources.messagePageLength, before, params.messageId], MessageReach.ofMessage(params.messageId)), transaction);
+      [before, params.shortensSteps ? Resources.shortenedReadLength : ProtocolResources.messagePageLength, before, params.messageId],
+      MessageReach.ofMessage(params.messageId)), transaction);
     const [record] = records;
     const [message] = this.table.reader.readAll(records);
     if (Object.isUndefined(record) || Object.isUndefined(message))
@@ -423,6 +427,24 @@ export class MessagesService implements IMessagesService {
 
   private async listInAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly Message[]> {
     return this.table.reader.readAll(await this.table.queryAsync(query, transaction));
+  }
+
+  private async listFoldedAsync(params: MessagePageParams, read: readonly Message[], transaction: SqlTransaction): Promise<readonly Message[]> {
+    const edge = read.at(-1);
+    if (Object.isUndefined(edge) || read.length >= params.limit)
+      return [];
+    const statement = Object.isNull(params.afterSequence) ? Resources.selectMessagesBeforeSequence : Resources.selectMessagesAfterSequenceLimited;
+    const folded: Message[] = [];
+    let { sequence } = edge;
+    for (let left = params.limit - read.length, length = 0; left > 0 && length < Resources.foldedReadLength; left--) {
+      const [record] = await this.table.queryAsync(MessageQuery.ofPage(statement, params.chatId, sequence, 1), transaction);
+      if (Object.isUndefined(record))
+        break;
+      sequence = record.readInteger(Resources.sequenceColumn);
+      length += record.readString(Resources.jsonColumn).length;
+      folded.push(...this.table.reader.readAll([record]).map(t => new FoldedReply(t).message));
+    }
+    return folded;
   }
 
   private static planSequenceOf(message: Message): number {

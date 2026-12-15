@@ -86,11 +86,12 @@ export class EditedFilesComponent {
   }
 
   protected linesOf(path: string): readonly DiffLine[] {
-    const edit = this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
+    const edit = this.shownEditOf(path);
     return !Object.isUndefined(edit) && "lines" in edit ? edit.lines : [];
   }
 
-  protected startsReply(edit: FileEdit | FileChangeSummary, index: number): boolean {
+  protected startsReply(path: string, index: number): boolean {
+    const edit = this.shownEditOf(path);
     return edit instanceof JoinedFileEdit && edit.laterStarts.has(index);
   }
 
@@ -105,6 +106,10 @@ export class EditedFilesComponent {
       default:
         return String.empty;
     }
+  }
+
+  private shownEditOf(path: string): FileEdit | FileChangeSummary | undefined {
+    return this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
   }
 
   private relativeOf(path: string): string {

@@ -10,6 +10,7 @@ import { ApplicationRef, type ComponentRef, EnvironmentInjector, Injector, creat
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   ContentClip,
@@ -17,6 +18,7 @@ import {
   CutRange,
   DetailKind,
   ErrorCode,
+  FileChangeSummary,
   Message,
   MessageAuthor,
   MessageContentReadParams,
@@ -333,7 +335,7 @@ describe("ClippedContentService", () => {
     expect(shown.map(t => service.withLoaded(t).details[0]?.clips.length)).toEqual([1, 0, 0]);
   });
 
-  it("loads only the diffs of the earlier replies a card lists, and keeps them past what the window keeps until the card lets them go", async () => {
+  it("keeps the loaded diffs of the earlier replies a card lists past what the window keeps until the card lets them go", async () => {
     const half = Resources.loadedContentLength / 2 + 1;
     const clips = [new ContentClip("$.\"payload\".\"diff\"", half)];
     const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { diff: "d" }, SampleData.timestamp, null, clips);
@@ -343,12 +345,13 @@ describe("ClippedContentService", () => {
     const three = JoinedFiles.replyOf(3, String.empty).withDetails([change, text]);
     context.answer(MethodName.MessageContentRead, () => new ContentRange("z".repeat(half), half, true).toJson());
 
-    service.loadChanges(service, [one, two]);
-    await Wait.until(() => expect([one, two].map(t => JoinedFiles.clipCounts(service.withLoaded(t)))).toEqual(["0 1", "0 1"]));
+    service.holdChanges(service, [one, two]);
+    await Promise.all([one, two].map(t => service.loadAsync(t, service.changesLeftOf(t))));
+    const held = [one, two].map(t => JoinedFiles.clipCounts(service.withLoaded(t)));
     service.release(service);
     await service.loadAsync(three, [1]);
 
-    expect(ClippedContentService.changesOf(one)).toEqual([1]);
+    expect(held).toEqual(["0 1", "0 1"]);
     expect([one, two, three].map(t => JoinedFiles.clipCounts(service.withLoaded(t)))).toEqual(["1 1", "1 1", "0 1"]);
   });
 
@@ -420,6 +423,46 @@ describe("ClippedContentService", () => {
     await service.loadAsync(fields, [2]);
 
     expect(service.withLoaded(fields).details[0]?.payload).toEqual({ input: { a: 1, b: 2 } });
+  });
+
+  it("names the steps a file's whole diff still waits for, its patch and a cut list of files among them, and no others", () => {
+    const clips = [new ContentClip("$.\"payload\"", 5)];
+    const step = (sequence: number, kind: DetailKind, payload: JsonObject, cuts: readonly ContentClip[] = []): MessageDetail =>
+      new MessageDetail(sequence, kind, "step", payload, SampleData.timestamp, null, cuts.length > 0 ? [] : clips, cuts);
+    const reply = message.withDetails([
+      step(0, DetailKind.Command, { tool: "Edit", toolUseId: "e1", input: { file_path: "a.ts", old_string: "x", new_string: "y" } }),
+      step(1, DetailKind.Note, { toolUseId: "e1", patch: "@@ -1 +1 @@" }),
+      step(2, DetailKind.Command, { output: "o" }),
+      step(3, DetailKind.FileChange, { changes: [{ path: "b.ts", kind: "update", diff: "" }] }),
+      step(4, DetailKind.FileChange, { changes: [] }, [new ContentClip("$.\"payload\".\"changes\"", 5)]),
+      step(5, DetailKind.Command, {}, [new ContentClip("$.\"payload\"", 5)]),
+      step(6, DetailKind.Command, { cells: [] }, [new ContentClip("$.\"payload\".\"cells\"", 5)])]);
+
+    expect(service.changesLeftOf(reply)).toEqual([0, 1, 3, 4, 5]);
+    expect(service.changesLeftOf(reply, "a.ts")).toEqual([0, 1, 4, 5]);
+    expect(service.changesLeftOf(reply, "b.ts")).toEqual([3, 4, 5]);
+    expect(service.changesLeftOf(message.withDetails(message.details.slice(0, 1)))).toEqual([]);
+  });
+
+  it("loads an edit's patch on its own unless the reply's files came with it, whole, and keeps those files and that earlier steps are left", async () => {
+    const total = Resources.outputShownLength + 5;
+    const path = ContentClip.pathOf(["payload", "patch"]);
+    const edit = new MessageDetail(0, DetailKind.Command, "Edit",
+      { tool: "Edit", toolUseId: "e1", input: { file_path: "a.ts", old_string: "x", new_string: "y" } }, SampleData.timestamp);
+    const patch = new MessageDetail(1, DetailKind.Note, "Edited", { toolUseId: "e1", patch: "@@" }, SampleData.timestamp, null, [new ContentClip(path, total)]);
+    const reply = message.withDetails([edit, patch], true).withFiles([new FileChangeSummary("a.ts", "update", 1, 1, true)]);
+    context.answer(MethodName.MessageContentRead, t => MessageContentReadParams.fromJson(t).offset === 0
+      ? new ContentRange("x".repeat(total - 5), total - 5, false).toJson() : new ContentRange("y".repeat(5), total, true).toJson());
+
+    service.loadShown(service, reply, false);
+    const unasked = context.count(MethodName.MessageContentRead);
+    service.loadShown(service, reply);
+    await Wait.until(() => expect(service.withLoaded(reply).details[1]?.isPartial).toBe(false));
+    const loaded = service.withLoaded(reply);
+
+    expect(unasked).toBe(0);
+    expect(loaded.details[1]?.payload).toEqual({ toolUseId: "e1", patch: `${"x".repeat(total - 5)}yyyyy` });
+    expect([loaded.hasEarlierDetails, loaded.files?.map(t => t.path)]).toEqual([true, ["a.ts"]]);
   });
 
   it("says a cut detail failed when a cut read stops moving", async () => {

@@ -1366,6 +1366,8 @@ export class Resources {
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
+  public static readonly foldedStepsLength: number = 16_384;
+  public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
@@ -3445,9 +3447,10 @@ export class Resources {
 
   public static formatMessagePageQuery(condition: string, direction: string): string {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
-    return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) - size AS held `
-      + `FROM (SELECT sequence, min(octet_length(json), ${ProtocolResources.messagePageLength}) AS size ${page} ?)) `
-      + "WHERE held < ?)";
+    return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT size, `
+      + `sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
+      + `FROM (SELECT sequence, min(octet_length(json), ?) AS size ${page} ?)) `
+      + "WHERE total = size OR total <= ?)";
   }
 
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {

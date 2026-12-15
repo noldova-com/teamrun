@@ -8,6 +8,8 @@
 
 import { type WritableSignal, signal } from "@angular/core";
 
+import type { Message } from "@noldova/teamrun.protocol";
+
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { HistoryReadQueue } from "./history-read-queue";
 import type { MessageIndexEntry } from "./message-index-entry";
@@ -20,6 +22,8 @@ export class ConversationWindow {
   public readonly pendingPosition: WritableSignal<ReadingPosition | null> = signal(null);
   public readonly isLoaded: WritableSignal<boolean> = signal(false);
   public readonly reads: HistoryReadQueue = new HistoryReadQueue();
+  public readonly rests: Message[] = [];
+  public isReadingRests: boolean = false;
   public holders: number = 0;
   public generation: number = 0;
   public loading: Promise<boolean> | null = null;

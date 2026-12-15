@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentRange, ErrorCode, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ContentRange, ErrorCode, FileChangeSummary, MessageContentReadParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
@@ -159,5 +160,28 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
     expect(loading).toEqual(["Edited 1 file +1 -1"]);
     expect(feed.all(".clipped-note, .clipped-retry")).toEqual([]);
+  });
+
+  it("adds up the counts shortened replies came with, and reads only an opened file's diffs, from each of the replies that changed it", async () => {
+    const diff = "@@ -1 +1,2 @@\n-one\n+two\n+three\n";
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(diff, diff.length, true).toJson());
+    joined.shortened("I fixed the link.", 1, [new FileChangeSummary("a.ts", "update", 7, 2, true), new FileChangeSummary("c.ts", "update", 5, 1, true)],
+      JoinedFiles.cut("a.ts", diff), JoinedFiles.cut("c.ts", diff, 1))
+      .reply("I fixed it again.", 2, second)
+      .shortened("I dropped c.ts.", 3, [new FileChangeSummary("c.ts", "delete", 0, 9, true)], JoinedFiles.cut("c.ts", diff));
+    await feed.openAsync();
+    await joined.openListAsync();
+    const counts = joined.files;
+    const unopened = feed.context.count(MethodName.MessageContentRead);
+
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]));
+    const reads = feed.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters)).map(t => `${t.messageId} ${t.sequence}`);
+    await joined.openFileAsync("c.ts");
+    await Wait.until(() => expect(joined.lines).toHaveLength(15));
+
+    expect([counts, joined.files]).toEqual([["a.ts Edited +8 -3", "c.ts Deleted +5 -10"], ["a.ts Edited +8 -3", "c.ts Deleted +5 -10"]]);
+    expect([unopened, reads, feed.context.count(MethodName.MessageContentRead)]).toEqual([0, ["m1 0"], 3]);
   });
 });

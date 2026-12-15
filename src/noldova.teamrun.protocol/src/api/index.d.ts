@@ -5586,6 +5586,11 @@ export declare class Message {
    */
   public readonly hasEarlierDetails: boolean;
   /**
+   * The files the whole reply changed, each with the lines it added and removed, on a message the runtime shortened or cut by its details,
+   * whose own details then no longer give them; `null` on every other message, and then omitted from JSON.
+   */
+  public readonly files: readonly FileChangeSummary[] | null;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5653,6 +5658,7 @@ export declare class Message {
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
+   * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5679,7 +5685,8 @@ export declare class Message {
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
-    hasEarlierDetails?: boolean);
+    hasEarlierDetails?: boolean,
+    files?: readonly FileChangeSummary[] | null);
 
   /**
    * Reads a message from untrusted JSON.
@@ -5738,12 +5745,19 @@ export declare class Message {
   public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message;
 
   /**
-   * A copy with these details in place of the message's own.
+   * A copy with these details in place of the message's own, without `files`, which were those of the details it had.
    * @param details The details.
    * @param hasEarlierDetails Whether details before these were cut off; false by default.
    * @returns The copy.
    */
   public withDetails(details: readonly MessageDetail[], hasEarlierDetails?: boolean): Message;
+
+  /**
+   * A copy that carries the files the whole reply changed.
+   * @param files The files; `null` when the message's own details give them.
+   * @returns The copy.
+   */
+  public withFiles(files: readonly FileChangeSummary[] | null): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -11630,17 +11644,23 @@ export declare class MessageDetailsPageParams {
   public readonly beforeSequence: number | null;
 
   /**
+   * Whether the steps' long strings are shortened, each named in its detail's `clips`, so one page carries more steps; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
+
+  /**
    * Initializes the parameters.
    * @param messageId The `Message` id.
    * @param beforeSequence The first detail sequence the reader holds, or `null`.
+   * @param shortensSteps Whether the steps' long strings are shortened.
    * @throws ArgumentException when `messageId` is blank.
    * @throws ArgumentOutOfRangeException when `beforeSequence` is not null and not a non-negative integer.
    */
-  public constructor(messageId: string, beforeSequence: number | null);
+  public constructor(messageId: string, beforeSequence: number | null, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `messageId` and `beforeSequence`.
+   * @param value The untrusted value, expected to carry `messageId`, `beforeSequence`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type; the exception names the
@@ -13452,12 +13472,38 @@ export declare class FileChangeReader {
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
   /**
-   * Gathers the edits of one file, as for a card that lists the files of several replies.
-   * @param edits The edits of the replies, in the order the replies came.
+   * Gathers the edits of one file, or their counts, as for a card that lists the files of several replies.
+   * @param edits The edits of the replies, or their counts, in the order the replies came.
    * @returns One list per file in first-seen order, each with that file's edits in their order; paths are the same file as in `editsOf`, so a
    * Windows path matches in any case and with either separator.
    */
-  public byFile(edits: readonly FileEdit[]): readonly (readonly FileEdit[])[];
+  public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[];
+  /**
+   * Tells whether two paths name the same file.
+   * @param path A changed file's path.
+   * @param other Another changed file's path.
+   * @returns Whether they are the same file as in `editsOf`, so a Windows path matches in any case and with either separator.
+   */
+  public isSameFile(path: string, other: string): boolean;
+  /**
+   * Counts the changes a reply's edited-files card lists.
+   * @param details The reply's whole recorded details, in order.
+   * @returns The files `editedFilesOf` gives, then those `commandOutputsOf` gives, which are marked as command output.
+   */
+  public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[];
+  /**
+   * Finds the details a reply's changes are read from: the steps that changed a file, and the results that hold their patches.
+   * @param details The recorded details, in order.
+   * @param path The file whose changes to find; `null`, the default, for every file.
+   * @returns The details' sequence numbers, in order.
+   */
+  public sequencesOf(details: readonly MessageDetail[], path?: string | null): readonly number[];
+  /**
+   * Tells the details a reply's changes can be read from by their payload's fields alone, so the others needn't be read.
+   * @param payload A recorded detail's payload.
+   * @returns Whether it lists changes, holds a patch, or is a tool's call on a file.
+   */
+  public mayChangeFiles(payload: JsonValue): boolean;
 }
 
 /**

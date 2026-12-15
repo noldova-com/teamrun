@@ -3371,8 +3371,9 @@ export class ChatStoreService {
   private async readRestAsync(message: Message): Promise<Message> {
     let details = message.details;
     let before = ChatStoreService.contiguousStartOf(details);
+    const shortensSteps = !Object.isNull(message.endedAt);
     for (let read = message; read.hasEarlierDetails;) {
-      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, before).toJson());
+      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, before, shortensSteps).toJson());
       if (Object.isNull(value))
         break;
       read = Message.fromJson(value);
@@ -3385,7 +3386,7 @@ export class ChatStoreService {
 
   private withHeldDetails(message: Message): Message {
     const held = message.hasEarlierDetails ? this.heldMessage(message) : null;
-    return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true);
+    return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true).withFiles(message.files);
   }
 
   private heldMessage(message: Message): Message | null {
@@ -3394,27 +3395,42 @@ export class ChatStoreService {
 
   private completeRests(messages: readonly Message[]): void {
     for (const message of messages.filter(t => t.hasEarlierDetails))
-      this.readRestLater(message, message);
+      void this.readRestLater(message, message);
+  }
+
+  private async completeRestsInTurnAsync(window: ConversationWindow, messages: readonly Message[]): Promise<void> {
+    window.rests.push(...messages.filter(t => t.hasEarlierDetails));
+    if (window.isReadingRests)
+      return;
+    window.isReadingRests = true;
+    try {
+      for (let next = window.rests.pop(); !Object.isUndefined(next) && this.isHeld(window); next = window.rests.pop())
+        await this.readRestLater(next, next);
+    }
+    finally {
+      window.isReadingRests = false;
+    }
   }
 
   private completeLater(message: Message): void {
     const start = message.hasEarlierDetails ? this.heldMessage(message) : null;
     if (!Object.isNull(start))
-      this.readRestLater(message, start);
+      void this.readRestLater(message, start);
   }
 
-  private readRestLater(message: Message, start: Message): void {
+  private readRestLater(message: Message, start: Message): Promise<void> {
     if (this.completingMessages.has(message.id)) {
       this.recompletingMessages.add(message.id);
-      return;
+      return Promise.resolve();
     }
     this.completingMessages.add(message.id);
-    void this.readRestAsync(start)
+    return this.readRestAsync(start)
       .then(read => {
         const held = this.heldMessage(read);
         if (Object.isNull(held) || !held.hasEarlierDetails)
           return;
-        const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id));
+        const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id))
+          .withFiles(held.files);
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
@@ -3464,7 +3480,9 @@ export class ChatStoreService {
     finally {
       index.endRead(start, end);
     }
-    this.completeRests(page.messages);
+    if (!isWhole)
+      abort.throwIfAborted();
+    void this.completeRestsInTurnAsync(window, page.messages);
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
       this.rememberBlock(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));

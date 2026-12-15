@@ -18,20 +18,18 @@ import {
   ApprovalStatus,
   ContentClip,
   DetailKind,
+  FileChangeReader,
   MessageDelivery,
   MessageSendParams,
   WaitingMessage,
   Message,
-  MessageAuthor,
   MessageDetail,
   MessageContentReadParams,
+  MessageDetailsPageParams,
   MessageListParams,
   MessagePage,
   MessagePageParams,
-  MessageStatus,
   MethodName,
-  ObservedSettings,
-  Provenance,
   ReplyPage,
   ReplySummary,
   RequestedSettings,
@@ -46,7 +44,7 @@ import { WireItems } from "../fixtures/wire-items.fixture.js";
 export class WireContentTests {
   @TestMethod
   public leavesAMessageWithinTheLimitsUnchanged(): void {
-    const message = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { output: "o".repeat(200_000) }, "t")]);
+    const message = WireItems.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { output: "o".repeat(200_000) }, "t")]);
 
     const reply = WireContent.replyOf(MethodName.MessageDetails, { messageId: message.id }, message.toJson());
 
@@ -56,7 +54,7 @@ export class WireContentTests {
   @TestMethod
   public clipsAValueOverTheClipLengthToAPreviewAndNamesItsPath(): void {
     const output = "o".repeat(ProtocolResources.contentClipLength + 1);
-    const message = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { output: ["first", output] }, "t")]);
+    const message = WireItems.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { output: ["first", output] }, "t")]);
 
     const clipped = Message.fromJson(WireContent.replyOf(MethodName.MessageDetails, { messageId: message.id }, message.toJson()));
     const detail = clipped.details[0];
@@ -70,7 +68,7 @@ export class WireContentTests {
   @TestMethod
   public clipsTheLargestValuesUntilAMessageFitsThePageLength(): void {
     const details = [0, 1, 2, 3, 4, 5, 6].map(t => new MessageDetail(t, DetailKind.Command, "$ run", { output: String(t).repeat(200_000 + t) }, "t"));
-    const message = WireContentTests.message(1, details);
+    const message = WireItems.message(1, details);
 
     const reply = WireContent.replyOf(MethodName.MessageDetails, { messageId: message.id }, message.toJson());
     const clipped = Message.fromJson(reply);
@@ -86,7 +84,7 @@ export class WireContentTests {
     const detail = new MessageDetail(0, DetailKind.Text, text, null, "t");
 
     const event = WireContent.eventOf({ messageId: "m1", detail: detail.toJson() });
-    const list = WireContent.replyOf(MethodName.MessageList, null, [WireContentTests.message(1, [detail]).toJson(), WireContentTests.message(2, []).toJson()]);
+    const list = WireContent.replyOf(MethodName.MessageList, null, [WireItems.message(1, [detail]).toJson(), WireItems.message(2, []).toJson()]);
 
     Assert.isTrue(WireContent.lengthOf(event) < ProtocolResources.contentPreviewLength * 2);
     Assert.isTrue(WireContent.lengthOf(list) < ProtocolResources.contentPreviewLength * 3);
@@ -96,7 +94,7 @@ export class WireContentTests {
   @TestMethod
   public clipsAValueUnderAKeyWithAQuoteByAnEscapedPath(): void {
     const payload = { ["a\"b"]: "q".repeat(ProtocolResources.contentClipLength + 1) };
-    const message = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", payload, "t")]);
+    const message = WireItems.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", payload, "t")]);
 
     const clipped = Message.fromJson(WireContent.replyOf(MethodName.MessageDetails, { messageId: message.id }, message.toJson()));
     const clip = clipped.details[0]?.clips[0];
@@ -109,7 +107,7 @@ export class WireContentTests {
   @TestMethod
   public keepsAPreviewWholeAtASurrogatePair(): void {
     const text = `${"a".repeat(ProtocolResources.contentPreviewLength - 1)}😀${"b".repeat(ProtocolResources.contentClipLength)}`;
-    const message = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Text, text, null, "t")]);
+    const message = WireItems.message(1, [new MessageDetail(0, DetailKind.Text, text, null, "t")]);
 
     const clipped = Message.fromJson(WireContent.replyOf(MethodName.MessageDetails, { messageId: message.id }, message.toJson()));
 
@@ -142,11 +140,12 @@ export class WireContentTests {
   @TestMethod
   public cutsAListAtThePageLengthFromTheOldestEndKeepingAtLeastOneMessage(): void {
     const messages = [1, 2, 3, 4].map(t => WireContentTests.large(t).toJson());
-    const big = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { lines: Array.from({ length: 300 }, () => "q".repeat(ProtocolResources.contentPreviewLength)) }, "t")]);
-    const small = [1, 2, 3].map(t => WireContentTests.message(t, []).toJson());
+    const big = WireItems.message(1, [new MessageDetail(0, DetailKind.Command, "$ run",
+      { lines: Array.from({ length: 300 }, () => "q".repeat(ProtocolResources.contentPreviewLength)) }, "t")]);
+    const small = [1, 2, 3].map(t => WireItems.message(t, []).toJson());
 
     const cut = WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), messages);
-    const one = WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), [big.toJson(), WireContentTests.message(2, []).toJson()]);
+    const one = WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), [big.toJson(), WireItems.message(2, []).toJson()]);
 
     Assert.areEqual(JSON.stringify(messages.slice(0, 2)), JSON.stringify(cut));
     Assert.isTrue(Array.isArray(one) && one.length === 1 && WireContent.lengthOf(one) <= ProtocolResources.messagePageLength);
@@ -157,9 +156,10 @@ export class WireContentTests {
 
   @TestMethod
   public keepsAtLeastOneMessageAndAPageThatFits(): void {
-    const big = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { lines: Array.from({ length: 300 }, () => "q".repeat(ProtocolResources.contentPreviewLength)) }, "t")]);
-    const first = new MessagePage([big, WireContentTests.message(2, [])], false, false, 2);
-    const small = new MessagePage([1, 2, 3].map(t => WireContentTests.message(t, [])), false, false, 3);
+    const big = WireItems.message(1, [new MessageDetail(0, DetailKind.Command, "$ run",
+      { lines: Array.from({ length: 300 }, () => "q".repeat(ProtocolResources.contentPreviewLength)) }, "t")]);
+    const first = new MessagePage([big, WireItems.message(2, [])], false, false, 2);
+    const small = new MessagePage([1, 2, 3].map(t => WireItems.message(t, [])), false, false, 3);
     const forward = new MessagePageParams("c1", null, 0, 50).toJson();
 
     const cut = MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, forward, first.toJson()));
@@ -198,7 +198,7 @@ export class WireContentTests {
   @TestMethod
   public shortensStepsNoFurtherThanAPageNeedsAndLeavesAPageThatFitsAsItIs(): void {
     const small = new MessagePage([WireContentTests.stepped(0)], false, false, 1);
-    const many = new MessagePage(Array.from({ length: 10 }, (_, index) => WireContentTests.message(index, Array.from({ length: 200 }, (_, step) =>
+    const many = new MessagePage(Array.from({ length: 10 }, (_, index) => WireItems.message(index, Array.from({ length: 200 }, (_, step) =>
       new MessageDetail(step, DetailKind.Command, "$ run", { output: "o".repeat(1_000) }, "t")))), false, false, 10);
     const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
 
@@ -214,7 +214,7 @@ export class WireContentTests {
   @TestMethod
   public cutsAReplyPanelPageFromTheEndItReadsAndSaysMoreFollow(): void {
     const page = new ReplyPage(Array.from({ length: 50 }, (_, index) => new ReplySummary(WireContentTests.large(50 - index), [])), false, false);
-    const small = new ReplyPage([new ReplySummary(WireContentTests.message(1, []), [])], false, false);
+    const small = new ReplyPage([new ReplySummary(WireItems.message(1, []), [])], false, false);
     const backward = new MessagePageParams("c1", null, null, 50).toJson();
     const forward = new MessagePageParams("c1", null, 0, 50).toJson();
 
@@ -251,7 +251,7 @@ export class WireContentTests {
   @TestMethod
   public leavesAPageWithoutMessagesAndADetailThatIsNoObjectAsTheyAre(): void {
     const long = new MessageDetail(1, DetailKind.Text, "t".repeat(ProtocolResources.contentClipLength + 1), null, "t");
-    const message = { ...WireContentTests.message(1, [long]).toJson(), details: [7, long.toJson()] };
+    const message = { ...WireItems.message(1, [long]).toJson(), details: [7, long.toJson()] };
     const params = new MessagePageParams("c1", null, null, 50).toJson();
 
     const reply = WireContent.replyOf(MethodName.MessageDetails, null, message);
@@ -279,7 +279,7 @@ export class WireContentTests {
   @TestMethod
   public cutsAMessageOfManySmallStringsByItsDetailsToItsLatestSoItsEarlierStepsReadBack(): void {
     const details = Array.from({ length: 5_000 }, (_, index) => new MessageDetail(index, DetailKind.Command, "$ run", { output: "s".repeat(3_500) }, "t"));
-    const message = WireContentTests.message(1, details);
+    const message = WireItems.message(1, details);
 
     const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, beforeSequence: null }, message.toJson());
     const cut = Message.fromJson(reply);
@@ -295,9 +295,9 @@ export class WireContentTests {
 
   @TestMethod
   public cutsEveryOpenReplyToItsShareOfThePageLengthKeepingThemAll(): void {
-    const open = Array.from({ length: 20 }, (_, index) => WireContentTests.message(index, Array.from({ length: 300 }, (__, detail) =>
+    const open = Array.from({ length: 20 }, (_, index) => WireItems.message(index, Array.from({ length: 300 }, (__, detail) =>
       new MessageDetail(detail, DetailKind.Command, "$ run", { output: "o".repeat(3_500) }, "t"))));
-    const small = [WireContentTests.message(1, [])];
+    const small = [WireItems.message(1, [])];
 
     const reply = WireContent.replyOf(MethodName.MessageListOpen, null, open.map(t => t.toJson()));
     const cut = Array.isArray(reply) ? reply.map(t => Message.fromJson(t)) : [];
@@ -352,7 +352,7 @@ export class WireContentTests {
     const lines = Array.from({ length: 400 }, (_, index) => `${String(index).padStart(3, "0")}${"l".repeat(3_497)}`);
     const big = "b".repeat(5_000);
     const detail = new MessageDetail(0, DetailKind.Command, "$ run", { big, lines }, "t");
-    const message = WireContentTests.message(1, [detail]);
+    const message = WireItems.message(1, [detail]);
 
     const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, beforeSequence: null }, message.toJson());
     const event = WireContent.eventOf({ messageId: message.id, detail: detail.toJson() });
@@ -582,9 +582,10 @@ export class WireContentTests {
 
   @TestMethod
   public leavesAMessageOverThePageLengthWithOneDetailThatIsNoObjectAsItIs(): void {
-    const message = { ...WireContentTests.message(1, []).toJson(), details: ["x".repeat(ProtocolResources.messagePageLength)] };
+    const message = { ...WireItems.message(1, []).toJson(), details: ["x".repeat(ProtocolResources.messagePageLength)] };
 
-    Assert.areEqual(JSON.stringify(message), JSON.stringify(WireContent.replyOf(MethodName.MessageDetailsPage, null, message)));
+    Assert.areEqual(JSON.stringify(message),
+      JSON.stringify(WireContent.replyOf(MethodName.MessageDetailsPage, new MessageDetailsPageParams("m1", null).toJson(), message)));
   }
 
   @TestMethod
@@ -612,7 +613,7 @@ export class WireContentTests {
   public leavesOutTheLongStringsOfManySmallStepsRatherThanMessagesAndKeepsTheirShortStringsWhole(): void {
     const steps = Array.from({ length: 100 }, (_, index) => new MessageDetail(index, DetailKind.Command, `npm run step-${String(index)}\n${"o".repeat(300)}`,
       { command: `npm run step-${String(index)}`, output: "o".repeat(1_000), url: "u".repeat(100), exitCode: 0 }, "t"));
-    const page = new MessagePage(Array.from({ length: 50 }, (_, index) => WireContentTests.message(index, index % 2 === 1 ? steps
+    const page = new MessagePage(Array.from({ length: 50 }, (_, index) => WireItems.message(index, index % 2 === 1 ? steps
       : [new MessageDetail(0, DetailKind.Text, "Question?", null, "t")])), false, false, 50);
     const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
 
@@ -627,6 +628,109 @@ export class WireContentTests {
       [step.text, ...step.clips.map(t => `${t.path}:${String(t.length)}`)].join(" "));
   }
 
+  @TestMethod
+  public shortensAPageWhoseTextsFitButWhoseFieldsAndPunctuationMakeItTooLong(): void {
+    const page = new MessagePage(Array.from({ length: 10 }, (_, index) => WireItems.message(index, Array.from({ length: 200 }, (_, step) =>
+      new MessageDetail(step, DetailKind.Command, "$ run", { output: "o".repeat(450) }, "t")))), false, false, 10);
+    const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
+
+    const shortened = MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, asked, page.toJson()));
+
+    Assert.isTrue(10 * 200 * 450 < ProtocolResources.messagePageLength && WireContent.lengthOf(page.toJson()) > ProtocolResources.messagePageLength);
+    Assert.areEqual("10 false", `${String(shortened.messages.length)} ${String(shortened.hasEarlier)}`);
+    Assert.isTrue(shortened.messages.every(t => t.details.length === 200 && t.details.every(u => u.clips.length === 1)));
+  }
+
+  @TestMethod
+  public shortensEditsAndSendsTheFilesEachWholeReplyChangedWithTheirCounts(): void {
+    const patch = `@@ -0,0 +1,1000 @@\n${"+a new line\n".repeat(1_000)}`;
+    const diff = `@@ -1,900 +1,900 @@\n${"-an old line\n+a changed line\n".repeat(900)}`;
+    const details = [new MessageDetail(0, DetailKind.Command, "Write",
+        { tool: "Write", toolUseId: "e1", input: { file_path: "a.txt", content: "a new line\n".repeat(1_000) } }, "t"),
+      new MessageDetail(1, DetailKind.Note, "Wrote a.txt", { toolUseId: "e1", isError: false, patch }, "t"),
+      new MessageDetail(2, DetailKind.Command, "Edit",
+        { tool: "Edit", toolUseId: "e2", input: { file_path: "b.txt", old_string: "b\n".repeat(3_000), new_string: "c\n".repeat(2_000) } }, "t"),
+      new MessageDetail(3, DetailKind.FileChange, `Changed files\n${"a file\n".repeat(400)}`,
+        { changes: [{ path: "c.txt", kind: "update", diff }, { path: "d.txt", kind: "add", diff: "d\n".repeat(4_000) }] }, "t"),
+      new MessageDetail(4, DetailKind.FileChange, "Changed files",
+        { source: "workingTree", changes: [{ path: "e.log", kind: "add", diff: patch, commandOutput: true }] }, "t"),
+      new MessageDetail(5, DetailKind.Text, "Done.", null, "t")];
+    const page = new MessagePage(Array.from({ length: 50 }, (_, index) => WireItems.message(index, details)), false, false, 50);
+
+    const asked = new MessagePageParams("c1", null, null, 50, true).toJson();
+    const reply = WireContent.replyOf(MethodName.MessagePage, asked, page.toJson());
+    const shortened = MessagePage.fromJson(reply);
+    const reader = new FileChangeReader();
+    const kindsOf = (message: Message): string => reader.editsOf(message).map(t => `${t.path}:${t.kind}`).join(",");
+    const counts = "a.txt +1000 -0,b.txt +2001 -3001,c.txt +900 -900,d.txt +4000 -0,e.log +1000 -0";
+
+    Assert.isTrue(WireContent.lengthOf(page.toJson()) > 3 * ProtocolResources.messagePageLength
+      && WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
+    Assert.areEqual("50 false", `${String(shortened.messages.length)} ${String(shortened.hasEarlier)}`);
+    Assert.isTrue(shortened.messages.every(t => !t.hasEarlierDetails && t.details.length === details.length));
+    Assert.areEqual(counts, reader.summariesIn(details).map(t => `${t.path} +${String(t.additions)} -${String(t.deletions)}`).join(","));
+    for (const message of shortened.messages) {
+      Assert.areEqual(JSON.stringify(reader.summariesIn(details)), JSON.stringify(message.files));
+      Assert.areEqual(kindsOf(WireItems.message(0, details)), kindsOf(message));
+      Assert.areEqual("0,1,2,3,4", message.details.filter(t => t.isPartial).map(t => t.sequence).join(","));
+      Assert.isTrue(WireContentTests.at(message.details, 3).text.startsWith("Changed files"));
+    }
+  }
+
+  @TestMethod
+  public keepsAStepWholeWhoseOnlyLongStringIsAPatchOfOneLine(): void {
+    const patch = `@@ -1 +1 @@${"h".repeat(5_000)}`;
+    const page = new MessagePage(Array.from({ length: 10 }, (_, index) => WireItems.message(index, [
+      new MessageDetail(0, DetailKind.Note, "Edited", { toolUseId: "e1", patch }, "t"),
+      new MessageDetail(1, DetailKind.Command, "npm test", { output: "o".repeat(200_000) }, "t")])), false, false, 10);
+
+    const reply = WireContent.replyOf(MethodName.MessagePage, new MessagePageParams("c1", null, null, 50, true).toJson(), page.toJson());
+
+    Assert.isTrue(MessagePage.fromJson(reply).messages.every(t => JSON.stringify(t.details[0]?.payload) === JSON.stringify({ toolUseId: "e1", patch })
+      && WireContentTests.at(t.details, 1).isPartial && Object.isNull(t.files)));
+  }
+
+  @TestMethod
+  public sendsTheFilesAReplyChangedWhenItClipsADiffOrLeavesItsEarlierDetailsOutAndNoneOtherwise(): void {
+    const changed = (length: number): MessageDetail[] => [new MessageDetail(0, DetailKind.FileChange, "Changed files",
+      { changes: [{ path: "a.txt", kind: "update", diff: `@@ -1 +1 @@\n${"+line\n".repeat(length)}` }] }, "t"),
+      new MessageDetail(1, DetailKind.Text, "Done.", null, "t")];
+    const filesOf = (method: string, message: Message): string => {
+      const reply = WireContent.replyOf(method, new MessagePageParams("c1", null, null, 50).toJson(), [message.toJson()]);
+      const [sent] = Array.isArray(reply) ? reply.map(t => Message.fromJson(t)) : [];
+      return `${String(sent?.hasEarlierDetails)} ${String(sent?.files?.map(t => `${t.path} +${String(t.additions)}`).join())}`;
+    };
+    const cut = [...changed(1_000),
+      ...Array.from({ length: 300 }, (_, index) => new MessageDetail(2 + index, DetailKind.Command, "o".repeat(4_000), null, "t"))];
+
+    Assert.areEqual("false undefined", filesOf(MethodName.MessageListOpen, WireItems.message(1, changed(1_000))));
+    Assert.areEqual("false a.txt +100000", filesOf(MethodName.MessageListOpen, WireItems.message(1, changed(100_000))));
+    Assert.areEqual("true a.txt +1000", filesOf(MethodName.MessageList, WireItems.message(1, cut)));
+    Assert.areEqual("true undefined", filesOf(MethodName.MessageList, WireItems.message(1, cut).withDetails(cut, true)));
+    const share = WireContent.replyOf(MethodName.MessageListOpen, {},
+      [WireItems.message(1, cut.slice(0, 200)).toJson(), WireItems.message(2, cut.slice(0, 200)).toJson()]);
+    Assert.areEqual("a.txt +1000,a.txt +1000", (Array.isArray(share) ? share : []).map(t => Message.fromJson(t)).filter(t => t.hasEarlierDetails)
+      .flatMap(t => (t.files ?? []).map(u => `${u.path} +${String(u.additions)}`)).join(","));
+  }
+
+  @TestMethod
+  public shortensAReplysEarlierStepsWhenAskedAndNeverCountsThePartsChangesAsTheReplys(): void {
+    const diff = "+line\n".repeat(60_000);
+    const part = WireItems.message(1, [new MessageDetail(0, DetailKind.FileChange, "a.txt", { changes: [{ path: "a.txt", kind: "update", diff }] }, "t"),
+      new MessageDetail(1, DetailKind.Command, "npm test", { output: "o".repeat(5_000) }, "t"),
+      new MessageDetail(2, DetailKind.Text, "w".repeat(5_000), null, "t")]);
+    const read = (method: string, params: JsonValue): Message => Message.fromJson(WireContent.replyOf(method, params, part.toJson()));
+
+    const whole = read(MethodName.MessageDetailsPage, new MessageDetailsPageParams("m1", 3).toJson());
+    const shortened = read(MethodName.MessageDetailsPage, new MessageDetailsPageParams("m1", 3, true).toJson());
+    const after = read(MethodName.MessageDetailsAfter, { messageId: "m1", afterSequence: 0, sequences: [] });
+
+    Assert.areEqual("0 01", [whole, shortened].map(t => t.details.filter(u => u.isPartial).map(u => u.sequence).join("")).join(" "));
+    Assert.isTrue(WireContent.lengthOf(shortened.toJson()) < 7_000 && shortened.details[2]?.text.length === 5_000);
+    Assert.isTrue([whole, shortened, after].every(t => Object.isNull(t.files)));
+    Assert.isNull(WireContent.replyOf(MethodName.MessageDetailsPage, new MessageDetailsPageParams("m1", null, true).toJson(), null));
+  }
+
   private static at<T>(items: readonly T[], index: number): T {
     const item = items[index];
     Assert.isDefined(item);
@@ -634,7 +738,7 @@ export class WireContentTests {
   }
 
   private static stepped(sequence: number): Message {
-    return WireContentTests.message(sequence, [
+    return WireItems.message(sequence, [
       new MessageDetail(0, DetailKind.Command, `npm test\n${"o".repeat(6_000)}`,
         { command: "c".repeat(5_000), title: "t".repeat(5_000), output: "o".repeat(6_000) }, "t"),
       new MessageDetail(1, DetailKind.Note, "Read", { tool: "Read", toolUseId: "u1", data: "d".repeat(5_000) }, "t"),
@@ -647,11 +751,6 @@ export class WireContentTests {
   }
 
   private static large(sequence: number): Message {
-    return WireContentTests.message(sequence, [0, 1].map(t => new MessageDetail(t, DetailKind.Command, "$ run", { output: "o".repeat(200_000) }, "t")));
-  }
-
-  private static message(sequence: number, details: readonly MessageDetail[]): Message {
-    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed, details, provenance, "t", "t", "t");
+    return WireItems.message(sequence, [0, 1].map(t => new MessageDetail(t, DetailKind.Command, "$ run", { output: "o".repeat(200_000) }, "t")));
   }
 }

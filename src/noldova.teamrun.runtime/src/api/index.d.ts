@@ -3367,7 +3367,9 @@ export declare class EventForwarder implements IEventListener {
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
  * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its latest details, at least
  * one, while they fit, and sets `hasEarlierDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
- * every message even with no details. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
+ * every message even with no details. A message whose details it clips, shortens or leaves out comes with `files`, what its whole details changed;
+ * a `MessageDetailsPage` or `MessageDetailsAfter` reply, which holds only part of them, never does, and the first has its steps' strings cut to
+ * `Resources.contentShortPreviewLength` (protocol) when its params set `shortensSteps`. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
  * approval it holds. A chat's waiting list keeps as many from its first, at least one, and sets `hasLater`.

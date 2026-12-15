@@ -300,7 +300,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.filesSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-edited-files [edits]="edits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
+      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">
@@ -308,7 +308,7 @@ LICENSE file in the root directory of this source tree.
       <p class="clipped-note nol-teamrun-note-line" role="status">
         <span class="nol-teamrun-note-line-text">{{ clippedChangesState() === failed ? resources.clippedDiffsNote : resources.loadingRestLabel }}</span>
         @if (clippedChangesState() === failed) {
-          <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClippedChanges()">{{ resources.retryLabel }}</button>
+          <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="loadChanges()">{{ resources.retryLabel }}</button>
         }
       </p>
     }

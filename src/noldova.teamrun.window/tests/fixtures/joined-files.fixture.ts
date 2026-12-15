@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentClip, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { ContentClip, DetailKind, type FileChangeSummary, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { CardGaps } from "./card-gaps.fixture";
 import { MessageGlyphs } from "./message-glyphs.fixture";
@@ -48,8 +48,8 @@ export class JoinedFiles {
     return new MessageDetail(sequence, DetailKind.FileChange, "Changed files", { changes: [{ path, kind, diff }] }, SampleData.timestamp);
   }
 
-  public static cut(path: string, diff: string): MessageDetail {
-    return new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes: [{ path, kind: "update", diff: "@@" }] }, SampleData.timestamp, null,
+  public static cut(path: string, diff: string, sequence: number = 0): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.FileChange, "Changed files", { changes: [{ path, kind: "update", diff: "@@" }] }, SampleData.timestamp, null,
       [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diff.length)]);
   }
 
@@ -74,6 +74,11 @@ export class JoinedFiles {
 
   public reply(text: string, minute: number, ...edits: readonly MessageDetail[]): this {
     this.feed.replyWith([...edits, JoinedFiles.said(text, edits.length + 1)], minute);
+    return this;
+  }
+
+  public shortened(text: string, minute: number, files: readonly FileChangeSummary[], ...edits: readonly MessageDetail[]): this {
+    this.feed.shortened([...edits, JoinedFiles.said(text, edits.length + 1)], minute, files);
     return this;
   }
 

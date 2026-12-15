@@ -13,42 +13,55 @@ import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { test } from "./fixtures/teamrun-app.fixture.ts";
-import type { MessagePageReads } from "./types/message-page-reads.ts";
 
 const MESSAGES = 600;
 const BLOCK = 50;
+const FILES = "nol-teamrun-edited-files";
+const READING_REST = "Reading this reply's earlier steps";
 const BLOCKS: readonly number[] = [6, 1, 9, 3, 7, 2];
-const REQUEST_CHANNEL = "desktop:request";
-const PAGE_METHOD = "teamrun.messagePage";
 
-function emptyShareOf(view: Element): number {
-  const box = view.getBoundingClientRect();
-  const slots = [...view.querySelectorAll(".nol-virtual-list-slot")].filter(t => {
-    const { top, bottom } = t.getBoundingClientRect();
-    return bottom > box.top && top < box.bottom;
-  });
-  if (slots.length === 0)
-    return 1;
-  const empty = slots.filter(t => !t.querySelector(".nol-virtual-list-row > *")).map(t => t.getBoundingClientRect());
-  return empty.reduce((sum, t) => sum + Math.min(t.bottom, box.bottom) - Math.max(t.top, box.top), 0) / box.height;
-}
+const LINE = "a line of made-up output, number 0123456789\n";
 
 class Load {
   public readonly name: string;
   public readonly steps: number;
-  public readonly stepLength: number;
+  public readonly lines: number;
+  public readonly kind: string;
 
-  public constructor(name: string, steps: number, stepLength: number) {
+  public constructor(name: string, steps: number, lines: number, kind: string = "Command") {
+    this.kind = kind;
     this.name = name;
     this.steps = steps;
-    this.stepLength = stepLength;
+    this.lines = lines;
+  }
+
+  public get addedLines(): number | null {
+    return this.kind === "Command" ? null : this.steps * this.lines;
+  }
+
+  public detailsAt(index: number, at: string): Record<string, unknown>[] {
+    const text = LINE.repeat(this.lines);
+    const file = `file-${String(index)}.txt`;
+    switch (this.kind) {
+      case "FileChange":
+        return [{ sequence: index, kind: "FileChange", text: file, createdAt: at, payload: { changes: [{ path: file, kind: "add", diff: text }] } }];
+      case "Patch":
+        return [{ sequence: 2 * index, kind: "Command", text: `Write: ${file}`, createdAt: at,
+          payload: { tool: "Write", toolUseId: `write-${String(index)}`, input: { file_path: file, content: text } } },
+        { sequence: 2 * index + 1, kind: "Note", text: `Wrote ${file}`, createdAt: at,
+          payload: { toolUseId: `write-${String(index)}`, isError: false, patch: `@@ -0,0 +1,${String(this.lines)} @@\n${`+${LINE}`.repeat(this.lines)}` } }];
+      default:
+        return [{ sequence: index, kind: "Command", text: `npm run step-${String(index)}`, createdAt: at,
+          payload: { command: `npm run step-${String(index)}`, output: text, exitCode: 0 } }];
+    }
   }
 }
 
-const LOADS: readonly Load[] = [new Load("19 MB a page", 50, 15_000), new Load("4 MB a page of small steps", 160, 1_000)];
+const LOADS: readonly Load[] = [new Load("19 MB a page", 50, 341), new Load("4 MB a page of small steps", 160, 23),
+  new Load("8 MB a page of file changes", 40, 182, "FileChange"), new Load("8 MB a page of edits with their patches", 20, 182, "Patch")];
 
 for (const load of LOADS)
-  test(`reads each block of a far jump in one request with short step strings, through a chat of ${load.name}`, async ({ app }) => {
+  test(`shows every row in view, and the whole of its reply, after each far jump through a chat of ${load.name}`, async ({ app }) => {
     test.setTimeout(600_000);
     await app.openChatAsync();
     await app.sendAsync("Hello");
@@ -67,34 +80,37 @@ for (const load of LOADS)
     await app.waitForExitAsync();
 
     const [asked, answered] = readRows();
-    const line = "a line of made-up output, number 0123456789\n";
     const database = new DatabaseSync(module, { timeout: 5_000 });
-    const insert = database.prepare("INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    database.exec("BEGIN");
-    for (let sequence = 2; sequence < MESSAGES; sequence++) {
-      const isReply = sequence % 2 === 1;
-      const from = isReply ? answered : asked;
-      const message = JSON.parse(String(from?.["json"])) as Record<string, unknown>;
-      const at = new Date(Date.parse("2026-01-01T00:00:00.000Z") + sequence * 60_000).toISOString();
-      message["id"] = `jump-${String(sequence)}`;
-      message["sequence"] = sequence;
-      message["createdAt"] = at;
-      if (message["startedAt"])
-        message["startedAt"] = at;
-      if (message["endedAt"])
-        message["endedAt"] = at;
-      if (isReply) {
-        message["inReplyTo"] = `jump-${String(sequence - 1)}`;
-        const steps = Array.from({ length: load.steps }, (_, index) => ({ sequence: index, kind: "Command", text: `npm run step-${String(index)}`,
-          payload: { command: `npm run step-${String(index)}`, output: line.repeat(Math.ceil(load.stepLength / line.length)), exitCode: 0 }, createdAt: at }));
-        message["details"] = [...steps, { sequence: load.steps, kind: "Text", text: `Answer ${String(sequence)}.`, payload: null, createdAt: at }];
+    try {
+      const insert = database.prepare("INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)");
+      database.exec("BEGIN");
+      for (let sequence = 2; sequence < MESSAGES; sequence++) {
+        const isReply = sequence % 2 === 1;
+        const from = isReply ? answered : asked;
+        const message = JSON.parse(String(from?.["json"])) as Record<string, unknown>;
+        const at = new Date(Date.parse("2026-01-01T00:00:00.000Z") + sequence * 60_000).toISOString();
+        const id = `jump-${String(sequence)}`;
+        message["id"] = id;
+        message["sequence"] = sequence;
+        message["createdAt"] = at;
+        if (message["startedAt"])
+          message["startedAt"] = at;
+        if (message["endedAt"])
+          message["endedAt"] = at;
+        if (isReply) {
+          message["inReplyTo"] = `jump-${String(sequence - 1)}`;
+          const steps = Array.from({ length: load.steps }, (_, index) => load.detailsAt(index, at)).flat();
+          message["details"] = [...steps, { sequence: steps.length, kind: "Text", text: `Answer ${String(sequence)}.`, payload: null, createdAt: at }];
+        }
+        else
+          message["details"] = [{ sequence: 0, kind: "Text", text: `Question ${String(sequence)}?`, payload: null, createdAt: at }];
+        insert.run(id, String(from?.["chatId"]), sequence, "Completed", JSON.stringify(message), at, at);
       }
-      else
-        message["details"] = [{ sequence: 0, kind: "Text", text: `Question ${String(sequence)}?`, payload: null, createdAt: at }];
-      insert.run(message["id"], String(from?.["chatId"]), sequence, "Completed", JSON.stringify(message), at, at);
+      database.exec("COMMIT");
     }
-    database.exec("COMMIT");
-    database.close();
+    finally {
+      database.close();
+    }
 
     const page = await app.startAsync();
     const list = page.locator("nol-teamrun-history .nol-virtual-list-viewport").first();
@@ -104,36 +120,39 @@ for (const load of LOADS)
       await row.click();
     await expect(list.getByText(`Answer ${String(MESSAGES - 1)}.`)).toBeVisible({ timeout: 120_000 });
 
-    await app.electronApp.evaluate(({ ipcMain }, names) => {
-      const handlers: ReadonlyMap<string, (...values: unknown[]) => Promise<unknown>> = Reflect.get(ipcMain, "_invokeHandlers");
-      const answer = handlers.get(names.channel);
-      if (Object.isUndefined(answer))
-        throw new Error(`Nothing answers ${names.channel}.`);
-      const reads: MessagePageReads = [];
-      globalThis.messagePageReads = reads;
-      const longestOf = (value: unknown): number => Object.isString(value) ? value.length
-        : Object.values(Object.isObject(value) || Array.isArray(value) ? value : {}).reduce((most: number, t: unknown) => Math.max(most, longestOf(t)), 0);
-      ipcMain.removeHandler(names.channel);
-      ipcMain.handle(names.channel, async (event, method: unknown, payload: unknown, ...rest: unknown[]) => {
-        const answered = await answer(event, method, payload, ...rest);
-        if (method === names.method && Object.isObject(payload))
-          reads.push({ limit: Reflect.get(payload, "limit"), longest: longestOf(answered) });
-        return answered;
-      });
-    }, { channel: REQUEST_CHANNEL, method: PAGE_METHOD });
-    const readsAsync = (): Promise<MessagePageReads> => app.electronApp.evaluate(() => globalThis.messagePageReads ?? []);
-
     for (const block of BLOCKS) {
       await list.evaluate((view, place) => {
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
         view.scrollTop = Math.round((view.scrollHeight - view.clientHeight) * place);
       }, (block * BLOCK + BLOCK / 2) / MESSAGES);
-      await expect.poll(() => list.evaluate(emptyShareOf), { timeout: 120_000 }).toBeLessThanOrEqual(0.02);
+      await expect.poll(() => list.evaluate(view => {
+        const box = view.getBoundingClientRect();
+        const slots = [...view.querySelectorAll(".nol-virtual-list-slot")].filter(t => {
+          const { top, bottom } = t.getBoundingClientRect();
+          return bottom > box.top && top < box.bottom;
+        });
+        return slots.length > 0 && slots.every(t => t.querySelector(".nol-virtual-list-row > *"));
+      }), { timeout: 120_000 }).toBe(true);
+      await expect(list.getByText(READING_REST)).toHaveCount(0, { timeout: 120_000 });
+      if (load.addedLines !== null)
+        expect(new Set(await list.locator(FILES).locator(".header .added").allTextContents())).toEqual(new Set([`+${String(load.addedLines)}`]));
     }
-    const reads = await readsAsync();
 
-    expect(reads.length).toBeGreaterThanOrEqual(BLOCKS.length);
-    expect(reads.filter(t => t.limit !== BLOCK)).toEqual([]);
-    expect(reads.filter(t => t.longest >= load.stepLength)).toEqual([]);
+    if (load.addedLines !== null) {
+      const answer = await list.evaluate((view, card) => {
+        const box = view.getBoundingClientRect();
+        const inView = [...view.querySelectorAll(".nol-virtual-list-slot")].find(t => {
+          const { top } = t.getBoundingClientRect();
+          return top >= box.top && top < box.bottom && t.querySelector(card);
+        });
+        return String(inView?.textContent?.match(/Answer \d+\./u));
+      }, FILES);
+      expect(answer).toMatch(/^Answer \d+\.$/u);
+      const files = list.locator(".nol-virtual-list-slot").filter({ hasText: answer }).locator(FILES);
+      await files.locator("button.header").click();
+      await files.locator(".name").first().click();
+      await expect(files.locator(".diff > .added-line")).toHaveCount(load.lines, { timeout: 120_000 });
+    }
+
     expect(app.unexpectedFailures).toEqual([]);
   });
