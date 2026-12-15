@@ -45,6 +45,7 @@ import { ToolTitleReader } from "../tool-title.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 import { AcpBackgroundReplies } from "./acp-background-replies.js";
+import type { AcpClient } from "./acp-client.js";
 import { AcpSubAgents } from "./acp-sub-agents.js";
 
 export class AcpTurn implements IAcpClientListener {
@@ -77,6 +78,9 @@ export class AcpTurn implements IAcpClientListener {
   private readonly planMode: string | null;
   private refusesWrites: boolean = false;
   private restarting: boolean = false;
+  private updated: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private updatedClient: AcpClient | null = null;
+  private updatedAfter: number = 0;
   private readonly asking: Map<string, AbortController> = new Map();
   private readonly cancelled: Set<string> = new Set();
   private readonly grants: AcpTerminalGrant[] = [];
@@ -152,6 +156,13 @@ export class AcpTurn implements IAcpClientListener {
 
   public restartAfterCancel(): void {
     this.restarting = true;
+  }
+
+  public whenUpdated(client: AcpClient): Promise<void> {
+    this.updated = Promise.withResolvers<void>();
+    this.updatedClient = client;
+    this.updatedAfter = client.receivedNotifications;
+    return this.updated.promise;
   }
 
   public switchingMode(settled: Promise<string | null>): void {
@@ -308,6 +319,8 @@ export class AcpTurn implements IAcpClientListener {
     }
     const update = params.readObject(Resources.acpUpdateField);
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
+    if (Resources.acpPromptWorkUpdates.includes(kind) && (this.updatedClient?.handlingNotification ?? 0) > this.updatedAfter)
+      this.updated.resolve(undefined);
     const status = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) : undefined;
     if (kind === Resources.acpCompactionUpdate ? status === Resources.acpCompactionInProgress : extension && kind === Resources.xaiAutoCompactStarted) {
       await this.flushContentAsync();

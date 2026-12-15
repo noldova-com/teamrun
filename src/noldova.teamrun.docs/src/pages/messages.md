@@ -225,12 +225,45 @@ While the disk is too full to save what happened to a message, TeamRun refuses a
 
 ![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
 
+## Flags for you
+
+A teammate can put one line in front of you, for something to decide or look at that can wait while it works on.
+A question it can't go on without still comes as a [question card](approving.md), and shows **Waiting for you**.
+
+A blue dot, **For you, no rush**, marks the teammate and the chat's row.
+It's still once the teammate has finished, and fades in and out while it works on.
+If the teammate also can't work or is at its usage limit, the blue dot stays until the running reply ends, and then the red ring takes its place.
+Click the dot in the Projects view, or choose **Show what's for you** in the row's menu, to open that chat at the message the line came with.
+
+![The Projects view: Ada with a still blue dot, Leo with a blue dot halfway through its fade, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
+
+The line shows above the message box:
+
+![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
+
+- Click the line to go to the message it came with.
+- **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
+  That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
+  While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
+- **Done** ends the flag without a message.
+- With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
+
+You can also answer in your own words: with each message, the teammate gets its open flags in that chat, and removes those you answered.
+A teammate has at most five open flags, and can take one back once it no longer matters.
+
 ## Stop
 
 **Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
+With **Show only a reply's last text** on, that line stands under every text they wrote before.
+When the newest reply ends last, the line stays with it, above its text, as in the second picture below.
+When an earlier reply ends after the newest one, the line doesn't move: it stays below the newest reply's text.
+
+![Five replies from Lead under one name, each with its last text, and the working line under the fourth text while the fifth reply runs](/screenshots/messages-working-line.png)
+
+![The same five replies once all ended, the fifth one last, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
 
 ## A reply's footer
 
@@ -240,9 +273,20 @@ Its **Show stats** takes Copy's place, as it does on a reply still being written
 
 ![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
 
-When the teammate's next reply joins the same message, such as the note that its reply went to the message that was waiting, it starts below the footer's line with the same gap as between a reply's parts, so the footer's buttons never touch it.
+Replies of one teammate that stand under one name read as one answer.
+Their lines are as far apart as two paragraphs of one reply, and one footer comes under the last of them.
+It shows when you point at or focus any of them.
+Its **Copy** copies all their texts in order, with an empty line between them.
+Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
+A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
+**Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
+When the replies are from more than one day, each line shows its date too.
+With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
+While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
+A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
+A reply with its own name line, such as one after a note, has its own footer.
 
-![A question, then Builder's reply with its footer, and Builder's next reply joined below it: the note that its reply went to the message that was waiting, a gap below the footer's Copy and Show stats](/screenshots/messages-footer-joined.png)
+![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
 
 ## Attach files
 

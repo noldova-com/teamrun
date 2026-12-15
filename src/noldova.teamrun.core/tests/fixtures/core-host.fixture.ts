@@ -29,6 +29,7 @@ import {
   ProvidersService,
   ProviderKindRegistry,
   ProviderKindsService,
+  PersonFlagsService,
   ReadingPositionsService,
   RequestDispatcher,
   Resources,
@@ -102,6 +103,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly engine: ChatEngine;
   public readonly dispatcher: RequestDispatcher;
   public readonly readingPositions: ReadingPositionsService;
+  public readonly personFlags: PersonFlagsService;
   public readonly environment: Record<string, string> = {};
   public readonly secrets: FakeSharedMcpSecrets = new FakeSharedMcpSecrets();
   public readonly signIns: FakeSharedMcpSignIn = new FakeSharedMcpSignIn();
@@ -150,6 +152,7 @@ export class CoreHost implements AsyncDisposable {
     this.sharedServers = new SharedMcpServersService(this.context, this.providers, this.teammates, this.registry, () => Promise.resolve(this.environment),
       this.secrets, this.signIns, this.accounts, this.events, this.log);
     this.readingPositions = new ReadingPositionsService(this.context);
+    this.personFlags = new PersonFlagsService(this.context, this.events);
     this.windows = new WindowsService(this.events, this.chats, 50);
     this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.chats, this.teammates, this.appDescriptions,
       new ComputerUseGrantTimings(1_000, 60_000), this.timer);
@@ -160,7 +163,7 @@ export class CoreHost implements AsyncDisposable {
       readMemoryFollowsTeammate);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
-      this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization);
+      this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags);
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,

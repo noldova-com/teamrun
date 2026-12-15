@@ -125,10 +125,12 @@ export class StoredMessageReaderTests {
     const reply = await OpenReply.createAsync(host);
     await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "t2"));
     await host.messages.insertAsync(StoredMessageReaderTests.other(reply, "other", 2, "Another"));
+    await host.personFlags.addAsync(reply, "Look at this");
     await StoredMessageReaderTests.changeAsync(host, StoredMessageReaderTests.noId);
 
     const removed = await host.chats.removeFromAsync(reply.chatId, 1);
     const left = await StoredMessageReaderTests.countAsync(host);
+    const flags = await host.personFlags.listAsync();
     await host.messages.insertAsync(reply);
     await StoredMessageReaderTests.changeAsync(host, StoredMessageReaderTests.noId);
     const error = await Assert.throwsAsync(() => host.chats.removeMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId ?? "")),
@@ -138,6 +140,7 @@ export class StoredMessageReaderTests {
 
     Assert.areEqual("reply-1,other", removed.map(t => t.id).join());
     Assert.areEqual(0, left);
+    Assert.areEqual(0, flags.length);
     Assert.isTrue(error.message.includes(reply.id));
     Assert.areEqual(0, await StoredMessageReaderTests.countAsync(host));
   }

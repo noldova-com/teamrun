@@ -741,7 +741,7 @@ export class FormatterService {
     const live = this.liveOf(message, followers);
     if (!Object.isNull(live) && this.isWaitingForTurn(live))
       return Resources.waitingForTurnLabel;
-    if (Object.isNull(message.startedAt))
+    if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
     const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
     if (Object.isNull(live))

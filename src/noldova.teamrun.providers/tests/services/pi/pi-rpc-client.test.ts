@@ -13,10 +13,28 @@ import { PiRpcClient, PiRpcException, ProcessCommand, Resources, StartedProcess 
 
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
+import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class PiRpcClientTests {
+  @TestMethod
+  public async showsTheErrorOfATestThatFailsBeforeItStopsItsClient(): Promise<void> {
+    const recorders: ProgramRecorder[] = [];
+
+    const failure = await Assert.throwsAsync(async () => {
+      await using host = new PiTestHost();
+      recorders.push(host.programs);
+      const client = host.createClient();
+      client.start(null);
+      await client.request("get_state", {}, 5000);
+      throw new Error("The test failed early.");
+    }, Error);
+
+    Assert.areEqual("The test failed early.", failure.message);
+    Assert.areEqual("1 1", recorders.map(t => `${t.started.length} ${t.closed.length}`).join(","));
+  }
+
   @TestMethod
   public async answersCommandsWithTheirDataRefusalsWithTheirReasonAndSilenceWithATimeout(): Promise<void> {
     await using host = new PiTestHost();

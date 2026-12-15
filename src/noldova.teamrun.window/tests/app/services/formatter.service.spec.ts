@@ -1328,6 +1328,18 @@ describe("FormatterService", () => {
     expect(formatter().activityLabel(waited(MessageStatus.Cancelled, null, at(30_000)), sent + 90_000)).toBe("Did not start");
   });
 
+  it("counts the replies that follow one that never started, while they work and once they end", () => {
+    const sent = Date.parse(SampleData.timestamp);
+    const at = (offset: number): string => new Date(sent + offset).toISOString();
+    const waited = (status: MessageStatus, startedAt: string | null, endedAt: string | null): Message =>
+      new Message("m9", "c1", 2, MessageAuthor.Provider, "m1", status, [detail(0, DetailKind.Text, "Said.")], SampleData.provenance, SampleData.timestamp, startedAt, endedAt);
+    const cancelled = waited(MessageStatus.Cancelled, null, at(30_000));
+    const label = (follower: Message): string => formatter().activityLabel(cancelled, sent + 60_000, null, [follower]);
+
+    expect([waited(MessageStatus.Running, at(40_000), null), waited(MessageStatus.Completed, at(40_000), at(45_000)), cancelled].map(t => label(t)))
+      .toEqual(["Working for 20s", "Worked for 5s", "Did not start"]);
+  });
+
   it("describes the model and effort a reply ran with, naming a provider's default model as the provider does", () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     const kinds = [SampleData.codex, copilot];

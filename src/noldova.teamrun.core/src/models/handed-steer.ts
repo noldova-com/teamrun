@@ -11,13 +11,16 @@ import type { MessageAttachment, WaitingMessage } from "@noldova/teamrun.protoco
 export class HandedSteer {
   public readonly waiting: WaitingMessage;
   public readonly replyId: string;
+  public readonly replyTeammateId: string | null;
   public readonly attachments: readonly MessageAttachment[];
   public readonly accepted: boolean;
   public readonly answeredAt: string;
 
-  public constructor(waiting: WaitingMessage, replyId: string, attachments: readonly MessageAttachment[], accepted: boolean, answeredAt: string) {
+  public constructor(waiting: WaitingMessage, replyId: string, replyTeammateId: string | null, attachments: readonly MessageAttachment[], accepted: boolean,
+    answeredAt: string) {
     this.waiting = waiting;
     this.replyId = replyId;
+    this.replyTeammateId = replyTeammateId;
     this.attachments = attachments;
     this.accepted = accepted;
     this.answeredAt = answeredAt;

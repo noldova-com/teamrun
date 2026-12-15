@@ -409,6 +409,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
+    await this.context.personFlags.removeChatAsync(chat.id, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
     await this.context.oweReclaimAsync(transaction);
@@ -441,6 +442,7 @@ export class ChatsService implements IChatsService {
       const id = record.readString(Resources.idColumn);
       await this.context.recordDeletionAsync(ChangeEntity.Message, id, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageRunOutputs, [id]));
+      await this.context.personFlags.removeMessageAsync(id, transaction);
       const message = this.table.reader.read(record);
       if (!Object.isNull(message))
         removed.push(message);
