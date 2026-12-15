@@ -23,8 +23,13 @@ const PAGE_METHOD = "teamrun.messagePage";
 
 function emptyShareOf(view: Element): number {
   const box = view.getBoundingClientRect();
-  const empty = [...view.querySelectorAll(".nol-virtual-list-slot")].filter(t => !t.querySelector(".nol-virtual-list-row > *"))
-    .map(t => t.getBoundingClientRect()).filter(t => t.bottom > box.top && t.top < box.bottom);
+  const slots = [...view.querySelectorAll(".nol-virtual-list-slot")].filter(t => {
+    const { top, bottom } = t.getBoundingClientRect();
+    return bottom > box.top && top < box.bottom;
+  });
+  if (slots.length === 0)
+    return 1;
+  const empty = slots.filter(t => !t.querySelector(".nol-virtual-list-row > *")).map(t => t.getBoundingClientRect());
   return empty.reduce((sum, t) => sum + Math.min(t.bottom, box.bottom) - Math.max(t.top, box.top), 0) / box.height;
 }
 
