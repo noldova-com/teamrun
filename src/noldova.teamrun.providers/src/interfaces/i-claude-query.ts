@@ -9,7 +9,9 @@
 import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, ModelInfo, PermissionMode, SDKControlGetContextUsageResponse,
   SDKControlGetUsageResponse, SDKMessage, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
-export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
+import type { IClaudeMessageStateFrame } from "./i-claude-message-state-frame.js";
+
+export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageStateFrame> {
   interrupt(): Promise<unknown>;
   accountInfo(): Promise<AccountInfo>;
   supportedModels(): Promise<ModelInfo[]>;

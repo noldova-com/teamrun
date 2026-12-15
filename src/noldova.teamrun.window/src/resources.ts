@@ -41,6 +41,8 @@ export class Resources {
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
+  public static readonly historyReadsAtOnce: number = 1;
+  public static readonly historyReadPatienceMilliseconds: number = 200;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;

@@ -565,6 +565,7 @@ export class Resources {
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
   public static readonly limitField: string = "limit";
+  public static readonly shortensStepsField: string = "shortensSteps";
   public static readonly hitsField: string = "hits";
   public static readonly cappedField: string = "capped";
   public static readonly modelsField: string = "models";
@@ -819,7 +820,7 @@ export class Resources {
   public static readonly computerBatchTool: string = "computer_batch";
   public static readonly computerTypingTools: readonly string[] = [Resources.computerTypeTool, Resources.computerBatchTool];
   public static readonly hiddenInputFields: ReadonlyMap<string, string> = new Map([["terminal_write", "keys"],
-    [Resources.computerTypeTool, Resources.textField], [Resources.computerBatchTool, Resources.textField]]);
+    ["browser_type", Resources.textField], [Resources.computerTypeTool, Resources.textField], [Resources.computerBatchTool, Resources.textField]]);
   public static readonly typedSummaryFields: ReadonlyMap<string, string> = new Map([["terminal_write", Resources.explanationField],
     [Resources.computerTypeTool, Resources.summaryField], [Resources.computerBatchTool, Resources.summaryField]]);
   public static readonly typedTextEnds: RegExp = /^[\s\p{Cc}]+|[\s\p{Cc}]+$/gu;

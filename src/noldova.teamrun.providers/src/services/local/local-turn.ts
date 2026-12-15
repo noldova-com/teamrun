@@ -188,11 +188,11 @@ export class LocalTurn {
     await this.listener.onDetailAsync(isTerminal ? TerminalToolReader.read(call.name, shown, null, { toolUseId: call.id, ...served }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served }, itemId, null, typed.text));
     const result = await this.resultAsync(call, input, own, kind, summary);
-    const isOwn = [LocalResources.deniedOutput, LocalResources.formatNoTool(call.name)].includes(result.output);
+    const isOwn = result.isDenied || result.output === LocalResources.formatNoTool(call.name);
     const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
-    const denied = result.output === LocalResources.deniedOutput ? { [Resources.deniedField]: true } : {};
+    const denied = result.isDenied ? { [Resources.deniedField]: true } : {};
     await this.listener.onDetailAsync(isTerminal
-      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError),
+      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError, result.isDenied),
         { toolUseId: call.id, ...served, ...denied }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
         isError: result.isError, ...denied }, itemId, null, typed.text));
@@ -206,7 +206,7 @@ export class LocalTurn {
       this.otherFolders);
     const askKind = !offered ? null : outside ? ApprovalKind.Tool : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
     if ((this.asks || outside) && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
-      return LocalToolResult.failed(LocalResources.deniedOutput);
+      return LocalToolResult.denied(LocalResources.deniedOutput);
     if (own)
       return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
         { ...this.sources.environment, ...this.request.environment });
