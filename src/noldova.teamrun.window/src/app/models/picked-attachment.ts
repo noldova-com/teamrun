@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { AttachmentInput, type MessageAttachment } from "@noldova/teamrun.protocol";
+import { type AttachmentContent, AttachmentInput, type MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ComposerAttachment } from "./composer-attachment";
@@ -42,6 +42,11 @@ export class PickedAttachment extends ComposerAttachment {
     if (!Object.isNull(this.savedFile))
       return new AttachmentInput(this.name, this.mediaType, null, this.savedFile.path);
     return new AttachmentInput(this.name, this.mediaType, null, null, await grant(this.file));
+  }
+
+  public async holdsAsync(content: AttachmentContent): Promise<boolean> {
+    const url = await this.readPreview();
+    return url.slice(url.indexOf(Resources.dataUrlSeparator) + 1) === content.data;
   }
 
   protected override readPreview(): Promise<string> {

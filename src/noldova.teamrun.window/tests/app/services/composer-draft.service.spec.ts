@@ -15,13 +15,14 @@ import { AttachmentInput, DraftSaveParams, MethodName, Resources as ProtocolReso
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
-import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../src/app/services/clock.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
 import { Resources } from "../../../src/resources";
 import { DraftBox } from "../../fixtures/draft-box.fixture";
+import { DraftCase } from "../../fixtures/draft-case.fixture";
+import { EditWatch } from "../../fixtures/edit-watch.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -173,6 +174,75 @@ describe("ComposerDraftService", () => {
     expect([stored.textOf("c1"), box.text]).toEqual(["A", "A"]);
   });
 
+  it("saves the text that came back when the discard under way was done and only its answer got lost", async () => {
+    stored.store("c1", "A");
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesDiscards = true;
+    const discard = stored.holdDiscard();
+    box.type("");
+    await Wait.until(() => expect(context.count(MethodName.DraftDiscard)).toBe(1));
+    box.type("A");
+
+    const closing = drafts.save();
+    discard.resolve(null);
+    await closing;
+
+    expect([stored.textOf("c1"), box.text]).toEqual(["A", "A"]);
+  });
+
+  it("saves the text that came back after a discard whose answer got lost though the next save fails first", async () => {
+    stored.store("c1", "A");
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesDiscards = true;
+    box.type("");
+    await box.draft.flush();
+    stored.refusesSaves = true;
+    box.type("A");
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    stored.refusesSaves = false;
+
+    await drafts.save();
+
+    expect([stored.textOf("c1"), box.text]).toEqual(["A", "A"]);
+  });
+
+  it("keeps the text that came back below another window's newer text after a discard whose answer got lost", async () => {
+    stored.store("c1", "A");
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesDiscards = true;
+    box.type("");
+    await box.draft.flush();
+    stored.store("c1", "theirs");
+    box.type("A");
+
+    await drafts.save();
+
+    expect([stored.textOf("c1"), box.text]).toEqual(["theirs\n\nA", "theirs\n\nA"]);
+  });
+
+  it.each([new DraftCase("the text saved before it", "A"), new DraftCase("nothing", null)])("stores $when when the box went back to that after a save that was stored and only its answer got lost", async ({ kept }) => {
+    if (!Object.isNull(kept))
+      stored.store("c1", kept);
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesSaves = true;
+    box.type("B");
+    await box.draft.flush();
+    stored.losesSaves = false;
+    box.type(kept ?? "");
+
+    await drafts.save();
+
+    expect(stored.textOf("c1")).toBe(kept);
+  });
+
   it("keeps its own file and sends none of another window's when a save whose answer was lost matches that window's draft only in its empty text", async () => {
     const drafts = provide();
     const box = new DraftBox(drafts);
@@ -182,12 +252,59 @@ describe("ComposerDraftService", () => {
     clock.advance(Resources.draftSaveInterval);
     await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
     stored.losesSaves = false;
-    stored.store("c1", "", [new AttachmentInput("theirs.txt", "text/plain", null, "D:/data/theirs.txt")]);
+    stored.store("c1", "", [new AttachmentInput("theirs.txt", "text/plain", btoa("theirs"), null)]);
 
     await drafts.save();
 
-    const mine = box.attachments.find(t => t.name === "mine.txt");
-    expect([stored.filesOf("c1"), mine?.isSaved, mine?.savedPath]).toEqual([["theirs.txt", "mine.txt"], true, "D:/data/attachments/drafts/c1/mine.txt"]);
+    expect([stored.filesOf("c1"), stored.contentsOf("c1")]).toEqual([["theirs.txt", "mine.txt"], ["theirs", "mine"]]);
+  });
+
+  it("sends its own file and not another window's of the same name, type and size when a save whose answer was lost meets that window's draft", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesSaves = true;
+    box.type("", [new PickedAttachment(new File(["mine"], "image.png", { type: "image/png" }))]);
+    await box.draft.flush();
+    stored.losesSaves = false;
+    stored.store("c1", "", [new AttachmentInput("image.png", "image/png", btoa("ours"), null)]);
+
+    await drafts.save();
+
+    const sent = await Promise.all(box.attachments.map(t => t.toInput(() => Promise.resolve("g1"))));
+    expect([sent.map(t => stored.contentAt(t.path)), stored.contentsOf("c1")]).toEqual([["ours", "mine"], ["ours", "mine"]]);
+  });
+
+  it("keeps the text once and both files when the stored file of a save whose answer was lost can't be read to compare", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesSaves = true;
+    box.type("mine", [new PickedAttachment(new File(["a"], "notes.txt", { type: "text/plain" }))]);
+    await box.draft.flush();
+    stored.losesSaves = false;
+    context.fail(MethodName.AttachmentRead, "too large");
+    box.type("mine, next");
+
+    await drafts.save();
+
+    expect([box.text, stored.textOf("c1"), stored.contentsOf("c1")]).toEqual(["mine, next", "mine, next", ["a", "a"]]);
+  });
+
+  it("keeps a file removed that was removed after a save with it was stored and only its answer got lost", async () => {
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await box.opened;
+    stored.losesSaves = true;
+    box.type("mine", [new PickedAttachment(new File(["a"], "a.txt", { type: "text/plain" }))]);
+    await box.draft.flush();
+    stored.losesSaves = false;
+    stored.store("c1", "mine", [new AttachmentInput("a.txt", "text/plain", btoa("a"), null), new AttachmentInput("theirs.txt", "text/plain", btoa("theirs"), null)]);
+    box.type("mine, next", []);
+
+    await drafts.save();
+
+    expect([stored.textOf("c1"), stored.filesOf("c1")]).toEqual(["mine, next", ["theirs.txt"]]);
   });
 
   it("keeps a saved file removed in the box removed when a save is refused because another window saved only new text", async () => {
@@ -328,17 +445,15 @@ describe("ComposerDraftService", () => {
 
   it("adds a waiting message's edit to its chat's draft once when its save fails after its tab left, also during a close, and nothing when it is saved or its tab stays", async () => {
     const drafts = provide();
-    const answers: ((saved: boolean) => void)[] = [];
-    const watch = (chatId: string, isLeft: boolean): void =>
-      drafts.watchEdit(new ComposerDraft(chatId, "changed", []), new Promise<boolean>(resolve => answers.push(resolve)), () => isLeft);
-    watch("c1", true);
-    watch("c2", true);
-    watch("c3", false);
+    const edits = new EditWatch(drafts);
+    edits.start("c1", true);
+    edits.start("c2", true);
+    edits.start("c3", false);
 
     const closing = drafts.save();
-    answers[0]?.(false);
-    answers[1]?.(true);
-    answers[2]?.(false);
+    edits.answer("c1", false);
+    edits.answer("c2", true);
+    edits.answer("c3", false);
     await closing;
 
     expect([["c1", "c2", "c3"].map(t => stored.textOf(t)), context.count(MethodName.DraftSave), drafts.count]).toEqual([["changed", null, null], 1, 0]);
@@ -348,7 +463,7 @@ describe("ComposerDraftService", () => {
     const drafts = provide();
     const box = new DraftBox(drafts);
     await box.opened;
-    drafts.watchEdit(new ComposerDraft("c1", "changed", []), new Promise(() => undefined), () => true);
+    new EditWatch(drafts).start("c1", true);
     const refused = expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillSaving));
 
     clock.advance(Resources.draftCloseTimeout);

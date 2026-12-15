@@ -55,12 +55,22 @@ export class ComposerDraft {
       end++;
     const attachments = [...this.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) || ComposerDraft.holds(after.attachments, t)),
       ...after.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) && !ComposerDraft.holds(this.attachments, t))];
-    return new ComposerDraft(this.conversationId, this.replaced(old, start, end, now.slice(start, now.length - end)), attachments);
+    const text = this.text === before.text ? after.text : this.replaced(old, start, end, now.slice(start, now.length - end));
+    return new ComposerDraft(this.conversationId, text, attachments);
   }
 
   public isSame(other: ComposerDraft): boolean {
     return (this.isEmpty && other.isEmpty)
       || (this.text === other.text && this.attachments.length === other.attachments.length && this.attachments.every((t, i) => t === other.attachments[i]));
+  }
+
+  public isSavedAs(found: ComposerDraft): boolean {
+    return this.text === found.text && JSON.stringify(this.attachments.map(t => t.savedPath)) === JSON.stringify(found.attachments.map(t => t.savedPath));
+  }
+
+  public holdsLinesOf(other: ComposerDraft): boolean {
+    const lines = new Set(this.text.split(Resources.lineSeparator).map(t => t.trimEnd()));
+    return other.text.split(Resources.lineSeparator).every(t => String.isNullOrWhitespace(t) || lines.has(t.trimEnd()));
   }
 
   private replaced(old: readonly string[], start: number, end: number, added: readonly string[]): string {
@@ -71,7 +81,7 @@ export class ComposerDraft {
     const tries = [[...above, ...removed, ...below], [...removed, ...below], [...above, ...removed], removed];
     for (const [attempt, pattern] of tries.entries()) {
       const place = ComposerDraft.placeOf(lines, pattern);
-      if (place < 0)
+      if (place < 0 || ComposerDraft.placeOf(old, pattern) < 0)
         continue;
       lines.splice(place + above.length * (1 - attempt % 2), removed.length, ...added);
       const text = lines.join(Resources.lineSeparator);

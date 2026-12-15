@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AttachmentInput, Draft, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AttachmentInput, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { AttachmentLimitException } from "../../../src/app/exceptions/attachment-limit.exception";
 import type { ComposerAttachment } from "../../../src/app/models/composer-attachment";
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { SavedAttachment } from "../../../src/app/models/saved-attachment";
+import { DraftTexts } from "../../fixtures/draft-texts.fixture";
 
 describe("ComposerDraft", () => {
   const saved = new SavedAttachment(new MessageAttachment("notes.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/notes.txt"));
@@ -24,21 +25,15 @@ describe("ComposerDraft", () => {
 
   it("goes below a stored draft after one empty line, with the stored files first, and leaves out an empty side", () => {
     const other = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/other.txt"));
-    const stored = (text: string): Draft => new Draft("c1", text, [new MessageAttachment("first.txt", "text/plain", 1, "D:/first.txt")], [], 2, "2026-12-14T00:00:00.000Z");
-    const after = (text: string, typed: string): string => new ComposerDraft("c1", typed, []).below(ComposerDraft.from(stored(text))).text;
 
-    const joined = new ComposerDraft("c1", "typed", [other]).below(ComposerDraft.from(stored("stored")));
+    const joined = new ComposerDraft("c1", "typed", [other]).below(DraftTexts.stored("stored"));
 
     expect([joined.conversationId, joined.text, joined.attachments.map(t => t.name)]).toEqual(["c1", "stored\n\ntyped", ["first.txt", "other.txt"]]);
-    expect([after("stored\n\n", " typed"), after("", "typed"), after("stored ", " \n")]).toEqual(["stored\n\n typed", "typed", "stored "]);
+    expect([DraftTexts.below("stored\n\n", " typed"), DraftTexts.below("", "typed"), DraftTexts.below("stored ", " \n")]).toEqual(["stored\n\n typed", "typed", "stored "]);
   });
 
   it("leaves no blank lines at the end when the part a box showed is cleared there, and keeps what is written in its place as it is", () => {
-    const content = new ComposerDraft("c1", "hello\n\ntyped", []);
-    const shown = new ComposerDraft("c1", "typed", []);
-    const after = (text: string): string => content.merged(shown, new ComposerDraft("c1", text, [])).text;
-
-    expect([after(""), after("typed more "), after("other")]).toEqual(["hello", "hello\n\ntyped more ", "hello\n\nother"]);
+    expect(["", "typed more ", "other"].map(t => DraftTexts.merged("hello\n\ntyped", "typed", t))).toEqual(["hello", "hello\n\ntyped more ", "hello\n\nother"]);
   });
 
   it("changes only the lines between those a box's change kept at its start and end", () => {
@@ -49,20 +44,24 @@ describe("ComposerDraft", () => {
   });
 
   it("puts a change where the lines around it are, though the same lines come again and another window changed others, and keeps both texts where it can't tell", () => {
-    const merged = (content: string, shown: string, typed: string): string =>
-      new ComposerDraft("c1", content, []).merged(new ComposerDraft("c1", shown, []), new ComposerDraft("c1", typed, [])).text;
-
     expect([
-      merged("C\npending\nB\npending", "A\npending\nB\npending", "A\ndone\nB\npending"),
-      merged("X\nA\nB", "A\nB", "A\nnew\nB"),
-      merged("pending\npending", "pending", "done")
+      DraftTexts.merged("C\npending\nB\npending", "A\npending\nB\npending", "A\ndone\nB\npending"),
+      DraftTexts.merged("X\nA\nB", "A\nB", "A\nnew\nB"),
+      DraftTexts.merged("pending\npending", "pending", "done")
     ]).toEqual(["C\ndone\nB\npending", "X\nA\nnew\nB", "pending\npending\n\ndone"]);
   });
 
+  it("leaves a line alone that only looks like the one changed here, when another window changed that one, and keeps both changes", () => {
+    expect(DraftTexts.merged("A\nblocked\nB\npending", "A\npending\nB\npending", "A\ndone\nB\npending")).toBe("A\nblocked\nB\npending\n\ndone");
+  });
+
+  it("is the changed text as it is when the newer text is the one the box showed, however often its lines come again", () => {
+    expect(DraftTexts.merged("x\nx\nx\nx", "x\nx\nx\nx", "x\nx\ny\nx\nx\n")).toBe("x\nx\ny\nx\nx\n");
+  });
+
   it("knows a saved file read again as the one the box showed, so a file removed there stays removed", () => {
-    const saved = (name: string): SavedAttachment => new SavedAttachment(new MessageAttachment(name, "text/plain", 1, `D:/data/${name}`));
-    const shown = new ComposerDraft("c1", "text", [saved("a.txt"), saved("b.txt")]);
-    const read = new ComposerDraft("c1", "text, more", [saved("a.txt"), saved("b.txt")]);
+    const shown = new ComposerDraft("c1", "text", ["a.txt", "b.txt"].map(t => DraftTexts.file(t)));
+    const read = new ComposerDraft("c1", "text, more", ["a.txt", "b.txt"].map(t => DraftTexts.file(t)));
 
     const merged = read.merged(shown, new ComposerDraft("c1", "text", shown.attachments.slice(1)));
 

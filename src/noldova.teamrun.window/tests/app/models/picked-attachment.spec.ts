@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { MessageAttachment } from "@noldova/teamrun.protocol";
+import { AttachmentContent, MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { FileShare } from "../../../src/app/models/file-share";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
@@ -54,6 +54,13 @@ describe("PickedAttachment", () => {
     const failure = new Error("The attachment could not be read. Try adding it again.");
 
     await expect(new PickedAttachment(new File(["a"], "gone.txt", { type: "text/plain" })).toInput(() => Promise.reject(failure))).rejects.toBe(failure);
+  });
+
+  it("tells whether content read from the store is its own by the bytes, not by the name or the size", async () => {
+    const attachment = new PickedAttachment(new File(["mine"], "image.png", { type: "image/png" }));
+    const contents = ["mine", "ours"].map(t => new AttachmentContent("image.png", "image/png", 4, btoa(t)));
+
+    expect(await Promise.all(contents.map(t => attachment.holdsAsync(t)))).toEqual([true, false]);
   });
 
   it("sends a picked file by its stored path once it is saved", async () => {
