@@ -9305,7 +9305,11 @@ export declare enum PageEventName {
   /**
    * An open view of the page didn't answer its ping in time.
    */
-  PageStopped = "PageStopped"
+  PageStopped = "PageStopped",
+  /**
+   * The page stopped before, and none of its open views is missing its ping any more.
+   */
+  PageAnswered = "PageAnswered"
 }
 
 /**

@@ -16,7 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { WindowsElevation } from "@noldova/desktop.runtime";
-import type { Size } from "electron";
+import type { Size, WebContents } from "electron";
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from "playwright/test";
 
 import type { IDesktopBridge } from "../interfaces/i-desktop-bridge.ts";
@@ -40,6 +40,8 @@ declare global {
   interface Window {
     readonly desktop: IDesktopBridge;
   }
+
+  var pageViewHistory: string[] | undefined;
 }
 
 export class TeamRunApp {
@@ -97,6 +99,8 @@ export class TeamRunApp {
   private static readonly UNREAD_LOG_CODES: readonly string[] = ["ENOENT", "EISDIR"];
   private static readonly PROCESSES_BUFFER: number = 64 * 1024 * 1024;
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
+  private static readonly PAGE_ADDRESS: string = "^http://127\\.0\\.0\\.1:\\d+/pages/";
+  private static readonly PAGE_STOP: string = "setTimeout(() => { for (;;) {} }); true";
 
   public readonly work: string;
   public readonly home: string;
@@ -114,6 +118,7 @@ export class TeamRunApp {
   private child: ChildProcess | null = null;
   private window: Page | null = null;
   private reached: readonly string[] = [];
+  private isRecordingPageViews: boolean = false;
 
   public constructor(isTraced: boolean = false) {
     this.isTraced = isTraced;
@@ -544,6 +549,70 @@ export class TeamRunApp {
     }
   }
 
+  public openFolder(folder: string): string {
+    const opened = this.run(["teamrun", "open-folder", folder, "--json"]);
+    const id = /"id":"([0-9a-f-]{36})"/u.exec(opened)?.[1];
+    if (Object.isUndefined(id))
+      throw new Error(`Opening the folder named no project: ${opened}`);
+    return id;
+  }
+
+  public readPagesAsync(script: string): Promise<readonly string[]> {
+    return this.inPagesAsync(script);
+  }
+
+  public async stopPagesAsync(): Promise<void> {
+    await this.inPagesAsync(TeamRunApp.PAGE_STOP);
+  }
+
+  public async releasePagesAsync(): Promise<void> {
+    await this.inPagesAsync(null);
+  }
+
+  public async recordPageViewsAsync(): Promise<void> {
+    const since = Date.now();
+    await this.electronApp.evaluate(({ app, webContents }, asked) => {
+      const history: string[] = [];
+      globalThis.pageViewHistory = history;
+      const kindOf = (address: string): string => new RegExp(asked.pattern, "u").test(address) ? "page"
+        : address === "" || address === "about:blank" ? "blank" : "other";
+      const watch = (contents: WebContents, how: string): void => {
+        const note = (line: string): void => {
+          history.push(`${String(Date.now() - asked.since).padStart(7)} ms main: contents ${String(contents.id)} ${line}`);
+        };
+        note(`${how}, type=${contents.getType()}`);
+        contents.on("will-attach-webview", () => note("asks for a web view"));
+        contents.on("did-attach-webview", (_, guest) => note(`attached web view contents ${String(guest.id)}`));
+        contents.on("did-start-loading", () => note("started loading"));
+        contents.on("did-navigate", (_, address) => note(`went to a ${kindOf(address)} address`));
+        contents.on("did-finish-load", () => note(`loaded a ${kindOf(contents.getURL())} address`));
+        contents.on("did-fail-load", (_, code, description, __, isMainFrame) =>
+          note(`failed to load, ${String(code)} ${description}, main frame=${String(isMainFrame)}`));
+        contents.on("render-process-gone", (_, details) => note(`lost its renderer, ${details.reason}`));
+        contents.on("destroyed", () => note("destroyed"));
+      };
+      for (const contents of webContents.getAllWebContents())
+        watch(contents, "was there");
+      app.on("web-contents-created", (_, contents) => watch(contents, "made"));
+    }, { since, pattern: TeamRunApp.PAGE_ADDRESS });
+    await this.page.evaluate(start => {
+      const history: string[] = [];
+      globalThis.pageViewHistory = history;
+      const count = (selector: string): string => String(document.querySelectorAll(selector).length);
+      let seen = "";
+      new MutationObserver(() => {
+        const views = [...document.querySelectorAll("webview")];
+        const covers = [...document.querySelectorAll(".nol-teamrun-page-state-heading")].map(t => (t.textContent ?? "").trim());
+        const now = `page documents=${count("nol-teamrun-page-document")} view places=${count(".nol-teamrun-page-view")} web views=${String(views.length)} `
+          + `shown=${String(views.filter(t => t.getBoundingClientRect().width > 0).length)} covers=[${covers.join("|")}]`;
+        if (now !== seen)
+          history.push(`${String(Date.now() - start).padStart(7)} ms window: ${now}`);
+        seen = now;
+      }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+    }, since);
+    this.isRecordingPageViews = true;
+  }
+
   public run(args: readonly string[]): string {
     const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, TeamRunApp.QUIT_TIMEOUT);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
@@ -624,6 +693,13 @@ export class TeamRunApp {
       await testInfo.attach("web-views.txt", { body: views, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`web views:\n${views}\n`);
+    }
+    if (!Object.isNull(application) && this.isRecordingPageViews) {
+      const history = await TeamRunApp.withinAsync(this.readPageViewsAsync(application), TeamRunApp.SNAPSHOT_TIMEOUT,
+        `reading it took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+      await testInfo.attach("page-views.txt", { body: history, contentType: "text/plain" });
+      if (failed)
+        process.stdout.write(`page views:\n${history}\n`);
     }
     await testInfo.attach("main-output.txt", { body: this.output.join(""), contentType: "text/plain" });
     await testInfo.attach("console.txt", { body: this.console.join("\n"), contentType: "text/plain" });
@@ -746,6 +822,22 @@ export class TeamRunApp {
       .map(t => `contents ${t.id} type=${t.getType()} url=${t.getURL()} loading=${t.isLoading()} crashed=${t.isCrashed()}`))
       .catch((error: unknown) => [`web contents not read: ${String(error)}`]);
     return [...guests.flat(), ...contents].join("\n");
+  }
+
+  private async readPageViewsAsync(application: ElectronApplication): Promise<string> {
+    const main = await application.evaluate(() => globalThis.pageViewHistory ?? ["the main process kept no history"])
+      .catch((error: unknown) => [`the main process's history not read: ${String(error)}`]);
+    const window = Object.isNull(this.window) ? ["the window is gone"]
+      : await this.window.evaluate(() => globalThis.pageViewHistory ?? ["the window kept no history"])
+        .catch((error: unknown) => [`the window's history not read: ${String(error)}`]);
+    return [...main, ...window].sort().join("\n");
+  }
+
+  private inPagesAsync(script: string | null): Promise<readonly string[]> {
+    return this.electronApp.evaluate(({ webContents }, asked) => Promise.all(webContents.getAllWebContents()
+      .filter(t => new RegExp(asked.pattern, "u").test(t.getURL()) && !t.isLoading())
+      .map(async t => String(asked.script === null ? await t.debugger.sendCommand("Runtime.terminateExecution") : await t.executeJavaScript(asked.script)))),
+    { pattern: TeamRunApp.PAGE_ADDRESS, script });
   }
 
   private static async withinAsync<T>(promise: Promise<T>, limit: number, fallback: T): Promise<T> {
