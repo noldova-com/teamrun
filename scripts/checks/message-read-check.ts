@@ -26,7 +26,7 @@ export class MessageReadCheck implements ICheck {
   private static readonly QUERY: RegExp = /\bMessageQuery(?:\.ofPage)?\(/g;
   private static readonly LINE_SEPARATOR: string = "\n";
   private static readonly ALLOWED: ReadonlyMap<string, readonly string[]> = new Map([
-    ["models/message-reach.ts", ["selectUnjoinedReplies", "selectUnjoinedRepliesByChat"]],
+    ["models/message-reach.ts", ["selectUnjoinedReplies", "selectUnjoinedRepliesByChat", "selectUnjoinedRepliesByIds"]],
     ["models/migrations/listed-approvals-index-migration.ts", ["fillApprovalChats"]],
     ["models/migrations/message-text-migration.ts", ["createMessageText"]],
     ["services/database-context.ts", ["selectVacuumInputs", "selectMessageRowidGaps"]],
